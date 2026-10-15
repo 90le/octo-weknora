@@ -1575,6 +1575,8 @@ export default {
       enabled: 'Agent enabled'
     },
     editor: {
+      assistantChanged: 'The assistant changed this agent. Reopen it to see the latest settings.',
+      assistantDeleted: 'The assistant deleted this agent.',
       reasoningEffortUnsupported: 'The selected model cannot think; every option except "Off" is ignored.',
       reasoningEffortAlwaysOn: 'The selected model always reasons and cannot be switched off; only the effort level can be changed.',
       createTitle: 'Create Agent',
@@ -6674,6 +6676,12 @@ export default {
     videoNotSupported: 'Your browser does not support video playback'
   },
   assistant: {
+    history: 'Conversation history',
+    untitledConversation: 'Untitled conversation',
+    historyEmpty: 'No conversations yet',
+    historyFailed: 'Failed to load conversation history',
+    loadMore: 'Load more',
+    agentWelcomeDesc: 'Check this agent’s configuration, change its model or see which knowledge bases it can search.',
     resize: 'Resize assistant',
     layout: {
         dock: 'Dock to the side',
@@ -6700,7 +6708,7 @@ export default {
     title: 'WeKnora Assistant',
     newConversation: 'New conversation',
     welcomeTitle: 'How can I help?',
-    welcomeDesc: 'Ask how WeKnora works, or have me check and handle document parsing, knowledge base activity and Wiki issues in your workspace. Whether I ask before a change depends on the access level below the input box.',
+    welcomeDesc: 'Ask how WeKnora works, or have me check and handle document parsing, knowledge base activity and Wiki issues in your workspace, or create and configure agents. Whether I ask before a change depends on the access level below the input box.',
     startFailed: 'Failed to start the assistant. Please try again.',
     askAboutDocument: 'Ask {name}',
     context: {
@@ -6710,6 +6718,10 @@ export default {
       detachedTip: 'Click to include the current page: {path}'
     },
     starters: {
+      agentConfig: 'Check this agent’s configuration',
+      agentModel: 'Change its model',
+      agentKnowledge: 'Which knowledge bases can it search?',
+      agents: 'Which agents do I have, and which models do they use?',
       wikiIssues: 'What issues are open on this page?',
       wikiSummary: 'Summarize this Wiki page',
       documentStatus: 'How did this document parse?',
@@ -6881,6 +6893,35 @@ export default {
     }
   },
   agentStream: {
+    operations: {
+      found: '{count} available',
+      unavailableCount: '{count} unavailable',
+      empty: 'No matching operations',
+      unavailableHeading: 'Unavailable',
+      parameters: 'Parameters',
+      required: 'Required',
+      enum: 'Values',
+      range: 'Range {min}–{max}',
+      risk: {
+        read: 'Read',
+        write: 'Write',
+        destructive: 'Destructive'
+      },
+      truncated: 'Result truncated',
+      emptyResult: 'No data returned',
+      failed: 'Operation failed',
+      meta: 'Details'
+    },
+    weknoraDocs: {
+      pages: '{count} pages',
+      hits: '{count} matching sections',
+      empty: 'No matching documentation',
+      outline: 'Outline',
+      content: 'Content',
+      truncated: 'The page continues',
+      failed: 'Could not read the page',
+      openDoc: 'Open in docs'
+    },
     askUser: {
       title: 'Question for you',
       selectPlaceholder: 'Select',
@@ -6948,6 +6989,10 @@ export default {
       skipFailed: 'Failed to skip. Please try again.'
     },
     tools: {
+      findOperations: 'Find operations',
+      runOperation: 'Run operation',
+      searchWeKnoraDocs: 'Search product docs',
+      readWeKnoraDoc: 'Read product doc',
       searchKnowledge: 'Knowledge Search',
       grepChunks: 'Text Pattern Search',
       webSearch: 'Web Search',
