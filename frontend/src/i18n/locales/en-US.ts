@@ -1,4 +1,35 @@
 export default {
+  assistantSettings: {
+    title: 'Assistant',
+    description: 'Choose where {name} opens from, how it opens and how far it may act.',
+    introTitle: 'The assistant can only do what you can',
+    introDescription: 'It acts as you, so it sees and changes exactly what your workspace role allows. The access level only narrows that further; it never widens it.',
+    personalGroup: 'Your preferences',
+    accessLabel: 'Access level',
+    accessDescription: 'Whether the assistant asks you before it changes anything. You can also switch it below the assistant input box.',
+    accessCeilingHint: 'Your workspace admin capped it at "{level}".',
+    entryLabel: 'Entry point',
+    entryDescription: 'Whichever you pick, the command palette ({shortcut}) can always open the assistant.',
+    entries: {
+      sidebar: 'Sidebar',
+      launcher: 'Page edge',
+      palette: 'Command palette only'
+    },
+    layoutLabel: 'Layout',
+    layoutDescription: 'Docked narrows the page beside it; floating hovers over it. Narrow windows always float.',
+    layouts: {
+      docked: 'Docked',
+      floating: 'Floating'
+    },
+    workspaceGroup: 'Workspace',
+    adminOnly: 'Admins only',
+    nameLabel: 'Assistant name',
+    nameDescription: 'The name every member sees. Leave it empty for the default.',
+    ceilingLabel: 'Highest access level',
+    ceilingDescription: 'The highest level members may pick. With "Read only" the assistant changes nothing in this workspace.',
+    saved: 'Saved',
+    saveFailed: 'Could not save: {message}'
+  },
   storageSpaces: {
     addSource: 'Add source',
     fileStatusTitle: 'File status',
@@ -3191,6 +3222,7 @@ export default {
     description: 'Write knowledge in Markdown with live preview'
   },
   input: {
+    modelFollowDefault: 'Follow default',
     addModel: 'Add Model',
     placeholder: 'Ask a question or describe a task…',
     agentMode: 'Smart Reasoning',
@@ -3215,8 +3247,8 @@ export default {
     notConfigured: 'Not configured',
     sharedAgentModelLabel: 'Model from shared agent',
     noModel: 'No available models',
-    modelAuto: 'Auto',
-    modelAutoHint: 'Uses the current knowledge base\'s chat model, or the system default if it has none',
+    modelAuto: 'Default',
+    modelAutoHint: 'The current knowledge base\'s chat model, or the first available chat model outside a knowledge base or when it has none',
     stopGeneration: 'Stop Generation',
     send: 'Send',
     steerCurrent: 'Supplement current task',
@@ -6642,12 +6674,35 @@ export default {
     videoNotSupported: 'Your browser does not support video playback'
   },
   assistant: {
+    resize: 'Resize assistant',
+    layout: {
+        dock: 'Dock to the side',
+        float: 'Float over the page',
+      },
+    access: {
+        title: 'Access level',
+        capped: 'Not allowed by your workspace admin',
+        levels: {
+        read_only: {
+          label: 'Read only',
+          desc: 'Looks, never changes anything'
+        },
+        confirm: {
+          label: 'Ask first',
+          desc: 'Asks you before every change or deletion'
+        },
+        auto_write: {
+          label: 'Auto',
+          desc: 'Makes recoverable changes directly; still asks before deleting'
+        }
+      }
+    },
     title: 'WeKnora Assistant',
     newConversation: 'New conversation',
     welcomeTitle: 'How can I help?',
-    welcomeDesc: 'Ask how WeKnora works, or have me check and handle document parsing, knowledge base activity and Wiki issues in your workspace. I ask before anything like a deletion.',
+    welcomeDesc: 'Ask how WeKnora works, or have me check and handle document parsing, knowledge base activity and Wiki issues in your workspace. Whether I ask before a change depends on the access level below the input box.',
     startFailed: 'Failed to start the assistant. Please try again.',
-    askAboutDocument: 'Ask WeKnora Assistant',
+    askAboutDocument: 'Ask {name}',
     context: {
       currentPage: 'Current page',
       detach: 'Don\'t include the current page',
@@ -6699,7 +6754,7 @@ export default {
       organizations: 'Open shared spaces',
       settings: 'Open settings',
       productTour: 'Product tour',
-      assistant: 'Open WeKnora Assistant'
+      assistant: 'Open {name}'
     },
     empty: {
       noResults: 'No matches found',
