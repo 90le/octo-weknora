@@ -2,10 +2,6 @@ package service
 
 import (
 	"context"
-	"strings"
-
-	"github.com/Tencent/WeKnora/internal/logger"
-	"github.com/Tencent/WeKnora/internal/models/vlm"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -80,66 +76,25 @@ func selectImageActionRounds(p *types.ImageMultimodalPayload) []ActionRound {
 	return rounds
 }
 
-// executeActionRound runs one dispatch step. Observation and caption are
-// physically merged into a single VLM call (the describe round); a caption-only
-// round (caption+OCR mode) uses the plain caption prompt; an OCR-only round uses
-// prompt. The transport here is the direct vlmModel.Predict shim — PR-E will
-// route it through a VLM request manager without touching this dispatch logic.
-//
-// imgBytes is a pointer because page straightening rewrites the bytes the later
-// rounds read. Every other action only reads them.
-func (s *ImageMultimodalService) executeActionRound(
-	ctx context.Context,
-	payload *types.ImageMultimodalPayload,
-	model vlm.VLM,
-	imgBytes *[]byte,
-	vlmCfg types.VLMConfig,
-	imageInfo *types.ImageInfo,
-	out types.JSONMap,
-	round ActionRound,
-) {
-	if round.Contains(types.ActionPreprocess) {
-		s.runImagePreprocess(ctx, imgBytes, out)
+// prepareImagePipeline maps tasks queued before the registry existed, then
+// runs Octo's optional geometry step on the in-memory copy. The gallery,
+// digest and vector continue to use the stored image.
+func (s *ImageMultimodalService) prepareImagePipeline(ctx context.Context, r *runContext) {
+	p := *r.payload
+	smart := r.pipelineID == string(types.ImagePipelineSmartOCR)
+	if p.ImagePipelineID == "" && r.params == nil && (p.EnableCaption || p.EnableOCR) {
+		if smart {
+			r.params = map[string]any{smartFieldKeyCaptureCaption: p.EnableCaption, smartFieldKeyAllowOCR: p.EnableOCR}
+		} else {
+			r.params = map[string]any{captionFieldKeyEnableCaption: p.EnableCaption, captionFieldKeyEnableOCR: p.EnableOCR}
+		}
+	}
+	if !p.PreprocessMode.Enabled() {
 		return
 	}
-	if round.Contains(types.ActionObservation) {
-		raw, capErr := model.Predict(ctx, [][]byte{*imgBytes}, buildImageAttrsPrompt(ctx, vlmCfg))
-		if capErr != nil {
-			logger.Warnf(ctx, "[ImageMultimodal] Describe and observe failed for %s: %v", payload.ImageURL, capErr)
-			out["caption_error"] = capErr.Error()
-			return
-		}
-		obs, ok := types.ParseImageAttrsResponse(raw)
-		applyImageObservation(imageInfo, obs.Attrs, obs.Description, out, payload.EnableCaption)
-		if !obs.Observed {
-			// The model ignored the attribute protocol — a user custom
-			// instruction may have derailed the format, or it answered in prose.
-			// Nothing is invented to fill the gap: the attribute table stays
-			// empty and the OCR policy falls back to its conservative
-			// OnUnobserved clause. Flag it so the trace shows the observation
-			// did not actually happen, instead of the empty table being read as
-			// a confident "nothing to see here".
-			out["observation_failed"] = true
-		}
-		if !ok {
-			out["caption_missing"] = true
-		}
-		return
-	}
-	if round.Contains(types.ActionCaption) {
-		raw, capErr := model.Predict(ctx, [][]byte{*imgBytes}, buildVLMCaptionPrompt(ctx, vlmCfg))
-		if capErr != nil {
-			out["caption_error"] = capErr.Error()
-			return
-		}
-		if text := strings.TrimSpace(raw); text != "" {
-			imageInfo.Caption = text
-			out["caption_chars"] = len([]rune(text))
-			out["caption_preview"] = previewText(text, 200)
-		}
-		return
-	}
-	if round.Contains(types.ActionOCR) {
-		s.runImageOCR(ctx, payload, model, *imgBytes, imageInfo, out, vlmCfg)
+	p.ImageAttrsEnabled = smart
+	p.EnableOCR = r.BoolParam(captionFieldKeyEnableOCR)
+	if rounds := selectImageActionRounds(&p); len(rounds) > 0 && rounds[0].Contains(types.ActionPreprocess) {
+		s.runImagePreprocess(ctx, &r.imageBytes, r.out)
 	}
 }
