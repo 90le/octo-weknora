@@ -712,6 +712,7 @@ watch([composerElement, scrollContainer], ([element, scroller], _, onCleanup) =>
     onCleanup(() => observer.disconnect())
 }, { flush: 'post' })
 const userHasScrolledUp = ref(false)
+provide('chatReadingHistory', userHasScrolledUp);
 const SCROLL_BOTTOM_THRESHOLD = 80
 
 const isNearBottom = () => {
