@@ -6969,11 +6969,12 @@ export default {
   },
   agentStream: {
     collaboration: {
+      updates: '{count} updates',
       tabs: 'Task tabs',
       mainConversation: 'Main chat',
       recentProgress: 'Recent progress',
       waitFailed: 'Could not wait for task updates',
-      assignment: 'View assignment',
+      assignment: 'Task brief',
       "title": "Tasks",
       "unnamed": "Unnamed task",
       "waiting": "Waiting for task updates…",
@@ -7325,6 +7326,7 @@ export default {
       skipFailed: 'Failed to skip. Please try again.'
     },
     tools: {
+      viewPage: 'View page',
       spawn_agent: 'Start agent',
       list_agents: 'List agents',
       send_message: 'Send message',

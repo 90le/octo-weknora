@@ -6969,11 +6969,12 @@ export default {
   },
   agentStream: {
     collaboration: {
+      updates: '更新 {count} 件',
       tabs: 'タスクタブ',
       mainConversation: 'メインチャット',
       recentProgress: '最近の進捗',
       waitFailed: 'タスク更新の待機に失敗しました',
-      assignment: '担当内容を表示',
+      assignment: 'タスク内容',
       "title": "サブタスク",
       "unnamed": "無名のタスク",
       "waiting": "タスクの更新を待機中…",
@@ -7325,6 +7326,7 @@ export default {
       skipFailed: 'スキップに失敗しました。再試行してください。'
     },
     tools: {
+      viewPage: 'ページを確認',
       spawn_agent: 'エージェントを起動',
       list_agents: 'エージェント一覧',
       send_message: 'メッセージを送信',
