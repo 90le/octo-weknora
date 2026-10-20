@@ -227,6 +227,7 @@ func (r *tenantSandboxResolver) Resolve(
 			IMDiskVerifier:  r.deps.IMDiskVerifier,
 			SkipHealthProbe: true,
 			ConfigID:        configID,
+			ConfigTenantID:  tenantID,
 			Bootstrapper:    bootstrapper,
 			Allocations:     r.deps.Allocations,
 			Admission:       r.deps.Admission,
