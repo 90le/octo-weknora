@@ -32,5 +32,3 @@ export function earlierStepKeys(
     .map(row => row.key)
   return keys.length >= minFolded ? keys : []
 }
-
-/** Compact adjacent visible updates without crossing tools, prompts or answers. */
