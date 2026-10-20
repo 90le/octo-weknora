@@ -39,6 +39,9 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	// role: they may then touch builtin models only. Background work that
 	// mutates a model must keep that restriction.
 	SystemAdminBuiltinOnlyContextKey: true,
+	// How the principal was authenticated. Background work that creates a
+	// session (SSE clone) must stamp the same source the request had.
+	PrincipalAuthSourceContextKey: true,
 	// TenantRoleContextKey: the caller's resolved role in the active tenant
 	// (PR 2 #1303). Must survive for the same reason as TenantIDContextKey —
 	// any handler that does `ctx := logger.CloneContext(c.Request.Context())`
