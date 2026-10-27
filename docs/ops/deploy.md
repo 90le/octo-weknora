@@ -73,6 +73,8 @@ docker build --network=host \
 
 ## 5. Compose 编排模板
 
+可用 `WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_MB` 和 `WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_GB` 设置新空间配额。MB 为正数时优先，各项以系统设置中已保存的值为准。详见[新空间的存储配额](../product/configuration.md#新空间的存储配额)。
+
 `deploy/octo/compose.yaml` 是自包含、全变量驱动的 Octo 编排模板，覆盖实际使用的服务集：`app`、`frontend`、`docreader`、PostgreSQL（ParadeDB）、Redis 7、Milvus standalone（内嵌 etcd）、Neo4j（首次启动下载 APOC Core 需联网，离线环境改用只读挂载 `/plugins` jar）和 Embedding 适配器（`deploy/octo/embedding-adapter.py`）。变量样例见 `deploy/octo/compose.env.example`（仅向宿主机发布 `FRONTEND_PORT`，文件固定在 `app-data` 持久卷）。
 
 模板**不覆盖**：独立沙箱虚拟机（`deploy/octo/sandbox-limit.py` 所在 VM）、独立 Nginx 入口容器、TLS 终止、服务器资料空间私有绑定挂载与生产真实取值。
