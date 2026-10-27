@@ -566,6 +566,16 @@ func (r *wikiPageRepository) List(ctx context.Context, req *types.WikiPageListRe
 	// folder path and folder names are authoritative). Postgres needs an explicit
 	// jsonb cast for array equality; SQLite stores JSON as TEXT and compares
 	// directly.
+	if req.SourceRef != "" {
+		predicate, args, err := r.wikiSourceRefsMatchPredicate([]string{req.SourceRef})
+		if err != nil {
+			return nil, 0, err
+		}
+		if predicate == "" {
+			return nil, 0, nil
+		}
+		query = query.Where(predicate, args...)
+	}
 	if req.FolderID != nil {
 		query = query.Where("folder_id = ?", *req.FolderID)
 	}
