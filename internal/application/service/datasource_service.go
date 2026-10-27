@@ -1242,7 +1242,13 @@ func (s *DataSourceService) ingestFetchedItem(
 			logger.Warnf(ctx, "item %q (external_id=%s) fetch failed: %s", item.Title, item.ExternalID, errMsg)
 			result.Failed++
 			failure := fetchFailureSyncError(item, errMsg)
-			recordSyncError(result, failure)
+			// Only a trusted connector signal can advance a cursor. A free-form
+			// error_reason_code in remote metadata must not grant that privilege.
+			if item.DownloadTooLarge && failure.Code == "dingtalk_document_too_large" {
+				recordDeterministicSyncError(result, failure)
+			} else {
+				recordSyncError(result, failure)
+			}
 			return failure.Code, nil
 		} else {
 			logger.Infof(ctx, "skipping item %q (external_id=%s): no content or URL", item.Title, item.ExternalID)

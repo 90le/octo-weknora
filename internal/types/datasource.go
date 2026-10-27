@@ -363,6 +363,9 @@ type Resource struct {
 
 // FetchedItem represents a single document/content item fetched from external source
 type FetchedItem struct {
+	// DownloadTooLarge marks a connector-enforced, non-retryable size limit.
+	DownloadTooLarge bool `json:"-"`
+
 	// Unique ID in the external system
 	ExternalID string `json:"external_id"`
 

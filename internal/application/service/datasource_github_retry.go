@@ -89,8 +89,9 @@ func githubDeferredRetryNotBefore(sourceType string, cause error) *time.Time {
 // it will never accept this item. Every other failure keeps the cursor where it
 // is so the next run retries the item.
 var permanentSyncFailureCodes = map[string]bool{
-	"unsupported_file_type":  true,
-	"duplicate_other_source": true,
+	"dingtalk_document_too_large": true,
+	"unsupported_file_type":       true,
+	"duplicate_other_source":      true,
 }
 
 // hasRetryableSyncFailures reports whether the run failed on at least one item
