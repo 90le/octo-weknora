@@ -74,6 +74,7 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | Octo 与其他 IM | `internal/im/`、`internal/im/octo/`、`internal/octointegration/`、`internal/octobusiness/` |
 | 配置、持久化与迁移 | `config/`、`internal/config/`、`internal/database/`、`migrations/` |
 | 解析服务 | `docreader/`、`third_party/anydoc-go/`、`internal/infrastructure/docparser/`；不能仅凭 HTTP 健康断言所有格式都能解析 |
+| 解析器构建信息 | 设置页通过 `/system/info` 读取后端在一秒内从当前 gRPC 解析器取得的构建版本和提交号。服务不可用或不支持 `GetInfo` 时其余状态仍可查看 |
 | 对外能力 | `mcp-server/`、`internal/mcp/`、`internal/mcpserver/`、`cli/`、`client/` |
 | 测试与 CI | 邻近的 `*_test.go`、`*.test.ts`、`*.test.mjs`，以及 `tests/`、`scripts/`、`.github/workflows/` |
 

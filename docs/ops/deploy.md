@@ -46,6 +46,8 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 ```sh
 docker build --network=host \
   --build-arg APT_MIRROR=<Debian 镜像源> \
+  --build-arg VERSION_ARG="$(tr -d '[:space:]' < VERSION)" \
+  --build-arg COMMIT_ID_ARG="$revision" \
   -f docker/Dockerfile.docreader \
   -t "local/octo-weknora-docreader:${branch}-${short}" .
 ```
