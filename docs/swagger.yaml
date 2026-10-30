@@ -22071,6 +22071,49 @@ paths:
       summary: 继续流式响应
       tags:
       - 问答
+  /sessions/transcriptions:
+    post:
+      consumes:
+      - multipart/form-data
+      description: 使用当前智能体配置的 ASR 模型将一段录音转写为文本，用于填充对话输入框。智能体需开启音频上传并选择 ASR 模型。
+      parameters:
+      - description: 录音文件（推荐 16kHz 单声道 WAV）
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: 智能体ID
+        in: formData
+        name: agent_id
+        required: true
+        type: string
+      - description: 共享智能体所属空间ID
+        in: formData
+        name: agent_source_tenant_id
+        type: string
+      - description: 界面语言（如 zh-CN、ja-JP）；取主语言（zh、ja）作为识别语言提示
+        in: formData
+        name: locale
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 'data: VoiceTranscriptionResponse'
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: 智能体未启用语音识别或文件无效
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 语音输入转写
+      tags:
+      - 会话
   /shared-agents:
     get:
       description: 返回所有共享给当前用户所在组织的智能体
