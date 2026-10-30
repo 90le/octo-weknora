@@ -58,6 +58,8 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 
 文档预览由 `frontend/src/components/document-preview.vue` 组合 Markdown 渲染、图片解析与来源定位。相对路径图片经知识库文件接口读取，仓库链接在图片替换前后均通过 `repositoryLinks.ts` 解析到原提交。Markdown 图表复用隔离的 Mermaid 文件渲染器，保留原始文本供引用定位。PDF 资源由 Vite 构建插件从已安装的 PDF.js 复制，预览按前端基础路径加载。
 
+Wiki 页面读写与后台自动生成分别判定。旧知识库未设置 `wiki_config.auto_generate` 时保持原来的自动生成行为，显式关闭后禁止自动生成和从任务台启动生成。
+
 系统管理员的资料进度查询与 Wiki 启动共用现有运行队列依赖。单份资料以知识库和文档为范围领取待办，普通批次仍使用知识库级并发上限。Lite 模式在延迟和重试期间按队列保留任务 ID。
 
 ## 改动去哪里找

@@ -529,6 +529,9 @@ func (g WikiExtractionGranularity) Normalize() WikiExtractionGranularity {
 // Whether the wiki feature is turned on is controlled by IndexingStrategy.WikiEnabled;
 // this struct only carries wiki-specific tunables.
 type WikiConfig struct {
+	// AutoGenerate disables background Wiki generation when false. Omitted means true.
+	// Manual page APIs and Wiki retrieval remain available while Wiki is enabled.
+	AutoGenerate *bool `yaml:"auto_generate,omitempty" json:"auto_generate,omitempty" default:"true" extensions:"x-agent=wiki_auto_generate"` //nolint:lll // Keep the schema and agent annotations on the Wiki setting.
 	// SynthesisModelID is the LLM model ID used for wiki page generation and updates
 	SynthesisModelID string `yaml:"synthesis_model_id" json:"synthesis_model_id"`
 	// MaxPagesPerIngest limits pages created/updated per ingest operation (0 = no limit)
@@ -580,6 +583,12 @@ type WikiConfig struct {
 	// this knob trades a single KB's peak throughput for cross-KB fairness.
 	// Set it >= the wiki pool size to effectively disable the cap.
 	IngestMaxInflight int `yaml:"ingest_max_inflight" json:"ingest_max_inflight,omitempty"`
+}
+
+// IsAutoGenerateEnabled preserves automatic generation for configurations saved
+// before the switch existed.
+func (c *WikiConfig) IsAutoGenerateEnabled() bool {
+	return c == nil || c.AutoGenerate == nil || *c.AutoGenerate
 }
 
 // IngestBatchSizeOrDefault returns IngestBatchSize when set (> 0),
