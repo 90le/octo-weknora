@@ -11,6 +11,13 @@ go.sum text eol=lf
 licenses/sources/modules.tsv text eol=lf
 cli/acceptance/testdata/**/*.json text eol=lf
 
+# swag regenerates these as LF and docs/swagger_contract_test.go compares them
+# byte-for-byte, so a CRLF checkout fails the test. Porting upstream commits
+# touches them constantly, which is enough to trip core.autocrlf.
+docs/swagger.json text eol=lf
+docs/swagger.yaml text eol=lf
+docs/docs.go text eol=lf
+
 # The hooks run straight from the working tree (core.hooksPath), and two of
 # them have no extension, so *.sh above does not cover them. A CRLF checkout
 # makes Git Bash fail to execute them.
