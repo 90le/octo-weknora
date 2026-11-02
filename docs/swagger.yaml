@@ -8099,6 +8099,7 @@ definitions:
     - bocha
     - serply
     - deepseek
+    - searchapi
     type: string
     x-enum-varnames:
     - WebSearchProviderTypeBrave
@@ -8116,6 +8117,7 @@ definitions:
     - WebSearchProviderTypeBocha
     - WebSearchProviderTypeSerply
     - WebSearchProviderTypeDeepSeek
+    - WebSearchProviderTypeSearchAPI
   github_com_Tencent_WeKnora_internal_types.WebSearchProviderTypeInfo:
     properties:
       config_fields:
