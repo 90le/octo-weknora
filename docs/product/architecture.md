@@ -50,6 +50,8 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 
 新增迁移接着当前最大号往下编，PostgreSQL 与 SQLite 成对添加。与上游新版本的关系见 [开发流程](../workflow/development.md)。
 
+模型厂商通过 `internal/models/providers/` 注册。Runcrate 的对话、向量与视觉模型复用 OpenAI 兼容协议，推理强度和向量维度的兼容配置由该提供方声明。
+
 ## 几条重要链路
 
 下面是定位问题的线索，不是完整调用图。改行为之前以源码和测试为准。
