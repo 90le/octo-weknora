@@ -324,6 +324,10 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		exitStatus = "invalid_payload"
 		return fmt.Errorf("wiki ingest: unmarshal payload: %w", err)
 	}
+	if !validWikiStartKnowledgeID(payload.KnowledgeID) {
+		exitStatus = "invalid_payload"
+		return errors.New("wiki ingest: invalid selected knowledge ID")
+	}
 
 	defer func() {
 		if p := recover(); p != nil {
@@ -450,11 +454,23 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	defer releaseSlot()
 
 	// Standard mode claims rows (marks claimed_at, disjoint across concurrent
-	// batches); Lite mode peeks under its in-process lock.
+	// batches); ordinary Lite batches peek under their in-process lock.
+	// A selected-document trigger claims that whole dedup key in either mode.
 	var pendingOps []WikiPendingOp
 	var peekedIDs []int64
 	var loadErr error
-	if s.redisClient != nil {
+	if payload.KnowledgeID != "" {
+		claimer, ok := s.pendingRepo.(interfaces.TaskPendingOpsKnowledgeClaimer)
+		if !ok {
+			return errors.New("wiki ingest: selected document claims are unavailable")
+		}
+		rows, err := claimer.ClaimKnowledge(ctx, wikiTaskType, wikiTaskScope, payload.KnowledgeBaseID,
+			payload.KnowledgeID, time.Now().Add(-wikiClaimStaleAfter))
+		loadErr = err
+		if err == nil {
+			pendingOps, peekedIDs = s.decodePendingRows(ctx, rows)
+		}
+	} else if s.redisClient != nil {
 		pendingOps, peekedIDs, loadErr = s.claimPendingList(ctx, payload.KnowledgeBaseID, batchSize)
 	} else {
 		pendingOps, peekedIDs, loadErr = s.peekPendingList(ctx, payload.KnowledgeBaseID, batchSize)
@@ -468,7 +484,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		return fmt.Errorf("wiki ingest: load pending list: %w", loadErr)
 	}
 	pendingOpsCount = len(pendingOps)
-	if len(pendingOps) == 0 && s.redisClient != nil {
+	if len(pendingOps) == 0 && payload.KnowledgeID == "" && s.redisClient != nil {
 		// We currently hold 1 inflight slot (reserved above). If activeInflightSlots
 		// returns 1, no other concurrent worker is running a batch for this KB;
 		// any claimed_at older than wikiOrphanClaimStaleAfter (2m > 90s inflight TTL)
@@ -525,8 +541,9 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 
 	// Lite holds the KB lock already. Persist the state of manually retried
 	// rows so progress survives the cleanup of the original parse spans.
+	// Explicit selections claim the whole key even in Lite mode.
 	claimedIDs := peekedIDs
-	if s.redisClient == nil {
+	if s.redisClient == nil && payload.KnowledgeID == "" {
 		claimedIDs = nil
 		if marker, ok := s.pendingRepo.(interfaces.TaskPendingOpsProcessingMarker); ok {
 			for _, op := range pendingOps {
@@ -1112,6 +1129,9 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		logger.Warnf(ctx, "wiki ingest: KB %s hit upstream rate limiting, backing off follow-up to %s", payload.KnowledgeBaseID, followUpDelay)
 	}
 	followCtx, followCancel := wikiIngestCleanupContext(ctx)
+	// Follow-up fan-out returns to the ordinary backlog after this selected
+	// document has settled; it must not keep re-arming the consumed key.
+	payload.KnowledgeID = ""
 	followUpScheduled = s.scheduleFollowUp(followCtx, payload, followUpDelay, batchSize, maxInflight, rateLimited)
 	followCancel()
 	return nil

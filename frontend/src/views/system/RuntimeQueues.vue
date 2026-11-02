@@ -31,6 +31,13 @@
       </div>
     </header>
 
+    <t-tabs v-model="activeView">
+      <t-tab-panel value="queues" :label="t('documentProgress.queueView')" />
+      <t-tab-panel value="documents" :label="t('documentProgress.title')" />
+    </t-tabs>
+    <DocumentProgress v-if="activeView === 'documents'" :refresh-token="updatedAt" />
+
+    <template v-if="activeView === 'queues'">
     <section class="rq-supplement" :aria-label="runtimeText.title">
       <div class="rq-supplement-grid">
         <div>
@@ -578,6 +585,7 @@
         </div>
       </section>
     </SettingDrawer>
+    </template>
   </div>
 </template>
 
@@ -586,6 +594,7 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
+import DocumentProgress from './DocumentProgress.vue'
 import { mergeRuntimeTaskPage } from './runtimeTaskPagination'
 import { runtimeStatusMessages } from './runtimeStatusMessages'
 import { useAuthStore } from '@/stores/auth'
@@ -676,6 +685,7 @@ const loadedOnce = ref(false)
 const error = ref('')
 const autoRefresh = ref(true)
 const updatedAt = ref('')
+const activeView = ref('queues')
 const taskDrawerVisible = ref(false)
 const taskQueue = ref<QueueStat | null>(null)
 const taskState = ref<RuntimeTaskState>('archived')
