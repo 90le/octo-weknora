@@ -211,9 +211,10 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		return fmt.Errorf("final answer synthesis returned no visible content")
 	}
 	_, tail := splitter.Flush()
+	truncated := isLengthFinishReason(llmResult.FinishReason)
 	_ = e.eventBus.Emit(ctx, event.Event{
 		ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
-		Data: event.AgentFinalAnswerData{Content: terminalContent + tail, Done: true},
+		Data: event.AgentFinalAnswerData{Content: terminalContent + tail, Done: true, Truncated: truncated},
 	})
 
 	logger.Infof(ctx, "[Agent][FinalAnswer] Final answer generated: %d characters", len(fullAnswer))
@@ -221,6 +222,14 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		"session_id": sessionID,
 		"answer_len": len(fullAnswer),
 	})
+	// History is rebuilt from steps, not live answer events. Record a partial
+	// synthesis so reloads retain the cap.
+	if truncated {
+		state.RoundSteps = append(state.RoundSteps, types.AgentStep{
+			Iteration: state.CurrentRound,
+			Thought:   fullAnswer, Truncated: true, Timestamp: time.Now(),
+		})
+	}
 	state.FinalAnswer = fullAnswer
 	return nil
 }
