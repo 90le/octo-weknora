@@ -106,23 +106,33 @@
             <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled" class="form-item">
               <label class="form-label">{{ $t('knowledgeEditor.wiki.contentInstructionsLabel') }}</label>
               <p class="form-tip">{{ $t('knowledgeEditor.wiki.contentInstructionsTip') }}</p>
-              <t-textarea
-                v-model="formData.wikiConfig.contentInstructions"
-                :placeholder="$t('knowledgeEditor.wiki.contentInstructionsPlaceholder')"
-                :maxlength="4000"
-                :autosize="{ minRows: 3, maxRows: 8 }"
-              />
+              <div class="wiki-instructions-input">
+                <t-textarea
+                  v-model="formData.wikiConfig.contentInstructions"
+                  :placeholder="$t('knowledgeEditor.wiki.contentInstructionsPlaceholder')"
+                  :maxlength="4000"
+                  :autosize="{ minRows: 3, maxRows: 8 }"
+                />
+                <div class="wiki-instructions-footer">
+                  <span class="wiki-instructions-counter">{{ formData.wikiConfig.contentInstructions.length }}/4000</span>
+                </div>
+              </div>
             </div>
 
             <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled" class="form-item">
               <label class="form-label">{{ $t('knowledgeEditor.wiki.extractionInstructionsLabel') }}</label>
               <p class="form-tip">{{ $t('knowledgeEditor.wiki.extractionInstructionsTip') }}</p>
-              <t-textarea
-                v-model="formData.wikiConfig.extractionInstructions"
-                :placeholder="$t('knowledgeEditor.wiki.extractionInstructionsPlaceholder')"
-                :maxlength="4000"
-                :autosize="{ minRows: 3, maxRows: 8 }"
-              />
+              <div class="wiki-instructions-input">
+                <t-textarea
+                  v-model="formData.wikiConfig.extractionInstructions"
+                  :placeholder="$t('knowledgeEditor.wiki.extractionInstructionsPlaceholder')"
+                  :maxlength="4000"
+                  :autosize="{ minRows: 3, maxRows: 8 }"
+                />
+                <div class="wiki-instructions-footer">
+                  <span class="wiki-instructions-counter">{{ formData.wikiConfig.extractionInstructions.length }}/4000</span>
+                </div>
+              </div>
             </div>
 
             <div class="form-item" data-guide="kb-create-name">
@@ -1925,6 +1935,30 @@ watch(() => chatResources.allModels, (list) => {
 </script>
 
 <style scoped lang="less">
+// Wiki 生成要求 / 提取重点：按钮与字数计数放在输入框下方一行（左按钮右计数），
+// 不再悬浮在框内，避免 .t-textarea__info_wrapper（字数统计条）撑高容器导致按钮压边框。
+// 隐藏 TDesign 内置计数条（输入截断限制 maxlength 仍生效），自建 footer 展示计数。
+.wiki-instructions-input {
+  :deep(.t-textarea__info_wrapper) {
+    display: none;
+  }
+
+  .wiki-instructions-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 24px;
+    margin-top: 2px;
+  }
+
+  .wiki-instructions-counter {
+    font-size: var(--app-text-xs);
+    line-height: 1;
+    color: var(--td-text-color-placeholder);
+    user-select: none;
+  }
+}
+
 // 图片属性面板（可观察属性 / OCR 触发条件 / 观察失败兜底）
 // 文案全部来自后端属性注册表（人话名 + 每个取值的含义），前端只做翻译覆盖，
 // 因此新增属性无需改这里。铺在所在设置区里、不套独立底色块（与整体风格一致）。
