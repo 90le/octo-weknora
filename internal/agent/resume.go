@@ -64,10 +64,16 @@ func (e *AgentEngine) Resume(
 		}
 		return nil
 	}
+	appendBackground := func(step types.AgentStep) {
+		for _, injection := range step.BackgroundInjections {
+			messages = append(messages, chat.Message{Role: "user", Content: injection.Content})
+		}
+	}
 	for _, step := range state.RoundSteps {
 		if err := appendUsers(step); err != nil {
 			return nil, err
 		}
+		appendBackground(step)
 		recordAnswerEvidenceFromStep(ctx, step)
 		messages = e.appendToolResults(messages, step)
 		messages = e.appendToolImages(ctx, messages, step)
@@ -75,6 +81,7 @@ func (e *AgentEngine) Resume(
 	if err := appendUsers(p.Step); err != nil {
 		return nil, err
 	}
+	appendBackground(p.Step)
 	if e.toolRegistry != nil {
 		e.toolRegistry.RememberMCPHistory(messages)
 		// These calls were issued before suspension, including the first call
