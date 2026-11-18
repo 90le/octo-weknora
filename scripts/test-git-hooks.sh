@@ -9,6 +9,7 @@ mkdir -p "$fixture/scripts/git-hooks" "$fixture/bin"
 cp "$repo_root/scripts/git-hooks/common.sh" "$fixture/scripts/git-hooks/"
 export HOOK_TEST_LOG="$fixture/go.log"
 export LOG_FORMAT="developer-custom-template"
+export WEKNORA_LOG_FORMAT="developer-custom-template"
 cat > "$fixture/bin/go" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -19,7 +20,7 @@ case "$1" in
     printf '%s\n' example/internal/agent/tools example/internal/application/service example/docreader/proto
     ;;
   vet|test)
-    if [[ "$1" == test && -n "${LOG_FORMAT:-}" ]]; then
+    if [[ "$1" == test && ( -n "${LOG_FORMAT:-}" || -n "${WEKNORA_LOG_FORMAT:-}" ) ]]; then
       echo "App tests inherited the developer log template" >&2
       exit 1
     fi
@@ -117,5 +118,28 @@ diff -u "$fixture/guards-expected.log" "$HOOK_TEST_PY_LOG"
 PATH="$fixture/empty-path" run_repo_checks > "$fixture/skip.log" 2>&1
 grep -q 'skip docs and identity checks' "$fixture/skip.log"
 test ! -s "$HOOK_TEST_PY_LOG"
+
+mkdir -p "$fixture/client"
+cat > "$fixture/client/sample.go" <<'EOF'
+package client
+
+type Sample struct {
+	ID string
+}
+EOF
+: > "$HOOK_TEST_LOG"
+bash -c 'source "$1"; run_client_checks' bash "$fixture/scripts/git-hooks/common.sh" > /dev/null
+cat > "$fixture/client-expected.log" <<'EOF'
+vet ./...
+test -race -count=1 ./...
+EOF
+diff -u "$fixture/client-expected.log" "$HOOK_TEST_LOG"
+
+printf 'package client\ntype Bad struct{   ID string }\n' > "$fixture/client/bad.go"
+: > "$HOOK_TEST_LOG"
+if bash -c 'source "$1"; run_client_checks' bash "$fixture/scripts/git-hooks/common.sh" > "$fixture/client-fail.log" 2>&1; then
+  echo "run_client_checks accepted unformatted client Go code" >&2
+  exit 1
+fi
 
 echo 'Git hook coverage checks passed'
