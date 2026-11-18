@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { getSyncLogs, type SyncLog, type SyncItemError } from '@/api/datasource'
+import { getSyncLogs, type SyncLog, type SyncItemError, type SyncDeletedItem } from '@/api/datasource'
 
 const props = defineProps<{
   dataSourceId: string
@@ -175,6 +175,21 @@ function distinctRunError(log: SyncLog): string {
   return msg
 }
 
+function deletedItems(log: SyncLog): SyncDeletedItem[] {
+  return (log.result?.deleted_items || []).slice(0, FAILED_ITEMS_CAP)
+}
+
+function deletedItemsCount(log: SyncLog): number {
+  return Math.max(log.items_deleted || 0, deletedItems(log).length)
+}
+
+function formatDeletedItem(item: SyncDeletedItem): string {
+  const title = (item.title || '').trim()
+  const id = (item.external_id || item.source_resource_id || '').trim()
+  if (title && id && title !== id) return `${title} (${id})`
+  return title || id
+}
+
 // Render one failure sample. The backend sends a stable i18n `code` (+ params)
 // so the reason is localised to the viewer's language; `message` is the fallback
 // for old logs / codes this client doesn't know. The document title is kept
@@ -330,6 +345,24 @@ const groupedLogs = computed(() => {
                 </div>
                 <div v-if="log.items_failed > 0" class="tl-error">
                   {{ t('datasource.logDetail.docsFailedSummary', { n: log.items_failed }) }}
+                </div>
+
+                <!-- Per-item source deletions: which documents were deleted upstream. -->
+                <div v-if="deletedItems(log).length" class="tl-deleted">
+                  <div class="tl-deleted-title">
+                    {{ t('datasource.logDetail.deletedItems') }} ({{ deletedItemsCount(log) }})
+                  </div>
+                  <div
+                    v-for="(item, i) in deletedItems(log)"
+                    :key="i"
+                    class="tl-deleted-item"
+                    :title="formatDeletedItem(item)"
+                  >
+                    {{ formatDeletedItem(item) }}
+                  </div>
+                  <div v-if="deletedItemsCount(log) > deletedItems(log).length" class="tl-deleted-more">
+                    {{ t('datasource.logDetail.deletedItemsMore', { n: (deletedItemsCount(log) - deletedItems(log).length) }) }}
+                  </div>
                 </div>
 
                 <!-- Per-item failures: which documents failed and why.
@@ -618,22 +651,29 @@ const groupedLogs = computed(() => {
   word-break: break-word;
 }
 
-/* --- Per-item failure list --- */
-.tl-failed {
+/* --- Per-item failure / deletion lists --- */
+.tl-failed,
+.tl-deleted {
   margin-top: 8px;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.tl-failed-title {
+.tl-failed-title,
+.tl-deleted-title {
   font-size: var(--app-text-xs);
   font-weight: 600;
   color: var(--td-error-color);
   margin-bottom: 2px;
 }
 
-.tl-failed-item {
+.tl-deleted-title {
+  color: var(--td-warning-color);
+}
+
+.tl-failed-item,
+.tl-deleted-item {
   font-size: var(--app-text-xs);
   line-height: 1.5;
   color: var(--td-text-color-secondary);
@@ -645,7 +685,12 @@ const groupedLogs = computed(() => {
   white-space: nowrap;
 }
 
-.tl-failed-more {
+.tl-deleted-item {
+  border-left-color: var(--td-warning-color-3);
+}
+
+.tl-failed-more,
+.tl-deleted-more {
   font-size: var(--app-text-xs);
   color: var(--td-text-color-placeholder);
   padding: 2px 8px;

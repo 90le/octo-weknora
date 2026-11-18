@@ -7928,6 +7928,8 @@ export default {
     logDetail: {
       startTime: '開始',
       endTime: '終了',
+      deletedItemsMore: '他{n}件の削除されたドキュメントは表示されていません',
+    resourceUnavailable: '削除済みまたは利用不可',
       failedItems: '失敗したドキュメント',
       failedItemsMore: '他{n}件の失敗したドキュメントは表示されていません',
       docsFailedSummary: '{n}件のドキュメントの同期に失敗しました'
@@ -8080,6 +8082,7 @@ export default {
     schedule6h: '6時間ごと',
     schedule12h: '12時間ごと',
     schedule24h: '毎日',
+      deletedItems: '同期元で削除済み',
     scheduleHuman: {
       '30min': '30分ごと',
       '1h': '1時間ごと',

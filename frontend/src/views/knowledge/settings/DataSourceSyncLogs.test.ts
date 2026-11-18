@@ -23,6 +23,98 @@ const flush = async () => {
   await nextTick()
 }
 
+test('DataSourceSyncLogs surfaces deleted_items with titles and external IDs across sync rounds', async () => {
+  const logs = [
+    {
+      id: 'log-round-3',
+      data_source_id: 'ds-feishu',
+      status: 'success',
+      started_at: '2026-11-18T09:05:00Z',
+      finished_at: '2026-11-18T09:05:02Z',
+      items_total: 1,
+      items_created: 0,
+      items_updated: 0,
+      items_deleted: 0,
+      items_skipped: 1,
+      items_failed: 0,
+      error_message: '',
+      result: {
+        deleted_items: [{
+          external_id: 'Ut8Gw3GsbiNIAnkNp2kcaZTpnAe',
+          source_resource_id: '7701598185524874545:Ut8Gw3GsbiNIAnkNp2kcaZTpnAe',
+          title: '文档 A',
+        }],
+      },
+    },
+    {
+      id: 'log-round-2',
+      data_source_id: 'ds-feishu',
+      status: 'success',
+      started_at: '2026-11-18T09:00:00Z',
+      finished_at: '2026-11-18T09:00:03Z',
+      items_total: 2,
+      items_created: 0,
+      items_updated: 1,
+      items_deleted: 1,
+      items_skipped: 0,
+      items_failed: 0,
+      error_message: '',
+      result: {
+        deleted_items: [{
+          external_id: 'Ut8Gw3GsbiNIAnkNp2kcaZTpnAe',
+          source_resource_id: '7701598185524874545:Ut8Gw3GsbiNIAnkNp2kcaZTpnAe',
+          title: '',
+        }],
+      },
+    },
+  ]
+
+  const props = reactive({ visible: false, dataSourceId: 'ds-feishu', dataSourceName: '飞书知识库' })
+  const exports: any = {}
+  runInNewContext(compiled, {
+    exports,
+    require(name: string) {
+      if (name === 'vue') return require('vue')
+      if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
+      if (name === '@/api/datasource') return { async getSyncLogs() { return { data: logs } } }
+      return { default: {} }
+    },
+    Date, Math, JSON,
+  })
+  const component = exports.default
+  component.render = () => null
+  const renderer = createRenderer<any, any>({
+    createElement: () => ({}), createText: () => ({}), createComment: () => ({}),
+    insert() {}, remove() {}, setElementText() {}, setText() {}, patchProp() {},
+    parentNode: () => null, nextSibling: () => null,
+  })
+  const instance = ref<any>()
+  const app = renderer.createApp({ render: () => h(component, { ...props, ref: instance }) })
+  app.mount({})
+  try {
+    props.visible = true
+    await flush()
+    const vm = instance.value
+    assert.equal(vm.logs.length, 2)
+
+    // Round 3 (items_deleted=0, items_skipped=1, deleted_items has title):
+    assert.equal(vm.deletedItemsCount(vm.logs[0]), 1)
+    assert.equal(
+      vm.formatDeletedItem(vm.deletedItems(vm.logs[0])[0]),
+      '文档 A (Ut8Gw3GsbiNIAnkNp2kcaZTpnAe)',
+    )
+
+    // Round 2 fallback when title is empty: falls back cleanly to external_id.
+    assert.equal(vm.deletedItemsCount(vm.logs[1]), 1)
+    assert.equal(
+      vm.formatDeletedItem(vm.deletedItems(vm.logs[1])[0]),
+      'Ut8Gw3GsbiNIAnkNp2kcaZTpnAe',
+    )
+  } finally {
+    app.unmount()
+  }
+})
+
 test('DataSourceSyncLogs ignores stale reset and pagination responses after switching sources', async () => {
   const pending: {
     dataSourceId: string

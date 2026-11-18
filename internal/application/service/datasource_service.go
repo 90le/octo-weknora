@@ -1125,6 +1125,59 @@ func recordSyncErrorWithClass(result *types.SyncResult, item types.SyncItemError
 	}
 }
 
+// recordSyncDeletedItem appends a source-deleted item sample to
+// result.DeletedItems (capped at maxSyncResultErrors and deduplicated),
+// resolving a human-readable title from the item, KB row, or prior sync result.
+func recordSyncDeletedItem(
+	result *types.SyncResult, ds *types.DataSource,
+	existing *types.Knowledge, item *types.FetchedItem,
+) {
+	if result == nil || item == nil || len(result.DeletedItems) >= maxSyncResultErrors {
+		return
+	}
+	for _, d := range result.DeletedItems {
+		if d.ExternalID == item.ExternalID && d.SourceResourceID == item.SourceResourceID {
+			return
+		}
+	}
+	result.DeletedItems = append(result.DeletedItems, types.SyncDeletedItem{
+		ExternalID:       item.ExternalID,
+		SourceResourceID: item.SourceResourceID,
+		Title:            resolveDeletedItemTitle(ds, existing, item),
+	})
+}
+
+func resolveDeletedItemTitle(
+	ds *types.DataSource, existing *types.Knowledge, item *types.FetchedItem,
+) string {
+	if t := strings.TrimSpace(item.Title); t != "" {
+		return t
+	}
+	if existing != nil {
+		if t := strings.TrimSpace(existing.Title); t != "" {
+			return t
+		}
+		if t := strings.TrimSpace(existing.FileName); t != "" {
+			return t
+		}
+	}
+	if ds != nil && len(ds.LastSyncResult) > 0 {
+		var prev types.SyncResult
+		if err := json.Unmarshal(ds.LastSyncResult, &prev); err == nil {
+			for _, d := range prev.DeletedItems {
+				if d.Title == "" {
+					continue
+				}
+				if (item.ExternalID != "" && d.ExternalID == item.ExternalID) ||
+					(item.SourceResourceID != "" && d.SourceResourceID == item.SourceResourceID) {
+					return d.Title
+				}
+			}
+		}
+	}
+	return ""
+}
+
 // fetchFailureSyncError maps a connector error item into a structured, user-
 // facing sample. Connectors that classify their errors (Feishu) provide a stable
 // i18n code + params via metadata so the frontend localises it to the viewer's
@@ -1154,7 +1207,18 @@ func (s *DataSourceService) applyFetchedItem(
 	tagIDs []string, result *types.SyncResult,
 ) string {
 	if item.IsDeleted {
+		selectedDeleted := item.Metadata[types.MetaKeySelectedResourceDeleted] == "true"
 		if !ds.SyncDeletions {
+			if selectedDeleted {
+				var existing *types.Knowledge
+				if s.knowledgeService != nil && s.knowledgeService.GetRepository() != nil && item.ExternalID != "" {
+					existing, _ = s.knowledgeService.GetRepository().FindByDataSourceExternalID(
+						ctx, ds.TenantID, ds.KnowledgeBaseID, ds.ID, item.ExternalID,
+					)
+				}
+				result.Skipped++
+				recordSyncDeletedItem(result, ds, existing, item)
+			}
 			// Sync deletion disabled: neither count nor delete.
 			return ""
 		}
@@ -1185,6 +1249,9 @@ func (s *DataSourceService) applyFetchedItem(
 			// Deletion is idempotent: the source item may already have been
 			// removed manually or by an earlier sync.
 			result.Skipped++
+			if selectedDeleted {
+				recordSyncDeletedItem(result, ds, nil, item)
+			}
 			return ""
 		}
 		if deleteErr := s.knowledgeService.DeleteKnowledge(ctx, existing.ID); deleteErr != nil {
@@ -1215,6 +1282,7 @@ func (s *DataSourceService) applyFetchedItem(
 			return "deletion_failed"
 		}
 		result.Deleted++
+		recordSyncDeletedItem(result, ds, existing, item)
 		return ""
 	}
 
@@ -1339,6 +1407,12 @@ func mergeSyncResult(dst, delta *types.SyncResult) {
 		for code, count := range delta.FailureCodes {
 			dst.FailureCodes[code] += count
 		}
+	}
+	for _, deleted := range delta.DeletedItems {
+		if len(dst.DeletedItems) >= maxSyncResultErrors {
+			break
+		}
+		dst.DeletedItems = append(dst.DeletedItems, deleted)
 	}
 	for _, itemErr := range delta.Errors {
 		if len(dst.Errors) >= maxSyncResultErrors {

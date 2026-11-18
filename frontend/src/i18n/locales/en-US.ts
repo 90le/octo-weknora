@@ -7928,6 +7928,8 @@ export default {
     logDetail: {
       startTime: 'Started',
       endTime: 'Finished',
+      deletedItemsMore: '{n} more deleted documents not shown',
+    resourceUnavailable: 'Deleted or unavailable',
       failedItems: 'Failed documents',
       failedItemsMore: '{n} more failed documents not shown',
       docsFailedSummary: '{n} document(s) failed to sync'
@@ -8080,6 +8082,7 @@ export default {
     schedule6h: 'Every 6 hours',
     schedule12h: 'Every 12 hours',
     schedule24h: 'Daily',
+      deletedItems: 'Deleted in source',
     scheduleHuman: {
       '30min': 'Every 30 min',
       '1h': 'Hourly',
