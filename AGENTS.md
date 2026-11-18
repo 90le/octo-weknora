@@ -49,7 +49,7 @@
 1. **不要跑裸 `make lint`**：会扫全仓历史积压；Go lint 一律 `golangci-lint run --new-from-merge-base=<base> ./...`，并注意 CI 默认截断（同类 3 条 / 单 linter 50 条）。
 2. **不要用 `./scripts/start_all.sh` 或根目录 `docker compose up` 启动 Octo**：它们拉取的是上游 `wechatopenai/weknora-*` 镜像。
 3. **不要直接跑裸 `./scripts/dev.sh`**：只打印帮助；本地依赖先 `cp .env.example .env && ./scripts/dev.sh start`。
-4. **不要在无 CGO / 低内存 Windows 机强装 Git 钩子**：`golangci-lint` 和 `pre-push` 需要 CGO/大内存；以 `python scripts/ai_verify.py` + CI 为准。
+4. **不要在无 CGO / 低内存 Windows 机强装 Git 钩子**：`golangci-lint` 和 `pre-push` 需要 CGO/大内存；以 `python scripts/ai_verify.py` + CI 为准。App 的数据库集成、竞态检测、跨平台编译与 Lite 进程测试交由 CI 运行。
 5. **不要向仓库顶层或 `docs/history/` 新增任何文件**：临时计划、笔记、交接、实验脚本一律放 `.scratch/`。
 6. **不要在现行文档里把 `docs/history/` 当作现状或操作出处**：`scripts/check_docs.py` 会直接拦截。
 7. **不要 `git merge upstream/main`、不要把 `down.sql` 当生产回滚、不要执行 `docker compose down -v`**。
