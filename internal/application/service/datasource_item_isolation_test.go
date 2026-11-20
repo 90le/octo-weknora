@@ -50,7 +50,7 @@ func TestProcessSync_PermanentValidationRejectionsAdvanceCursor(t *testing.T) {
 		},
 		{
 			name:     "invalid URL",
-			item:     types.FetchedItem{ExternalID: "blocked", Title: "Bad Link", URL: "https://example.invalid/private"},
+			item:     types.FetchedItem{ExternalID: "blocked", Title: "Bad Link", URL: "https://example.invalid"},
 			failure:  ErrInvalidURL,
 			wantCode: "invalid_url",
 		},
@@ -158,10 +158,21 @@ func TestProcessSync_SeafileIsolatesSingleItemIngestFailure(t *testing.T) {
 	_, badTracked := files["/docs/a_bad.png"]
 	assert.False(t, badTracked, "failed Seafile item must stay out of cursor for retry")
 
+	// A quiet round still has a healthy file even when the only fetched
+	// item failed again. The bad item stays pending and the schedule active.
+	h.syncLogRepo.logs[h.syncLog.ID].Status = types.SyncLogStatusRunning
+	quiet, err := h.run(t, false)
+	require.NoError(t, err)
+	require.Equal(t, types.DataSourceStatusActive, h.ds.Status)
+	require.Equal(t, types.SyncLogStatusPartial, quiet.Status)
+	require.Equal(t, 1, quiet.ItemsFailed)
+	require.Equal(t, 1, quiet.ItemsTotal)
+	require.NotContains(t, h.cursorFiles(t), "/docs/a_bad.png")
+
 	// Next round after recovery: only /docs/a_bad.png is retried.
 	ks.failErr = nil
 	h.knowledge.created = nil
-	h.syncLog.Status = types.SyncLogStatusRunning
+	h.syncLogRepo.logs[h.syncLog.ID].Status = types.SyncLogStatusRunning
 	log2, err := h.run(t, false)
 	require.NoError(t, err)
 	assert.Equal(t, types.SyncLogStatusSuccess, log2.Status)

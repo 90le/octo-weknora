@@ -1333,7 +1333,8 @@ func (s *DataSourceService) ingestFetchedItem(
 		case errors.As(err, &appErr) && appErr.Code == werrors.ErrValidation:
 			result.Failed++
 			recordDeterministicSyncError(result, types.SyncItemError{
-				Title: itemLabel, Code: "invalid_item_name", Message: "File name or folder path contains invalid characters",
+				Title: itemLabel, Code: "invalid_item_name",
+				Message: "File name or folder path contains invalid characters",
 			})
 			return "invalid_item_name", nil
 		case isImportPrerequisiteMissing(err):
@@ -1349,7 +1350,8 @@ func (s *DataSourceService) ingestFetchedItem(
 		case errors.Is(err, errPreparedFileOwnedByAnotherSource):
 			result.Failed++
 			recordDeterministicSyncError(result, types.SyncItemError{
-				Title: itemLabel, Code: "duplicate_other_source", Message: "Identical content belongs to another source; existing document was preserved",
+				Title: itemLabel, Code: "duplicate_other_source",
+				Message: "Identical content belongs to another source; existing document was preserved",
 			})
 			return "duplicate_other_source", nil
 		case !streaming && item.Metadata["embedded_image"] == "true":
@@ -1406,6 +1408,7 @@ const maxConsecutiveIsolatedIngestFailures = 10
 // Emit ingests each item as it arrives (bounding memory) and Checkpoint persists
 // the connector cursor plus live progress counts at page boundaries.
 type streamSyncHandler struct {
+	unchangedItems            int
 	isolateItemFailures       bool
 	consecutiveIngestFailures int
 	ingestErr                 error // protected by mu, fences checkpoints after a rejected write
@@ -1417,6 +1420,14 @@ type streamSyncHandler struct {
 	syncLog                   *types.SyncLog
 	guard                     *syncAccessGuard
 	runGuard                  *syncRunGuard
+}
+
+// RecordUnchanged tracks healthy cursor hits without inflating the displayed
+// number of fetched documents. A quiet incremental run can still be partial.
+func (h *streamSyncHandler) RecordUnchanged() {
+	h.mu.Lock()
+	h.unchangedItems++
+	h.mu.Unlock()
 }
 
 func mergeSyncResult(dst, delta *types.SyncResult) {
@@ -1838,7 +1849,8 @@ func (s *DataSourceService) processSyncStreaming(
 	}
 
 	resultJSON, _ := result.ToJSON()
-	if err := allFetchedItemsFailedError(result); err != nil && hasRetryableSyncFailures(result) {
+	if err := allFetchedItemsFailedError(result); err != nil &&
+		handler.unchangedItems == 0 && hasRetryableSyncFailures(result) {
 		logger.Errorf(ctx, "streaming sync failed while processing fetched items: %v", err)
 		retryable := allFetchedItemsRetryable(ds.Type, result)
 		// A deletion review requires a human decision; queue retries cannot
