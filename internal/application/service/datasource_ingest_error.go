@@ -1,5 +1,9 @@
 package service
 
+import "errors"
+
+var errInvalidJSONContent = errors.New("invalid JSON content")
+
 // dataSourceIngestError preserves the cause for retries without exposing storage
 // diagnostics in the user-facing sync log. Details are logged at the ingest site.
 type dataSourceIngestError struct {

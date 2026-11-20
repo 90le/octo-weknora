@@ -1136,6 +1136,50 @@ func recordSyncErrorWithClass(result *types.SyncResult, item types.SyncItemError
 	}
 }
 
+// syncErrorItemLabel formats a user-facing item label for sync error samples.
+// When FileName carries a folder path (e.g. Feishu Drive/Wiki path-qualified
+// names) and Title is a bare name, combine them so operators can immediately
+// locate the failing file.
+func syncErrorItemLabel(item *types.FetchedItem) string {
+	if item == nil {
+		return ""
+	}
+	title := strings.TrimSpace(item.Title)
+	fileName := strings.TrimSpace(item.FileName)
+	if fileName != "" {
+		folder, base := types.SplitKnowledgeRelativePath(fileName)
+		if folder != "" {
+			if title == "" {
+				if base != "" {
+					return folder + "/" + base
+				}
+				return fileName
+			}
+			if !strings.Contains(title, "/") {
+				return folder + "/" + title
+			}
+		}
+	}
+	if title != "" {
+		return title
+	}
+	return fileName
+}
+
+// isGlobalIngestAbortError reports whether an ingestion error reflects a
+// workspace/context-level failure that affects all remaining items and must
+// abort streaming immediately rather than isolating per item.
+func isGlobalIngestAbortError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var quotaErr *types.StorageQuotaExceededError
+	return errors.As(err, &quotaErr)
+}
+
 // fetchFailureSyncError maps a connector error item into a structured, user-
 // facing sample. Connectors that classify their errors (Feishu) provide a stable
 // i18n code + params via metadata so the frontend localises it to the viewer's
@@ -1143,7 +1187,7 @@ func recordSyncErrorWithClass(result *types.SyncResult, item types.SyncItemError
 // without codes keep the raw text as a Message fallback. Best practice per
 // Airbyte/Fivetran/Onyx: humanised, actionable, localised UI; raw detail in logs.
 func fetchFailureSyncError(item *types.FetchedItem, rawMsg string) types.SyncItemError {
-	e := types.SyncItemError{Title: item.Title}
+	e := types.SyncItemError{Title: syncErrorItemLabel(item)}
 	if code := item.Metadata["error_reason_code"]; code != "" {
 		e.Code = code
 		if v := item.Metadata["error_reason_code_value"]; v != "" {
@@ -1260,6 +1304,9 @@ func (s *DataSourceService) ingestFetchedItem(
 	isUpdate, err := s.ingestItem(ctx, ds, item, tagIDs)
 	if err != nil {
 		var dupErr *types.DuplicateKnowledgeError
+		var quotaErr *types.StorageQuotaExceededError
+		var appErr *werrors.AppError
+		itemLabel := syncErrorItemLabel(item)
 		switch {
 		case errors.As(err, &dupErr):
 			// Duplicate file/URL is not a failure — count as skipped.
@@ -1268,9 +1315,27 @@ func (s *DataSourceService) ingestFetchedItem(
 		case errors.Is(err, ErrInvalidFileType):
 			result.Failed++
 			recordDeterministicSyncError(result, types.SyncItemError{
-				Title: item.Title, Code: "unsupported_file_type", Message: "Document file type is not supported",
+				Title: itemLabel, Code: "unsupported_file_type", Message: "Document file type is not supported",
 			})
 			return "unsupported_file_type", nil
+		case errors.Is(err, ErrInvalidURL):
+			result.Failed++
+			recordDeterministicSyncError(result, types.SyncItemError{
+				Title: itemLabel, Code: "invalid_url", Message: "Invalid or unsafe URL",
+			})
+			return "invalid_url", nil
+		case errors.Is(err, errInvalidJSONContent):
+			result.Failed++
+			recordDeterministicSyncError(result, types.SyncItemError{
+				Title: itemLabel, Code: "invalid_json_content", Message: "Invalid or empty JSON file content",
+			})
+			return "invalid_json_content", nil
+		case errors.As(err, &appErr) && appErr.Code == werrors.ErrValidation:
+			result.Failed++
+			recordDeterministicSyncError(result, types.SyncItemError{
+				Title: itemLabel, Code: "invalid_item_name", Message: "File name or folder path contains invalid characters",
+			})
+			return "invalid_item_name", nil
 		case isImportPrerequisiteMissing(err):
 			// A missing VLM/ASR model can never succeed on replay: the file
 			// waits for the operator to configure one. Classify it as a
@@ -1278,13 +1343,13 @@ func (s *DataSourceService) ingestFetchedItem(
 			// force every later sync to re-fetch the same items (4712).
 			result.Failed++
 			recordDeterministicSyncError(result, types.SyncItemError{
-				Title: item.Title, Code: "prerequisite_not_configured", Message: appErrorMessage(err),
+				Title: itemLabel, Code: "prerequisite_not_configured", Message: appErrorMessage(err),
 			})
 			return "prerequisite_not_configured", nil
 		case errors.Is(err, errPreparedFileOwnedByAnotherSource):
 			result.Failed++
 			recordDeterministicSyncError(result, types.SyncItemError{
-				Title: item.Title, Code: "duplicate_other_source", Message: "Identical content belongs to another source; existing document was preserved",
+				Title: itemLabel, Code: "duplicate_other_source", Message: "Identical content belongs to another source; existing document was preserved",
 			})
 			return "duplicate_other_source", nil
 		case !streaming && item.Metadata["embedded_image"] == "true":
@@ -1301,12 +1366,14 @@ func (s *DataSourceService) ingestFetchedItem(
 			logger.Warnf(ctx, "failed to ingest item %q (external_id=%s): %v", item.Title, item.ExternalID, err)
 			result.Failed++
 			failure := types.SyncItemError{
-				Title:   item.Title,
+				Title:   itemLabel,
 				Code:    "ingest_failed",
 				Message: "Ingest failed; see server logs",
 			}
 			var stageFailure *sourceIngestFailure
-			if errors.As(err, &stageFailure) {
+			if errors.As(err, &quotaErr) {
+				failure.Code, failure.Message = "storage_quota_exceeded", "Storage quota exceeded"
+			} else if errors.As(err, &stageFailure) {
 				failure.Code, failure.Message = stageFailure.code, stageFailure.message
 			}
 			recordSyncError(result, failure)
@@ -1332,19 +1399,24 @@ func streamStartCursor(ds *types.DataSource, forceFull bool, attempt int) (*type
 	return ds.ParseSyncCursor()
 }
 
+// Bound isolated failures so a backend outage does not exhaust the provider API budget.
+const maxConsecutiveIsolatedIngestFailures = 10
+
 // streamSyncHandler adapts a streaming fetch to the knowledge-base ingest path.
 // Emit ingests each item as it arrives (bounding memory) and Checkpoint persists
 // the connector cursor plus live progress counts at page boundaries.
 type streamSyncHandler struct {
-	ingestErr error // protected by mu, fences checkpoints after a rejected write
-	mu        sync.Mutex
-	svc       *DataSourceService
-	ds        *types.DataSource
-	tagIDs    []string
-	result    *types.SyncResult
-	syncLog   *types.SyncLog
-	guard     *syncAccessGuard
-	runGuard  *syncRunGuard
+	isolateItemFailures       bool
+	consecutiveIngestFailures int
+	ingestErr                 error // protected by mu, fences checkpoints after a rejected write
+	mu                        sync.Mutex
+	svc                       *DataSourceService
+	ds                        *types.DataSource
+	tagIDs                    []string
+	result                    *types.SyncResult
+	syncLog                   *types.SyncLog
+	guard                     *syncAccessGuard
+	runGuard                  *syncRunGuard
 }
 
 func mergeSyncResult(dst, delta *types.SyncResult) {
@@ -1433,7 +1505,16 @@ func (h *streamSyncHandler) emit(
 	h.result.Total++
 	mergeSyncResult(h.result, itemResult)
 	defer h.mu.Unlock()
+	if itemResult.Created > 0 || itemResult.Updated > 0 {
+		h.consecutiveIngestFailures = 0
+	}
 	if linear && ingestErr != nil && h.ingestErr == nil {
+		if h.isolateItemFailures && !isGlobalIngestAbortError(ingestErr) {
+			h.consecutiveIngestFailures++
+			if h.consecutiveIngestFailures < maxConsecutiveIsolatedIngestFailures {
+				return reason, itemResult, fmt.Errorf("%w: %w", datasource.ErrItemIngestFailed, ingestErr)
+			}
+		}
 		h.ingestErr = ingestErr
 	}
 	return reason, itemResult, h.ingestErr
@@ -1700,6 +1781,9 @@ func (s *DataSourceService) processSyncStreaming(
 		runGuard: runGuard,
 	}
 
+	if iso, ok := sc.(datasource.ItemFailureIsolatingConnector); ok {
+		handler.isolateItemFailures = iso.IsolatesItemIngestFailures()
+	}
 	fullBaseline := startCursor
 	if forceFull {
 		if _, ok := sc.(datasource.FullStreamingConnector); ok {
@@ -1728,8 +1812,12 @@ func (s *DataSourceService) processSyncStreaming(
 		return s.stopSyncAfterAccessChange(ctx, ds, syncLog, result, wasPaused, fetchErr)
 	}
 	// A connector might swallow an Emit failure and still supply a final cursor.
+	abortMessage := ""
 	if handler.ingestErr != nil {
 		fetchErr = handler.ingestErr
+		abortMessage = fetchErr.Error()
+	} else if fetchErr != nil {
+		abortMessage = fmt.Sprintf("Fetch failed: %v", fetchErr)
 	}
 	if fetchErr != nil {
 		// Progress so far is already checkpointed onto ds.LastSyncCursor; leave
@@ -1739,7 +1827,7 @@ func (s *DataSourceService) processSyncStreaming(
 		result.RetryNotBefore = policy.DeferUntil
 		resultJSON, _ := result.ToJSON()
 		if updateErr := s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON,
-			types.SyncLogStatusFailed, fmt.Sprintf("Fetch failed: %v", fetchErr), wasPaused,
+			types.SyncLogStatusFailed, abortMessage, wasPaused,
 			policy.QueueRetry); updateErr != nil {
 			return updateErr
 		}
@@ -2071,6 +2159,29 @@ func (s *DataSourceService) ingestItem(
 	}
 	if len(item.Content) > 0 && (IsVideoType(getFileType(item.FileName)) || !isValidFileType(item.FileName)) {
 		return false, ErrInvalidFileType
+	}
+	if len(item.Content) == 0 && item.URL != "" && isFileURL(item.URL, item.FileName, "") {
+		fileName := item.FileName
+		if fileName == "" {
+			fileName = extractFileNameFromURL(item.URL)
+		}
+		if IsVideoType(getFileType(fileName)) || !isValidFileType(fileName) {
+			return false, ErrInvalidFileType
+		}
+	}
+	// Reject a malformed JSON document before any existing version can be retired.
+	if len(item.Content) > 0 && getFileType(item.FileName) == "json" {
+		file, err := bytesToFileHeader(item.Content, item.FileName)
+		if err != nil {
+			return false, err
+		}
+		if err := ValidateJSONUploadContent(item.FileName, file); err != nil {
+			var appErr *werrors.AppError
+			if errors.As(err, &appErr) {
+				return false, fmt.Errorf("%w: %w", errInvalidJSONContent, appErr)
+			}
+			return false, err
+		}
 	}
 	// Channel decides the knowledge "source" label shown in the UI. Prefer the
 	// connector-supplied metadata["channel"] (e.g. Feishu Drive sets it to
