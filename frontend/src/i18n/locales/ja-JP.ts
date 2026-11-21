@@ -5497,6 +5497,7 @@ export default {
       baseUrlPlaceholderVllm: '例: http://localhost:11434/v1',
       baseUrlPlaceholderAsr: '例: https://api.openai.com/v1',
       apiKeyOptional: 'APIキー（任意）',
+      apiKey: 'APIキー',
       apiKeyPlaceholder: 'APIキーを入力してください',
       customHeadersLabel: 'カスタムリクエストヘッダー（任意）',
       customHeadersDesc: 'リモートモデルAPIへのリクエストに追加するHTTPヘッダーです（企業ゲートウェイの認証やトレースなどに利用）。Authorization / Content-Typeなどの予約ヘッダーは無視されます。',

@@ -3447,6 +3447,7 @@ export default {
       baseUrlPlaceholderVllm: '例如：http://localhost:11434/v1',
       baseUrlPlaceholderAsr: '例如：https://api.openai.com/v1',
       apiKeyOptional: 'API Key（可選）',
+      apiKey: 'API Key',
       apiKeyPlaceholder: '輸入 API Key',
       customHeadersLabel: '自定義請求頭（可選）',
       customHeadersDesc: '呼叫遠程模型 API 時附加的 HTTP 請求頭，常用於企業閘道鑑權、鏈路追蹤等情境；Authorization、Content-Type 等保留頭會被自動忽略。',
