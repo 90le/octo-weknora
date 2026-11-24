@@ -92,10 +92,8 @@ func NewSystemHandler(cfg *config.Config,
 	knowledgeSvc interfaces.KnowledgeService,
 	storageBackendRepo interfaces.StorageBackendRepository,
 	sandboxConfigSvc *service.TenantSandboxConfigService,
-	documentProgress *service.DocumentProgressService,
 ) *SystemHandler {
 	return &SystemHandler{
-		documentProgress:   documentProgress,
 		cfg:                cfg,
 		neo4jDriver:        neo4jDriver,
 		documentReader:     documentReader,

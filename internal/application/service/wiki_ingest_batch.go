@@ -448,7 +448,11 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	if !gotSlot {
 		exitStatus = "inflight_cap"
 		logger.Infof(ctx, "wiki ingest: KB %s at in-flight cap (%d), rescheduling", payload.KnowledgeBaseID, maxInflight)
-		s.scheduleCappedRetry(ctx, payload)
+		// Keep the shared per-KB capped-retry task KB-scoped rather than
+		// pinning it to one operator-selected document.
+		retryPayload := payload
+		retryPayload.KnowledgeID = ""
+		s.scheduleCappedRetry(ctx, retryPayload)
 		return nil
 	}
 	defer releaseSlot()
@@ -525,7 +529,9 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		if s.redisClient != nil && s.activeInflightSlots(ctx, payload.KnowledgeBaseID) == 1 {
 			recheckDelay = wikiOrphanClaimStaleAfter + wikiFollowUpDelay
 		}
-		followUpScheduled = s.scheduleStaleClaimRecheckWithDelay(ctx, payload, recheckDelay)
+		recheckPayload := payload
+		recheckPayload.KnowledgeID = ""
+		followUpScheduled = s.scheduleStaleClaimRecheckWithDelay(ctx, recheckPayload, recheckDelay)
 		return nil
 	}
 
