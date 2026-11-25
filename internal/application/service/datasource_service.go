@@ -1639,7 +1639,7 @@ func (s *DataSourceService) processSyncStreaming(
 	autoTagIDs := s.resolveAutoTagIDs(ctx, ds)
 
 	forceFull := payload.ForceFull || ds.SyncMode == types.SyncModeFull
-	if resyncRequired(config) {
+	if requiresFeishuResync(ds, config) {
 		// One-shot legacy upgrade (design §7). The marker is cleared only
 		// after the run succeeds below; a failure keeps it so the retry
 		// resumes the upgraded pass from its checkpoint.
@@ -1770,7 +1770,7 @@ func (s *DataSourceService) processSyncStreaming(
 	// The upgraded full pass succeeded (success or partial — per-document
 	// failures are a normal retryable condition): retire the marker so it
 	// never fires again. Failed runs returned earlier and keep it.
-	if resyncRequired(config) {
+	if requiresFeishuResync(ds, config) {
 		s.clearResyncMarker(ctx, ds)
 	}
 	logger.Infof(ctx, "streaming sync completed: ds=%s created=%d updated=%d deleted=%d skipped=%d failed=%d",

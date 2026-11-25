@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -30,39 +31,47 @@ func resyncRequired(cfg *types.DataSourceConfig) bool {
 	}
 }
 
-// clearResyncMarker removes the one-shot upgrade marker after the upgraded sync
-// succeeded so it never fires again. Streaming path only: the feishu/lark
-// connectors the migration tags all implement StreamingConnector.
+func requiresFeishuResync(ds *types.DataSource, cfg *types.DataSourceConfig) bool {
+	switch ds.Type {
+	case "feishu", "lark", "feishu_drive", "lark_drive":
+		return resyncRequired(cfg)
+	default:
+		return false
+	}
+}
+
+// Only a repository that can compare the old configuration and update the
+// marker atomically may acknowledge a completed upgrade. A full-row write
+// could silently restore stale credentials, schedules or pause state.
+type feishuMarkerStore interface {
+	ClearFeishuResyncMarker(context.Context, *types.DataSource, types.JSON) error
+}
+
 func (s *DataSourceService) clearResyncMarker(ctx context.Context, ds *types.DataSource) {
-	cfg, err := ds.ParseConfig()
-	if err == nil && cfg.Settings[feishuSettingResyncRequired] == nil {
+	store, ok := s.dsRepo.(feishuMarkerStore)
+	if !ok {
+		logger.Warnf(ctx, "resync marker store unavailable: ds=%s", ds.ID)
 		return
 	}
-	// Re-read the row before writing: the upgraded sync may have run long, and
-	// a full-row Update from the sync-start snapshot would silently revert
-	// concurrent user edits (settings, resource_ids, schedule…). Only the
-	// marker removal is ours to persist.
 	fresh, err := s.dsRepo.FindByID(ctx, ds.ID)
-	if err != nil {
-		logger.Warnf(ctx, "failed to clear resync_required marker, re-read failed: ds=%s err=%v", ds.ID, err)
+	if err != nil || fresh == nil {
+		logger.Warnf(ctx, "resync marker re-read failed: ds=%s err=%v", ds.ID, err)
 		return
 	}
-	cfg, err = fresh.ParseConfig()
-	if err != nil {
-		logger.Warnf(ctx, "failed to clear resync_required marker, config unreadable: ds=%s err=%v", ds.ID, err)
+	if fresh.TenantID != ds.TenantID || fresh.KnowledgeBaseID != ds.KnowledgeBaseID || fresh.Type != ds.Type {
 		return
 	}
-	if cfg.Settings[feishuSettingResyncRequired] == nil {
+	cfg, err := fresh.ParseConfig()
+	if err != nil || !requiresFeishuResync(fresh, cfg) {
 		return
 	}
 	delete(cfg.Settings, feishuSettingResyncRequired)
 	blob, err := cfg.ToJSON()
 	if err != nil {
-		logger.Warnf(ctx, "failed to clear resync_required marker, config re-encode failed: ds=%s err=%v", ds.ID, err)
+		logger.Warnf(ctx, "resync marker configuration encode failed: ds=%s err=%v", ds.ID, err)
 		return
 	}
-	fresh.Config = blob
-	if err := s.dsRepo.Update(ctx, fresh); err != nil {
-		logger.Warnf(ctx, "failed to clear resync_required marker: ds=%s err=%v", ds.ID, err)
+	if err := store.ClearFeishuResyncMarker(ctx, fresh, blob); err != nil {
+		logger.Warnf(ctx, "failed to clear resync marker: ds=%s err=%v", ds.ID, err)
 	}
 }

@@ -67,7 +67,7 @@ func (c *resyncStreamConnector) FetchStream(
 	return &types.SyncCursor{ConnectorCursor: map[string]interface{}{"space_node_times": map[string]interface{}{}}}, nil
 }
 
-// resyncDSRepo captures Config-writing Update calls (marker clear).
+// resyncDSRepo captures Config-writing patches (marker clear).
 type resyncDSRepo struct {
 	kbDeleteDSRepo
 	updates    int
@@ -75,9 +75,11 @@ type resyncDSRepo struct {
 	syncStates int
 }
 
-func (r *resyncDSRepo) Update(_ context.Context, ds *types.DataSource) error {
+func (r *resyncDSRepo) ClearFeishuResyncMarker(
+	_ context.Context, _ *types.DataSource, updated types.JSON,
+) error {
 	r.updates++
-	r.configs = append(r.configs, ds.Config)
+	r.configs = append(r.configs, updated)
 	return nil
 }
 
@@ -219,4 +221,11 @@ func TestResyncRequired_Encodings(t *testing.T) {
 	assert.False(t, resyncRequired(&types.DataSourceConfig{Settings: map[string]interface{}{"resync_required": "no"}}))
 	assert.True(t, resyncRequired(&types.DataSourceConfig{Settings: map[string]interface{}{"resync_required": true}}))
 	assert.True(t, resyncRequired(&types.DataSourceConfig{Settings: map[string]interface{}{"resync_required": "true"}}))
+}
+
+func TestFeishuResyncMarkerDoesNotAffectOtherSources(t *testing.T) {
+	cfg := &types.DataSourceConfig{Settings: map[string]interface{}{"resync_required": true}}
+	for _, source := range []string{"github", "local_folder", "confluence", "seafile"} {
+		require.False(t, requiresFeishuResync(&types.DataSource{Type: source}, cfg))
+	}
 }
