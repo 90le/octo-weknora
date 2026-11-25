@@ -4727,6 +4727,8 @@ export default {
     questionMinimapAttachmentPlaceholder: '(Вложение)',
     referenceChunkCount: '{count} фрагмент(ов)',
     fallbackHint: 'В базе знаний не найдено релевантного содержимого. Выше представлен прямой ответ модели.',
+    branchFromHere: 'Начать новый разговор отсюда',
+    branchFromReply: 'Создать ветку от этого ответа',
     truncatedHint: 'Ответ обрезан на лимите вывода модели за один ответ. Выше — то, что было создано до обрыва.',
     rewind: {
       tooltip: 'Откатить сюда',

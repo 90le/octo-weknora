@@ -4455,6 +4455,8 @@ export default {
     questionMinimapAttachmentPlaceholder: '(Attachment)',
     referenceChunkCount: '{count} chunk(s)',
     fallbackHint: 'No relevant content found in knowledge base. Above is a direct response from the model.',
+    branchFromHere: 'Start a new conversation from here',
+    branchFromReply: 'Branch from this reply',
     truncatedHint: 'This answer was cut off at the per-response output limit. Above is what the model produced before the cut.',
     rewind: {
       tooltip: 'Rewind to here',
