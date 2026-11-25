@@ -68,18 +68,19 @@ test('every icon-backed connector uses its localized name', async () => {
 // A type can gain an icon before its `datasource.connector.*` message lands, and a data
 // source created through the API can carry a type the UI never listed. vue-i18n echoes
 // the key back for a missing message, so a plain `t(key) || type` would put the
-// untranslated "datasource.connector.github" in the alt text.
+// untranslated "datasource.connector.fixture_connector" in the alt text.
 test('an icon-backed type without a translation falls back to the bare type', async () => {
   const icons = await server.ssrLoadModule('/src/views/knowledge/settings/datasourceIcons.ts')
   const zhNames: Record<string, string> = zh.datasource.connector
-  assert.ok(!zhNames.github, 'github must stay without a translation for this test to mean anything')
-  icons.datasourceIconMap.github = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'
+  assert.equal(zhNames.github, 'GitHub')
+  assert.ok(!zhNames.fixture_connector, 'fixture_connector must stay without a translation for this test to mean anything')
+  icons.datasourceIconMap.fixture_connector = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'
   try {
-    const html = await render('github', 'zh-CN')
+    const html = await render('fixture_connector', 'zh-CN')
     assert.ok(html.includes('ds-type-icon__img'), 'the icon image must render, otherwise this asserts nothing')
-    assert.ok(html.includes('alt="github"'), `expected a fallback to the raw type, got: ${html}`)
-    assert.ok(!html.includes('datasource.connector.github'), `an untranslated key leaked into alt: ${html}`)
+    assert.ok(html.includes('alt="fixture_connector"'), `expected a fallback to the raw type, got: ${html}`)
+    assert.ok(!html.includes('datasource.connector.fixture_connector'), `an untranslated key leaked into alt: ${html}`)
   } finally {
-    delete icons.datasourceIconMap.github
+    delete icons.datasourceIconMap.fixture_connector
   }
 })
