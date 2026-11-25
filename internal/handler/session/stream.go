@@ -346,6 +346,9 @@ func (h *Handler) handleAgentEventsForSSE(
 	defer ticker.Stop()
 
 	lastOffset := 0
+	// Titles can arrive many polls before completion. Remember them for the
+	// lifetime of this connection, not just the current event batch.
+	titleReceived := false
 	log := logger.GetLogger(ctx)
 
 	log.Infof("Starting pull-based SSE streaming for session=%s, message=%s", sessionID, assistantMessageID)
@@ -371,7 +374,6 @@ func (h *Handler) handleAgentEventsForSSE(
 
 			// Send any new events
 			streamCompleted := false
-			titleReceived := false
 			for _, evt := range events {
 				// Check for stop event
 				if evt.Type == types.ResponseType(event.EventStop) {
