@@ -1998,6 +1998,18 @@ func (s *DataSourceService) ingestItem(
 	for k, v := range item.Metadata {
 		metadata[k] = v
 	}
+	// Keep durable source links when downloaded content is ingested as a file.
+	// Credentials and temporary download grants must not become citation links.
+	for _, key := range []string{"source_url", "sourceUrl"} {
+		if sourceURL := types.ValidSourceURL(metadata[key]); sourceURL != "" {
+			metadata[key] = sourceURL
+		} else {
+			delete(metadata, key)
+		}
+	}
+	if sourceURL := types.ValidSourceURL(item.URL); sourceURL != "" {
+		metadata["source_url"] = sourceURL
+	}
 
 	// Check if a knowledge item with this external_id already exists → delete it first (update)
 	isUpdate := false
