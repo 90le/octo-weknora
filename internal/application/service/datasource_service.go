@@ -118,7 +118,7 @@ func (s *DataSourceService) CreateDataSource(ctx context.Context, ds *types.Data
 			ds.Config = blob
 		}
 	}
-	if err := s.validateDataSourceConfig(ctx, ds); err != nil {
+	if err := s.validateDataSourceConfig(ctx, ds, ds.Status == types.DataSourceStatusPaused); err != nil {
 		return nil, err
 	}
 
@@ -260,9 +260,21 @@ func (s *DataSourceService) UpdateDataSource(ctx context.Context, ds *types.Data
 		configActuallyChanged = !reflect.DeepEqual(*mergedCfg, *existingParsedCfg)
 	}
 	hasCreds := mergedCfg != nil && mergedCfg.HasConfiguredCredentials(ds.Type)
-	if (hasCreds || ds.Type == types.ConnectorTypeGitHub || ds.Type == localfolder.Type) &&
-		(ds.Type != existing.Type || configActuallyChanged) {
-		if err := s.validateDataSourceConfig(ctx, ds); err != nil {
+	// A paused DingTalk draft may have passed discovery-only validation.
+	connectorType := ds.Type
+	if connectorType == "" {
+		connectorType = existing.Type
+	}
+	activatingDingTalk := connectorType == types.ConnectorTypeDingTalk &&
+		existing.Status == types.DataSourceStatusPaused && ds.Status == types.DataSourceStatusActive
+	requiresValidation := hasCreds || connectorType == types.ConnectorTypeGitHub || connectorType == localfolder.Type
+	if activatingDingTalk || requiresValidation && (connectorType != existing.Type || configActuallyChanged) {
+		candidate := *ds
+		candidate.Type = connectorType
+		if len(candidate.Config) == 0 {
+			candidate.Config = existing.Config
+		}
+		if err := s.validateDataSourceConfig(ctx, &candidate, false); err != nil {
 			return nil, err
 		}
 	}
@@ -323,7 +335,7 @@ func (s *DataSourceService) UpdateDataSourceCredentials(
 	// Run live validation now that the credentials are in place — surfaces
 	// "wrong token" feedback immediately to the user instead of waiting for
 	// the next scheduled sync.
-	if err := s.validateDataSourceConfig(ctx, existing); err != nil {
+	if err := s.validateDataSourceConfig(ctx, existing, false); err != nil {
 		return nil, err
 	}
 	if err := s.dsRepo.Update(ctx, existing); err != nil {
@@ -688,6 +700,11 @@ func (s *DataSourceService) ResumeDataSource(ctx context.Context, id string) err
 		return err
 	}
 
+	if ds.Type == types.ConnectorTypeDingTalk {
+		if err := s.validateDataSourceConfig(ctx, ds, false); err != nil {
+			return err
+		}
+	}
 	ds.Status = types.DataSourceStatusActive
 	if err := s.dsRepo.UpdateStatus(ctx, id, types.DataSourceStatusActive); err != nil {
 		logger.Errorf(ctx, "failed to resume data source: %v", err)
@@ -990,7 +1007,7 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 		}
 		item := item
 		_, itemErr := s.applyFetchedItem(withKBActivitySuppressed(ctx), ds, &item, autoTagIDs, result)
-		if itemErr != nil && ingestErr == nil {
+		if itemErr != nil && ingestErr == nil && ds.Type != types.ConnectorTypeGitHub && ds.Type != localfolder.Type {
 			ingestErr = itemErr
 		}
 	}
@@ -1009,7 +1026,8 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 		}
 		return ingestErr
 	}
-	if err := allFetchedItemsFailedError(result); err != nil && hasRetryableSyncFailures(result) {
+	if err := allFetchedItemsFailedError(result); err != nil &&
+		(ds.Type == types.ConnectorTypeGitHub || ds.Type == localfolder.Type || hasRetryableSyncFailures(result)) {
 		logger.Errorf(ctx, "data source sync failed while processing fetched items: %v", err)
 		retryable := allFetchedItemsRetryable(ds.Type, result)
 		if updateErr := s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON,
@@ -1850,7 +1868,7 @@ func (s *DataSourceService) processSyncStreaming(
 
 	resultJSON, _ := result.ToJSON()
 	if err := allFetchedItemsFailedError(result); err != nil &&
-		handler.unchangedItems == 0 && hasRetryableSyncFailures(result) {
+		handler.unchangedItems == 0 && (ds.Type == localfolder.Type || hasRetryableSyncFailures(result)) {
 		logger.Errorf(ctx, "streaming sync failed while processing fetched items: %v", err)
 		retryable := allFetchedItemsRetryable(ds.Type, result)
 		// A deletion review requires a human decision; queue retries cannot
@@ -2129,16 +2147,12 @@ func (s *DataSourceService) ValidateCredentials(
 		Type:        connectorType,
 		Credentials: credentials,
 	}
-	if err := connector.Validate(ctx, config); err != nil {
-		return err
-	}
-
-	return nil
+	return datasource.ValidateCredentials(ctx, connector, config)
 }
 
 // Helper functions
 
-func (s *DataSourceService) validateDataSourceConfig(ctx context.Context, ds *types.DataSource) error {
+func (s *DataSourceService) validateDataSourceConfig(ctx context.Context, ds *types.DataSource, draft bool) error {
 	connector, err := s.connectorRegistry.Get(ds.Type)
 	if err != nil {
 		return err
@@ -2149,6 +2163,9 @@ func (s *DataSourceService) validateDataSourceConfig(ctx context.Context, ds *ty
 		return datasource.ErrInvalidConfig
 	}
 
+	if draft && config != nil && len(config.ResourceIDs) == 0 {
+		return datasource.ValidateCredentials(ctx, connector, config)
+	}
 	return connector.Validate(ctx, config)
 }
 
