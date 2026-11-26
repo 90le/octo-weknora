@@ -23925,6 +23925,33 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.RerankOutcome": {
+            "type": "string",
+            "enum": [
+                "ok",
+                "threshold_degraded",
+                "fallback_top1",
+                "all_below_threshold",
+                "model_error",
+                "model_unavailable",
+                "no_model",
+                "disabled",
+                "no_candidates",
+                "no_query"
+            ],
+            "x-enum-varnames": [
+                "RerankOutcomeOK",
+                "RerankOutcomeThresholdDegraded",
+                "RerankOutcomeFallbackTop1",
+                "RerankOutcomeAllBelowThreshold",
+                "RerankOutcomeModelError",
+                "RerankOutcomeModelUnavailable",
+                "RerankOutcomeNoModel",
+                "RerankOutcomeDisabled",
+                "RerankOutcomeNoCandidates",
+                "RerankOutcomeNoQuery"
+            ]
+        },
         "github_com_Tencent_WeKnora_internal_types.Resource": {
             "type": "object",
             "properties": {
