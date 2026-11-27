@@ -3114,6 +3114,7 @@ export default {
     }
   },
   modelSettings: {
+    moreActions: '更多操作',
     title: '模型配置',
     description: '管理不同类型的 AI 模型，支持 Ollama 本地模型和远程 API',
     copySuffix: ' 副本',

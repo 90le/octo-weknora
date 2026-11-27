@@ -5974,6 +5974,7 @@ export default {
     toolsStale: 'Needs resync'
   },
   modelSettings: {
+    moreActions: 'More actions',
     title: 'Model Settings',
     description: 'Manage different types of AI models, including local Ollama and remote APIs',
     typeShort: {

@@ -3114,6 +3114,7 @@ export default {
     }
   },
   modelSettings: {
+    moreActions: 'Дополнительные действия',
     title: 'Настройки моделей',
     description: 'Управление типами AI‑моделей: локальные (Ollama) и удалённые API',
     copySuffix: ' копия',

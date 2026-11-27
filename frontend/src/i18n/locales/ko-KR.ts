@@ -3114,6 +3114,7 @@ export default {
     }
   },
   modelSettings: {
+    moreActions: '추가 작업',
     title: '모델 설정',
     description: '다양한 유형의 AI 모델을 관리합니다. Ollama 로컬 모델과 원격 API를 지원합니다',
     copySuffix: ' 사본',

@@ -5974,6 +5974,7 @@ export default {
     toolsStale: '再同期が必要'
   },
   modelSettings: {
+    moreActions: 'その他の操作',
     title: 'モデル設定',
     description: 'ローカルのOllamaやリモートAPIなど、さまざまな種類のAIモデルを管理します',
     typeShort: {
