@@ -27,6 +27,7 @@ type Knowledge struct {
 	TenantID         uint64          `json:"tenant_id"`
 	KnowledgeBaseID  string          `json:"knowledge_base_id"`
 	TagID            string          `json:"tag_id"`
+	Tags             []Tag           `json:"tags"`
 	Type             string          `json:"type"`
 	Title            string          `json:"title"`
 	Description      string          `json:"description"`
@@ -44,6 +45,7 @@ type Knowledge struct {
 	FilePath         string          `json:"file_path"`
 	StorageSize      int64           `json:"storage_size"`
 	Metadata         json.RawMessage `json:"metadata"` // Extensible metadata for storing machine information, paths, etc.
+	CustomMetadata   json.RawMessage `json:"custom_metadata"`
 	CreatedAt        time.Time       `json:"created_at"`
 	UpdatedAt        time.Time       `json:"updated_at"`
 	ProcessedAt      *time.Time      `json:"processed_at"`
