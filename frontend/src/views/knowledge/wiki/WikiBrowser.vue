@@ -283,11 +283,21 @@
       <!-- Left Panel: Page List -->
       <aside class="wiki-sidebar">
         <div class="wiki-sidebar-header">
-          <div v-if="stats && (stats.pending_tasks > 0 || stats.is_active)" class="wiki-queue-status">
-            <t-loading size="small" />
-            <span class="queue-text">{{ $t('knowledgeEditor.wikiBrowser.queueStatus', {
-              count: stats.pending_tasks || 0
-            }) }}</span>
+          <div v-if="stats && (stats.pending_tasks > 0 || stats.is_active)"
+            :class="['wiki-queue-status', { 'wiki-queue-status--stalled': isWikiQueueStalled, 'wiki-queue-status--clickable': props.canEdit }]"
+            @click="props.canEdit && (showGenerationDrawer = true)">
+            <div class="wiki-queue-status__top">
+              <t-icon v-if="isWikiQueueStalled" name="error-circle" style="color: var(--td-warning-color);" />
+              <t-loading v-else size="small" />
+              <span class="queue-text">{{ wikiQueueSummaryText }}</span>
+              <span v-if="props.canEdit" class="queue-detail-link">
+                {{ $t('knowledgeEditor.wikiBrowser.queueViewDetails') }}
+                <t-icon name="chevron-right" size="14px" />
+              </span>
+            </div>
+            <div v-if="wikiQueueLeadItem" class="wiki-queue-status__doc" :title="wikiQueueLeadItem.title || wikiQueueLeadItem.knowledge_id">
+              {{ $t('knowledgeEditor.wikiBrowser.queueCurrentDoc', { title: wikiQueueLeadItem.title || wikiQueueLeadItem.knowledge_id }) }}
+            </div>
           </div>
           <!-- Global Issues -->
           <div v-if="stats && stats.pending_issues > 0" class="wiki-global-issues-status"
@@ -1011,7 +1021,14 @@ let graphDrawerRequest = 0
 
 const emit = defineEmits<{
   (e: 'open-source-doc', knowledgeId: string): void
-  (e: 'status-change', payload: { pendingTasks: number; isActive: boolean; pendingIssues: number }): void
+  (e: 'status-change', payload: {
+    pendingTasks: number
+    queuedTasks?: number
+    processingTasks?: number
+    stalledTasks?: number
+    isActive: boolean
+    pendingIssues: number
+  }): void
   (e: 'view-graph', slug: string): void
 }>()
 
@@ -3131,6 +3148,39 @@ async function loadPages() {
 
 let statsTimer: ReturnType<typeof setInterval> | null = null
 
+const isWikiQueueStalled = computed(() => {
+  const s = stats.value
+  if (!s) return false
+  return !s.is_active && (s.stalled_tasks || 0) > 0 && (s.processing_tasks || 0) === 0
+})
+
+const wikiQueueLeadItem = computed(() => {
+  const items = stats.value?.pending_items
+  if (!items || items.length === 0) return null
+  return items[0]
+})
+
+const wikiQueueSummaryText = computed(() => {
+  const s = stats.value
+  if (!s) return ''
+  const running = s.processing_tasks || 0
+  const queued = s.queued_tasks || 0
+  const stalled = s.stalled_tasks || 0
+  if (isWikiQueueStalled.value) {
+    return t('knowledgeEditor.wikiBrowser.queueStalledSummary', { stalled })
+  }
+  if (running > 0 && queued > 0) {
+    return t('knowledgeEditor.wikiBrowser.queueRunningSummary', { running, queued })
+  }
+  if (running > 0) {
+    return t('knowledgeEditor.wikiBrowser.queueRunningOnly', { running })
+  }
+  if (queued > 0) {
+    return t('knowledgeEditor.wikiBrowser.queueQueuedOnly', { queued })
+  }
+  return t('knowledgeEditor.wikiBrowser.queueStatus', { count: s.pending_tasks || 0 })
+})
+
 async function loadStats() {
   try {
     const res = await getWikiStats(props.knowledgeBaseId)
@@ -3140,6 +3190,9 @@ async function loadStats() {
     if (stats.value) {
       emit('status-change', {
         pendingTasks: stats.value.pending_tasks || 0,
+        queuedTasks: stats.value.queued_tasks || 0,
+        processingTasks: stats.value.processing_tasks || 0,
+        stalledTasks: stats.value.stalled_tasks || 0,
         isActive: !!stats.value.is_active,
         pendingIssues: stats.value.pending_issues || 0,
       })
@@ -5578,16 +5631,56 @@ onUnmounted(() => {
 
 .wiki-queue-status {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 4px;
   padding: 8px 12px;
   background: var(--td-bg-color-secondarycontainer);
   border-radius: var(--app-radius-sm);
   color: var(--td-text-color-secondary);
   font-size: var(--app-text-md);
 
+  &.wiki-queue-status--clickable {
+    cursor: pointer;
+    transition: filter var(--app-motion-base);
+
+    &:hover {
+      filter: brightness(0.97);
+    }
+  }
+
+  &.wiki-queue-status--stalled {
+    background: var(--td-warning-color-light);
+    color: var(--td-warning-color-8);
+  }
+
+  .wiki-queue-status__top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
   .queue-text {
-    line-height: 1.2;
+    line-height: 1.3;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .queue-detail-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 12px;
+    color: var(--td-brand-color);
+    white-space: nowrap;
+  }
+
+  .wiki-queue-status__doc {
+    font-size: 12px;
+    color: var(--td-text-color-placeholder);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-left: 24px;
   }
 }
 

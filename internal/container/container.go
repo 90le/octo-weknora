@@ -601,6 +601,12 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(octobusiness.NewHandler))
 	// Wiki page handler
 	must(container.Provide(service.NewWikiGenerationService))
+	must(container.Invoke(func(svc *service.WikiGenerationService, rdb *redis.Client) {
+		svc.SetRedisClient(rdb)
+	}))
+	must(container.Invoke(func(h *handler.SystemHandler, db *gorm.DB, rdb *redis.Client, task interfaces.TaskEnqueuer) {
+		h.SetRuntimeWikiDeps(db, rdb, task)
+	}))
 	must(container.Provide(handler.NewWikiPageHandler))
 	// IM integration
 	logger.Debugf(ctx, "[Container] Registering IM integration...")

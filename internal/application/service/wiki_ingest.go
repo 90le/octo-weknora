@@ -57,6 +57,14 @@ const (
 	// batch's undeleted rows were simply re-peeked by the next trigger.
 	wikiClaimStaleAfter = 90 * time.Minute
 
+	// wikiOrphanClaimStaleAfter is the accelerated reclaim threshold used only
+	// when Redis confirms no other worker holds a live wiki:inflight slot for
+	// the KB. Every live batch renews its inflight slot every 30s with a 90s
+	// TTL and releases it via defer AFTER trimming its pending rows; once a
+	// row's claim is older than wikiInflightTTL + 30s (2m) with no other live
+	// batch in the cluster, the original claimer is guaranteed dead.
+	wikiOrphanClaimStaleAfter = wikiInflightTTL + 30*time.Second
+
 	// wikiSlugLockPrefix guards read-modify-write on a single shared wiki
 	// page (entity/concept/summary/index) so two concurrent batches for the
 	// same KB can't lost-update the same slug. Key: wiki:slug:{kbID}:{slug}.
@@ -976,6 +984,12 @@ func (s *wikiIngestService) peekPendingList(ctx context.Context, kbID string, li
 // peekPendingList; the returned peekedIDs are the claimed rows that the
 // caller must DeleteByIDs on success or ReleaseByIDs to retry.
 func (s *wikiIngestService) claimPendingList(ctx context.Context, kbID string, limit int) (ops []WikiPendingOp, peekedIDs []int64, err error) {
+	return s.claimPendingListWithStaleAfter(ctx, kbID, limit, wikiClaimStaleAfter)
+}
+
+func (s *wikiIngestService) claimPendingListWithStaleAfter(
+	ctx context.Context, kbID string, limit int, staleAfter time.Duration,
+) (ops []WikiPendingOp, peekedIDs []int64, err error) {
 	if s.pendingRepo == nil {
 		return nil, nil, nil
 	}
@@ -983,7 +997,7 @@ func (s *wikiIngestService) claimPendingList(ctx context.Context, kbID string, l
 		limit = wikiMaxDocsPerBatch
 	}
 	rows, err := s.pendingRepo.ClaimBatch(ctx, wikiTaskType, wikiTaskScope, kbID, limit,
-		time.Now().Add(-wikiClaimStaleAfter))
+		time.Now().Add(-staleAfter))
 	if err != nil {
 		// A claim failure is transient (DB blip). Propagate it so the batch
 		// returns an error and asynq retries, instead of acking the trigger
@@ -1123,6 +1137,27 @@ redis.call('ZREMRANGEBYSCORE', KEYS[1], 0, tonumber(ARGV[1]))
 return redis.call('ZCARD', KEYS[1])
 `
 
+// WikiInflightActiveCount reports the number of live (unexpired) Wiki ingest
+// batch slots currently active for a knowledge base in Redis. Returns (0, false)
+// when Redis is unavailable or an error occurs.
+func WikiInflightActiveCount(ctx context.Context, rdb *redis.Client, kbID string) (int64, bool) {
+	if rdb == nil || kbID == "" {
+		return 0, false
+	}
+	minScore := fmt.Sprintf("(%d", time.Now().UnixMilli())
+	count, err := rdb.ZCount(ctx, wikiInflightPrefix+kbID, minScore, "+inf").Result()
+	if err != nil {
+		return 0, false
+	}
+	return count, true
+}
+
+// WikiOrphanClaimStaleAfter returns the accelerated orphan-claim threshold used
+// when Redis confirms no live inflight batch is holding a KB's pending rows.
+func WikiOrphanClaimStaleAfter() time.Duration {
+	return wikiOrphanClaimStaleAfter
+}
+
 // activeInflightSlots reports how many batches currently hold one of KB's
 // in-flight slots (standard/Redis mode). Returns -1 when the count is
 // unavailable (no Redis client, or a Redis error); callers must treat that as
@@ -1181,6 +1216,21 @@ func (s *wikiIngestService) scheduleCappedRetry(ctx context.Context, payload Wik
 // drained and no net is needed. Returns true if a net is (or already was)
 // scheduled.
 func (s *wikiIngestService) scheduleStaleClaimRecheck(ctx context.Context, payload WikiIngestPayload) bool {
+	return s.scheduleStaleClaimRecheckWithDelay(ctx, payload, wikiClaimStaleAfter+wikiFollowUpDelay)
+}
+
+func nextStaleClaimRecheckTaskID(kbID, currentTaskID string) string {
+	primaryID := "wiki-ingest-recheck-" + kbID
+	altID := "wiki-ingest-recheck-b-" + kbID
+	if currentTaskID == primaryID {
+		return altID
+	}
+	return primaryID
+}
+
+func (s *wikiIngestService) scheduleStaleClaimRecheckWithDelay(
+	ctx context.Context, payload WikiIngestPayload, delay time.Duration,
+) bool {
 	if s.pendingRepo == nil {
 		return false
 	}
@@ -1188,8 +1238,20 @@ func (s *wikiIngestService) scheduleStaleClaimRecheck(ctx context.Context, paylo
 	if err != nil || count == 0 {
 		return false
 	}
+	if delay <= 0 {
+		delay = wikiClaimStaleAfter + wikiFollowUpDelay
+	}
 
-	logger.Infof(ctx, "wiki ingest: %d rows for KB %s held by fresh claims, arming stale-claim recheck", count, payload.KnowledgeBaseID)
+	logger.Infof(ctx, "wiki ingest: %d rows for KB %s held by fresh claims, arming stale-claim recheck (delay=%s)",
+		count, payload.KnowledgeBaseID, delay)
+
+	// Avoid self-conflict when this handler IS the recheck task itself (e.g.
+	// triggered early via admin "run now" or timer expiry before stale threshold
+	// elapses). Alternating between two coalesced TaskIDs guarantees at most one
+	// future recheck per KB while preventing asynq from rejecting our enqueue
+	// against our own currently-active TaskID and stranding the KB forever.
+	currentID, _ := asynq.GetTaskID(ctx)
+	taskID := nextStaleClaimRecheckTaskID(payload.KnowledgeBaseID, currentID)
 
 	langfuse.InjectTracing(ctx, &payload)
 	b, _ := json.Marshal(payload)
@@ -1197,8 +1259,8 @@ func (s *wikiIngestService) scheduleStaleClaimRecheck(ctx context.Context, paylo
 		asynq.Queue(types.QueueWiki),
 		asynq.MaxRetry(wikiIngestMaxRetry),
 		asynq.Timeout(60*time.Minute),
-		asynq.ProcessIn(wikiClaimStaleAfter+wikiFollowUpDelay),
-		asynq.TaskID("wiki-ingest-recheck-"+payload.KnowledgeBaseID),
+		asynq.ProcessIn(delay),
+		asynq.TaskID(taskID),
 	)
 	if _, err := s.task.Enqueue(t); err != nil {
 		if errors.Is(err, asynq.ErrTaskIDConflict) || errors.Is(err, asynq.ErrDuplicateTask) {

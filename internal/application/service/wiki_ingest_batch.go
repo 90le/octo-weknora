@@ -459,6 +459,30 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		return fmt.Errorf("wiki ingest: load pending list: %w", loadErr)
 	}
 	pendingOpsCount = len(pendingOps)
+	if len(pendingOps) == 0 && s.redisClient != nil {
+		// We currently hold 1 inflight slot (reserved above). If activeInflightSlots
+		// returns 1, no other concurrent worker is running a batch for this KB;
+		// any claimed_at older than wikiOrphanClaimStaleAfter (2m > 90s inflight TTL)
+		// belongs to a crashed/restarted worker and can be reclaimed immediately
+		// instead of waiting 90 minutes.
+		inflight := s.activeInflightSlots(ctx, payload.KnowledgeBaseID)
+		if inflight == 1 {
+			reclaimedOps, reclaimedIDs, reclaimErr := s.claimPendingListWithStaleAfter(
+				ctx, payload.KnowledgeBaseID, batchSize, wikiOrphanClaimStaleAfter)
+			if reclaimErr != nil {
+				exitStatus = "load_pending_failed"
+				logger.Warnf(ctx, "wiki ingest: orphan-claim recovery failed for KB %s: %v", payload.KnowledgeBaseID, reclaimErr)
+				return fmt.Errorf("wiki ingest: orphan-claim recovery: %w", reclaimErr)
+			}
+			if len(reclaimedOps) > 0 {
+				logger.Infof(ctx, "wiki ingest: reclaimed %d orphaned pending op(s) for KB %s (no other live inflight batch)",
+					len(reclaimedOps), payload.KnowledgeBaseID)
+				pendingOps = reclaimedOps
+				peekedIDs = reclaimedIDs
+				pendingOpsCount = len(pendingOps)
+			}
+		}
+	}
 	if len(pendingOps) == 0 {
 		exitStatus = "no_pending_ops"
 		logger.Infof(ctx, "wiki ingest: no pending operations for KB %s", payload.KnowledgeBaseID)
@@ -466,11 +490,15 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		// (a concurrent batch that is still running, or one that crashed
 		// mid-flight and left claimed_at stamped). This no-op return does not
 		// chain a follow-up, so without a safety net a crashed batch's rows
-		// would sit unclaimable until wikiClaimStaleAfter AND never get
-		// re-triggered afterwards — stranding the KB indefinitely. Schedule a
-		// coalesced recheck timed past the stale threshold so those rows are
-		// reclaimed automatically once eligible.
-		followUpScheduled = s.scheduleStaleClaimRecheck(ctx, payload)
+		// would sit unclaimable until stale threshold AND never get
+		// re-triggered afterwards — stranding the KB indefinitely. When no
+		// other live batch holds a slot for this KB, check back right past
+		// wikiOrphanClaimStaleAfter (~2m) instead of waiting 90 minutes.
+		recheckDelay := wikiClaimStaleAfter + wikiFollowUpDelay
+		if s.redisClient != nil && s.activeInflightSlots(ctx, payload.KnowledgeBaseID) == 1 {
+			recheckDelay = wikiOrphanClaimStaleAfter + wikiFollowUpDelay
+		}
+		followUpScheduled = s.scheduleStaleClaimRecheckWithDelay(ctx, payload, recheckDelay)
 		return nil
 	}
 

@@ -93,6 +93,27 @@ type TaskPendingOpsClaimableCounter interface {
 	ClaimableCount(ctx context.Context, taskType, scope, scopeID string, staleBefore time.Time) (int64, error)
 }
 
+// TaskPendingOpSnapshot is a lightweight UI-facing projection of a row in
+// task_pending_ops enriched with its document title when available.
+type TaskPendingOpSnapshot struct {
+	ID          int64
+	KnowledgeID string
+	Title       string
+	Op          string
+	FailCount   int
+	EnqueuedAt  time.Time
+	ClaimedAt   *time.Time
+}
+
+// TaskPendingOpsQueueSnapshotter exposes a read-only breakdown (total, claimed,
+// and top N document rows) for UI progress indicators without altering the
+// base TaskPendingOpsRepository contract.
+type TaskPendingOpsQueueSnapshotter interface {
+	ListPendingSnapshots(
+		ctx context.Context, taskType, scope, scopeID string, limit int,
+	) (total int64, claimed int64, items []TaskPendingOpSnapshot, err error)
+}
+
 // TaskPendingOpsProcessingMarker records execution for a worker that already
 // owns its batch through a process-local lock.
 type TaskPendingOpsProcessingMarker interface {

@@ -732,15 +732,32 @@ type WikiGraphEdge struct {
 }
 
 // WikiStats provides aggregate statistics about the wiki
+// WikiPendingItem describes one document currently waiting in or being
+// processed by the durable Wiki ingest queue.
+type WikiPendingItem struct {
+	KnowledgeID string     `json:"knowledge_id"`
+	Title       string     `json:"title"`
+	Op          string     `json:"op"`
+	Status      string     `json:"status"` // "running" | "queued" | "stalled"
+	FailCount   int        `json:"fail_count"`
+	EnqueuedAt  *time.Time `json:"enqueued_at,omitempty"`
+	ClaimedAt   *time.Time `json:"claimed_at,omitempty"`
+}
+
 type WikiStats struct {
-	TotalPages    int64            `json:"total_pages"`
-	PagesByType   map[string]int64 `json:"pages_by_type"`
-	TotalLinks    int64            `json:"total_links"`
-	OrphanCount   int64            `json:"orphan_count"`   // pages with no inbound links
-	RecentUpdates []*WikiPage      `json:"recent_updates"` // last N updated pages
-	PendingTasks  int64            `json:"pending_tasks"`  // number of documents waiting to be ingested
-	PendingIssues int64            `json:"pending_issues"` // number of pending wiki issues
-	IsActive      bool             `json:"is_active"`      // whether wiki ingestion is currently running
+	TotalPages      int64             `json:"total_pages"`
+	PagesByType     map[string]int64  `json:"pages_by_type"`
+	TotalLinks      int64             `json:"total_links"`
+	OrphanCount     int64             `json:"orphan_count"`     // pages with no inbound links
+	RecentUpdates   []*WikiPage       `json:"recent_updates"`   // last N updated pages
+	PendingTasks    int64             `json:"pending_tasks"`    // total durable wiki ingest rows (queued + running + stalled)
+	QueuedTasks     int64             `json:"queued_tasks"`     // unclaimed rows waiting in queue
+	ProcessingTasks int64             `json:"processing_tasks"` // claimed rows with a live worker
+	StalledTasks    int64             `json:"stalled_tasks"`    // claimed rows with no live inflight batch (waiting for recovery)
+	ActiveBatches   int64             `json:"active_batches"`   // live Redis wiki:inflight batch slots
+	PendingItems    []WikiPendingItem `json:"pending_items,omitempty"`
+	PendingIssues   int64             `json:"pending_issues"` // number of pending wiki issues
+	IsActive        bool              `json:"is_active"`      // whether wiki ingestion is currently running
 }
 
 // WikiPageIssue represents an issue flagged on a specific wiki page.

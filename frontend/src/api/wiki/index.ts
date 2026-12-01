@@ -90,6 +90,16 @@ export interface WikiGraphData {
   meta: WikiGraphMeta;
 }
 
+export interface WikiPendingItem {
+  knowledge_id: string;
+  title: string;
+  op: string;
+  status: 'running' | 'queued' | 'stalled';
+  fail_count: number;
+  enqueued_at?: string;
+  claimed_at?: string;
+}
+
 export interface WikiStats {
   total_pages: number;
   pages_by_type: Record<string, number>;
@@ -97,6 +107,11 @@ export interface WikiStats {
   orphan_count: number;
   recent_updates: WikiPage[];
   pending_tasks: number;
+  queued_tasks?: number;
+  processing_tasks?: number;
+  stalled_tasks?: number;
+  active_batches?: number;
+  pending_items?: WikiPendingItem[];
   pending_issues: number;
   is_active: boolean;
 }
@@ -347,9 +362,11 @@ export function getWikiStats(kbId: string) {
 export interface WikiGenerationTask {
   knowledge_id: string;
   title: string;
-  status: 'failed' | 'queued' | 'running' | 'published' | 'unavailable';
+  status: 'failed' | 'queued' | 'running' | 'stalled' | 'published' | 'unavailable';
   error_code?: string;
   failed_at?: string;
+  enqueued_at?: string;
+  claimed_at?: string;
   attempts: number;
 }
 

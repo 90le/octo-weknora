@@ -1070,33 +1070,100 @@ func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.Wik
 	}
 
 	var pendingTasks int64
+	var queuedTasks int64
+	var processingTasks int64
+	var stalledTasks int64
+	var activeBatches int64
+	var pendingItems []types.WikiPendingItem
 	var pendingIssues int64
 	var isActive bool
-	if s.taskPendingRepo != nil {
-		// Pending wiki ingest ops live in task_pending_ops keyed by
-		// (task_type="wiki:ingest", scope="knowledge_base", scope_id=kbID).
-		pendingTasks, _ = s.taskPendingRepo.PendingCount(ctx, wikiTaskType, wikiTaskScope, kbID)
-	}
+
+	redisChecked := false
 	if s.redisClient != nil {
-		// The "active batch in progress" flag is still a Redis-only
-		// short-lived signal (per-process lock with TTL renew); not
-		// worth migrating since it carries no durable state.
-		activeFlag, _ := s.redisClient.Exists(ctx, "wiki:active:"+kbID).Result()
-		isActive = activeFlag > 0
+		// Phase 3+ tracks running batches via wiki:inflight:<kbID> (ZSET scored
+		// by expiry timestamp) rather than the removed wiki:active:<kbID> key.
+		if count, ok := WikiInflightActiveCount(ctx, s.redisClient, kbID); ok {
+			activeBatches = count
+			isActive = count > 0
+			redisChecked = true
+		}
+	}
+
+	if s.taskPendingRepo != nil {
+		if snapshotter, ok := s.taskPendingRepo.(interfaces.TaskPendingOpsQueueSnapshotter); ok {
+			total, claimed, snaps, snapErr := snapshotter.ListPendingSnapshots(ctx, wikiTaskType, wikiTaskScope, kbID, 8)
+			if snapErr == nil {
+				pendingTasks = total
+				queuedTasks = total - claimed
+				if queuedTasks < 0 {
+					queuedTasks = 0
+				}
+				if redisChecked && activeBatches == 0 {
+					stalledTasks = claimed
+					processingTasks = 0
+				} else {
+					processingTasks = claimed
+					stalledTasks = 0
+					if !redisChecked && claimed > 0 {
+						isActive = true
+					}
+				}
+				if len(snaps) > 0 {
+					pendingItems = make([]types.WikiPendingItem, 0, len(snaps))
+					for _, snap := range snaps {
+						status := "queued"
+						if snap.ClaimedAt != nil {
+							if redisChecked && activeBatches == 0 {
+								status = "stalled"
+							} else {
+								status = "running"
+							}
+						}
+						var enqueuedPtr *time.Time
+						if !snap.EnqueuedAt.IsZero() && snap.EnqueuedAt.Year() > 1970 {
+							t := snap.EnqueuedAt
+							enqueuedPtr = &t
+						}
+						pendingItems = append(pendingItems, types.WikiPendingItem{
+							KnowledgeID: snap.KnowledgeID,
+							Title:       snap.Title,
+							Op:          snap.Op,
+							Status:      status,
+							FailCount:   snap.FailCount,
+							EnqueuedAt:  enqueuedPtr,
+							ClaimedAt:   snap.ClaimedAt,
+						})
+					}
+				}
+			} else {
+				pendingTasks, _ = s.taskPendingRepo.PendingCount(ctx, wikiTaskType, wikiTaskScope, kbID)
+				queuedTasks = pendingTasks
+			}
+		} else {
+			// Pending wiki ingest ops live in task_pending_ops keyed by
+			// (task_type="wiki:ingest", scope="knowledge_base", scope_id=kbID).
+			pendingTasks, _ = s.taskPendingRepo.PendingCount(ctx, wikiTaskType, wikiTaskScope, kbID)
+			queuedTasks = pendingTasks
+		}
 	}
 
 	issues, _ := s.ListIssues(ctx, kbID, "", "pending")
 	pendingIssues = int64(len(issues))
 
 	return &types.WikiStats{
-		TotalPages:    total,
-		PagesByType:   counts,
-		TotalLinks:    totalLinks,
-		OrphanCount:   orphans,
-		RecentUpdates: recentPages,
-		PendingTasks:  pendingTasks,
-		PendingIssues: pendingIssues,
-		IsActive:      isActive,
+		TotalPages:      total,
+		PagesByType:     counts,
+		TotalLinks:      totalLinks,
+		OrphanCount:     orphans,
+		RecentUpdates:   recentPages,
+		PendingTasks:    pendingTasks,
+		QueuedTasks:     queuedTasks,
+		ProcessingTasks: processingTasks,
+		StalledTasks:    stalledTasks,
+		ActiveBatches:   activeBatches,
+		PendingItems:    pendingItems,
+		PendingIssues:   pendingIssues,
+		IsActive:        isActive,
 	}, nil
 }
 
