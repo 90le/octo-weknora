@@ -781,13 +781,41 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 				review.Topic = strings.TrimSpace(in.Value)
 				columns = append(columns, "topic")
 			case "disposition":
+				if in.Value == "deleted" {
+					var existing qualityReview
+					if err := tx.Where("tenant_id = ? AND channel_id = ? AND scope_id = ? AND message_id = ?",
+						p.TenantID, row.ChannelID, row.ScopeID, id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
+						return ErrConflict
+					}
+				}
 				review.Disposition = in.Value
+				columns = append(columns, "disposition")
+			case "archive":
+				review.Disposition = "archived"
+				columns = append(columns, "disposition")
+			case "trash":
+				review.Disposition = "trash"
+				columns = append(columns, "disposition")
+			case "restore":
+				review.Disposition = ""
+				columns = append(columns, "disposition")
+			case "delete":
+				var existing qualityReview
+				if err := tx.Where("tenant_id = ? AND channel_id = ? AND scope_id = ? AND message_id = ?",
+					p.TenantID, row.ChannelID, row.ScopeID, id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
+					return ErrConflict
+				}
+				review.Disposition = "deleted"
 				columns = append(columns, "disposition")
 			case "link":
 				if len(row.libraries) > 0 && !contains(row.libraries, linked.KnowledgeBaseID) {
 					return ErrDenied
 				}
 				review.IssueID = linked.ID
+				review.Disposition = ""
+				columns = append(columns, "issue_id", "disposition")
+			case "unlink":
+				review.IssueID = ""
 				columns = append(columns, "issue_id")
 			case "merge":
 				if row.SourceType == "dm" || row.ScopeID != canonical.ScopeID || !sameQualityLibraries(row.libraries, canonical.libraries) {
@@ -860,7 +888,7 @@ func (s *Service) analyzeQualityDM(
 			modelID = ch.ModelID
 		}
 	}
-	finding, err := assessQuality(ctx, models, modelID, excerpts)
+	finding, err := assessQualityWithTopics(ctx, models, modelID, excerpts, s.loadTenantTopTopics(ctx, p.TenantID))
 	if err != nil {
 		return nil, err
 	}

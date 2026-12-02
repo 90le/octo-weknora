@@ -246,7 +246,7 @@ func (s *Service) workbenchSummary(
 	summary := &workbenchSummary{
 		Since:      f.From,
 		Until:      f.To,
-		SampleSize: len(rows),
+		SampleSize: qStats.Questions,
 		Truncated:  truncated,
 		Alerts: workbenchAlerts{
 			PartialSyncKBs: []kbHealthSummary{},
@@ -284,13 +284,21 @@ func (s *Service) workbenchSummary(
 
 	var totalTurns, pendingQA, aiProc, aiConv, interrupted, failedAI, analyzed, repeated, unreadable int
 	for _, row := range rows {
+		if isQualityDeleted(row) || isQualityTrashed(row) || isQualityArchived(row) {
+			continue
+		}
 		totalTurns++
-		isDone := row.Review != nil && (row.Review.Disposition != "" || row.Review.IssueID != "")
 		if row.Review != nil && row.Review.State == "done" {
 			analyzed++
 		}
-		if row.Review != nil && row.Review.IssueID != "" {
+		if isQualityLinked(row) {
 			aiConv++
+		}
+		// Only active (un-triaged) rows count toward actionable alerts, backlog KPIs,
+		// and the priority action stream; dismissed / seen / watched / linked / archived /
+		// trashed rows never leak back into pending counters or alerts.
+		if !isQualityActive(row) {
+			continue
 		}
 		if row.Review != nil && row.Review.State == "failed" {
 			failedAI++
@@ -298,18 +306,16 @@ func (s *Service) workbenchSummary(
 		if row.Interrupted || row.Outcome == "failed" {
 			interrupted++
 		}
-		if row.Repeats >= 2 {
+		if row.Outcome == "suspected_gap" && row.Repeats >= 2 {
 			repeated++
 		}
 		if row.UnavailableSources > 0 || row.Outcome == "retrieval_warning" {
 			unreadable++
 		}
-		needsAtt := !isDone && (row.Interrupted || row.Outcome != "answered" || row.UnavailableSources > 0 ||
-			(row.Review != nil && (row.Review.Suggestion == "process" || row.Review.Suggestion == "watch" || row.Review.State == "failed")))
-		if needsAtt {
+		if qualityMatches(row, "attention") {
 			pendingQA++
 		}
-		if !isDone && (row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" || (row.Review != nil && row.Review.Suggestion == "process")) {
+		if row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" || (row.Review != nil && row.Review.Suggestion == "process") {
 			aiProc++
 			badge, tone, prio := "AI·建议处理", "warn", 2
 			// R06: technical/parse/retrieval failures must default to "bug", never "missing".
@@ -482,7 +488,12 @@ func (s *Service) workbenchSummary(
 		})
 	}
 
-	prevCount := len(prevRows)
+	prevCount := 0
+	for _, r := range prevRows {
+		if !isQualityDeleted(r) && !isQualityTrashed(r) && !isQualityArchived(r) {
+			prevCount++
+		}
+	}
 	deltaPct := 0.0
 	if prevCount > 0 {
 		deltaPct = math.Round((float64(totalTurns-prevCount)/float64(prevCount))*1000) / 10
@@ -541,17 +552,22 @@ func buildWorkbenchDays(from, to time.Time, curRows, prevRows []qualityRow, loc 
 		buckets[i] = workbenchDayBucket{Label: d.Format("01/02")}
 	}
 	for _, r := range curRows {
+		if isQualityDeleted(r) || isQualityTrashed(r) || isQualityArchived(r) {
+			continue
+		}
 		key := r.CreatedAt.In(loc).Format("2006-01-02")
 		if idx, ok := indexByKey[key]; ok {
 			buckets[idx].Count++
-			isDone := r.Review != nil && (r.Review.Disposition != "" || r.Review.IssueID != "")
-			if !isDone && (r.Interrupted || r.Outcome != "answered" || r.UnavailableSources > 0 || (r.Review != nil && r.Review.Suggestion == "process")) {
+			if qualityMatches(r, "attention") {
 				buckets[idx].Attention++
 			}
 		}
 	}
 	span := to.Sub(from)
 	for _, r := range prevRows {
+		if isQualityDeleted(r) || isQualityTrashed(r) || isQualityArchived(r) {
+			continue
+		}
 		shifted := r.CreatedAt.Add(span).In(loc).Format("2006-01-02")
 		if idx, ok := indexByKey[shifted]; ok {
 			buckets[idx].PrevCount++

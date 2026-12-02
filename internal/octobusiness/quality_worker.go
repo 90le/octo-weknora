@@ -6,6 +6,8 @@ import (
 	"errors"
 	"sort"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/octointegration"
@@ -15,6 +17,8 @@ import (
 	"gorm.io/gorm/clause"
 	gormlogger "gorm.io/gorm/logger"
 )
+
+var qualityRunNowGuard sync.Map // map[uint64]bool
 
 type qualitySettings struct {
 	TenantID      uint64    `json:"-" gorm:"primaryKey"`
@@ -225,10 +229,9 @@ func (s *Service) reserveQualityAttempt(ctx context.Context, item qualityReview,
 
 func (s *Service) scheduleQualityCandidates(ctx context.Context, setting qualitySettings, now time.Time) {
 	var scopes []octointegration.Scope
-	if err := s.db.WithContext(ctx).Where("tenant_id = ? AND sync_status = ?", setting.TenantID, "verified").
-		Order("id").Limit(100).Find(&scopes).Error; err != nil {
-		return
-	}
+	_ = s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx).
+		Where("tenant_id = ? AND sync_status = ?", setting.TenantID, "verified").
+		Order("id").Limit(100).Find(&scopes).Error
 	type candidate struct {
 		review qualityReview
 		risk   int
@@ -247,12 +250,12 @@ func (s *Service) scheduleQualityCandidates(ctx context.Context, setting quality
 			continue
 		}
 		for _, row := range rows {
-			if len(row.libraries) == 0 || row.Review != nil && row.Review.State != "" {
+			if len(row.libraries) == 0 || (row.Review != nil && (row.Review.State != "" || row.Review.Disposition != "" || row.Review.IssueID != "")) {
 				continue
 			}
 			risk := 0
-			if row.Outcome != "answered" || row.UnavailableSources > 0 {
-				risk = 1
+			if row.Interrupted || row.Outcome != "answered" || row.UnavailableSources > 0 {
+				risk = 2
 			}
 			bucket, _ := strconv.ParseUint(digest(row.ID)[:4], 16, 32)
 			if risk == 0 && int(bucket%100) >= setting.SamplePercent {
@@ -271,6 +274,41 @@ func (s *Service) scheduleQualityCandidates(ctx context.Context, setting quality
 			})
 		}
 	}
+
+	// Also schedule unreviewed private DM turns (scope_id = '') with strict dm isolation
+	// so DM conversations (~32% of production turns) receive the same AI quality review.
+	dmRows, _, _, _, _, dmErr := s.loadQualityRowsV3(ctx, "", qualityFilterV3{
+		qualityFilter: qualityFilter{From: now.AddDate(0, 0, -14), To: now},
+		SourceType:    "dm",
+		IncludeDM:     true,
+	})
+	if dmErr == nil {
+		for _, row := range dmRows {
+			if len(row.libraries) == 0 || (row.Review != nil && (row.Review.State != "" || row.Review.Disposition != "" || row.Review.IssueID != "")) {
+				continue
+			}
+			risk := 0
+			if row.Interrupted || row.Outcome != "answered" || row.UnavailableSources > 0 {
+				risk = 2
+			}
+			bucket, _ := strconv.ParseUint(digest(row.ID)[:4], 16, 32)
+			if risk == 0 && int(bucket%100) >= setting.SamplePercent {
+				continue
+			}
+			library := row.libraries[0]
+			if len(row.Sources) > 0 && row.Sources[0].Library != "" {
+				library = row.Sources[0].Library
+			}
+			candidates = append(candidates, candidate{
+				review: qualityReview{
+					TenantID: setting.TenantID, ScopeID: "", ChannelID: row.ChannelID,
+					MessageID: row.ID, LibraryID: library, State: "queued", UpdatedAt: now,
+				},
+				risk: risk,
+			})
+		}
+	}
+
 	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].risk > candidates[j].risk })
 	for _, item := range candidates[:min(len(candidates), setting.PerRun)] {
 		_ = s.writeQualityReview(ctx, item.review, []string{"updated_at"})
@@ -284,11 +322,19 @@ func (s *Service) scheduleQualityCandidates(ctx context.Context, setting quality
 func (s *Service) executeQualityReview(
 	ctx context.Context, models qualityModelResolver, item qualityReview, setting qualitySettings,
 ) {
-	input := qualityAnalysisInput{ScopeID: item.ScopeID, LibraryID: item.LibraryID, Messages: []string{item.MessageID}}
-	scope, err := s.qualityScope(ctx, item.ScopeID)
 	var fields map[string]any
-	if err == nil && scope.ChannelID == item.ChannelID {
-		fields, err = s.runQualityFinding(ctx, models, scope, input, setting)
+	var err error
+	if strings.TrimSpace(item.ScopeID) == "" {
+		fields, err = s.runQualityFindingDM(ctx, models, item, setting)
+	} else {
+		input := qualityAnalysisInput{ScopeID: item.ScopeID, LibraryID: item.LibraryID, Messages: []string{item.MessageID}}
+		var scope *qualityScope
+		scope, err = s.qualityScope(ctx, item.ScopeID)
+		if err == nil && scope.ChannelID == item.ChannelID {
+			fields, err = s.runQualityFinding(ctx, models, scope, input, setting)
+		} else if err == nil {
+			err = ErrDenied
+		}
 	}
 	if err != nil || fields == nil {
 		fields = map[string]any{"state": "failed", "available_at": nil, "updated_at": time.Now().UTC()}
@@ -304,6 +350,60 @@ func (s *Service) executeQualityReview(
 		Where("tenant_id = ? AND channel_id = ? AND scope_id = ? AND message_id = ?",
 			item.TenantID, item.ChannelID, item.ScopeID, item.MessageID).
 		Where("state = 'working' AND attempt_count = ?", item.AttemptCount+1).Updates(fields).Error
+}
+
+func (s *Service) runQualityFindingDM(
+	ctx context.Context, models qualityModelResolver, item qualityReview, settings qualitySettings,
+) (map[string]any, error) {
+	quiet := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx)
+	var entry struct {
+		ChannelID, MessageID, Input, Authority, Reply, State string
+		CreatedAt                                            time.Time
+	}
+	if err := quiet.Table("octo_message_inbox").
+		Select("channel_id, message_id, input, authority, reply, state, created_at").
+		Where("tenant_id = ? AND channel_id = ? AND message_id = ? AND state IN ?",
+			item.TenantID, item.ChannelID, item.MessageID, []string{"delivered", "failed"}).
+		Take(&entry).Error; err != nil {
+		return nil, err
+	}
+	validKBs := map[string]bool{}
+	if item.LibraryID != "" {
+		validKBs[item.LibraryID] = true
+	}
+	row, ok := parseQualityInboxV3(entry.ChannelID, entry.MessageID, entry.Input, entry.Authority, entry.Reply, entry.State, entry.CreatedAt, nil, validKBs, nil)
+	if !ok || row.SourceType != "dm" {
+		return nil, ErrDenied
+	}
+	libraryID := item.LibraryID
+	if libraryID == "" && len(row.libraries) > 0 {
+		libraryID = row.libraries[0]
+	}
+	scope := &qualityScope{Scope: &octointegration.Scope{TenantID: item.TenantID}}
+	excerpts, err := s.qualityMaterials(ctx, scope, libraryID, []qualityRow{row})
+	if err != nil {
+		return nil, err
+	}
+	model := settings.ModelID
+	if model == "" {
+		var ch struct{ ModelID string }
+		if quiet.Table("im_channels AS c").
+			Select("a.config->>'model_id' AS model_id").
+			Joins("JOIN custom_agents a ON a.id = c.agent_id AND a.tenant_id = c.tenant_id AND a.deleted_at IS NULL").
+			Where("c.tenant_id = ? AND c.id = ? AND c.deleted_at IS NULL", item.TenantID, item.ChannelID).
+			Take(&ch).Error == nil {
+			model = ch.ModelID
+		}
+	}
+	finding, err := assessQualityWithTopics(ctx, models, model, excerpts, s.loadTenantTopTopics(ctx, item.TenantID))
+	if err != nil {
+		return nil, err
+	}
+	signature := qualitySignature(excerpts)
+	fields := qualityFindingFields(model, finding, signature)
+	fields["library_id"] = libraryID
+	fields["topic"] = gorm.Expr("CASE WHEN topic = '' THEN ? ELSE topic END", limitQualityText(finding.Topic, 120))
+	return fields, nil
 }
 
 func (s *Service) runQualityFinding(
@@ -322,7 +422,7 @@ func (s *Service) runQualityFinding(
 	if model == "" {
 		model = scope.ModelID
 	}
-	finding, err := assessQuality(ctx, models, model, excerpts)
+	finding, err := assessQualityWithTopics(ctx, models, model, excerpts, s.loadTenantTopTopics(ctx, scope.TenantID))
 	if err != nil {
 		return nil, err
 	}

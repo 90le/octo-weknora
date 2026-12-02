@@ -16,9 +16,10 @@ export interface IssueFilter {scope_id?:string;knowledge_base_id?:string;kind?:s
 type Envelope<T>={success:boolean;data:T}
 const root='/api/v1/octo/business'
 export const issueQuery=(filter:IssueFilter)=>new URLSearchParams(Object.entries(filter).filter(([,v])=>v!==undefined&&v!=='').map(([k,v])=>[k,String(v)])).toString()
-export const listIssues=(filter:IssueFilter)=>get(`${root}/issues?${issueQuery(filter)}`) as unknown as Promise<Envelope<{items:OctoIssue[];total:number}>>
+export const listIssues=(filter:IssueFilter)=>get(`${root}/issues?${issueQuery(filter)}`) as unknown as Promise<Envelope<{items:OctoIssue[];total:number;counts?:Record<string,number>}>>
 export const createConsoleIssue=(data:{kind:IssueKind;knowledge_base_id:string;scope_id?:string;title:string;description?:string;expected?:string;steps?:string;original_message?:string;contact_id?:string;claim_self?:boolean})=>
   post<Envelope<OctoIssue>>(`${root}/issues`, data)
+export const deleteTrashedIssue=(id:string)=>del<Envelope<{deleted:boolean}>>(`${root}/issues/${encodeURIComponent(id)}`)
 export const claimIssue=(id:string)=>post<Envelope<RepairView>>(`${root}/issues/${encodeURIComponent(id)}/claim`, {})
 export const resolveUncertainReply=(id:string,replyId:string,resolution:'sent'|'failed',note='')=>
   post<Envelope<IssueReply>>(`${root}/issues/${encodeURIComponent(id)}/replies/${encodeURIComponent(replyId)}/resolve`, {resolution, note})
@@ -34,7 +35,7 @@ export const issueRetests=(id:string)=>get<Envelope<IssueRetestRecord[]>>(issueR
 export const reviewIssueRetest=(id:string,run:string,state:string,note:string)=>
   post<Envelope<IssueRetestRecord>>(`${issueRetestPath(id)}/${encodeURIComponent(run)}/review`,{state,note})
 export const issueDetail=(id:string)=>get(`${root}/issues/${encodeURIComponent(id)}`) as unknown as Promise<Envelope<{issue:OctoIssue;events:IssueEvent[];evidence?:IssueEvidence|null}>>
-export const updateIssue=(id:string, data:{status:IssueStatus;owner_uid?:string;owner_name?:string;owner_contact_id?:string;note:string})=>patch(`${root}/issues/${encodeURIComponent(id)}`,data)
+export const updateIssue=(id:string, data:{status:IssueStatus;owner_uid?:string;owner_name?:string;owner_contact_id?:string;note:string;title?:string;kind?:IssueKind;description?:string;expected?:string;auto_archive?:boolean})=>patch(`${root}/issues/${encodeURIComponent(id)}`,data)
 export const retestIssue=(id:string,scenario='original',revision=0)=>post<Envelope<IssueRetest>>(`${root}/issues/${encodeURIComponent(id)}/retest`, {scenario,revision}, { timeout:95000 })
 export interface RepairSource {document_id:string;version:string;path:string}
 export interface RepairPlan {cause:string;acceptance:string;paraphrase:string;counterexample:string;wait_for_update:boolean}
@@ -57,7 +58,12 @@ export const batchIssues=(body:{targets:{id:string;updated_at:string}[];action:s
 export interface QualityRow {
   id: string; question: string; answer: string; outcome: string; created_at: string
   unanswered_repeats: number; group_key: string; unavailable_sources: number; sources?: {library: string; wiki_slug?: string; chunk_id?: string}[]
-  review?: { state:string; suggestion:string; reason:string; disposition:string; topic:string; issue_id:string; library_id:string }
+  review?: {
+    state:string; suggestion:string; category?:string; title?:string; reason:string
+    suggestion_text?:string; confidence?:string; issue_kind?:IssueKind; root_cause?:string
+    suggested_reply?:string; evidence?:{ref:string; quote:string}[]; model_id?:string
+    disposition:string; topic:string; issue_id:string; library_id:string; updated_at?:string
+  }
   source_type?: 'group'|'subarea'|'dm'|''
   scope_id?: string; scope_name?: string; channel_id?: string; bot_name?: string; asker_name?: string
   interrupted?: boolean; agent_trace?: string[]
@@ -67,6 +73,29 @@ export interface QualityStats {
   days:{label:string;count:number}[]; topics:{label:string;count:number}[]
   groups:QualityGroup[]
   similar:{a:QualityGroup;b:QualityGroup}[]
+  counts?:Record<string,number>
+}
+export interface QualityStatusView {
+  enabled:boolean; model_id:string; per_run:number; daily_limit:number; sample_percent:number
+  today_used:number; queued:number; working:number; failed:number; done:number; dm_reviewed:number; running_now:boolean
+}
+export interface AgentTriageItem {
+  message_id:string; question:string; source_type:string; scope_name:string; scope_id:string; channel_id:string
+  knowledge_base_id:string; knowledge_base_name:string; topic:string; reason:string; confidence?:string
+  suggested_kind?:IssueKind; suggested_title?:string; target_issue_id?:string; target_issue_title?:string; similarity?:number
+}
+export interface AgentTriagePreview {
+  active_total:number
+  auto_dismiss:AgentTriageItem[]
+  auto_watch:AgentTriageItem[]
+  auto_link:AgentTriageItem[]
+  create_issue:AgentTriageItem[]
+  unreviewed_ids:string[]
+  failed_ids:string[]
+  existing_topics:string[]
+}
+export interface AgentTriageApplyResult {
+  dismissed:number; watched:number; archived:number; linked:number; created_issues:number; enqueued_review:number; ai_run_started:boolean; skipped:number
 }
 export interface QualityGroup {id:string;question:string;count:number;users:number;gaps:number;example_id:string}
 export interface QualityPage {
@@ -75,7 +104,11 @@ export interface QualityPage {
 }
 export interface QualityDraft {
   id?: string; expires_at?: string
-  finding: { category: string; title: string; reason: string; suggestion: string; evidence: {ref: string; quote: string}[] }
+  finding: {
+    category: string; title: string; reason: string; suggestion: string
+    confidence?: string; issue_kind?: IssueKind; root_cause?: string; suggested_reply?: string
+    evidence: {ref: string; quote: string}[]
+  }
   excerpts: {id: string; label: string; text?: string; status?: string}[]
 }
 export interface QualityFilter { library_id?:string; keyword?:string; filter?:string; topic?:string; group?:string; from?:string; to?:string; page?:number; page_size?:number; source_type?:string; channel_id?:string; include_dm?:boolean }
@@ -96,6 +129,15 @@ export const batchQuality=(body:{scope_id:string; library_id?:string; message_id
 export interface QualitySettings {enabled:boolean;model_id:string;per_run:number;daily_limit:number;sample_percent:number}
 export const qualitySettings=()=>get<Envelope<QualitySettings>>(`${root}/quality/settings`)
 export const saveQualitySettings=(body:QualitySettings)=>put<Envelope<QualitySettings>>(`${root}/quality/settings`,body)
+export const qualityStatus=()=>get<Envelope<QualityStatusView>>(`${root}/quality/status`)
+export const runQualityNow=(retryFailed=false)=>post<Envelope<{started:boolean;retried:number;status:QualityStatusView}>>(`${root}/quality/run-now`,{retry_failed:retryFailed})
+export const previewAgentTriage=(body:Record<string,string|undefined>)=>post<Envelope<AgentTriagePreview>>(`${root}/quality/agent-triage/preview`,body,{timeout:60000})
+export const applyAgentTriage=(body:{
+  dismiss_ids?:string[]; watch_ids?:string[]; archive_ids?:string[]
+  links?:Array<{message_id:string;issue_id:string}>
+  create_issues?:Array<{message_id:string;scope_id?:string;channel_id?:string;is_direct?:boolean;title:string;knowledge_base_id:string;kind:IssueKind;note?:string;topic?:string}>
+  claim_created?:boolean; enqueue_review_ids?:string[]; run_ai_now?:boolean
+})=>post<Envelope<AgentTriageApplyResult>>(`${root}/quality/agent-triage/apply`,body,{timeout:90000})
 export const listContacts=(kb:string)=>get(`${root}/contacts?knowledge_base_id=${encodeURIComponent(kb)}`) as unknown as Promise<Envelope<OctoContact[]>>
 export const saveContact=(data:OctoContact)=>put(`${root}/contacts`,data)
 export const deleteContact=(id:string)=>del(`${root}/contacts/${encodeURIComponent(id)}`)

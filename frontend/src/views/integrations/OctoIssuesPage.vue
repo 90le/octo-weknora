@@ -59,6 +59,8 @@
         v-else-if="activeView === 'issueDetail'"
         :key="`${workspaceKey}:detail:${route.params.issueId}`"
         :kbs="kbs"
+        @updated="refreshCounts"
+        @deleted="refreshCounts"
       />
       <OctoReportsCenterView
         v-else-if="activeView === 'reports'"

@@ -76,7 +76,7 @@ func httpFilter(c *gin.Context) (IssueFilter, error) {
 		SourceType: c.Query("source_type"), ChannelID: c.Query("channel_id"), Hint: c.Query("hint"),
 	}
 	f.OwnerUID, f.Visibility = c.Query("owner_uid"), c.Query("visibility")
-	if !contains([]string{"", "active", "mine", "archive", "trash", "all"}, f.Visibility) ||
+	if !contains([]string{"", "active", "open", "done", "mine", "archive", "trash", "all"}, f.Visibility) ||
 		!contains([]string{"", "group", "subarea", "dm"}, f.SourceType) ||
 		!contains([]string{"", "unassigned", "blocked", "verify", "reply", "ready", "done"}, f.Hint) ||
 		len(f.OwnerUID) > 128 || len(f.ChannelID) > 128 {

@@ -12,6 +12,7 @@
               @click="switchQueue(q.v)"
             >
               {{ q.label }}
+              <span v-if="queueCounts[q.v] !== undefined" class="seg-cnt">{{ queueCounts[q.v] }}</span>
             </button>
           </div>
           <t-select
@@ -20,27 +21,37 @@
             clearable
             placeholder="全部类型"
             :options="kindOpts"
-            style="width: 126px"
+            style="width: 124px"
             @change="resetAndLoad"
           />
           <t-select
+            v-if="visibility === 'open' || visibility === 'mine' || visibility === 'done'"
             v-model="statusFilter"
             size="small"
             clearable
             placeholder="全部状态"
-            :options="statusOpts"
-            style="width: 120px"
+            :options="visibleStatusOpts"
+            style="width: 118px"
             @change="resetAndLoad"
           />
         </div>
         <div class="hd-right">
+          <t-button
+            v-if="visibility === 'done' && issues.length > 0"
+            size="small"
+            variant="outline"
+            :loading="bulkBusy"
+            @click="archiveAllDoneOnPage"
+          >
+            一键归档本页已办结 ({{ issues.length }})
+          </t-button>
           <span class="mini">共 {{ total }} 件 · 点行右侧快览，勾选批量操作</span>
           <t-button size="small" theme="primary" variant="outline" @click="emit('new-issue')">+ 手工登记</t-button>
         </div>
       </div>
 
-      <!-- Derived Next-Step Hint Filter Chips (non-mutating, zero-contact safe) -->
-      <div v-if="visibility === 'active' || visibility === 'mine'" class="hint-bar">
+      <!-- Derived Next-Step Hint Filter Chips (only for active open/mine queues) -->
+      <div v-if="visibility === 'open' || visibility === 'mine'" class="hint-bar">
         <span class="mini">下一步提示筛选：</span>
         <button
           v-for="h in hintChips"
@@ -62,7 +73,7 @@
           row-key="id"
           size="small"
           hover
-          empty="当前筛选条件下暂无问题工单"
+          :empty="emptyQueueText"
           @row-click="({ row }: { row: OctoIssue }) => openDrawer(row.id)"
         >
           <template #title="{ row }">
@@ -110,17 +121,33 @@
 
           <template #actions="{ row }">
             <div class="row-acts" @click.stop>
-              <t-button
-                v-if="!row.archive_state"
-                size="small"
-                variant="outline"
-                :loading="retestingId === row.id"
-                @click="quickRetest(row)"
-              >
-                复测
-              </t-button>
-              <t-button size="small" theme="primary" variant="outline" @click="openDrawer(row.id)">快览</t-button>
-              <t-button size="small" variant="text" title="全屏打开工单工作台" @click="openFullDetail(row.id)">↗</t-button>
+              <template v-if="visibility === 'trash'">
+                <t-button size="small" variant="outline" @click="quickSingleLifecycle(row, 'restore')">恢复</t-button>
+                <t-popconfirm content="彻底删除后不可恢复，并清理关联事件与复测记录，确认永久删除？" @confirm="permanentDeleteOne(row)">
+                  <t-button size="small" theme="danger" variant="outline">永久删除</t-button>
+                </t-popconfirm>
+              </template>
+              <template v-else-if="visibility === 'archive'">
+                <t-button size="small" variant="outline" @click="quickSingleLifecycle(row, 'restore')">恢复</t-button>
+                <t-button size="small" theme="primary" variant="outline" @click="openDrawer(row.id)">快览</t-button>
+              </template>
+              <template v-else-if="visibility === 'done'">
+                <t-button size="small" variant="outline" @click="quickSingleLifecycle(row, 'archive')">归档</t-button>
+                <t-button size="small" theme="primary" variant="outline" @click="openDrawer(row.id)">快览</t-button>
+                <t-button size="small" variant="text" title="全屏打开工单工作台" @click="openFullDetail(row.id)">↗</t-button>
+              </template>
+              <template v-else>
+                <t-button
+                  size="small"
+                  variant="outline"
+                  :loading="retestingId === row.id"
+                  @click="quickRetest(row)"
+                >
+                  复测
+                </t-button>
+                <t-button size="small" theme="primary" variant="outline" @click="openDrawer(row.id)">快览</t-button>
+                <t-button size="small" variant="text" title="全屏打开工单工作台" @click="openFullDetail(row.id)">↗</t-button>
+              </template>
             </div>
           </template>
         </t-table>
@@ -141,8 +168,18 @@
     <!-- Floating Multi-Action Batch Bar -->
     <div v-if="selectedKeys.length" class="float-bar">
       <b>已选 {{ selectedKeys.length }} 件</b>
-      <template v-if="visibility === 'archive' || visibility === 'trash'">
+      <template v-if="visibility === 'trash'">
         <t-button size="small" theme="primary" :loading="bulkBusy" @click="runBulk('restore')">批量恢复</t-button>
+        <t-popconfirm
+          content="确认永久删除所选回收站工单？该操作不可撤销，并会解除对应问答样本的工单关联。"
+          @confirm="runBulk('delete', { note: '从回收站批量永久删除' })"
+        >
+          <t-button size="small" theme="danger" :loading="bulkBusy">批量永久删除</t-button>
+        </t-popconfirm>
+      </template>
+      <template v-else-if="visibility === 'archive'">
+        <t-button size="small" theme="primary" :loading="bulkBusy" @click="runBulk('restore')">批量恢复</t-button>
+        <t-button size="small" variant="outline" :loading="bulkBusy" @click="runBulk('trash')">移入回收站</t-button>
       </template>
       <template v-else>
         <t-button size="small" theme="primary" :disabled="bulkBusy" @click="openBulkStatus">批量改状态</t-button>
@@ -171,7 +208,7 @@
     >
       <div class="grid10">
         <t-alert theme="info" :close="false">
-          将对已选 {{ selectedKeys.length }} 件问题逐条校验并更新；开启严格门禁且未完成三测的工单会自动保留并逐条反馈。
+          将对已选 {{ selectedKeys.length }} 件问题逐条校验并更新；开启严格门禁且未完成三测的工单会自动保留并逐条反馈。标记「已解决/已关闭」后将自动移入「已解决 / 已闭环」队列。
         </t-alert>
         <label class="fld">
           <span>目标状态</span>
@@ -239,6 +276,7 @@
         :issue-id-prop="drawerIssueId"
         embedded
         @updated="onDrawerUpdated"
+        @deleted="onDrawerDeleted"
       />
     </t-drawer>
   </div>
@@ -251,6 +289,7 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import type { OctoScope } from '@/api/octo'
 import {
   batchIssues,
+  deleteTrashedIssue,
   listContacts,
   listIssues,
   retestIssue,
@@ -260,6 +299,8 @@ import {
 } from '@/api/octo-business'
 import OctoIssueDetailView from './OctoIssueDetailView.vue'
 import { opsScope, resolveScopeQuery } from './useOctoOpsScope'
+
+type QueueKey = 'open' | 'mine' | 'done' | 'archive' | 'trash'
 
 const props = defineProps<{
   kbs: Array<{ id: string; name: string }>
@@ -273,7 +314,7 @@ const emit = defineEmits<{
 const route = useRoute()
 const router = useRouter()
 
-const visibility = ref<'active' | 'mine' | 'archive' | 'trash'>('active')
+const visibility = ref<QueueKey>('open')
 const kindFilter = ref('')
 const statusFilter = ref('')
 const hintFilter = ref('')
@@ -283,6 +324,7 @@ const pageSize = 20
 const loading = ref(false)
 const issues = ref<OctoIssue[]>([])
 const total = ref(0)
+const queueCounts = ref<Record<string, number>>({})
 const selectedKeys = ref<string[]>([])
 const retestingId = ref('')
 const bulkBusy = ref(false)
@@ -301,11 +343,12 @@ const bulkContactModal = reactive({
   note: '',
 })
 
-const queues = [
-  { v: 'active' as const, label: '当前问题' },
-  { v: 'mine' as const, label: '我跟进的' },
-  { v: 'archive' as const, label: '已归档' },
-  { v: 'trash' as const, label: '回收站' },
+const queues: Array<{ v: QueueKey; label: string }> = [
+  { v: 'open', label: '进行中' },
+  { v: 'mine', label: '我跟进的' },
+  { v: 'done', label: '已解决 / 已闭环' },
+  { v: 'archive', label: '已归档' },
+  { v: 'trash', label: '回收站' },
 ]
 
 const hintChips = [
@@ -329,6 +372,22 @@ const statusOpts = [
   { value: 'closed', label: '已关闭' },
 ]
 
+const visibleStatusOpts = computed(() => {
+  if (visibility.value === 'done') return statusOpts.filter((o) => ['resolved', 'closed'].includes(o.value))
+  return statusOpts.filter((o) => ['open', 'inprogress'].includes(o.value))
+})
+
+const emptyQueueText = computed(() => {
+  const map: Record<QueueKey, string> = {
+    open: '太棒了！当前筛选范围内没有未办结工单',
+    mine: '你暂未认领正在跟进的工单',
+    done: '暂无未归档的已办结工单',
+    archive: '暂无已归档工单',
+    trash: '回收站为空',
+  }
+  return map[visibility.value]
+})
+
 const kindLabels: Record<string, string> = { missing: '知识缺口', bug: 'Bug / 错答', suggestion: '优化建议' }
 const statusLabels: Record<string, string> = { open: '待处理', inprogress: '处理中', resolved: '已解决', closed: '已关闭' }
 
@@ -338,7 +397,7 @@ const columns = [
   { colKey: 'status', title: '状态（人工）与下一步提示', width: 226 },
   { colKey: 'source', title: '产品库与来源', width: 196 },
   { colKey: 'owner', title: '协调人 / 联系人', width: 162 },
-  { colKey: 'actions', title: '快捷操作', width: 172, align: 'right' as const },
+  { colKey: 'actions', title: '快捷操作', width: 184, align: 'right' as const },
 ]
 
 const selectedRows = computed(() => issues.value.filter((i) => selectedKeys.value.includes(i.id)))
@@ -390,10 +449,17 @@ function onDrawerUpdated() {
   void load()
   emit('issues-changed')
 }
+function onDrawerDeleted() {
+  drawerOpen.value = false
+  drawerIssueId.value = ''
+  void load()
+  emit('issues-changed')
+}
 
-function switchQueue(v: 'active' | 'mine' | 'archive' | 'trash') {
+function switchQueue(v: QueueKey) {
   visibility.value = v
-  if (v === 'archive' || v === 'trash') hintFilter.value = ''
+  statusFilter.value = ''
+  if (v !== 'open' && v !== 'mine') hintFilter.value = ''
   selectedKeys.value = []
   page.value = 1
   void load()
@@ -429,6 +495,7 @@ async function load() {
     })
     issues.value = res.data.items || []
     total.value = res.data.total || 0
+    if (res.data.counts) queueCounts.value = res.data.counts
   } catch {
     MessagePlugin.error('加载问题列表失败')
   } finally {
@@ -452,6 +519,54 @@ async function quickRetest(row: OctoIssue) {
   }
 }
 
+async function quickSingleLifecycle(row: OctoIssue, action: 'archive' | 'restore' | 'trash') {
+  bulkBusy.value = true
+  try {
+    const res = await batchIssues({
+      targets: [{ id: row.id, updated_at: row.updated_at }],
+      action,
+      note: `快捷操作：${action}`,
+    })
+    summarizeBatchResults(res.data || [], 1)
+    await load()
+    emit('issues-changed')
+  } catch {
+    MessagePlugin.error('操作失败，请刷新重试')
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
+async function permanentDeleteOne(row: OctoIssue) {
+  bulkBusy.value = true
+  try {
+    await deleteTrashedIssue(row.id)
+    MessagePlugin.success('已永久删除该回收站工单')
+    await load()
+    emit('issues-changed')
+  } catch {
+    MessagePlugin.error('永久删除失败（仅回收站中的工单支持永久删除）')
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
+async function archiveAllDoneOnPage() {
+  if (!issues.value.length || bulkBusy.value) return
+  bulkBusy.value = true
+  try {
+    const targets = issues.value.map((i) => ({ id: i.id, updated_at: i.updated_at }))
+    const res = await batchIssues({ targets, action: 'archive', note: '一键归档已办结工单' })
+    summarizeBatchResults(res.data || [], targets.length)
+    await load()
+    emit('issues-changed')
+  } catch {
+    MessagePlugin.error('批量归档失败')
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
 function summarizeBatchResults(results: OperationResult[], fallbackCount: number) {
   if (!results?.length) {
     MessagePlugin.success(`已处理 ${fallbackCount} 件问题`)
@@ -464,7 +579,7 @@ function summarizeBatchResults(results: OperationResult[], fallbackCount: number
   const parts: string[] = []
   if (ok) parts.push(`成功 ${ok} 件`)
   if (blocked) parts.push(`${blocked} 件受严格三测门禁拦截（需逐件核验或切回轻量）`)
-  if (conflicts) parts.push(`${conflicts} 件已被其他人修改或状态已变，请刷新后重试`)
+  if (conflicts) parts.push(`${conflicts} 件状态冲突或已被修改，请刷新后重试`)
   if (failed) parts.push(`未成功 ${failed} 件`)
   const text = parts.join('，') || `已处理 ${results.length} 件`
   if (blocked || conflicts || failed) MessagePlugin.warning(text)
@@ -533,14 +648,22 @@ async function submitBulkContact() {
 function syncFromRouteQuery() {
   const h = typeof route.query.hint === 'string' ? route.query.hint : ''
   const v = typeof route.query.visibility === 'string' ? route.query.visibility : ''
-  if (v && ['active', 'mine', 'archive', 'trash'].includes(v)) {
-    visibility.value = v as 'active' | 'mine' | 'archive' | 'trash'
+  const st = typeof route.query.status === 'string' ? route.query.status : ''
+  const kd = typeof route.query.kind === 'string' ? route.query.kind : ''
+  if (v && ['open', 'mine', 'done', 'archive', 'trash'].includes(v)) {
+    visibility.value = v as QueueKey
+  } else if (v === 'active') {
+    visibility.value = 'open'
+  } else if (st === 'resolved' || st === 'closed') {
+    visibility.value = 'done'
   }
+  statusFilter.value = ['open', 'inprogress', 'resolved', 'closed'].includes(st) ? st : ''
+  kindFilter.value = ['missing', 'bug', 'suggestion'].includes(kd) ? kd : ''
   hintFilter.value = ['unassigned', 'blocked', 'verify', 'reply', 'ready'].includes(h) ? h : ''
 }
 
 watch(
-  () => [route.query.hint, route.query.visibility],
+  () => [route.query.hint, route.query.visibility, route.query.status, route.query.kind],
   () => {
     syncFromRouteQuery()
     page.value = 1
@@ -562,8 +685,10 @@ onMounted(() => {
 .hd-left, .hd-right, .row-gap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .seg { display: inline-flex; padding: 2px; border-radius: var(--app-radius-sm); background: var(--td-bg-color-secondarycontainer); border: 1px solid var(--td-component-border); }
-.seg button { height: 26px; padding: 0 11px; border: 0; border-radius: var(--app-radius-xs); background: transparent; color: var(--td-text-color-secondary); font-size: var(--app-text-md); cursor: pointer; }
+.seg button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 0; border-radius: var(--app-radius-xs); background: transparent; color: var(--td-text-color-secondary); font-size: var(--app-text-md); cursor: pointer; }
 .seg button[aria-pressed='true'] { background: var(--td-bg-color-container); color: var(--td-brand-color); font-weight: 600; }
+.seg-cnt { font-size: var(--app-text-xs); padding: 0 5px; border-radius: var(--app-radius-pill); background: var(--td-bg-color-secondarycontainer); color: var(--td-text-color-secondary); }
+.seg button[aria-pressed='true'] .seg-cnt { background: var(--td-brand-color-light); color: var(--td-brand-color); }
 
 .hint-bar {
   display: flex;

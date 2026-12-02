@@ -43,11 +43,11 @@ func (s *Service) qualityBatch(
 	if err != nil || !p.Console {
 		return nil, ErrDenied
 	}
-	if !contains([]string{"review", "topic", "disposition", "link", "merge", "split"}, in.Action) ||
+	if !contains([]string{"review", "topic", "disposition", "link", "unlink", "merge", "split", "archive", "trash", "restore", "delete"}, in.Action) ||
 		len(in.Messages) == 0 || len(in.Messages) > 100 || len(in.Value) > 160 {
 		return nil, ErrInvalid
 	}
-	if in.Action == "disposition" && !contains([]string{"", "seen", "watch", "dismiss"}, in.Value) {
+	if in.Action == "disposition" && !contains([]string{"", "seen", "watch", "dismiss", "archived", "trash", "deleted"}, in.Value) {
 		return nil, ErrInvalid
 	}
 	if strings.TrimSpace(in.ScopeID) == "" {
@@ -116,13 +116,39 @@ func (s *Service) qualityBatch(
 				review.Topic = strings.TrimSpace(in.Value)
 				columns = append(columns, "topic")
 			case "disposition":
+				if in.Value == "deleted" {
+					var existing qualityReview
+					if err := scoped.qualityReviewQuery(ctx, scope).Where("message_id = ?", id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
+						return ErrConflict
+					}
+				}
 				review.Disposition = in.Value
+				columns = append(columns, "disposition")
+			case "archive":
+				review.Disposition = "archived"
+				columns = append(columns, "disposition")
+			case "trash":
+				review.Disposition = "trash"
+				columns = append(columns, "disposition")
+			case "restore":
+				review.Disposition = ""
+				columns = append(columns, "disposition")
+			case "delete":
+				var existing qualityReview
+				if err := scoped.qualityReviewQuery(ctx, scope).Where("message_id = ?", id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
+					return ErrConflict
+				}
+				review.Disposition = "deleted"
 				columns = append(columns, "disposition")
 			case "link":
 				if !contains(row.libraries, linked.KnowledgeBaseID) {
 					return ErrDenied
 				}
 				review.IssueID = linked.ID
+				review.Disposition = ""
+				columns = append(columns, "issue_id", "disposition")
+			case "unlink":
+				review.IssueID = ""
 				columns = append(columns, "issue_id")
 			case "merge", "split":
 				if in.Action == "merge" && !sameQualityLibraries(row.libraries, canonical.libraries) {

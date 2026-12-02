@@ -247,10 +247,11 @@ type IssueFilter struct {
 	Page, PageSize                                  int
 }
 type IssuePage struct {
-	Items    []Issue `json:"items"`
-	Total    int64   `json:"total"`
-	Page     int     `json:"page"`
-	PageSize int     `json:"page_size"`
+	Items    []Issue          `json:"items"`
+	Total    int64            `json:"total"`
+	Page     int              `json:"page"`
+	PageSize int              `json:"page_size"`
+	Counts   map[string]int64 `json:"counts,omitempty"`
 }
 
 func (s *Service) issueQuery(ctx context.Context, p Principal, f IssueFilter) *gorm.DB {
@@ -302,6 +303,10 @@ func (s *Service) issueQuery(ctx context.Context, p Principal, f IssueFilter) *g
 		q = q.Where("owner_uid = ?", f.OwnerUID)
 	}
 	switch f.Visibility {
+	case "open":
+		q = q.Where("archive_state = '' AND status IN ?", []string{"open", "inprogress"})
+	case "done":
+		q = q.Where("archive_state = '' AND status IN ?", []string{"resolved", "closed"})
 	case "mine":
 		q = q.Where("archive_state = '' AND status IN ?", []string{"open", "inprogress"}).
 			Where("id IN (?)", s.db.Model(&remediationRecord{}).Select("issue_id").Where("tenant_id = ? AND coordinator = ?", p.TenantID, p.UserID))
@@ -370,6 +375,9 @@ func (s *Service) ListIssues(ctx context.Context, f IssueFilter) (*IssuePage, er
 		return nil, ErrInvalid
 	}
 	result := &IssuePage{Items: []Issue{}, Page: f.Page, PageSize: f.PageSize}
+	if p.Console {
+		result.Counts = s.issueQueueCounts(ctx, p, f)
+	}
 	q := s.issueQuery(ctx, p, f)
 	if f.Hint != "" {
 		// Derived hints depend on remediation/retest/reply summaries, so enrich bounded set before slicing.
@@ -432,6 +440,11 @@ type IssueUpdate struct {
 	OwnerName      *string `json:"owner_name"`
 	OwnerContactID string  `json:"owner_contact_id,omitempty"`
 	Note           string  `json:"note"`
+	Title          *string `json:"title,omitempty"`
+	Kind           *string `json:"kind,omitempty"`
+	Description    *string `json:"description,omitempty"`
+	Expected       *string `json:"expected,omitempty"`
+	AutoArchive    bool    `json:"auto_archive,omitempty"`
 }
 
 func (s *Service) UpdateIssue(ctx context.Context, id string, in IssueUpdate) (*Issue, error) {
@@ -444,6 +457,18 @@ func (s *Service) UpdateIssue(ctx context.Context, id string, in IssueUpdate) (*
 	}
 	if len(in.Note) > 4000 || (in.OwnerUID == nil) != (in.OwnerName == nil) ||
 		(in.OwnerContactID != "" && (in.OwnerUID != nil || len(in.OwnerContactID) > 128)) {
+		return nil, ErrInvalid
+	}
+	if in.Title != nil && !validText(*in.Title, 300) {
+		return nil, ErrInvalid
+	}
+	if in.Kind != nil && !contains([]string{"missing", "bug", "suggestion"}, *in.Kind) {
+		return nil, ErrInvalid
+	}
+	if in.Description != nil && len(*in.Description) > 12000 {
+		return nil, ErrInvalid
+	}
+	if in.Expected != nil && len(*in.Expected) > 4000 {
 		return nil, ErrInvalid
 	}
 	actorName := s.resolveConsoleUserName(ctx, p.UserID, p.UserName)
@@ -459,8 +484,9 @@ func (s *Service) UpdateIssue(ctx context.Context, id string, in IssueUpdate) (*
 		}
 		manager := p.Console || p.CanManageScope
 		changesOwner := in.OwnerUID != nil || in.OwnerContactID != ""
+		editsMeta := in.Title != nil || in.Kind != nil || in.Description != nil || in.Expected != nil || in.AutoArchive
 		advancesStatus := in.Status == "resolved" || in.Status == "inprogress"
-		if !manager && (row.ReporterUID != p.UserID || advancesStatus || changesOwner) {
+		if !manager && (row.ReporterUID != p.UserID || advancesStatus || changesOwner || editsMeta) {
 			return ErrDenied
 		}
 		encodedUpdate, _ := json.Marshal(in)
@@ -494,17 +520,42 @@ func (s *Service) UpdateIssue(ctx context.Context, id string, in IssueUpdate) (*
 			row.OwnerUID = *in.OwnerUID
 			row.OwnerName = *in.OwnerName
 		}
-		if row.Status == in.Status && in.Note == "" && in.OwnerUID == nil && in.OwnerContactID == "" {
+		if in.Title != nil {
+			row.Title = strings.TrimSpace(*in.Title)
+		}
+		if in.Kind != nil {
+			row.Kind = *in.Kind
+		}
+		if in.Description != nil {
+			row.Description = strings.TrimSpace(*in.Description)
+		}
+		if in.Expected != nil {
+			row.Expected = strings.TrimSpace(*in.Expected)
+		}
+		autoArchived := false
+		if in.AutoArchive && (in.Status == "resolved" || in.Status == "closed") && row.ArchiveState == "" {
+			row.ArchiveState = "archived"
+			autoArchived = true
+		}
+		if row.Status == in.Status && in.Note == "" && in.OwnerUID == nil && in.OwnerContactID == "" && !editsMeta {
 			return nil
 		}
 		row.Status = in.Status
 		if e := tx.Save(&row).Error; e != nil {
 			return e
 		}
-		if e := tx.Create(&IssueEvent{ID: uuid.NewString(), TenantID: p.TenantID, IssueID: id, ActorUID: p.UserID, ActorName: actorName, Status: in.Status, Note: in.Note, IdempotencyKey: eventKey}).Error; e != nil {
+		evNote := in.Note
+		if autoArchived {
+			if strings.TrimSpace(evNote) == "" {
+				evNote = "已办结并自动归档"
+			} else {
+				evNote += "（已自动归档）"
+			}
+		}
+		if e := tx.Create(&IssueEvent{ID: uuid.NewString(), TenantID: p.TenantID, IssueID: id, ActorUID: p.UserID, ActorName: actorName, Status: in.Status, Note: evNote, IdempotencyKey: eventKey}).Error; e != nil {
 			return e
 		}
-		return audit(tx, p, "octo.issue.updated", id, map[string]string{"status": in.Status, "owner_uid": row.OwnerUID})
+		return audit(tx, p, "octo.issue.updated", id, map[string]string{"status": in.Status, "owner_uid": row.OwnerUID, "archive_state": row.ArchiveState})
 	})
 	return &row, err
 }

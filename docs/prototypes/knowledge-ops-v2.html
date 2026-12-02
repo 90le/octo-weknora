@@ -335,7 +335,7 @@ svg.chart .ln{fill:none;stroke:var(--warn);stroke-width:2}
 </head>
 <body>
 <div class="pb" id="pb">
-  <b>知识运营 · 终版原型 v3</b><span style="color:#8da0bd">对齐真实库表（140 迁移）· 双模闭环 · 多目标投递</span><span class="sp"></span>
+  <b>知识运营 · 终版原型 v5</b><span style="color:#8da0bd">分类严格互斥 · AI Agent 智能分流 · 归档与回收站全链路</span><span class="sp"></span>
   <label>入口场景<select id="pb-ctx"><option value="">全局知识运营</option><option value="售后政策">知识库内：售后政策</option><option value="财务制度">知识库内：财务制度</option></select></label>
   <label>数据状态<select id="pb-state"><option value="ok">正常</option><option value="loading">加载中</option><option value="error">读取失败</option><option value="empty">范围内无数据</option></select></label>
   <button type="button" data-act="notes">设计对比</button><button type="button" data-act="theme" id="pb-theme">深色</button><button type="button" data-act="reset">重置演示</button>
@@ -437,7 +437,7 @@ const SUGC={process:'warn',watch:'info',dismiss:'ok',uncertain:'plain'};
 const CAT={missing:'疑似资料缺口',citation:'疑似引用问题',outdated:'资料需核查',technical:'技术或检索问题',adequate:'现有答复可用',uncertain:'证据不足'};
 const OUT={answered:'有答复',suspected_gap:'疑似未答',failed:'处理失败',retrieval_warning:'检索遇到异常'};
 const OUTC={answered:'plain',suspected_gap:'warn',failed:'err',retrieval_warning:'err'};
-const DISP={seen:'已阅',watch:'观察',dismiss:'无需处理'};
+const DISP={seen:'已阅',watch:'观察',dismiss:'无需处理',archived:'已归档',trash:'回收站'};
 const KIND={missing:'知识缺口',bug:'Bug 反馈',suggestion:'建议'};
 const STATUS={open:'待处理',inprogress:'处理中',resolved:'已解决',closed:'已关闭'};
 const STATUSC={open:'plain',inprogress:'info',resolved:'ok',closed:'plain'};
@@ -559,7 +559,7 @@ function initState(){
     ovRank:'questions', ovDay:null,
     qaMode:'samples', qaFilter:'attention', qaTopic:'', qaCur:'s02', qaSel:[], qaExpand:{}, qaPage:1, qaMobileOpen:false, qaBatchMsg:'',
     qaAct:'new', qaDrafts:{},
-    issVis:'active', issHint:'', issKind:'', issStatus:'', issOwner:'', issSel:[], issBatchMsg:'',
+    issVis:'open', issHint:'', issKind:'', issStatus:'', issOwner:'', issSel:[], issBatchMsg:'',
     drawerId:'', drawerTab:'handle', replyPreview:null,
     repSub:'subs', repPlanFilter:'', repStFilter:'', wiz:null
   };
@@ -611,9 +611,12 @@ function scopedIssues(includeAllDays){
     return matchGlobal(iss.sid,d,[iss.id,iss.title,iss.desc,iss.reporter,iss.asker,contactName(iss.owner),sc.bot,place(sc),sc.kb].join(' '));
   });
 }
-/* 问答是否属于「待关注」：未关联问题且未人工处置，同时具备风险信号 */
+/* 问答是否处于待审活跃态：已关联问题、无需处理、已阅、观察中、已归档、回收站均严格互斥，绝不泄漏到其他待审分类 */
+function qaActive(r){
+  return !r.issueId && !r.disp;
+}
 function qaAttention(r){
-  if(r.issueId || r.disp==='dismiss' || r.disp==='seen') return false;
+  if(!qaActive(r)) return false;
   if(r.out!=='answered') return true;
   if(r.cites.some(c=>!c.ok||c.cur)) return true;
   if(r.ai && (r.ai.st==='failed' || r.ai.sug==='process' || r.ai.sug==='watch' || r.ai.sug==='uncertain')) return true;
@@ -1006,19 +1009,29 @@ function renderKBHealthPanel(qas,activeIss){
 /* =====================================================================
    TAB 2: 问答质量（左列表 + 右常驻复核面板，三栏判断链 + 问题组治理）
    ===================================================================== */
-const QA_FILTERS=[
-  ['attention','待关注'],['all','全部问答'],['repeated','反复疑似未答'],['failed','处理或检索异常'],
-  ['unavailable','资料不可读取'],['process','建议处理'],['watch','建议观察'],['dismiss','建议无需处理'],
-  ['uncertain','证据不足'],['linked','已关联问题'],['disposed','已处置']
+const QA_FILTERS_ACTIVE=[
+  ['attention','待关注'],['process','AI 建议处理'],['repeated','反复未答'],
+  ['failed','中断/失败'],['unavailable','资料不可读'],['all','全部活跃']
+];
+const QA_FILTERS_ROUTED=[
+  ['linked','已关联问题'],['watching','观察中'],['dismissed','无需处理'],
+  ['seen','已阅'],['archived','已归档'],['trash','回收站']
 ];
 function matchQAFilter(r,f){
+  if(f==='trash') return r.disp==='trash';
+  if(f==='archived') return r.disp==='archived';
+  if(r.disp==='trash'||r.disp==='archived') return false;
+  if(f==='linked') return Boolean(r.issueId);
+  if(f==='dismissed') return !r.issueId && r.disp==='dismiss';
+  if(f==='watching') return !r.issueId && r.disp==='watch';
+  if(f==='seen') return !r.issueId && r.disp==='seen';
+  if(f==='done'||f==='disposed') return Boolean(r.issueId || r.disp==='dismiss' || r.disp==='seen');
+  if(!qaActive(r)) return false;
   if(f==='all') return true;
   if(f==='attention') return qaAttention(r);
   if(f==='repeated') return (r.un||0)>=2;
   if(f==='failed') return r.out==='failed'||r.out==='retrieval_warning'||(r.ai&&r.ai.st==='failed');
   if(f==='unavailable') return r.cites.some(c=>!c.ok);
-  if(f==='linked') return Boolean(r.issueId);
-  if(f==='disposed') return Boolean(r.disp);
   if(['process','watch','dismiss','uncertain'].includes(f)) return Boolean(r.ai && r.ai.st==='done' && r.ai.sug===f);
   return true;
 }
@@ -1071,18 +1084,29 @@ function vQuality(){
     </div>
     <div class="row">
       ${S.qaMode==='samples'?'<span class="mini"><span class="kbd">J</span> / <span class="kbd">K</span> 切条 · <span class="kbd">1</span> 无需处理 · <span class="kbd">2</span> 归并 · <span class="kbd">3</span> 登记问题</span>':''}
-      <button type="button" class="btn sm" data-act="qa-retry-failed">重跑失败复核</button>
+      <button type="button" class="btn sm primary" data-act="qa-agent-triage">⚡ AI Agent 智能分流</button>
+      <button type="button" class="btn sm" data-act="qa-retry-failed">立即 AI 扫描</button>
       <button type="button" class="btn sm" data-act="open-review-settings">复核模型与预算</button>
     </div>
   </div>`;
 
   if(S.qaMode==='groups') return `<div class="body">${topBar}${renderQAGroups()}</div>`;
 
-  const chips=`<div class="chips" style="margin-bottom:12px" role="group" aria-label="问答样本筛选">
-    ${QA_FILTERS.map(([k,lbl])=>{
-      const cnt=basePool.filter(r=>matchQAFilter(r,k)).length;
-      return `<button type="button" class="chip" data-act="qa-filter" data-qf="${k}" aria-pressed="${S.qaFilter===k}">${lbl}<b>${cnt}</b></button>`;
-    }).join('')}
+  const chips=`<div style="display:grid;gap:6px;margin-bottom:12px">
+    <div class="chips" role="group" aria-label="待审分类（互斥）">
+      <span class="mini" style="align-self:center;margin-right:4px">待审</span>
+      ${QA_FILTERS_ACTIVE.map(([k,lbl])=>{
+        const cnt=basePool.filter(r=>matchQAFilter(r,k)).length;
+        return `<button type="button" class="chip" data-act="qa-filter" data-qf="${k}" aria-pressed="${S.qaFilter===k}">${lbl}<b>${cnt}</b></button>`;
+      }).join('')}
+    </div>
+    <div class="chips" role="group" aria-label="已分流与归档分类（互斥）">
+      <span class="mini" style="align-self:center;margin-right:4px">已分流</span>
+      ${QA_FILTERS_ROUTED.map(([k,lbl])=>{
+        const cnt=basePool.filter(r=>matchQAFilter(r,k)).length;
+        return `<button type="button" class="chip" data-act="qa-filter" data-qf="${k}" aria-pressed="${S.qaFilter===k}">${lbl}<b>${cnt}</b></button>`;
+      }).join('')}
+    </div>
   </div>`;
 
   const allPageChecked=pageRows.length>0 && pageRows.every(r=>visSel.includes(r.id));
@@ -1129,11 +1153,19 @@ function vQuality(){
         </div>
         ${visSel.length?`<div class="batch" role="region" aria-label="问答批量操作">
           <b>已选 ${visSel.length} 条</b>
-          <button type="button" class="btn sm" data-act="qa-batch" data-op="analyze">加入 AI 复核</button>
-          <button type="button" class="btn sm" data-act="qa-batch" data-op="seen">标记已阅</button>
-          <button type="button" class="btn sm" data-act="qa-batch" data-op="watch">标记观察</button>
-          <button type="button" class="btn sm" data-act="qa-batch" data-op="dismiss">无需处理</button>
-          <button type="button" class="btn sm" data-act="qa-batch" data-op="topic">改主题</button>
+          ${S.qaFilter==='trash'
+            ? `<button type="button" class="btn sm" data-act="qa-batch" data-op="restore">恢复至待审</button>
+               <button type="button" class="btn sm danger" data-act="qa-batch" data-op="purge">彻底移除</button>`
+            : S.qaFilter==='archived'
+              ? `<button type="button" class="btn sm" data-act="qa-batch" data-op="restore">恢复至待审</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="trash">移入回收站</button>`
+              : `<button type="button" class="btn sm" data-act="qa-batch" data-op="analyze">加入 AI 复核</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="seen">标记已阅</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="watch">标记观察</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="dismiss">无需处理</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="archive">归档</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="trash">回收站</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="topic">改主题</button>`}
           <span class="sp"></span>
           <button type="button" class="btn sm text" data-act="qa-clear-sel">取消选择</button>
         </div>`:''}
@@ -1330,15 +1362,16 @@ const ISS_HINTS=[
   ['verify','待复测/核验'],['blocked','等生效/门禁'],['ready','可核对办结']
 ];
 function matchIssueVis(iss,vis){
-  if(vis==='mine') return !iss.archive && iss.coord==='运营管理员';
+  if(vis==='mine') return !iss.archive && iss.status!=='resolved' && iss.status!=='closed' && iss.coord==='运营管理员';
+  if(vis==='done') return !iss.archive && (iss.status==='resolved'||iss.status==='closed');
   if(vis==='archive') return iss.archive==='archived';
   if(vis==='trash') return iss.archive==='trash';
-  return !iss.archive;
+  return !iss.archive && iss.status!=='resolved' && iss.status!=='closed';
 }
 function filteredIssues(){
   return scopedIssues(true).filter(iss=>{
     if(!matchIssueVis(iss,S.issVis)) return false;
-    if(S.issVis==='active' && S.issHint){
+    if((S.issVis==='open'||S.issVis==='active') && S.issHint){
       if(iss.status==='resolved'||iss.status==='closed') return false;
       if(derivedHint(iss).key!==S.issHint) return false;
     }
@@ -1353,8 +1386,9 @@ function filteredIssues(){
 function vIssues(){
   const ab=renderAbnormalState(); if(ab) return ab;
   const pool=scopedIssues(true);
-  const cntAct=pool.filter(i=>!i.archive).length;
-  const cntMine=pool.filter(i=>!i.archive && i.coord==='运营管理员').length;
+  const cntOpen=pool.filter(i=>!i.archive && i.status!=='resolved' && i.status!=='closed').length;
+  const cntMine=pool.filter(i=>!i.archive && i.status!=='resolved' && i.status!=='closed' && i.coord==='运营管理员').length;
+  const cntDone=pool.filter(i=>!i.archive && (i.status==='resolved'||i.status==='closed')).length;
   const cntArc=pool.filter(i=>i.archive==='archived').length;
   const cntTrs=pool.filter(i=>i.archive==='trash').length;
   const rows=filteredIssues();
@@ -1363,10 +1397,10 @@ function vIssues(){
   const activePool=pool.filter(i=>!i.archive && i.status!=='resolved' && i.status!=='closed');
 
   const batchBtns=S.issVis==='trash'
-    ? `<button type="button" class="btn sm" data-act="iss-batch" data-op="restore">恢复至问题列表</button>
-       <button type="button" class="btn sm danger" data-act="iss-batch" data-op="purge">永久清理（需独立确认）</button>`
+    ? `<button type="button" class="btn sm" data-act="iss-batch" data-op="restore">恢复至列表</button>
+       <button type="button" class="btn sm danger" data-act="iss-batch" data-op="purge">永久删除（仅限回收站）</button>`
     : S.issVis==='archive'
-      ? `<button type="button" class="btn sm" data-act="iss-batch" data-op="restore">恢复至问题列表</button>
+      ? `<button type="button" class="btn sm" data-act="iss-batch" data-op="restore">取消归档</button>
          <button type="button" class="btn sm" data-act="iss-batch" data-op="trash">移至回收站</button>`
       : `<button type="button" class="btn sm" data-act="iss-batch" data-op="status">批量改状态</button>
          <button type="button" class="btn sm" data-act="iss-batch" data-op="assign">指定联系人</button>
@@ -1376,10 +1410,11 @@ function vIssues(){
   return `<div class="body">
     <div class="qa-bar">
       <div class="row">
-        <div class="seg" role="group" aria-label="问题可见范围">
-          <button type="button" data-act="iss-vis" data-v="active" aria-pressed="${S.issVis==='active'}">当前问题<b>${cntAct}</b></button>
-          <button type="button" data-act="iss-vis" data-v="mine" aria-pressed="${S.issVis==='mine'}">我跟进的（协调人）<b>${cntMine}</b></button>
-          <button type="button" data-act="iss-vis" data-v="archive" aria-pressed="${S.issVis==='archive'}">归档<b>${cntArc}</b></button>
+        <div class="seg" role="group" aria-label="问题队列（互斥）">
+          <button type="button" data-act="iss-vis" data-v="open" aria-pressed="${S.issVis==='open'||S.issVis==='active'}">进行中<b>${cntOpen}</b></button>
+          <button type="button" data-act="iss-vis" data-v="mine" aria-pressed="${S.issVis==='mine'}">我跟进的<b>${cntMine}</b></button>
+          <button type="button" data-act="iss-vis" data-v="done" aria-pressed="${S.issVis==='done'}">已解决<b>${cntDone}</b></button>
+          <button type="button" data-act="iss-vis" data-v="archive" aria-pressed="${S.issVis==='archive'}">已归档<b>${cntArc}</b></button>
           <button type="button" data-act="iss-vis" data-v="trash" aria-pressed="${S.issVis==='trash'}">回收站<b>${cntTrs}</b></button>
         </div>
         <select class="sel" id="iss-kind" style="width:124px" aria-label="问题类型">
@@ -1400,7 +1435,7 @@ function vIssues(){
       </div>
     </div>
 
-    ${S.issVis==='active'?`<div class="chips" style="margin-bottom:12px" role="group" aria-label="下一步提示筛选">
+    ${(S.issVis==='open'||S.issVis==='active')?`<div class="chips" style="margin-bottom:12px" role="group" aria-label="下一步提示筛选">
       ${ISS_HINTS.map(([k,lbl])=>{
         const cnt=k?activePool.filter(i=>derivedHint(i).key===k).length:activePool.length;
         return `<button type="button" class="chip" data-act="iss-hint" data-hint="${k}" aria-pressed="${S.issHint===k}">${lbl}<b>${cnt}</b></button>`;
@@ -2230,15 +2265,42 @@ document.addEventListener('click',e=>{
           fix:null,qa:[r.id],tests:[],replies:[],
           events:[{who:'运营管理员',st:dr.contact?'inprogress':'open',note:`由问答样本 #${r.id} 确认登记${dr.contact?'，分派给 '+contactName(dr.contact):''}。`,at:'今天 '+nowHM()}]
         });
-        r.issueId=nid;
+        r.issueId=nid; r.disp='';
         toast(`已登记问题「${dr.title.trim()}」`);
       } else {
         const iss=findIssue(dr.linkId); if(!iss) break;
-        r.issueId=iss.id;
+        r.issueId=iss.id; r.disp='';
         if(!iss.qa.includes(r.id)) iss.qa.push(r.id);
         iss.events.unshift({who:'运营管理员',st:iss.status,note:`归并同根因问答「${r.q}」${dr.note?'：'+dr.note:''}`,at:'今天 '+nowHM()});
         toast(`已归并至问题「${iss.title}」`);
       }
+      render(); break;
+    }
+    case 'qa-agent-triage':{
+      const pool=scopedQA().filter(qaActive);
+      const dis=pool.filter(r=>r.ai&&r.ai.st==='done'&&r.ai.sug==='dismiss');
+      const wat=pool.filter(r=>r.ai&&r.ai.st==='done'&&r.ai.sug==='watch');
+      const lnk=pool.filter(r=>r.similar);
+      const crt=pool.filter(r=>!r.similar && r.ai && r.ai.st==='done' && r.ai.sug==='process');
+      openDlg('⚡ AI Agent 智能分流建议预览',`<div style="display:grid;gap:10px">
+        <p class="muted">基于当前范围内活跃待审样本（已排除无需处理/已阅/已关联/归档/回收站），确认后才会批量落地：</p>
+        <div class="sec"><b>1. 自动标记「无需处理」（${dis.length} 条）</b><div class="mini">${dis.map(r=>E(r.q)).join('；')||'暂无'}</div></div>
+        <div class="sec"><b>2. 自动归并到已有工单（${lnk.length} 条）</b><div class="mini">${lnk.map(r=>E(r.q)+' → #'+E(r.similar)).join('；')||'暂无'}</div></div>
+        <div class="sec"><b>3. 自动标记「观察中」（${wat.length} 条）</b><div class="mini">${wat.map(r=>E(r.q)).join('；')||'暂无'}</div></div>
+        <div class="sec"><b>4. 建议新建工单（${crt.length} 条 · 默认保守，人工勾选开启）</b><div class="mini">${crt.map(r=>E(r.q)).join('；')||'暂无'}</div></div>
+      </div>`,`<button type="button" class="btn" data-act="close-dlg">取消</button><button type="button" class="btn primary" data-act="qa-agent-apply">执行安全分流（无需处理 + 归并 + 观察）</button>`);
+      break;
+    }
+    case 'qa-agent-apply':{
+      const pool=scopedQA().filter(qaActive);
+      let dCnt=0, lCnt=0, wCnt=0;
+      pool.forEach(r=>{
+        if(r.similar){ r.issueId=r.similar; r.disp=''; lCnt++; }
+        else if(r.ai&&r.ai.st==='done'&&r.ai.sug==='dismiss'){ r.disp='dismiss'; r.dispNote='AI Agent 自动分流'; dCnt++; }
+        else if(r.ai&&r.ai.st==='done'&&r.ai.sug==='watch'){ r.disp='watch'; r.dispNote='AI Agent 自动分流'; wCnt++; }
+      });
+      closeDlg();
+      S.qaBatchMsg=`AI Agent 智能分流完成：无需处理 ${dCnt} 条 · 归并工单 ${lCnt} 条 · 观察中 ${wCnt} 条（已自动移出待审队列）。`;
       render(); break;
     }
     case 'qa-batch':{
@@ -2249,9 +2311,9 @@ document.addEventListener('click',e=>{
           <label class="f">目标主题<select class="sel" id="qb-topic">${TOPICS.map(t=>`<option value="${E(t)}">${E(t)}</option>`).join('')}</select></label>`,
           `<button type="button" class="btn" data-act="close-dlg">取消</button><button type="button" class="btn primary" data-act="qa-batch-confirm" data-op="topic">确认执行</button>`);
       } else {
-        const opName={analyze:'加入 AI 复核队列',seen:'标记已阅',watch:'标记观察',dismiss:'标记无需处理'}[op];
+        const opName={analyze:'加入 AI 复核队列',seen:'标记已阅',watch:'标记观察',dismiss:'标记无需处理',archive:'批量归档',trash:'移入回收站',restore:'恢复至待审',purge:'从回收站彻底移除'}[op];
         openDlg('确认批量操作',`<p>即将对当前范围内已选的 <b>${ids.length}</b> 条稳定样本执行「<b>${opName}</b>」。已关联正式问题的记录将跳过人工覆盖并返回逐项结果。</p>`,
-          `<button type="button" class="btn" data-act="close-dlg">取消</button><button type="button" class="btn primary" data-act="qa-batch-confirm" data-op="${op}">确认提交</button>`);
+          `<button type="button" class="btn" data-act="close-dlg">取消</button><button type="button" class="btn ${op==='purge'?'danger':'primary'}" data-act="qa-batch-confirm" data-op="${op}">确认提交</button>`);
       }
       break;
     }
@@ -2263,11 +2325,15 @@ document.addEventListener('click',e=>{
         const r=findQA(x); if(!r) return;
         if(op==='topic'){ r.topic=tp; ok++; }
         else if(op==='analyze'){ r.ai={st:'queued'}; ok++; }
+        else if(op==='restore'){ r.disp=''; ok++; }
+        else if(op==='purge'){ if(r.disp==='trash'){ D.qa=D.qa.filter(q=>q.id!==x); ok++; } else skipped++; }
+        else if(op==='archive'){ r.disp='archived'; ok++; }
+        else if(op==='trash'){ r.disp='trash'; ok++; }
         else if(r.issueId){ skipped++; }
         else { r.disp=op; ok++; }
       });
       S.qaSel=[]; closeDlg();
-      S.qaBatchMsg=`批处理逐项结果：成功 ${ok} 条${skipped?`，跳过已关联问题 ${skipped} 条`:''}。`;
+      S.qaBatchMsg=`批处理逐项结果：成功 ${ok} 条${skipped?`，跳过不符合前置条件的 ${skipped} 条`:''}。`;
       render(); break;
     }
     case 'grp-rename':{

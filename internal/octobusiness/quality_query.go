@@ -41,22 +41,51 @@ type qualityReview struct {
 func (qualityReview) TableName() string { return "octo_quality_reviews" }
 
 type qualityReviewView struct {
-	State       string `json:"state"`
-	Suggestion  string `json:"suggestion"`
-	Reason      string `json:"reason"`
-	Disposition string `json:"disposition"`
-	Topic       string `json:"topic"`
-	IssueID     string `json:"issue_id"`
-	LibraryID   string `json:"library_id"`
+	State          string         `json:"state"`
+	Suggestion     string         `json:"suggestion"`
+	Category       string         `json:"category,omitempty"`
+	Title          string         `json:"title,omitempty"`
+	Reason         string         `json:"reason"`
+	SuggestionText string         `json:"suggestion_text,omitempty"`
+	Confidence     string         `json:"confidence,omitempty"`
+	IssueKind      string         `json:"issue_kind,omitempty"`
+	RootCause      string         `json:"root_cause,omitempty"`
+	SuggestedReply string         `json:"suggested_reply,omitempty"`
+	Evidence       []qualityQuote `json:"evidence,omitempty"`
+	ModelID        string         `json:"model_id,omitempty"`
+	Disposition    string         `json:"disposition"`
+	Topic          string         `json:"topic"`
+	IssueID        string         `json:"issue_id"`
+	LibraryID      string         `json:"library_id"`
+	UpdatedAt      *time.Time     `json:"updated_at,omitempty"`
 }
 
 func (review qualityReview) view() qualityReviewView {
 	var finding qualityFinding
 	_ = json.Unmarshal([]byte(review.Finding), &finding)
+	var updatedAt *time.Time
+	if !review.UpdatedAt.IsZero() {
+		t := review.UpdatedAt
+		updatedAt = &t
+	}
 	return qualityReviewView{
-		State: review.State, Suggestion: review.Suggestion, Reason: limitQualityText(finding.Reason, 180),
-		Disposition: review.Disposition, Topic: review.Topic, IssueID: review.IssueID,
-		LibraryID: review.LibraryID,
+		State:          review.State,
+		Suggestion:     review.Suggestion,
+		Category:       finding.Category,
+		Title:          limitQualityText(finding.Title, 160),
+		Reason:         limitQualityText(finding.Reason, 600),
+		SuggestionText: limitQualityText(finding.Suggestion, 600),
+		Confidence:     finding.Confidence,
+		IssueKind:      finding.IssueKind,
+		RootCause:      finding.RootCause,
+		SuggestedReply: limitQualityText(finding.SuggestedReply, 600),
+		Evidence:       finding.Evidence,
+		ModelID:        review.ModelID,
+		Disposition:    review.Disposition,
+		Topic:          review.Topic,
+		IssueID:        review.IssueID,
+		LibraryID:      review.LibraryID,
+		UpdatedAt:      updatedAt,
 	}
 }
 
@@ -82,6 +111,7 @@ type qualityStatistics struct {
 	Days        []qualityBucket `json:"days"`
 	Topics      []qualityBucket `json:"topics"`
 	Similar     []qualityPair   `json:"similar"`
+	Counts      map[string]int  `json:"counts,omitempty"`
 }
 
 type qualityBucket struct {
@@ -165,15 +195,151 @@ func qualityBuckets(counts map[string]int, chronologic bool) []qualityBucket {
 	return rows
 }
 
+func qualityDisposition(row qualityRow) string {
+	if row.Review == nil {
+		return ""
+	}
+	return row.Review.Disposition
+}
+
+func isQualityDeleted(row qualityRow) bool  { return qualityDisposition(row) == "deleted" }
+func isQualityTrashed(row qualityRow) bool  { return qualityDisposition(row) == "trash" }
+func isQualityArchived(row qualityRow) bool { return qualityDisposition(row) == "archived" }
+func isQualityDismissed(row qualityRow) bool {
+	return qualityDisposition(row) == "dismiss" && (row.Review == nil || row.Review.IssueID == "")
+}
+func isQualityWatching(row qualityRow) bool {
+	return qualityDisposition(row) == "watch" && (row.Review == nil || row.Review.IssueID == "")
+}
+func isQualitySeen(row qualityRow) bool {
+	return qualityDisposition(row) == "seen" && (row.Review == nil || row.Review.IssueID == "")
+}
+func isQualityLinked(row qualityRow) bool {
+	if isQualityDeleted(row) || isQualityTrashed(row) || isQualityArchived(row) {
+		return false
+	}
+	return row.Review != nil && row.Review.IssueID != ""
+}
+func isQualityDone(row qualityRow) bool {
+	if isQualityDeleted(row) || isQualityTrashed(row) || isQualityArchived(row) {
+		return false
+	}
+	return isQualityLinked(row) || isQualitySeen(row) || isQualityDismissed(row)
+}
+
+// isQualityActive reports whether a sample is still in the active triage pool.
+// Once an operator marks a sample dismiss / seen / watch / archived / trash /
+// deleted or links/converts it to an Issue, it immediately leaves all active
+// triage and AI recommendation buckets so handled items never leak across tabs.
+func isQualityActive(row qualityRow) bool {
+	if isQualityDeleted(row) || isQualityTrashed(row) || isQualityArchived(row) {
+		return false
+	}
+	if row.Review != nil && (row.Review.Disposition != "" || row.Review.IssueID != "") {
+		return false
+	}
+	return true
+}
+
+func qualityCategoryCounts(rows []qualityRow) map[string]int {
+	counts := map[string]int{
+		"attention":   0,
+		"all":         0,
+		"process":     0,
+		"repeated":    0,
+		"abnormal":    0,
+		"unavailable": 0,
+		"dm":          0,
+		"watch":       0,
+		"dismiss":     0,
+		"uncertain":   0,
+		"watching":    0,
+		"linked":      0,
+		"dismissed":   0,
+		"done":        0,
+		"archived":    0,
+		"trash":       0,
+	}
+	for _, row := range rows {
+		if isQualityDeleted(row) {
+			continue
+		}
+		if isQualityTrashed(row) {
+			counts["trash"]++
+			continue
+		}
+		if isQualityArchived(row) {
+			counts["archived"]++
+			continue
+		}
+		if isQualityLinked(row) {
+			counts["linked"]++
+		}
+		if isQualityDismissed(row) {
+			counts["dismissed"]++
+		}
+		if isQualityWatching(row) {
+			counts["watching"]++
+		}
+		if isQualityDone(row) {
+			counts["done"]++
+		}
+		if !isQualityActive(row) {
+			continue
+		}
+		counts["all"]++
+		if row.SourceType == "dm" {
+			counts["dm"]++
+		}
+		if qualityMatchesV3(row, "attention") {
+			counts["attention"]++
+		}
+		if qualityMatchesV3(row, "process") {
+			counts["process"]++
+		}
+		if qualityMatchesV3(row, "repeated") {
+			counts["repeated"]++
+		}
+		if qualityMatchesV3(row, "abnormal") {
+			counts["abnormal"]++
+		}
+		if qualityMatchesV3(row, "unavailable") {
+			counts["unavailable"]++
+		}
+		if qualityMatchesV3(row, "watch") {
+			counts["watch"]++
+		}
+		if qualityMatchesV3(row, "dismiss") {
+			counts["dismiss"]++
+		}
+		if qualityMatchesV3(row, "uncertain") {
+			counts["uncertain"]++
+		}
+	}
+	return counts
+}
+
 func qualityStats(rows []qualityRow) qualityStatistics {
-	stats := qualityStatistics{Questions: len(rows), Groups: []qualityGroup{}}
+	stats := qualityStatistics{Groups: []qualityGroup{}}
 	people := map[string]bool{}
 	topics, days := map[string]int{}, map[string]int{}
 	groups := map[string]*qualityGroup{}
 	for _, row := range rows {
+		if isQualityDeleted(row) || isQualityTrashed(row) || isQualityArchived(row) {
+			continue
+		}
+		stats.Questions++
 		people[row.userID] = true
 		day := row.CreatedAt.In(time.FixedZone("Asia/Shanghai", 8*3600)).Format("2006-01-02")
 		days[day]++
+		if row.Review != nil && row.Review.State == "done" {
+			stats.Reviewed++
+		}
+		if isQualityDismissed(row) {
+			// Dismissed ("无需处理") items stay out of active hot-question groups,
+			// topics, failure counts, and similar candidates.
+			continue
+		}
 		group := groups[row.GroupKey]
 		if group == nil {
 			group = &qualityGroup{
@@ -187,7 +353,7 @@ func qualityStats(rows []qualityRow) qualityStatistics {
 		if row.Outcome == "suspected_gap" {
 			group.Gaps++
 		}
-		if row.Outcome == "failed" || row.Outcome == "retrieval_warning" {
+		if row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" {
 			stats.Failed++
 		}
 		if row.UnavailableSources > 0 {
@@ -196,13 +362,8 @@ func qualityStats(rows []qualityRow) qualityStatistics {
 		if qualityMatches(row, "attention") {
 			stats.NeedsReview++
 		}
-		if row.Review != nil {
-			if row.Review.State == "done" {
-				stats.Reviewed++
-			}
-			if row.Review.Topic != "" {
-				topics[row.Review.Topic]++
-			}
+		if row.Review != nil && row.Review.Topic != "" {
+			topics[row.Review.Topic]++
 		}
 	}
 	for _, group := range groups {
@@ -224,16 +385,43 @@ func qualityStats(rows []qualityRow) qualityStatistics {
 }
 
 func qualityMatches(row qualityRow, outcome string) bool {
+	if isQualityDeleted(row) {
+		return false
+	}
+	switch outcome {
+	case "trash":
+		return isQualityTrashed(row)
+	case "archived":
+		return isQualityArchived(row)
+	}
+	if isQualityTrashed(row) || isQualityArchived(row) {
+		return false
+	}
+	switch outcome {
+	case "dismissed":
+		return isQualityDismissed(row)
+	case "watching":
+		return isQualityWatching(row)
+	case "seen":
+		return isQualitySeen(row)
+	case "linked":
+		return isQualityLinked(row)
+	case "done":
+		return isQualityDone(row)
+	}
+	// All active triage & AI-suggestion buckets strictly exclude items already
+	// handled (dismiss / seen / watch / linked / archived / trash).
+	if !isQualityActive(row) {
+		return false
+	}
 	review := qualityReviewView{}
 	if row.Review != nil {
 		review = *row.Review
 	}
 	switch outcome {
 	case "attention":
-		if review.Disposition != "" || review.IssueID != "" {
-			return false
-		}
 		return review.Suggestion == "process" || review.State == "failed" ||
+			row.Interrupted ||
 			(row.Outcome == "suspected_gap" && row.Repeats > 1) ||
 			row.UnavailableSources > 0 || row.Outcome == "failed" || row.Outcome == "retrieval_warning"
 	case "repeated":
@@ -243,13 +431,16 @@ func qualityMatches(row qualityRow, outcome string) bool {
 	case "unavailable":
 		return row.UnavailableSources > 0
 	case "failed":
-		return row.Outcome == "failed" || row.Outcome == "retrieval_warning"
+		return row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning"
+	case "abnormal":
+		return row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" ||
+			review.State == "failed"
 	case "dismiss", "watch", "uncertain", "process":
 		return review.Suggestion == outcome
-	case "linked":
-		return review.IssueID != ""
 	case "reviewed":
 		return review.State == "done"
+	case "", "all":
+		return true
 	default:
 		return true
 	}
@@ -375,6 +566,7 @@ func (s *Service) queryQuality(ctx context.Context, scopeID string, f qualityFil
 		filtered = append(filtered, row)
 	}
 	page.Total, page.Stats = len(filtered), qualityStats(filtered)
+	page.Stats.Counts = qualityCategoryCounts(matches)
 	start := min(len(filtered), (f.Page-1)*f.PageSize)
 	page.Rows = append(page.Rows, filtered[start:min(start+f.PageSize, len(filtered))]...)
 	return page, nil

@@ -244,14 +244,15 @@ func (s *Service) convertQualityToIssue(ctx context.Context, messageID string, i
 		scoped := *s
 		scoped.db = tx
 		review := qualityReview{
-			TenantID:  p.TenantID,
-			ChannelID: entry.ChannelID,
-			ScopeID:   scopeID,
-			MessageID: messageID,
-			IssueID:   issue.ID,
-			UpdatedAt: time.Now().UTC(),
+			TenantID:    p.TenantID,
+			ChannelID:   entry.ChannelID,
+			ScopeID:     scopeID,
+			MessageID:   messageID,
+			IssueID:     issue.ID,
+			Disposition: "",
+			UpdatedAt:   time.Now().UTC(),
 		}
-		if err := scoped.writeQualityReview(ctx, review, []string{"issue_id", "updated_at"}); err != nil {
+		if err := scoped.writeQualityReview(ctx, review, []string{"issue_id", "disposition", "updated_at"}); err != nil {
 			return err
 		}
 		return audit(tx, p, "octo.quality.convert_issue", issue.ID, map[string]string{
@@ -369,9 +370,19 @@ func (s *Service) loadQualityRowsV3(
 
 	s.enrichQualityV3(ctx, p.TenantID, rows)
 
+	// Permanently excluded ("deleted") samples never appear in any list, stat, or overview.
+	kept := rows[:0]
+	for _, row := range rows {
+		if isQualityDeleted(row) {
+			continue
+		}
+		kept = append(kept, row)
+	}
+	rows = kept
+
 	counts := map[string]int{}
 	for _, row := range rows {
-		if row.Outcome == "suspected_gap" {
+		if isQualityActive(row) && row.Outcome == "suspected_gap" {
 			counts[row.GroupKey]++
 		}
 	}
@@ -382,15 +393,12 @@ func (s *Service) loadQualityRowsV3(
 }
 
 // queryQualityV3 supports cross-scope aggregation ("all authorized scopes"),
-// private DM inclusion with strict group-key isolation, interrupted turns,
-// and sanitized Agent tool-trace enrichment while staying compatible with
-// single-scope queries.
+// single-scope filtering with full enrichment, private DM inclusion with strict
+// group-key isolation, interrupted turns, and sanitized Agent tool-trace
+// enrichment with strict category mutual exclusion and per-category counts.
 func (s *Service) queryQualityV3(
 	ctx context.Context, scopeID string, f qualityFilterV3,
 ) (*qualityPage, error) {
-	if scopeID != "" && f.SourceType == "" && !f.IncludeDM && f.ChannelID == "" {
-		return s.queryQuality(ctx, scopeID, f.qualityFilter)
-	}
 	p, err := currentPrincipal(ctx)
 	if err != nil || !p.Console {
 		return nil, ErrDenied
@@ -434,26 +442,34 @@ func (s *Service) queryQualityV3(
 			}
 		}
 	}
-	filtered := make([]qualityRow, 0, len(rows))
+	scopedRows := make([]qualityRow, 0, len(rows))
 	for _, row := range rows {
-		if !qualityMatchesV3(row, f.Outcome) ||
-			(f.Group != "" && f.Group != row.GroupKey) ||
+		if (f.Group != "" && f.Group != row.GroupKey) ||
 			(f.Topic != "" && (row.Review == nil || row.Review.Topic != f.Topic)) ||
 			(keyword != "" && !strings.Contains(strings.ToLower(row.Question+"\n"+row.Answer+"\n"+row.ScopeName+"\n"+row.AskerName+"\n"+row.userID), keyword)) {
+			continue
+		}
+		scopedRows = append(scopedRows, row)
+	}
+	filtered := make([]qualityRow, 0, len(scopedRows))
+	for _, row := range scopedRows {
+		if !qualityMatchesV3(row, f.Outcome) {
 			continue
 		}
 		filtered = append(filtered, row)
 	}
 
+	stats := qualityStats(scopedRows)
+	stats.Counts = qualityCategoryCounts(scopedRows)
 	page := &qualityPage{
 		Rows:       []qualityRow{},
 		Libraries:  libraries,
-		SampleSize: len(rows),
+		SampleSize: stats.Questions,
 		Truncated:  truncated,
 		Since:      f.From,
 		Until:      f.To,
 		Total:      len(filtered),
-		Stats:      qualityStats(filtered),
+		Stats:      stats,
 	}
 	start := min(len(filtered), (f.Page-1)*f.PageSize)
 	page.Rows = append(page.Rows, filtered[start:min(start+f.PageSize, len(filtered))]...)
@@ -639,13 +655,6 @@ func (s *Service) enrichQualityV3(ctx context.Context, tenant uint64, rows []qua
 }
 
 func qualityMatchesV3(row qualityRow, outcome string) bool {
-	if outcome == "abnormal" {
-		return row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" ||
-			(row.Review != nil && row.Review.State == "failed")
-	}
-	if outcome == "done" {
-		return row.Review != nil && (row.Review.Disposition != "" || row.Review.IssueID != "")
-	}
 	return qualityMatches(row, outcome)
 }
 

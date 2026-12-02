@@ -15,13 +15,38 @@
           <t-tag size="small" variant="light" :theme="statusTheme(issue.status)">
             {{ statusLabels[issue.status] || issue.status }}
           </t-tag>
+          <t-tag v-if="issue.archive_state === 'archived'" size="small" theme="default" variant="outline">已归档</t-tag>
+          <t-tag v-else-if="issue.archive_state === 'trash'" size="small" theme="danger" variant="light">回收站</t-tag>
           <span v-if="issue.derived_hint_label" class="hint-chip" :class="issue.derived_hint_tone || 'default'">
             下一步：{{ issue.derived_hint_label }}
           </span>
         </div>
         <div class="top-r">
+          <t-button v-if="!issue.archive_state" size="small" variant="outline" @click="openEditMeta">编辑</t-button>
+          <template v-if="issue.archive_state === 'trash'">
+            <t-button size="small" theme="primary" variant="outline" :loading="lifecycleBusy" @click="runLifecycle('restore')">
+              恢复至列表
+            </t-button>
+            <t-popconfirm content="确认永久删除此回收站工单？操作不可恢复，关联问答样本将解除绑定。" @confirm="runPermanentDelete">
+              <t-button size="small" theme="danger" :loading="lifecycleBusy">永久删除</t-button>
+            </t-popconfirm>
+          </template>
+          <template v-else-if="issue.archive_state === 'archived'">
+            <t-button size="small" variant="outline" :loading="lifecycleBusy" @click="runLifecycle('restore')">
+              取消归档
+            </t-button>
+            <t-button size="small" theme="danger" variant="text" :loading="lifecycleBusy" @click="runLifecycle('trash')">
+              移入回收站
+            </t-button>
+          </template>
+          <template v-else>
+            <t-button size="small" variant="outline" :loading="lifecycleBusy" @click="runLifecycle('archive')">归档</t-button>
+            <t-button size="small" theme="danger" variant="text" :loading="lifecycleBusy" @click="runLifecycle('trash')">
+              回收站
+            </t-button>
+          </template>
           <t-button size="small" variant="outline" @click="openKnowledgeBase">
-            打开所属知识库 ↗
+            所属知识库 ↗
           </t-button>
           <span class="mini copyable" :title="issue.id" @click="copyText(issue.id, '工单编号')">
             #{{ issue.id.slice(0, 8) }}
@@ -446,12 +471,15 @@
                 </div>
               </t-alert>
               <t-textarea v-model="closeNote" :autosize="{ minRows: 3, maxRows: 6 }" placeholder="记录已补充的文档/Wiki、核验结果或关闭说明..." />
+              <t-checkbox v-if="!isClosed" v-model="autoArchiveOnClose">
+                办结后自动归档（自动移入「已归档」队列，保持待办清爽）
+              </t-checkbox>
               <div class="row-gap">
                 <t-button theme="primary" size="small" :loading="savingStatus" :disabled="isClosed" @click="updateStatus('resolved')">
-                  标记已解决
+                  {{ autoArchiveOnClose ? '标记已解决并归档' : '标记已解决' }}
                 </t-button>
                 <t-button size="small" variant="outline" :loading="savingStatus" :disabled="isClosed" @click="updateStatus('closed')">
-                  直接关闭
+                  {{ autoArchiveOnClose ? '关闭并归档' : '直接关闭' }}
                 </t-button>
               </div>
             </div>
@@ -480,6 +508,35 @@
         </label>
       </div>
     </t-dialog>
+
+    <!-- Edit Issue Metadata Modal (fix R06 kind/title/description) -->
+    <t-dialog
+      v-model:visible="editMeta.open"
+      attach="body"
+      header="编辑问题分类与信息"
+      width="560px"
+      :confirm-btn="{ content: '保存修改', loading: editMeta.saving }"
+      @confirm="saveEditMeta"
+    >
+      <div class="grid10">
+        <label class="fld">
+          <span>问题标题 *</span>
+          <t-input v-model="editMeta.title" :maxlength="300" />
+        </label>
+        <label class="fld">
+          <span>问题类型</span>
+          <t-select v-model="editMeta.kind" :options="kindEditOpts" />
+        </label>
+        <label class="fld">
+          <span>问题说明</span>
+          <t-textarea v-model="editMeta.description" :maxlength="4000" :autosize="{ minRows: 3, maxRows: 6 }" />
+        </label>
+        <label class="fld">
+          <span>期望效果 / 目标口径</span>
+          <t-textarea v-model="editMeta.expected" :maxlength="2000" :autosize="{ minRows: 2, maxRows: 4 }" />
+        </label>
+      </div>
+    </t-dialog>
   </t-loading>
 </template>
 
@@ -488,7 +545,9 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import {
+  batchIssues,
   claimIssue,
+  deleteTrashedIssue,
   issueDetail,
   issueRepair,
   issueRetests,
@@ -499,6 +558,7 @@ import {
   updateIssue,
   type IssueEvent,
   type IssueEvidence,
+  type IssueKind,
   type IssueRetestRecord,
   type IssueStatus,
   type OctoContact,
@@ -514,7 +574,7 @@ const props = defineProps<{
   issueIdProp?: string
   embedded?: boolean
 }>()
-const emit = defineEmits<{ updated: [] }>()
+const emit = defineEmits<{ updated: []; deleted: [] }>()
 
 const route = useRoute()
 const router = useRouter()
@@ -533,8 +593,10 @@ const initialContactId = ref('')
 const drawerTab = ref<'evidence' | 'retest' | 'strict' | 'reply' | 'audit'>('retest')
 const rightTab = ref<'reply' | 'close'>('reply')
 const closeNote = ref('')
+const autoArchiveOnClose = ref(false)
 const savingStatus = ref(false)
 const savingOwner = ref(false)
+const lifecycleBusy = ref(false)
 const claiming = ref(false)
 const instantRunning = ref(false)
 const modeSaving = ref(false)
@@ -547,6 +609,21 @@ const reviewModal = reactive({
   state: 'verified',
   note: '',
 })
+
+const editMeta = reactive({
+  open: false,
+  saving: false,
+  title: '',
+  kind: 'missing' as IssueKind,
+  description: '',
+  expected: '',
+})
+
+const kindEditOpts = [
+  { value: 'missing', label: '知识缺口' },
+  { value: 'bug', label: 'Bug / 错答 / 故障' },
+  { value: 'suggestion', label: '优化建议' },
+]
 
 const kindLabels: Record<string, string> = { missing: '知识缺口', bug: 'Bug / 错答', suggestion: '优化建议' }
 const statusLabels: Record<string, string> = { open: '待处理', inprogress: '处理中', resolved: '已解决', closed: '已关闭' }
@@ -828,16 +905,18 @@ async function updateStatus(status: IssueStatus, overrideNote?: string) {
   try {
     const defaultNote =
       status === 'resolved' ? '已核实口径并完成闭环' : status === 'inprogress' ? '开始跟进处理' : '直接关闭'
+    const willArchive = Boolean(autoArchiveOnClose.value && ['resolved', 'closed'].includes(status))
     await updateIssue(issue.value.id, {
       status,
       owner_contact_id: selectedContactId.value || undefined,
       note: overrideNote || closeNote.value.trim() || defaultNote,
+      auto_archive: willArchive || undefined,
     })
     const labelMap: Record<IssueStatus, string> = {
       open: '已重置为待处理',
       inprogress: '已更新为「处理中」',
-      resolved: '已标记为「已解决」',
-      closed: '已直接关闭',
+      resolved: willArchive ? '已标记为「已解决」并自动归档' : '已标记为「已解决」，已移入「已解决」队列',
+      closed: willArchive ? '已关闭并自动归档' : '已直接关闭',
     }
     MessagePlugin.success(labelMap[status])
     closeNote.value = ''
@@ -848,6 +927,93 @@ async function updateStatus(status: IssueStatus, overrideNote?: string) {
     MessagePlugin.error('状态更新失败（如开启了严格门禁，请先完成三类复测核验或切回轻量模式）')
   } finally {
     savingStatus.value = false
+  }
+}
+
+async function runLifecycle(action: 'archive' | 'trash' | 'restore') {
+  if (!issue.value || lifecycleBusy.value) return
+  lifecycleBusy.value = true
+  try {
+    const noteMap = {
+      archive: '人工归档留存',
+      trash: '人工移入回收站',
+      restore: '人工恢复至常规队列',
+    }
+    const res = await batchIssues({
+      targets: [{ id: issue.value.id, updated_at: issue.value.updated_at }],
+      action,
+      note: noteMap[action],
+    })
+    if (res.data.some((x) => x.state === 'updated')) {
+      const msgMap = {
+        archive: '已归档至「已归档」队列',
+        trash: '已移入「回收站」',
+        restore: '已恢复至常规列表',
+      }
+      MessagePlugin.success(msgMap[action])
+      await load()
+      emit('updated')
+    } else {
+      MessagePlugin.warning('状态已变更，请刷新后重试')
+      await load()
+    }
+  } catch {
+    MessagePlugin.error('操作失败，请检查权限')
+  } finally {
+    lifecycleBusy.value = false
+  }
+}
+
+async function runPermanentDelete() {
+  if (!issue.value || lifecycleBusy.value) return
+  lifecycleBusy.value = true
+  try {
+    await deleteTrashedIssue(issue.value.id)
+    MessagePlugin.success('已永久删除该回收站工单')
+    emit('deleted')
+    if (!props.embedded) {
+      await router.push({ name: 'knowledgeIssues', query: { visibility: 'trash' } })
+    }
+  } catch {
+    MessagePlugin.error('永久删除失败（仅允许删除回收站内工单）')
+  } finally {
+    lifecycleBusy.value = false
+  }
+}
+
+function openEditMeta() {
+  if (!issue.value) return
+  editMeta.title = issue.value.title || ''
+  editMeta.kind = (issue.value.kind || 'missing') as IssueKind
+  editMeta.description = issue.value.description || ''
+  editMeta.expected = issue.value.expected || ''
+  editMeta.open = true
+}
+
+async function saveEditMeta() {
+  if (!issue.value || editMeta.saving) return
+  if (!editMeta.title.trim()) {
+    MessagePlugin.warning('问题标题不能为空')
+    return
+  }
+  editMeta.saving = true
+  try {
+    await updateIssue(issue.value.id, {
+      status: issue.value.status,
+      title: editMeta.title.trim(),
+      kind: editMeta.kind,
+      description: editMeta.description.trim(),
+      expected: editMeta.expected.trim(),
+      note: '人工调整问题分类与描述信息',
+    })
+    editMeta.open = false
+    MessagePlugin.success('问题分类与信息已保存')
+    await load()
+    emit('updated')
+  } catch {
+    MessagePlugin.error('保存修改失败，请检查权限')
+  } finally {
+    editMeta.saving = false
   }
 }
 

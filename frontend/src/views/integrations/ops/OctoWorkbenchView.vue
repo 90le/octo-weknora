@@ -130,7 +130,7 @@
               <span class="arrow">→</span>
               <span class="mini">② 当前未办结问题 <b style="color: var(--td-text-color-primary)">{{ summary.open_issues }}</b> 件</span>
               <span class="arrow">→</span>
-              <button type="button" class="step-lnk ok-txt" @click="router.push({ name: 'knowledgeIssues', query: { status: 'resolved' } })">
+              <button type="button" class="step-lnk ok-txt" @click="router.push({ name: 'knowledgeIssues', query: { visibility: 'done' } })">
                 ③ 期内已解决 <b>{{ summary.kpis.window_resolved_issues ?? 0 }}</b> 件
               </button>
             </div>
@@ -189,6 +189,17 @@
               </button>
             </div>
           </div>
+          <div class="agent-strip">
+            <span class="mini">AI Agent 助手：一键预览高置信分流方案或立即启动一轮后台复核</span>
+            <div class="row-gap">
+              <t-button size="small" variant="outline" :loading="retryingAI" @click="triggerScanNow">
+                立即 AI 扫描
+              </t-button>
+              <t-button size="small" theme="primary" variant="outline" @click="router.push({ name: 'knowledgeQuality', query: { triage: '1' } })">
+                ⚡ AI Agent 智能分流
+              </t-button>
+            </div>
+          </div>
           <div v-if="filteredStream.length" class="stream-list">
             <div v-for="item in filteredStream.slice(0, 7)" :key="`${item.kind}-${item.id}`" class="stream-row">
               <span class="dot" :class="item.badge_tone" />
@@ -203,15 +214,26 @@
                 <b>{{ item.meta_top }}</b>
                 <span>{{ item.meta_sub }}</span>
               </div>
-              <t-button
-                size="small"
-                :theme="item.primary ? 'primary' : 'default'"
-                :variant="item.primary ? 'base' : 'outline'"
-                :loading="convertingId === item.id"
-                @click="handleAction(item)"
-              >
-                {{ item.cta }}
-              </t-button>
+              <div class="stream-acts">
+                <t-button
+                  v-if="item.kind === 'qa'"
+                  size="small"
+                  variant="text"
+                  :loading="dismissingId === item.id"
+                  @click="quickDismissQA(item)"
+                >
+                  无需处理
+                </t-button>
+                <t-button
+                  size="small"
+                  :theme="item.primary ? 'primary' : 'default'"
+                  :variant="item.primary ? 'base' : 'outline'"
+                  :loading="convertingId === item.id"
+                  @click="handleAction(item)"
+                >
+                  {{ item.cta }}
+                </t-button>
+              </div>
             </div>
           </div>
           <t-empty v-else description="当前筛选范围内暂无阻塞决策项" style="padding: 32px 0" />
@@ -410,8 +432,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import {
+  batchQuality,
   convertQualityToIssue,
-  retryFailedQuality,
+  runQualityNow,
   workbenchSummary,
   type WorkbenchActionItem,
   type WorkbenchSummary,
@@ -431,6 +454,7 @@ const summary = ref<WorkbenchSummary | null>(null)
 const streamFilter = ref<'all' | 'qa' | 'issue' | 'report'>('all')
 const rankTab = ref<'hot' | 'topics' | 'similar'>('hot')
 const convertingId = ref('')
+const dismissingId = ref('')
 const retryingAI = ref(false)
 const syncDialogVisible = ref(false)
 const syncFilterKB = ref('')
@@ -579,13 +603,51 @@ function openSyncDiag(kbId: string) {
 async function retryFailedNow() {
   retryingAI.value = true
   try {
-    const res = await retryFailedQuality({})
-    MessagePlugin.success(`已将 ${res.data.retried} 条失败复核重新入队`)
+    const res = await runQualityNow(true)
+    MessagePlugin.success(
+      res.data.started
+        ? `已重排队 ${res.data.retried} 条失败复核并立即启动后台 AI 扫描`
+        : '后台 AI 复核已在运行中，请稍候刷新',
+    )
     await load()
   } catch {
     MessagePlugin.error('重跑失败复核出错')
   } finally {
     retryingAI.value = false
+  }
+}
+
+async function triggerScanNow() {
+  retryingAI.value = true
+  try {
+    const res = await runQualityNow(false)
+    MessagePlugin.success(
+      res.data.started ? '已立即启动一轮后台 AI 复核（含群聊与私聊），请稍候刷新' : '后台 AI 复核正在运行中',
+    )
+    await load()
+  } catch {
+    MessagePlugin.error('触发 AI 扫描失败')
+  } finally {
+    retryingAI.value = false
+  }
+}
+
+async function quickDismissQA(item: WorkbenchActionItem) {
+  if (dismissingId.value) return
+  dismissingId.value = item.id
+  try {
+    await batchQuality({
+      scope_id: '',
+      message_ids: [item.id],
+      action: 'disposition',
+      value: 'dismiss',
+    })
+    MessagePlugin.success('已标记「无需处理」，自动从总览与待关注中移除')
+    await load()
+  } catch {
+    MessagePlugin.error('操作失败，请前往问答质量页处理')
+  } finally {
+    dismissingId.value = ''
   }
 }
 
@@ -666,7 +728,7 @@ onMounted(load)
 .kpi {
   display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: var(--app-radius-lg);
   background: var(--td-bg-color-container); border: 1px solid var(--td-component-border);
-  text-align: left; cursor: pointer; transition: border-color var(--app-motion-fast), box-shadow 0.15s;
+  text-align: left; cursor: pointer; transition: border-color var(--app-motion-fast), box-shadow var(--app-motion-fast);
 }
 .kpi:hover { border-color: var(--td-brand-color); box-shadow: 0 2px 10px rgba(29, 78, 216, 0.08); }
 .kpi-top { display: flex; justify-content: space-between; align-items: center; font-size: var(--app-text-md); color: var(--td-text-color-secondary); }
@@ -744,6 +806,12 @@ onMounted(load)
 .stream-sub { margin-top: 2px; font-size: var(--app-text-sm); color: var(--td-text-color-placeholder); }
 .stream-meta { text-align: right; font-size: var(--app-text-sm); color: var(--td-text-color-placeholder); white-space: nowrap; }
 .stream-meta b { display: block; color: var(--td-text-color-secondary); }
+.stream-acts { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+.agent-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 7px 16px; border-bottom: 1px solid var(--td-component-border);
+  background: var(--td-bg-color-secondarycontainer);
+}
 .chart-legend { display: flex; gap: 12px; font-size: var(--app-text-sm); color: var(--td-text-color-secondary); flex-wrap: wrap; }
 .chart-legend i { display: inline-block; width: 10px; height: 10px; border-radius: var(--app-radius-xs); margin-right: 4px; vertical-align: -1px; }
 .lg-bar { background: var(--td-brand-color); }
