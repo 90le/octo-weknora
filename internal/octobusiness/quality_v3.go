@@ -144,6 +144,9 @@ func (s *Service) convertQualityToIssue(ctx context.Context, messageID string, i
 	if scopeID == "" {
 		scopeID = in.ScopeID
 	}
+	if isDirect && scopeID == "" && input.UserID != "" {
+		scopeID = "dm:" + input.UserID
+	}
 	scopeName := "Octo 私聊"
 	groupID, subareaID := input.Extra["octo_group_id"], input.Extra["octo_subarea_id"]
 	if !isDirect && scopeID != "" {
@@ -259,19 +262,12 @@ func (s *Service) convertQualityToIssue(ctx context.Context, messageID string, i
 	return issue, err
 }
 
-// queryQualityV3 supports cross-scope aggregation ("all authorized scopes"),
-// private DM inclusion with strict group-key isolation, interrupted turns,
-// and sanitized Agent tool-trace enrichment while staying compatible with
-// single-scope queries.
-func (s *Service) queryQualityV3(
+func (s *Service) loadQualityRowsV3(
 	ctx context.Context, scopeID string, f qualityFilterV3,
-) (*qualityPage, error) {
-	if scopeID != "" && f.SourceType == "" && !f.IncludeDM && f.ChannelID == "" {
-		return s.queryQuality(ctx, scopeID, f.qualityFilter)
-	}
+) ([]qualityRow, []qualityLibrary, bool, time.Time, time.Time, error) {
 	p, err := currentPrincipal(ctx)
 	if err != nil || !p.Console {
-		return nil, ErrDenied
+		return nil, nil, false, time.Time{}, time.Time{}, ErrDenied
 	}
 	if f.To.IsZero() {
 		f.To = time.Now().UTC()
@@ -280,13 +276,8 @@ func (s *Service) queryQualityV3(
 		f.From = f.To.AddDate(0, 0, -14)
 	}
 	if !f.From.Before(f.To) || f.To.After(f.From.AddDate(0, 0, 93)) || len(f.Keyword) > 600 || f.Page > 10000 {
-		return nil, ErrInvalid
+		return nil, nil, false, time.Time{}, time.Time{}, ErrInvalid
 	}
-	f.Page = max(1, f.Page)
-	if f.PageSize <= 0 {
-		f.PageSize = 20
-	}
-	f.PageSize = min(f.PageSize, 100)
 
 	// Load all verified scopes and tenant KBs for authorization & display.
 	quiet := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx)
@@ -329,7 +320,7 @@ func (s *Service) queryQualityV3(
 	}
 	cursor, err := q.Order("created_at DESC, message_id DESC").Rows()
 	if err != nil {
-		return nil, err
+		return nil, nil, false, time.Time{}, time.Time{}, err
 	}
 	defer func() { _ = cursor.Close() }()
 
@@ -346,7 +337,7 @@ func (s *Service) queryQualityV3(
 			CreatedAt                                            time.Time
 		}
 		if err := s.db.ScanRows(cursor, &entry); err != nil {
-			return nil, err
+			return nil, nil, false, time.Time{}, time.Time{}, err
 		}
 		row, ok := parseQualityInboxV3(entry.ChannelID, entry.MessageID, entry.Input, entry.Authority, entry.Reply, entry.State, entry.CreatedAt, scopeByID, validKBs, botNames)
 		if !ok {
@@ -373,7 +364,7 @@ func (s *Service) queryQualityV3(
 		rows = append(rows, row)
 	}
 	if err := cursor.Err(); err != nil {
-		return nil, err
+		return nil, nil, false, time.Time{}, time.Time{}, err
 	}
 
 	s.enrichQualityV3(ctx, p.TenantID, rows)
@@ -387,6 +378,34 @@ func (s *Service) queryQualityV3(
 	for i := range rows {
 		rows[i].Repeats = counts[rows[i].GroupKey]
 	}
+	return rows, libraries, truncated, f.From, f.To, nil
+}
+
+// queryQualityV3 supports cross-scope aggregation ("all authorized scopes"),
+// private DM inclusion with strict group-key isolation, interrupted turns,
+// and sanitized Agent tool-trace enrichment while staying compatible with
+// single-scope queries.
+func (s *Service) queryQualityV3(
+	ctx context.Context, scopeID string, f qualityFilterV3,
+) (*qualityPage, error) {
+	if scopeID != "" && f.SourceType == "" && !f.IncludeDM && f.ChannelID == "" {
+		return s.queryQuality(ctx, scopeID, f.qualityFilter)
+	}
+	p, err := currentPrincipal(ctx)
+	if err != nil || !p.Console {
+		return nil, ErrDenied
+	}
+	f.Page = max(1, f.Page)
+	if f.PageSize <= 0 {
+		f.PageSize = 20
+	}
+	f.PageSize = min(f.PageSize, 100)
+
+	rows, libraries, truncated, fromAt, toAt, err := s.loadQualityRowsV3(ctx, scopeID, f)
+	if err != nil {
+		return nil, err
+	}
+	f.From, f.To = fromAt, toAt
 
 	keyword := strings.ToLower(strings.TrimSpace(f.Keyword))
 	// When filtering by keyword, pre-resolve Octo nicknames (TTL-cached) so operators

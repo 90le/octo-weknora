@@ -6,13 +6,22 @@ export interface OctoIssue {
   group_id:string; subarea_id:string; reporter_uid:string; reporter_name:string; message_id:string; original_message:string;
   attachments:Array<{name:string;url:string;type:string}>; owner_uid:string; owner_name:string; status:IssueStatus; created_at:string; updated_at:string;
   archive_state?: 'archived'|'trash'|''
+  coordinator_uid?: string; coordinator_name?: string; verification_mode?: 'lightweight'|'strict'; remediation_state?: string
+  retest_total?: number; retest_verified?: number; retest_pending?: number; strict_passed?: number
+  reply_sent?: number; reply_uncertain?: number
+  derived_hint?: string; derived_hint_label?: string; derived_hint_tone?: string
 }
 export interface OctoContact {id:string;knowledge_base_id:string;topic:string;name:string;uid:string;details:string;is_default:boolean}
-export interface IssueFilter {scope_id?:string;knowledge_base_id?:string;kind?:string;status?:string;keyword?:string;from?:string;to?:string;page?:number;page_size?:number;owner_uid?:string;visibility?:string}
+export interface IssueFilter {scope_id?:string;knowledge_base_id?:string;kind?:string;status?:string;keyword?:string;from?:string;to?:string;page?:number;page_size?:number;owner_uid?:string;visibility?:string;source_type?:string;channel_id?:string;hint?:string}
 type Envelope<T>={success:boolean;data:T}
 const root='/api/v1/octo/business'
 export const issueQuery=(filter:IssueFilter)=>new URLSearchParams(Object.entries(filter).filter(([,v])=>v!==undefined&&v!=='').map(([k,v])=>[k,String(v)])).toString()
 export const listIssues=(filter:IssueFilter)=>get(`${root}/issues?${issueQuery(filter)}`) as unknown as Promise<Envelope<{items:OctoIssue[];total:number}>>
+export const createConsoleIssue=(data:{kind:IssueKind;knowledge_base_id:string;scope_id?:string;title:string;description?:string;expected?:string;steps?:string;original_message?:string;contact_id?:string;claim_self?:boolean})=>
+  post<Envelope<OctoIssue>>(`${root}/issues`, data)
+export const claimIssue=(id:string)=>post<Envelope<RepairView>>(`${root}/issues/${encodeURIComponent(id)}/claim`, {})
+export const resolveUncertainReply=(id:string,replyId:string,resolution:'sent'|'failed',note='')=>
+  post<Envelope<IssueReply>>(`${root}/issues/${encodeURIComponent(id)}/replies/${encodeURIComponent(replyId)}/resolve`, {resolution, note})
 export interface IssueEvent {actor_uid:string;actor_name:string;status:IssueStatus;note:string;created_at:string}
 export interface IssueEvidence {question?:string;question_message_id?:string;answer?:string;answer_message_id?:string;materials?:{label:string;text?:string;status:string;path?:string;version?:string}[]}
 export interface IssueRetest {id:string;answer:string;model_id:string;sources:string[]}
@@ -138,20 +147,34 @@ export interface BotFriendVerifyResult {
 }
 export interface WorkbenchKBHealth {
   id:string;name:string;docs:number;ready:number;disabled:number;pptx:number;xlsx:number;wiki_pages:number
+  scope_count?:number;unreadable_sources?:number;default_contact?:string
   sync_status:'ok'|'partial'|'failed'|'none';partial_runs_14d:number;last_sync_at:string;schedule:string;sync_note:string
 }
 export interface WorkbenchActionItem {
-  kind:'qa'|'issue';priority:number;id:string;title:string;badge:string;badge_tone:'err'|'warn'|'brand'|'ok'
+  kind:'qa'|'issue'|'report';priority:number;id:string;title:string;badge:string;badge_tone:'err'|'warn'|'brand'|'ok'
   source_type:string;place:string;scope_id:string;channel_id:string;knowledge_base_id:string;knowledge_base_name:string
+  suggested_kind?:IssueKind
   meta_top:string;meta_sub:string;sub_text:string;cta:string;primary:boolean
 }
+export interface WorkbenchDayBucket { label:string;count:number;attention:number;prev_count:number }
 export interface WorkbenchSummary {
-  since:string;until:string
-  alerts:{ interrupted_count:number;failed_ai_reviews:number;partial_sync_kbs:WorkbenchKBHealth[] }
-  kpis:{ ai_process_count:number;ai_converted_count:number;open_issues:number;replied_issues:number;interrupted_count:number;failed_ai_reviews:number;interrupted_rate:number;kb_count:number;wiki_pages:number;pptx_count:number;xlsx_count:number }
+  since:string;until:string;sample_size?:number;truncated?:boolean
+  alerts:{ interrupted_count:number;failed_ai_reviews:number;uncertain_deliveries?:number;partial_sync_kbs:WorkbenchKBHealth[] }
+  kpis:{
+    ai_process_count:number;ai_converted_count:number;open_issues:number;replied_issues:number;interrupted_count:number;failed_ai_reviews:number;interrupted_rate:number
+    kb_count:number;wiki_pages:number;pptx_count:number;xlsx_count:number
+    total_questions?:number;prev_questions?:number;question_delta_pct?:number;unique_users?:number;analyzed_count?:number
+    attention_count?:number;repeated_count?:number;unreadable_count?:number
+    window_opened_issues?:number;window_resolved_issues?:number;active_backlog_issues?:number;mine_issues?:number
+    retest_total?:number;retest_verified?:number;retest_pending?:number;unsent_reply_issues?:number
+  }
+  issue_buckets?:Record<string,number>
+  days?:WorkbenchDayBucket[]
   action_stream:WorkbenchActionItem[]
   kb_health:WorkbenchKBHealth[]
-  hot_questions:Array<{id:string;question:string;knowledge_base_name:string;source_type:string;count:number;users:number}>
+  hot_questions:Array<{id:string;question:string;knowledge_base_name:string;source_type:string;count:number;users:number;gaps?:number}>
+  topics?:Array<{label:string;count:number}>
+  similar?:Array<{a:QualityGroup;b:QualityGroup}>
   pending_qa:number;open_issues:number
 }
 export const workbenchSummary=(params:Record<string,string|undefined>)=>{
@@ -162,9 +185,18 @@ export const botDeliveryTargets=(channelId:string)=>get<Envelope<BotDeliveryTarg
 export const verifyBotFriend=(channelId:string,uid:string)=>post<Envelope<BotFriendVerifyResult>>(`${root}/bots/${encodeURIComponent(channelId)}/verify-friend`,{uid})
 export const createAdhocReportRun=(body:{title?:string;sender_channel_id:string;delivery_targets:DeliveryTarget[];format?:string;custom_note?:string;scope_id?:string;knowledge_base_id?:string;from?:string;to?:string})=>
   post<Envelope<ReportRunViewV3>>(`${root}/reports/adhoc-runs`,body,{timeout:90000})
-export const listAllReportRuns=(status='')=>get<Envelope<ReportRunViewV3[]>>(`${root}/report-runs${status?`?status=${encodeURIComponent(status)}`:''}`)
+export const listAllReportRuns=(status='',scheduleId='')=>{
+  const q=new URLSearchParams()
+  if(status) q.set('status',status)
+  if(scheduleId) q.set('schedule_id',scheduleId)
+  const qs=q.toString()
+  return get<Envelope<ReportRunViewV3[]>>(`${root}/report-runs${qs?`?${qs}`:''}`)
+}
+export const getReportRunV3=(run:string)=>get<Envelope<ReportRunViewV3>>(`${root}/report-runs/${encodeURIComponent(run)}`)
 export const sendReportRunV3=(run:string)=>post<Envelope<ReportRunViewV3>>(`${root}/report-runs/${encodeURIComponent(run)}/send`,{},{timeout:125000})
 export const retryReportDelivery=(run:string,deliveryId:string)=>post<Envelope<ReportRunViewV3>>(`${root}/report-runs/${encodeURIComponent(run)}/deliveries/${encodeURIComponent(deliveryId)}/retry`,{},{timeout:90000})
+export const resolveUncertainReportDelivery=(run:string,deliveryId:string,resolution:'sent'|'failed',note='')=>
+  post<Envelope<ReportRunViewV3>>(`${root}/report-runs/${encodeURIComponent(run)}/deliveries/${encodeURIComponent(deliveryId)}/resolve`,{resolution,note})
 export const previewReportSchedule=(data:ReportSchedule & ReportDates)=>post<Envelope<ReportPreview>>(`${root}/report-schedules/preview`,data)
 const runsPath=(id:string)=>`${root}/report-schedules/${encodeURIComponent(id)}/runs`
 export const listReportRuns=(id:string)=>get<Envelope<ReportRun[]>>(runsPath(id))

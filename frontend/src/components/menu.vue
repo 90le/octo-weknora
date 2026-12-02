@@ -514,7 +514,7 @@ const isMenuItemActive = (itemPath: string): boolean => {
         case 'channels':
             return currentRoute === 'knowledgeChannels' || currentRoute === 'octoGroups';
         case 'issues':
-            return ['knowledgeIssues', 'knowledgeReports', 'knowledgeOperations', 'knowledgeQuality'].includes(String(currentRoute));
+            return ['knowledgeIssues', 'knowledgeIssueDetail', 'knowledgeReports', 'knowledgeOperations', 'knowledgeQuality'].includes(String(currentRoute));
         case 'agents':
             return currentRoute === 'agentList';
         case 'toolbox':
@@ -1356,9 +1356,12 @@ const handleMenuClick = async (path: string) => {
         } else {
             router.push('/platform/knowledge-bases')
         }
-    } else if (path === 'channels' || path === 'issues') {
+    } else if (path === 'channels') {
         uiStore.closeSettings()
-        router.push(`/platform/${path}`)
+        router.push('/platform/channels')
+    } else if (path === 'issues') {
+        uiStore.closeSettings()
+        router.push({ name: 'knowledgeOperations' })
     } else if (path === 'agents') {
         router.push('/platform/agents')
     } else if (path === 'organizations') {

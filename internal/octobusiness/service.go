@@ -240,6 +240,7 @@ func insertIssue(tx *gorm.DB, p Principal, row *Issue) error {
 type IssueFilter struct {
 	ScopeID, KnowledgeBaseID, Kind, Status, Keyword string
 	OwnerUID, Visibility                            string
+	SourceType, ChannelID, Hint                     string
 	exactChannelID                                  string
 	exactLibraries                                  []string
 	From, To                                        *time.Time
@@ -271,6 +272,17 @@ func (s *Service) issueQuery(ctx context.Context, p Principal, f IssueFilter) *g
 	}
 	if f.ScopeID != "" {
 		q = q.Where("scope_id = ?", f.ScopeID)
+	}
+	if f.ChannelID != "" {
+		q = q.Where("channel_id = ?", f.ChannelID)
+	}
+	switch f.SourceType {
+	case "dm":
+		q = q.Where("is_direct = ?", true)
+	case "group":
+		q = q.Where("is_direct = ? AND subarea_id = ''", false)
+	case "subarea":
+		q = q.Where("is_direct = ? AND subarea_id <> ''", false)
 	}
 	if f.exactChannelID != "" {
 		q = q.Where("channel_id = ? AND knowledge_base_id IN ?", f.exactChannelID, f.exactLibraries)
@@ -359,12 +371,32 @@ func (s *Service) ListIssues(ctx context.Context, f IssueFilter) (*IssuePage, er
 	}
 	result := &IssuePage{Items: []Issue{}, Page: f.Page, PageSize: f.PageSize}
 	q := s.issueQuery(ctx, p, f)
+	if f.Hint != "" {
+		// Derived hints depend on remediation/retest/reply summaries, so enrich bounded set before slicing.
+		all := []Issue{}
+		if err = q.Order("created_at DESC, id").Limit(1000).Find(&all).Error; err != nil {
+			return nil, err
+		}
+		s.enrichIssuesNames(ctx, p.TenantID, all)
+		s.enrichIssuesOps(ctx, p.TenantID, all)
+		filtered := make([]Issue, 0, len(all))
+		for _, item := range all {
+			if item.DerivedHint == f.Hint {
+				filtered = append(filtered, item)
+			}
+		}
+		result.Total = int64(len(filtered))
+		start := min(len(filtered), (f.Page-1)*f.PageSize)
+		result.Items = append(result.Items, filtered[start:min(start+f.PageSize, len(filtered))]...)
+		return result, nil
+	}
 	if err = q.Count(&result.Total).Error; err != nil {
 		return nil, err
 	}
 	err = q.Order("created_at DESC, id").Offset((f.Page - 1) * f.PageSize).Limit(f.PageSize).Find(&result.Items).Error
 	if err == nil {
 		s.enrichIssuesNames(ctx, p.TenantID, result.Items)
+		s.enrichIssuesOps(ctx, p.TenantID, result.Items)
 	}
 	return result, err
 }
@@ -387,6 +419,7 @@ func (s *Service) GetIssue(ctx context.Context, id string) (*Issue, []IssueEvent
 	if err == nil {
 		one := []Issue{row}
 		s.enrichIssuesNames(ctx, p.TenantID, one)
+		s.enrichIssuesOps(ctx, p.TenantID, one)
 		row = one[0]
 		s.enrichIssueEventsNames(ctx, p.TenantID, row.ChannelID, events)
 	}

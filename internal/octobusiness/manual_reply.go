@@ -70,7 +70,7 @@ func (s *Service) manualReplyTarget(
 	if msg == nil {
 		return result, nil, errReplySource
 	}
-	if target == "question" && issue.IdempotencyKey != qualityIssueKey(issue) {
+	if target == "question" && issue.IdempotencyKey != qualityIssueKey(issue) && !(issue.IsDirect && msg.Quote == nil) {
 		originalID, originalUser := msg.originalQuestionAnchor()
 		if originalID == "" || originalUser == "" || msg.Quote == nil || !msg.Quote.IsBotMessage ||
 			!strings.HasPrefix(inboxID, "octo:"+msg.Quote.SenderID+":") {
@@ -91,11 +91,15 @@ func (s *Service) manualReplyTarget(
 	if msg.Extra["octo_card_event_key"] != "" || decimalNativeID([]byte(msg.Extra["octo_message_id"])) == "" {
 		return result, nil, errReplySource
 	}
-	if issue.IsDirect && (msg.UserID != issue.ReporterUID || issue.ScopeID != "dm:"+msg.UserID) {
+	if issue.IsDirect && (msg.UserID != issue.ReporterUID || (issue.ScopeID != "dm:"+msg.UserID && issue.ScopeID != "")) {
 		return result, nil, errReplySource
 	}
+	resolvedScopeID := issue.ScopeID
+	if issue.IsDirect && resolvedScopeID == "" {
+		resolvedScopeID = "dm:" + msg.UserID
+	}
 	result = ManualReplyTarget{
-		TenantID: issue.TenantID, ChannelID: issue.ChannelID, ScopeID: issue.ScopeID, AccountID: issue.AccountID,
+		TenantID: issue.TenantID, ChannelID: issue.ChannelID, ScopeID: resolvedScopeID, AccountID: issue.AccountID,
 		LibraryID: issue.KnowledgeBaseID, InboxID: inboxID, SourceDigest: digest(row.Input, row.Authority),
 		IsDirect: issue.IsDirect,
 	}

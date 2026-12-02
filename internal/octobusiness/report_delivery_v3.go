@@ -383,12 +383,13 @@ func (h *Handler) CreateAdhocReportRun(c *gin.Context) {
 	if in.To != nil {
 		to = in.To.UTC()
 	}
-	report, err := h.service.Report(ctx, IssueFilter{
+	issueF := IssueFilter{
 		ScopeID:         in.ScopeID,
 		KnowledgeBaseID: in.KnowledgeBaseID,
 		From:            &from,
 		To:              &to,
-	})
+	}
+	report, err := h.service.Report(ctx, issueF)
 	if err != nil {
 		respond(c, nil, err)
 		return
@@ -396,6 +397,7 @@ func (h *Handler) CreateAdhocReportRun(c *gin.Context) {
 	if strings.TrimSpace(in.CustomNote) != "" {
 		report.Notice = strings.TrimSpace(in.CustomNote)
 	}
+	richMD := h.service.buildRichReportMarkdown(ctx, p, report, issueF, in.CustomNote)
 	snap, _ := json.Marshal(report)
 	labels := make([]string, 0, len(tmp.DeliveryTargets))
 	for _, t := range tmp.DeliveryTargets {
@@ -450,7 +452,9 @@ func (h *Handler) CreateAdhocReportRun(c *gin.Context) {
 		respond(c, nil, err)
 		return
 	}
-	if file, fErr := ReportFile(report, "markdown"); fErr == nil {
+	if richMD != "" {
+		run.Summary = richMD
+	} else if file, fErr := ReportFile(report, "markdown"); fErr == nil {
 		run.Summary = file.Content
 	}
 	respond(c, ReportRunViewV3{
@@ -472,9 +476,13 @@ func (h *Handler) ListAllReportRuns(c *gin.Context) {
 	}
 	p, _ := currentPrincipal(ctx)
 	status := c.Query("status")
+	scheduleID := c.Query("schedule_id")
 	q := h.service.db.WithContext(ctx).Omit("snapshot").Where("tenant_id = ?", p.TenantID)
 	if status != "" {
 		q = q.Where("status = ?", status)
+	}
+	if scheduleID != "" {
+		q = q.Where("schedule_id = ?", scheduleID)
 	}
 	var runs []ReportRun
 	if err := q.Order("due_at DESC, id DESC").Limit(100).Find(&runs).Error; err != nil {

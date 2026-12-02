@@ -36,7 +36,13 @@ func (s *Service) issueEvidence(ctx context.Context, issue *Issue) (*issueEviden
 	if _, err = s.checkKB(ctx, p, issue.KnowledgeBaseID, false); err != nil {
 		return nil, err
 	}
-	if issue.IsDirect || issue.GroupID == "" || issue.MessageID == "" {
+	if issue.MessageID == "" {
+		if q := strings.TrimSpace(issue.OriginalMessage); q != "" {
+			return &issueEvidence{Question: limitQualityText(q, 4000)}, nil
+		}
+		return nil, nil
+	}
+	if !issue.IsDirect && issue.GroupID == "" {
 		return nil, nil
 	}
 	inbox := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx).
@@ -46,7 +52,7 @@ func (s *Service) issueEvidence(ctx context.Context, issue *Issue) (*issueEviden
 		return nil, ignoreMissingEvidence(err)
 	}
 	feedback := row.message(issue)
-	if feedback != nil && issue.IdempotencyKey == qualityIssueKey(issue) {
+	if feedback != nil && (issue.IdempotencyKey == qualityIssueKey(issue) || issue.IsDirect) {
 		question := feedback.Content
 		if clean, ok := types.OctoAddressedQuestion(feedback.Extra); ok {
 			question = clean
@@ -143,8 +149,17 @@ func (r evidenceInbox) message(issue *Issue) *evidenceMessage {
 		KnowledgeBaseIDs   []string
 	}
 	if json.Unmarshal([]byte(r.Input), &input) != nil || json.Unmarshal([]byte(r.Authority), &auth) != nil ||
-		input.UserID != issue.ReporterUID || auth.AccountID != issue.AccountID || auth.ScopeID != issue.ScopeID ||
-		!contains(auth.KnowledgeBaseIDs, issue.KnowledgeBaseID) ||
+		input.UserID != issue.ReporterUID || auth.AccountID != issue.AccountID ||
+		!contains(auth.KnowledgeBaseIDs, issue.KnowledgeBaseID) {
+		return nil
+	}
+	if issue.IsDirect {
+		if auth.ScopeID != "" && auth.ScopeID != issue.ScopeID {
+			return nil
+		}
+		return &input
+	}
+	if auth.ScopeID != issue.ScopeID ||
 		input.Extra["octo_group_id"] != issue.GroupID || input.Extra["octo_subarea_id"] != issue.SubareaID {
 		return nil
 	}
@@ -201,6 +216,25 @@ var (
 )
 
 func (s *Service) retestAgent(ctx context.Context, issue *Issue) (*types.CustomAgent, error) {
+	if issue.IsDirect || (issue.ChannelID == "console" && issue.ScopeID == "") {
+		var kb types.KnowledgeBase
+		if err := s.db.WithContext(ctx).Where("tenant_id = ? AND id = ? AND deleted_at IS NULL",
+			issue.TenantID, issue.KnowledgeBaseID).First(&kb).Error; err != nil {
+			return nil, errRetestUnavailable
+		}
+		var agent types.CustomAgent
+		q := s.db.WithContext(ctx).Table("custom_agents AS a").Select("a.*").
+			Joins("JOIN im_channels AS c ON c.tenant_id = a.tenant_id AND c.agent_id = a.id").
+			Where("a.tenant_id = ? AND a.deleted_at IS NULL AND c.enabled = ? AND c.platform = 'octo' AND c.deleted_at IS NULL",
+				issue.TenantID, true)
+		if issue.ChannelID != "" && issue.ChannelID != "console" {
+			q = q.Where("c.id = ?", issue.ChannelID)
+		}
+		if err := q.Order("c.id").Take(&agent).Error; err != nil || !agent.IsAgentMode() {
+			return nil, errRetestUnavailable
+		}
+		return &agent, nil
+	}
 	store := octointegration.NewStore(s.db)
 	scope, err := store.Get(ctx, issue.TenantID, issue.ScopeID)
 	if err != nil || scope.AccountID != issue.AccountID || scope.GroupID != issue.GroupID ||

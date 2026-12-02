@@ -131,8 +131,8 @@ async function save() {
 
 <style scoped lang="less">
 .settings-form { display: grid; gap: 14px; }
-.row-between { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; }
+.row-between { display: flex; justify-content: space-between; align-items: center; font-size: var(--app-text-base); }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.fld { display: grid; gap: 5px; font-size: 12.5px; color: var(--td-text-color-secondary); }
-.warn-hint { color: var(--td-warning-color); font-size: 12px; }
+.fld { display: grid; gap: 5px; font-size: var(--app-text-md); color: var(--td-text-color-secondary); }
+.warn-hint { color: var(--td-warning-color); font-size: var(--app-text-sm); }
 </style>

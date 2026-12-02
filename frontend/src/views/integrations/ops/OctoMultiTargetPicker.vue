@@ -317,35 +317,35 @@ watch(() => props.senderChannelId, (id) => void loadBotTargets(id), { immediate:
 </script>
 
 <style scoped lang="less">
-.deliv-box { display: grid; gap: 11px; padding: 13px; border: 1px solid var(--td-component-border); border-radius: 10px; background: var(--td-bg-color-secondarycontainer); }
+.deliv-box { display: grid; gap: 11px; padding: 13px; border: 1px solid var(--td-component-border); border-radius: var(--app-radius-lg); background: var(--td-bg-color-secondarycontainer); }
 .deliv-hd, .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.fld { display: grid; gap: 5px; font-size: 12.5px; color: var(--td-text-color-secondary); }
-.picked-box, .picker-box { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--td-component-border); border-radius: 8px; background: var(--td-bg-color-container); }
+.fld { display: grid; gap: 5px; font-size: var(--app-text-md); color: var(--td-text-color-secondary); }
+.picked-box, .picker-box { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--td-component-border); border-radius: var(--app-radius-md); background: var(--td-bg-color-container); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.tchip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 6px; border: 1px solid var(--td-brand-color-3); background: var(--td-brand-color-light); font-size: 12px; }
+.tchip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: var(--app-radius-sm); border: 1px solid var(--td-brand-color-3); background: var(--td-brand-color-light); font-size: var(--app-text-sm); }
 .tchip.bad { border-color: var(--td-error-color-3); background: var(--td-error-color-1); }
-.tchip-k { padding: 1px 5px; border-radius: 4px; background: var(--td-bg-color-container); color: var(--td-brand-color); font-size: 11px; font-weight: 600; }
+.tchip-k { padding: 1px 5px; border-radius: var(--app-radius-xs); background: var(--td-bg-color-container); color: var(--td-brand-color); font-size: var(--app-text-xs); font-weight: 600; }
 .tchip.bad .tchip-k, .tchip.bad .tchip-sub { color: var(--td-error-color); }
-.tchip-sub { color: var(--td-text-color-placeholder); font-size: 11px; }
-.tchip-x { border: 0; background: transparent; cursor: pointer; font-size: 14px; color: var(--td-text-color-secondary); padding: 0 3px; }
-.seg { display: inline-flex; padding: 2px; border-radius: 6px; background: var(--td-bg-color-secondarycontainer); border: 1px solid var(--td-component-border); }
-.seg button { height: 26px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; font-size: 12px; color: var(--td-text-color-secondary); cursor: pointer; }
+.tchip-sub { color: var(--td-text-color-placeholder); font-size: var(--app-text-xs); }
+.tchip-x { border: 0; background: transparent; cursor: pointer; font-size: var(--app-text-base); color: var(--td-text-color-secondary); padding: 0 3px; }
+.seg { display: inline-flex; padding: 2px; border-radius: var(--app-radius-sm); background: var(--td-bg-color-secondarycontainer); border: 1px solid var(--td-component-border); }
+.seg button { height: 26px; padding: 0 10px; border: 0; border-radius: var(--app-radius-xs); background: transparent; font-size: var(--app-text-sm); color: var(--td-text-color-secondary); cursor: pointer; }
 .seg button[aria-pressed='true'] { background: var(--td-bg-color-container); color: var(--td-brand-color); font-weight: 600; }
 .pane { display: grid; gap: 8px; }
 .glist { display: grid; gap: 6px; max-height: 180px; overflow-y: auto; }
-.grow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--td-component-border); background: var(--td-bg-color-secondarycontainer); }
+.grow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--app-radius-sm); border: 1px solid var(--td-component-border); background: var(--td-bg-color-secondarycontainer); }
 .grow.added { border-color: var(--td-brand-color-3); background: var(--td-brand-color-light); }
-.gname { font-size: 12.5px; font-weight: 600; }
+.gname { font-size: var(--app-text-md); font-weight: 600; }
 .gtags { display: flex; gap: 5px; margin-top: 3px; }
 .uid-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-.uid-res { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 6px; font-size: 12px; border: 1px solid var(--td-component-border); background: var(--td-bg-color-secondarycontainer); }
+.uid-res { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: var(--app-radius-sm); font-size: var(--app-text-sm); border: 1px solid var(--td-component-border); background: var(--td-bg-color-secondarycontainer); }
 .uid-res.ok { border-color: var(--td-success-color-3); background: var(--td-success-color-1); color: var(--td-success-color); }
 .uid-res.err { border-color: var(--td-error-color-3); background: var(--td-error-color-1); color: var(--td-error-color); }
 .cand-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .cand-search { width: 190px; }
 .cand-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow-y: auto; }
-.cand-src { display: inline-block; margin-right: 4px; padding: 0 4px; border-radius: 4px; font-size: 11px; background: var(--td-bg-color-secondarycontainer); color: var(--td-text-color-secondary); }
-.cand-uid { margin-left: 4px; font-size: 11px; color: var(--td-text-color-placeholder); }
+.cand-src { display: inline-block; margin-right: 4px; padding: 0 4px; border-radius: var(--app-radius-xs); font-size: var(--app-text-xs); background: var(--td-bg-color-secondarycontainer); color: var(--td-text-color-secondary); }
+.cand-uid { margin-left: 4px; font-size: var(--app-text-xs); color: var(--td-text-color-placeholder); }
 .min0 { min-width: 0; }
-.mini { font-size: 12px; color: var(--td-text-color-placeholder); }
+.mini { font-size: var(--app-text-sm); color: var(--td-text-color-placeholder); }
 </style>

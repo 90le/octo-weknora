@@ -70,9 +70,16 @@ func respond(c *gin.Context, data any, err error) {
 }
 
 func httpFilter(c *gin.Context) (IssueFilter, error) {
-	f := IssueFilter{ScopeID: c.Query("scope_id"), KnowledgeBaseID: c.Query("knowledge_base_id"), Kind: c.Query("kind"), Status: c.Query("status"), Keyword: c.Query("keyword")}
+	f := IssueFilter{
+		ScopeID: c.Query("scope_id"), KnowledgeBaseID: c.Query("knowledge_base_id"),
+		Kind: c.Query("kind"), Status: c.Query("status"), Keyword: c.Query("keyword"),
+		SourceType: c.Query("source_type"), ChannelID: c.Query("channel_id"), Hint: c.Query("hint"),
+	}
 	f.OwnerUID, f.Visibility = c.Query("owner_uid"), c.Query("visibility")
-	if !contains([]string{"", "active", "mine", "archive", "trash", "all"}, f.Visibility) || len(f.OwnerUID) > 128 {
+	if !contains([]string{"", "active", "mine", "archive", "trash", "all"}, f.Visibility) ||
+		!contains([]string{"", "group", "subarea", "dm"}, f.SourceType) ||
+		!contains([]string{"", "unassigned", "blocked", "verify", "reply", "ready", "done"}, f.Hint) ||
+		len(f.OwnerUID) > 128 || len(f.ChannelID) > 128 {
 		return f, ErrInvalid
 	}
 	var err error

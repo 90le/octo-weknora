@@ -188,6 +188,9 @@ func (s *Service) analyzeQuality(
 	if err != nil || !p.Console {
 		return nil, ErrDenied
 	}
+	if strings.TrimSpace(input.ScopeID) == "" {
+		return s.analyzeQualityDM(ctx, models, p, input)
+	}
 	scope, err := s.qualityScope(ctx, input.ScopeID)
 	if err != nil {
 		return nil, err

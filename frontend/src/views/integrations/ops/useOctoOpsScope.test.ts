@@ -1,8 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createDefaultScope, partitionTargetsForBot, resolveScopeQuery } from './useOctoOpsScope.ts'
+import {
+  createDefaultScope,
+  defaultIssueKindForQA,
+  opsScope,
+  partitionTargetsForBot,
+  resetOpsScope,
+  resolveScopeQuery,
+} from './useOctoOpsScope.ts'
 
-test('resolveScopeQuery handles default 14d, private DM type, specific scope and custom range', () => {
+test('resolveScopeQuery handles default 14d, private DM type, specific scope, locked KB and reversed custom range', () => {
   const s = createDefaultScope()
   assert.equal(s.days, 14)
 
@@ -13,11 +20,34 @@ test('resolveScopeQuery handles default 14d, private DM type, specific scope and
   assert.equal(q1.knowledge_base_id, 'kb-media')
   assert.equal(q1.keyword, '聚光')
 
-  const specific = { ...s, sourceValue: 'scope:sc-1', days: 0, customFrom: '2026-11-01', customTo: '2026-11-15' }
-  const q2 = resolveScopeQuery(specific)
+  // Locked KB overrides kbId
+  const locked = { ...s, kbId: 'kb-other', lockedKbId: 'kb-locked' }
+  assert.equal(resolveScopeQuery(locked).knowledge_base_id, 'kb-locked')
+
+  // Reversed custom dates are normalized automatically in +08:00
+  const reversed = { ...s, sourceValue: 'scope:sc-1', days: 0, customFrom: '2026-11-15', customTo: '2026-11-01' }
+  const q2 = resolveScopeQuery(reversed)
   assert.equal(q2.scope_id, 'sc-1')
   assert.equal(q2.source_type, '')
   assert.ok(q2.from < q2.to)
+  assert.equal(q2.from, new Date('2026-11-01T00:00:00+08:00').toISOString())
+  assert.equal(q2.to, new Date('2026-11-16T00:00:00+08:00').toISOString())
+})
+
+test('resetOpsScope preserves lockedKbId while clearing other filters', () => {
+  opsScope.keyword = 'abc'
+  opsScope.sourceValue = 'type:dm'
+  opsScope.lockedKbId = 'kb-locked'
+  opsScope.kbId = 'kb-locked'
+  opsScope.days = 30
+  resetOpsScope()
+  assert.equal(opsScope.keyword, '')
+  assert.equal(opsScope.sourceValue, '')
+  assert.equal(opsScope.kbId, 'kb-locked')
+  assert.equal(opsScope.days, 14)
+  // clean up shared reactive state
+  opsScope.lockedKbId = ''
+  opsScope.kbId = ''
 })
 
 test('partitionTargetsForBot separates valid shared targets from incompatible targets on bot switch', () => {
@@ -30,4 +60,14 @@ test('partitionTargetsForBot separates valid shared targets from incompatible ta
   const res = partitionTargetsForBot(targets, new Set(['group:g-mgmt']), new Set(['uid-qbb']))
   assert.deepEqual(res.valid.map((t) => t.key), ['group:g-mgmt', 'dm:uid-qbb'])
   assert.deepEqual(res.invalid.map((t) => t.key), ['group:g-only-a', 'dm:uid-linm'])
+})
+
+test('defaultIssueKindForQA enforces R06 guard for technical/parse/retrieval/interrupted failures', () => {
+  assert.equal(defaultIssueKindForQA({ interrupted: true, outcome: 'suspected_gap' }), 'bug')
+  assert.equal(defaultIssueKindForQA({ outcome: 'failed' }), 'bug')
+  assert.equal(defaultIssueKindForQA({ outcome: 'retrieval_warning' }), 'bug')
+  assert.equal(defaultIssueKindForQA({ unavailable_sources: 2, outcome: 'answered' }), 'bug')
+  assert.equal(defaultIssueKindForQA({ outcome: 'suspected_gap' }), 'missing')
+  assert.equal(defaultIssueKindForQA({ outcome: 'answered', review: { suggestion: 'process' } }), 'missing')
+  assert.equal(defaultIssueKindForQA({ outcome: 'answered', review: { suggestion: 'watch' } }), 'suggestion')
 })

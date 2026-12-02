@@ -50,6 +50,9 @@ func (s *Service) qualityBatch(
 	if in.Action == "disposition" && !contains([]string{"", "seen", "watch", "dismiss"}, in.Value) {
 		return nil, ErrInvalid
 	}
+	if strings.TrimSpace(in.ScopeID) == "" {
+		return s.qualityBatchV3(ctx, p, in)
+	}
 	scope, err := s.qualityScope(ctx, in.ScopeID)
 	if err != nil {
 		return nil, err

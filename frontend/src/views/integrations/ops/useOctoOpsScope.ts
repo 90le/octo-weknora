@@ -5,6 +5,7 @@ export interface OctoOpsScopeState {
   keyword: string
   sourceValue: string // '' | 'type:group' | 'type:subarea' | 'type:dm' | 'scope:<id>'
   kbId: string
+  lockedKbId: string
   channelId: string
   days: number // 7 | 14 | 30 | 0 (custom)
   customFrom: string
@@ -22,6 +23,7 @@ export function createDefaultScope(): OctoOpsScopeState {
     keyword: '',
     sourceValue: '',
     kbId: '',
+    lockedKbId: '',
     channelId: '',
     days: 14,
     customFrom: isoDateOffset(14),
@@ -34,8 +36,11 @@ export const opsScope = reactive<OctoOpsScopeState>(createDefaultScope())
 export function resetOpsScope() {
   opsScope.keyword = ''
   opsScope.sourceValue = ''
-  opsScope.kbId = ''
+  if (!opsScope.lockedKbId) {
+    opsScope.kbId = ''
+  }
   opsScope.channelId = ''
+  opsScope.days = 14
 }
 
 export function resolveScopeQuery(state: OctoOpsScopeState): {
@@ -58,8 +63,10 @@ export function resolveScopeQuery(state: OctoOpsScopeState): {
   let from: Date
   let to: Date = now
   if (state.days === 0 && state.customFrom && state.customTo) {
-    from = new Date(`${state.customFrom}T00:00:00`)
-    to = new Date(`${state.customTo}T23:59:59`)
+    const startStr = state.customFrom <= state.customTo ? state.customFrom : state.customTo
+    const endStr = state.customFrom <= state.customTo ? state.customTo : state.customFrom
+    from = new Date(`${startStr}T00:00:00+08:00`)
+    to = new Date(new Date(`${endStr}T00:00:00+08:00`).getTime() + 86400_000)
   } else {
     const span = state.days || 14
     from = new Date(now.getTime() - span * 86400_000)
@@ -67,7 +74,7 @@ export function resolveScopeQuery(state: OctoOpsScopeState): {
   return {
     scope_id,
     source_type,
-    knowledge_base_id: state.kbId,
+    knowledge_base_id: state.lockedKbId || state.kbId,
     channel_id: state.channelId,
     keyword: state.keyword.trim(),
     from: from.toISOString(),
@@ -96,4 +103,28 @@ export function partitionTargetsForBot(
     }
   }
   return { valid, invalid }
+}
+
+/**
+ * Computes R06-compliant default issue kind for a QA sample: technical, parse,
+ * retrieval, or interrupted failures must default to 'bug', never 'missing'.
+ */
+export function defaultIssueKindForQA(row: {
+  outcome?: string
+  interrupted?: boolean
+  unavailable_sources?: number
+  review?: { suggestion?: string; reason?: string }
+}): 'missing' | 'bug' | 'suggestion' {
+  if (
+    row.interrupted ||
+    row.outcome === 'failed' ||
+    row.outcome === 'retrieval_warning' ||
+    (row.unavailable_sources || 0) > 0
+  ) {
+    return 'bug'
+  }
+  if (row.outcome === 'suspected_gap' || row.review?.suggestion === 'process') {
+    return 'missing'
+  }
+  return 'suggestion'
 }

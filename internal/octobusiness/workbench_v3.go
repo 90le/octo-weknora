@@ -3,6 +3,8 @@ package octobusiness
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -14,59 +16,87 @@ import (
 )
 
 type workbenchAlerts struct {
-	InterruptedCount int               `json:"interrupted_count"`
-	FailedAIReviews  int               `json:"failed_ai_reviews"`
-	PartialSyncKBs   []kbHealthSummary `json:"partial_sync_kbs"`
+	InterruptedCount    int               `json:"interrupted_count"`
+	FailedAIReviews     int               `json:"failed_ai_reviews"`
+	UncertainDeliveries int               `json:"uncertain_deliveries"`
+	PartialSyncKBs      []kbHealthSummary `json:"partial_sync_kbs"`
 }
 
 type workbenchKPIs struct {
-	AIProcessCount   int     `json:"ai_process_count"`
-	AIConvertedCount int     `json:"ai_converted_count"`
-	OpenIssues       int     `json:"open_issues"`
-	RepliedIssues    int     `json:"replied_issues"`
-	InterruptedCount int     `json:"interrupted_count"`
-	FailedAIReviews  int     `json:"failed_ai_reviews"`
-	InterruptedRate  float64 `json:"interrupted_rate"`
-	KBCount          int     `json:"kb_count"`
-	WikiPages        int     `json:"wiki_pages"`
-	PPTXCount        int     `json:"pptx_count"`
-	XLSXCount        int     `json:"xlsx_count"`
+	AIProcessCount       int     `json:"ai_process_count"`
+	AIConvertedCount     int     `json:"ai_converted_count"`
+	OpenIssues           int     `json:"open_issues"`
+	RepliedIssues        int     `json:"replied_issues"`
+	InterruptedCount     int     `json:"interrupted_count"`
+	FailedAIReviews      int     `json:"failed_ai_reviews"`
+	InterruptedRate      float64 `json:"interrupted_rate"`
+	KBCount              int     `json:"kb_count"`
+	WikiPages            int     `json:"wiki_pages"`
+	PPTXCount            int     `json:"pptx_count"`
+	XLSXCount            int     `json:"xlsx_count"`
+	TotalQuestions       int     `json:"total_questions"`
+	PrevQuestions        int     `json:"prev_questions"`
+	QuestionDeltaPct     float64 `json:"question_delta_pct"`
+	UniqueUsers          int     `json:"unique_users"`
+	AnalyzedCount        int     `json:"analyzed_count"`
+	AttentionCount       int     `json:"attention_count"`
+	RepeatedCount        int     `json:"repeated_count"`
+	UnreadableCount      int     `json:"unreadable_count"`
+	WindowOpenedIssues   int     `json:"window_opened_issues"`
+	WindowResolvedIssues int     `json:"window_resolved_issues"`
+	ActiveBacklogIssues  int     `json:"active_backlog_issues"`
+	MineIssues           int     `json:"mine_issues"`
+	RetestTotal          int     `json:"retest_total"`
+	RetestVerified       int     `json:"retest_verified"`
+	RetestPending        int     `json:"retest_pending"`
+	UnsentReplyIssues    int     `json:"unsent_reply_issues"`
+}
+
+type workbenchDayBucket struct {
+	Label     string `json:"label"`
+	Count     int    `json:"count"`
+	Attention int    `json:"attention"`
+	PrevCount int    `json:"prev_count"`
 }
 
 type workbenchActionItem struct {
-	Kind       string `json:"kind"` // qa | issue
-	Priority   int    `json:"priority"`
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	Badge      string `json:"badge"`
-	BadgeTone  string `json:"badge_tone"` // err | warn | brand | ok
-	SourceType string `json:"source_type"`
-	Place      string `json:"place"`
-	ScopeID    string `json:"scope_id"`
-	ChannelID  string `json:"channel_id"`
-	KBID       string `json:"knowledge_base_id"`
-	KBName     string `json:"knowledge_base_name"`
-	MetaTop    string `json:"meta_top"`
-	MetaSub    string `json:"meta_sub"`
-	SubText    string `json:"sub_text"`
-	CTA        string `json:"cta"`
-	Primary    bool   `json:"primary"`
+	Kind          string `json:"kind"` // qa | issue | report
+	Priority      int    `json:"priority"`
+	ID            string `json:"id"`
+	Title         string `json:"title"`
+	Badge         string `json:"badge"`
+	BadgeTone     string `json:"badge_tone"` // err | warn | brand | ok
+	SourceType    string `json:"source_type"`
+	Place         string `json:"place"`
+	ScopeID       string `json:"scope_id"`
+	ChannelID     string `json:"channel_id"`
+	KBID          string `json:"knowledge_base_id"`
+	KBName        string `json:"knowledge_base_name"`
+	SuggestedKind string `json:"suggested_kind,omitempty"` // bug | missing | suggestion (R06)
+	MetaTop       string `json:"meta_top"`
+	MetaSub       string `json:"meta_sub"`
+	SubText       string `json:"sub_text"`
+	CTA           string `json:"cta"`
+	Primary       bool   `json:"primary"`
 }
 
 type kbHealthSummary struct {
-	ID             string `json:"id"`
-	Name           string `json:"name"`
-	Docs           int    `json:"docs"`
-	Ready          int    `json:"ready"`
-	Disabled       int    `json:"disabled"`
-	PPTX           int    `json:"pptx"`
-	XLSX           int    `json:"xlsx"`
-	WikiPages      int    `json:"wiki_pages"`
-	SyncStatus     string `json:"sync_status"` // ok | partial | failed | none
-	PartialRuns14d int    `json:"partial_runs_14d"`
-	LastSyncAt     string `json:"last_sync_at"`
-	Schedule       string `json:"schedule"`
-	SyncNote       string `json:"sync_note"`
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	Docs              int    `json:"docs"`
+	Ready             int    `json:"ready"`
+	Disabled          int    `json:"disabled"`
+	PPTX              int    `json:"pptx"`
+	XLSX              int    `json:"xlsx"`
+	WikiPages         int    `json:"wiki_pages"`
+	ScopeCount        int    `json:"scope_count"`
+	UnreadableSources int    `json:"unreadable_sources"`
+	DefaultContact    string `json:"default_contact"`
+	SyncStatus        string `json:"sync_status"` // ok | partial | failed | none
+	PartialRuns14d    int    `json:"partial_runs_14d"`
+	LastSyncAt        string `json:"last_sync_at"`
+	Schedule          string `json:"schedule"`
+	SyncNote          string `json:"sync_note"`
 }
 
 type workbenchHotQuestion struct {
@@ -76,22 +106,30 @@ type workbenchHotQuestion struct {
 	SourceType string `json:"source_type"`
 	Count      int    `json:"count"`
 	Users      int    `json:"users"`
+	Gaps       int    `json:"gaps"`
 }
 
 type workbenchSummary struct {
 	Since        time.Time              `json:"since"`
 	Until        time.Time              `json:"until"`
+	SampleSize   int                    `json:"sample_size"`
+	Truncated    bool                   `json:"truncated"`
 	Alerts       workbenchAlerts        `json:"alerts"`
 	KPIs         workbenchKPIs          `json:"kpis"`
+	IssueBuckets map[string]int         `json:"issue_buckets"`
+	Days         []workbenchDayBucket   `json:"days"`
 	ActionStream []workbenchActionItem  `json:"action_stream"`
 	KBHealth     []kbHealthSummary      `json:"kb_health"`
 	HotQuestions []workbenchHotQuestion `json:"hot_questions"`
+	Topics       []qualityBucket        `json:"topics"`
+	Similar      []qualityPair          `json:"similar"`
 	PendingQA    int                    `json:"pending_qa"`
 	OpenIssues   int                    `json:"open_issues"`
 }
 
-// WorkbenchSummary aggregates multi-signal alerts, KPIs, unified action stream,
-// KB sync/Wiki health matrix, and top asks for the v3 Octo Operations Workbench.
+// WorkbenchSummary aggregates multi-signal alerts, equal-window KPIs, daily
+// trend, closed-loop buckets, unified action stream, KB sync/Wiki health
+// matrix, and top asks/topics/similar candidates across all matching records.
 func (h *Handler) WorkbenchSummary(c *gin.Context) {
 	ctx, err := ConsoleContext(c)
 	if err != nil {
@@ -132,21 +170,53 @@ func (s *Service) workbenchSummary(
 	if f.From.IsZero() {
 		f.From = f.To.AddDate(0, 0, -14)
 	}
-	f.Page, f.PageSize = 1, 100
 	f.Outcome = "all"
 
-	qPage, err := s.queryQualityV3(ctx, scopeID, f)
+	allRows, libraries, truncated, fromAt, toAt, err := s.loadQualityRowsV3(ctx, scopeID, f)
 	if err != nil {
 		return nil, err
 	}
+	f.From, f.To = fromAt, toAt
 
+	// Apply keyword filter consistently on full row set (not truncated to 100!).
+	keyword := strings.ToLower(strings.TrimSpace(f.Keyword))
+	rows := allRows
+	if keyword != "" {
+		rows = make([]qualityRow, 0, len(allRows))
+		for _, r := range allRows {
+			if strings.Contains(strings.ToLower(r.Question+"\n"+r.Answer+"\n"+r.ScopeName+"\n"+r.AskerName+"\n"+r.userID), keyword) {
+				rows = append(rows, r)
+			}
+		}
+	}
+	qStats := qualityStats(rows)
+
+	// Equal-length previous window for fair period-over-period trend & delta.
+	span := f.To.Sub(f.From)
+	prevFilter := f
+	prevFilter.From = f.From.Add(-span)
+	prevFilter.To = f.From
+	prevRows, _, _, _, _, _ := s.loadQualityRowsV3(ctx, scopeID, prevFilter)
+	if keyword != "" && len(prevRows) > 0 {
+		matched := make([]qualityRow, 0, len(prevRows))
+		for _, r := range prevRows {
+			if strings.Contains(strings.ToLower(r.Question+"\n"+r.Answer+"\n"+r.ScopeName+"\n"+r.AskerName+"\n"+r.userID), keyword) {
+				matched = append(matched, r)
+			}
+		}
+		prevRows = matched
+	}
+
+	// Load active + window issues (enriched with remediation/retest/reply hints).
 	issueFilter := IssueFilter{
 		ScopeID:         scopeID,
 		KnowledgeBaseID: f.LibraryID,
 		Keyword:         f.Keyword,
+		SourceType:      f.SourceType,
+		ChannelID:       f.ChannelID,
 		Visibility:      "active",
 		Page:            1,
-		PageSize:        50,
+		PageSize:        200,
 	}
 	issuePage, err := s.ListIssues(ctx, issueFilter)
 	if err != nil {
@@ -154,26 +224,52 @@ func (s *Service) workbenchSummary(
 	}
 
 	kbNames := map[string]string{}
-	for _, lib := range qPage.Libraries {
+	for _, lib := range libraries {
 		kbNames[lib.ID] = lib.Name
 	}
-	kbHealth := s.collectKBHealth(ctx, p.TenantID, f.LibraryID)
+	unreadableByKB := map[string]int{}
+	for _, r := range rows {
+		if r.UnavailableSources > 0 {
+			for _, lib := range r.libraries {
+				unreadableByKB[lib]++
+			}
+		}
+	}
+	kbHealth := s.collectKBHealth(ctx, p.TenantID, f.LibraryID, unreadableByKB)
 	for _, kb := range kbHealth {
 		kbNames[kb.ID] = kb.Name
 	}
 
-	replyCounts := s.issueReplyCounts(ctx, p.TenantID, issuePage.Items)
 	scopeNames := s.scopeDisplayMap(ctx, p.TenantID)
+	shanghai := time.FixedZone("Asia/Shanghai", 8*3600)
 
 	summary := &workbenchSummary{
-		Since: f.From,
-		Until: f.To,
+		Since:      f.From,
+		Until:      f.To,
+		SampleSize: len(rows),
+		Truncated:  truncated,
 		Alerts: workbenchAlerts{
 			PartialSyncKBs: []kbHealthSummary{},
 		},
+		IssueBuckets: map[string]int{
+			"unassigned": 0,
+			"blocked":    0,
+			"verify":     0,
+			"reply":      0,
+			"ready":      0,
+		},
+		Days:         buildWorkbenchDays(f.From, f.To, rows, prevRows, shanghai),
 		ActionStream: []workbenchActionItem{},
 		KBHealth:     kbHealth,
 		HotQuestions: []workbenchHotQuestion{},
+		Topics:       qStats.Topics,
+		Similar:      qStats.Similar,
+	}
+	if summary.Topics == nil {
+		summary.Topics = []qualityBucket{}
+	}
+	if summary.Similar == nil {
+		summary.Similar = []qualityPair{}
 	}
 
 	for _, kb := range kbHealth {
@@ -186,10 +282,13 @@ func (s *Service) workbenchSummary(
 		}
 	}
 
-	var totalTurns, pendingQA, aiProc, aiConv, interrupted, failedAI int
-	for _, row := range qPage.Rows {
+	var totalTurns, pendingQA, aiProc, aiConv, interrupted, failedAI, analyzed, repeated, unreadable int
+	for _, row := range rows {
 		totalTurns++
 		isDone := row.Review != nil && (row.Review.Disposition != "" || row.Review.IssueID != "")
+		if row.Review != nil && row.Review.State == "done" {
+			analyzed++
+		}
 		if row.Review != nil && row.Review.IssueID != "" {
 			aiConv++
 		}
@@ -199,14 +298,28 @@ func (s *Service) workbenchSummary(
 		if row.Interrupted || row.Outcome == "failed" {
 			interrupted++
 		}
-		if !isDone && (row.Interrupted || row.Outcome != "answered" || (row.Review != nil && (row.Review.Suggestion == "process" || row.Review.State == "failed"))) {
+		if row.Repeats >= 2 {
+			repeated++
+		}
+		if row.UnavailableSources > 0 || row.Outcome == "retrieval_warning" {
+			unreadable++
+		}
+		needsAtt := !isDone && (row.Interrupted || row.Outcome != "answered" || row.UnavailableSources > 0 ||
+			(row.Review != nil && (row.Review.Suggestion == "process" || row.Review.Suggestion == "watch" || row.Review.State == "failed")))
+		if needsAtt {
 			pendingQA++
 		}
-		if !isDone && (row.Interrupted || (row.Review != nil && row.Review.Suggestion == "process")) {
+		if !isDone && (row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" || (row.Review != nil && row.Review.Suggestion == "process")) {
 			aiProc++
 			badge, tone, prio := "AI·建议处理", "warn", 2
-			if row.Interrupted || row.Outcome == "failed" {
-				badge, tone, prio = "对话中断", "err", 1
+			// R06: technical/parse/retrieval failures must default to "bug", never "missing".
+			suggestedKind := "missing"
+			if row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" || row.UnavailableSources > 0 {
+				suggestedKind = "bug"
+				badge, tone, prio = "故障/不可读", "err", 1
+				if row.Interrupted || row.Outcome == "failed" {
+					badge = "对话中断"
+				}
 			}
 			kbID := ""
 			if row.Review != nil && row.Review.LibraryID != "" {
@@ -214,57 +327,66 @@ func (s *Service) workbenchSummary(
 			} else if len(row.libraries) > 0 {
 				kbID = row.libraries[0]
 			}
-			kbName := kbNames[kbID]
-			if kbName == "" {
-				kbName = kbID
-			}
-			title := limitQualityText(row.Question, 72)
-			if row.Review != nil && row.Review.Reason != "" {
-				title = limitQualityText(row.Question, 64)
+			kbName := firstNonEmpty(kbNames[kbID], kbID)
+			cta := "一键转问题"
+			if suggestedKind == "bug" {
+				cta = "按故障排查"
 			}
 			summary.ActionStream = append(summary.ActionStream, workbenchActionItem{
-				Kind:       "qa",
-				Priority:   prio,
-				ID:         row.ID,
-				Title:      title,
-				Badge:      badge,
-				BadgeTone:  tone,
-				SourceType: sourceTypeLabel(row.SourceType),
-				Place:      row.ScopeName,
-				ScopeID:    row.ScopeID,
-				ChannelID:  row.ChannelID,
-				KBID:       kbID,
-				KBName:     kbName,
-				MetaTop:    "AI 建议处理",
-				MetaSub:    row.CreatedAt.In(time.FixedZone("Asia/Shanghai", 8*3600)).Format("01/02 15:04"),
-				SubText:    joinNonEmpty(" · ", sourceTypeLabel(row.SourceType), row.ScopeName, kbName),
-				CTA:        "一键转问题",
-				Primary:    true,
+				Kind:          "qa",
+				Priority:      prio,
+				ID:            row.ID,
+				Title:         limitQualityText(row.Question, 72),
+				Badge:         badge,
+				BadgeTone:     tone,
+				SourceType:    sourceTypeLabel(row.SourceType),
+				Place:         row.ScopeName,
+				ScopeID:       row.ScopeID,
+				ChannelID:     row.ChannelID,
+				KBID:          kbID,
+				KBName:        kbName,
+				SuggestedKind: suggestedKind,
+				MetaTop:       "AI 建议处理",
+				MetaSub:       row.CreatedAt.In(shanghai).Format("01/02 15:04"),
+				SubText:       joinNonEmpty(" · ", sourceTypeLabel(row.SourceType), row.ScopeName, kbName),
+				CTA:           cta,
+				Primary:       true,
 			})
 		}
 	}
 
-	repliedCount := 0
+	repliedCount, windowOpened, windowResolved, mineCount := 0, 0, 0, 0
+	retestTotal, retestVerified, retestPending, unsentReply, uncertainDeliv := 0, 0, 0, 0, 0
 	for _, iss := range issuePage.Items {
-		if iss.Status == "resolved" || iss.Status == "closed" || iss.ArchiveState != "" {
+		if iss.ArchiveState != "" {
 			continue
 		}
-		if f.SourceType == "dm" && !iss.IsDirect {
-			continue
+		if !iss.CreatedAt.Before(f.From) && iss.CreatedAt.Before(f.To) {
+			windowOpened++
 		}
-		if f.SourceType == "group" && (iss.IsDirect || iss.SubareaID != "") {
-			continue
+		if iss.Status == "resolved" && !iss.UpdatedAt.Before(f.From) && iss.UpdatedAt.Before(f.To) {
+			windowResolved++
 		}
-		if f.SourceType == "subarea" && (iss.IsDirect || iss.SubareaID == "") {
-			continue
-		}
-		if f.ChannelID != "" && iss.ChannelID != f.ChannelID {
+		retestTotal += iss.RetestTotal
+		retestVerified += iss.RetestVerified
+		retestPending += iss.RetestPending
+		uncertainDeliv += iss.ReplyUncertain
+
+		if iss.Status == "resolved" || iss.Status == "closed" {
 			continue
 		}
 		summary.OpenIssues++
-		rCnt := replyCounts[iss.ID]
-		if rCnt > 0 {
+		if iss.CoordinatorUID == p.UserID {
+			mineCount++
+		}
+		if iss.ReplySent > 0 {
 			repliedCount++
+		}
+		if _, ok := summary.IssueBuckets[iss.DerivedHint]; ok {
+			summary.IssueBuckets[iss.DerivedHint]++
+		}
+		if iss.DerivedHint == "reply" {
+			unsentReply++
 		}
 		stType := "主群"
 		if iss.IsDirect {
@@ -272,27 +394,27 @@ func (s *Service) workbenchSummary(
 		} else if iss.SubareaID != "" {
 			stType = "子区"
 		}
-		place := iss.ScopeName
-		if place == "" {
-			place = scopeNames[iss.ScopeID]
-		}
-		kbName := kbNames[iss.KnowledgeBaseID]
-		if kbName == "" {
-			kbName = iss.KnowledgeBaseID
-		}
-		metaTop, cta, prio := "待处理", "复测 / 回告", 3
-		if rCnt > 0 {
-			metaTop, cta = "已回告待办结", "去办结"
-		} else if iss.MessageID == "" {
-			metaTop = "缺原消息"
+		place := firstNonEmpty(iss.ScopeName, scopeNames[iss.ScopeID])
+		kbName := firstNonEmpty(kbNames[iss.KnowledgeBaseID], iss.KnowledgeBaseID)
+		metaTop, cta, prio := firstNonEmpty(iss.DerivedHintLabel, "待处理"), "进入处理", 3
+		badgeTone := "brand"
+		switch iss.DerivedHint {
+		case "blocked":
+			prio, badgeTone, cta = 1, "err", "排查阻塞"
+		case "reply":
+			prio, badgeTone, cta = 1, "err", "去原渠道回告"
+		case "verify":
+			prio, badgeTone, cta = 2, "brand", "复测 / 核验"
+		case "ready":
+			prio, badgeTone, cta = 2, "ok", "核对办结"
 		}
 		summary.ActionStream = append(summary.ActionStream, workbenchActionItem{
 			Kind:       "issue",
 			Priority:   prio,
 			ID:         iss.ID,
 			Title:      iss.Title,
-			Badge:      kbName,
-			BadgeTone:  "brand",
+			Badge:      firstNonEmpty(kbName, "工单"),
+			BadgeTone:  badgeTone,
 			SourceType: stType,
 			Place:      place,
 			ScopeID:    iss.ScopeID,
@@ -300,10 +422,33 @@ func (s *Service) workbenchSummary(
 			KBID:       iss.KnowledgeBaseID,
 			KBName:     kbName,
 			MetaTop:    metaTop,
-			MetaSub:    iss.CreatedAt.In(time.FixedZone("Asia/Shanghai", 8*3600)).Format("01/02 15:04"),
+			MetaSub:    iss.CreatedAt.In(shanghai).Format("01/02 15:04"),
 			SubText:    joinNonEmpty(" · ", stType, place, kbName),
 			CTA:        cta,
-			Primary:    rCnt == 0 && iss.MessageID != "",
+			Primary:    prio <= 2,
+		})
+	}
+
+	// Count uncertain report deliveries in tenant for the global alert bar.
+	var reportUncertain int64
+	_ = s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx).
+		Table("octo_report_run_deliveries").
+		Where("tenant_id = ? AND status = 'uncertain'", p.TenantID).
+		Count(&reportUncertain).Error
+	uncertainDeliv += int(reportUncertain)
+	if reportUncertain > 0 {
+		summary.ActionStream = append(summary.ActionStream, workbenchActionItem{
+			Kind:      "report",
+			Priority:  1,
+			ID:        "report-uncertain",
+			Title:     fmt.Sprintf("有 %d 条运营报告投递处于「送达未确认」状态", reportUncertain),
+			Badge:     "运营报告",
+			BadgeTone: "err",
+			MetaTop:   "严禁自动重发",
+			MetaSub:   "请先核对原会话",
+			SubText:   "核对原会话实际是否收到后再补录送达或解锁单目标重发",
+			CTA:       "核对回执",
+			Primary:   true,
 		})
 	}
 
@@ -314,8 +459,8 @@ func (s *Service) workbenchSummary(
 		summary.ActionStream = summary.ActionStream[:30]
 	}
 
-	for i, g := range qPage.Stats.Groups {
-		if i >= 5 {
+	for i, g := range qStats.Groups {
+		if i >= 8 {
 			break
 		}
 		kbName := ""
@@ -333,25 +478,89 @@ func (s *Service) workbenchSummary(
 			SourceType: st,
 			Count:      g.Count,
 			Users:      g.Users,
+			Gaps:       g.Gaps,
 		})
+	}
+
+	prevCount := len(prevRows)
+	deltaPct := 0.0
+	if prevCount > 0 {
+		deltaPct = math.Round((float64(totalTurns-prevCount)/float64(prevCount))*1000) / 10
 	}
 
 	summary.PendingQA = pendingQA
 	summary.Alerts.InterruptedCount = interrupted
 	summary.Alerts.FailedAIReviews = failedAI
+	summary.Alerts.UncertainDeliveries = uncertainDeliv
 	summary.KPIs.AIProcessCount = aiProc
 	summary.KPIs.AIConvertedCount = aiConv
 	summary.KPIs.OpenIssues = summary.OpenIssues
 	summary.KPIs.RepliedIssues = repliedCount
 	summary.KPIs.InterruptedCount = interrupted
 	summary.KPIs.FailedAIReviews = failedAI
+	summary.KPIs.TotalQuestions = totalTurns
+	summary.KPIs.PrevQuestions = prevCount
+	summary.KPIs.QuestionDeltaPct = deltaPct
+	summary.KPIs.UniqueUsers = qStats.Users
+	summary.KPIs.AnalyzedCount = analyzed
+	summary.KPIs.AttentionCount = pendingQA
+	summary.KPIs.RepeatedCount = repeated
+	summary.KPIs.UnreadableCount = unreadable
+	summary.KPIs.WindowOpenedIssues = windowOpened
+	summary.KPIs.WindowResolvedIssues = windowResolved
+	summary.KPIs.ActiveBacklogIssues = summary.OpenIssues
+	summary.KPIs.MineIssues = mineCount
+	summary.KPIs.RetestTotal = retestTotal
+	summary.KPIs.RetestVerified = retestVerified
+	summary.KPIs.RetestPending = retestPending
+	summary.KPIs.UnsentReplyIssues = unsentReply
 	if totalTurns > 0 {
-		summary.KPIs.InterruptedRate = float64(interrupted) * 100 / float64(totalTurns)
+		summary.KPIs.InterruptedRate = math.Round(float64(interrupted)*1000/float64(totalTurns)) / 10
 	}
 	return summary, nil
 }
 
-func (s *Service) collectKBHealth(ctx context.Context, tenant uint64, filterKB string) []kbHealthSummary {
+func buildWorkbenchDays(from, to time.Time, curRows, prevRows []qualityRow, loc *time.Location) []workbenchDayBucket {
+	spanDays := int(math.Ceil(to.Sub(from).Hours() / 24))
+	if spanDays < 1 {
+		spanDays = 1
+	}
+	if spanDays > 31 {
+		spanDays = 31
+	}
+	endDay := to.In(loc)
+	endStart := time.Date(endDay.Year(), endDay.Month(), endDay.Day(), 0, 0, 0, 0, loc)
+	startDay := endStart.AddDate(0, 0, -(spanDays - 1))
+
+	buckets := make([]workbenchDayBucket, spanDays)
+	indexByKey := map[string]int{}
+	for i := 0; i < spanDays; i++ {
+		d := startDay.AddDate(0, 0, i)
+		key := d.Format("2006-01-02")
+		indexByKey[key] = i
+		buckets[i] = workbenchDayBucket{Label: d.Format("01/02")}
+	}
+	for _, r := range curRows {
+		key := r.CreatedAt.In(loc).Format("2006-01-02")
+		if idx, ok := indexByKey[key]; ok {
+			buckets[idx].Count++
+			isDone := r.Review != nil && (r.Review.Disposition != "" || r.Review.IssueID != "")
+			if !isDone && (r.Interrupted || r.Outcome != "answered" || r.UnavailableSources > 0 || (r.Review != nil && r.Review.Suggestion == "process")) {
+				buckets[idx].Attention++
+			}
+		}
+	}
+	span := to.Sub(from)
+	for _, r := range prevRows {
+		shifted := r.CreatedAt.Add(span).In(loc).Format("2006-01-02")
+		if idx, ok := indexByKey[shifted]; ok {
+			buckets[idx].PrevCount++
+		}
+	}
+	return buckets
+}
+
+func (s *Service) collectKBHealth(ctx context.Context, tenant uint64, filterKB string, unreadableByKB map[string]int) []kbHealthSummary {
 	quiet := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx)
 	var kbs []struct {
 		ID, Name string
@@ -398,6 +607,28 @@ func (s *Service) collectKBHealth(ctx context.Context, tenant uint64, filterKB s
 		Group("knowledge_base_id").Find(&wikis).Error == nil {
 		for _, w := range wikis {
 			wikiCounts[w.KnowledgeBaseID] = w.Cnt
+		}
+	}
+
+	scopeCounts := map[string]int{}
+	var bindings []struct {
+		KnowledgeBaseID string
+		Cnt             int
+	}
+	if quiet.Table("octo_scope_bindings").Select("knowledge_base_id, COUNT(DISTINCT scope_id) AS cnt").
+		Where("tenant_id = ?", tenant).Group("knowledge_base_id").Find(&bindings).Error == nil {
+		for _, b := range bindings {
+			scopeCounts[b.KnowledgeBaseID] = b.Cnt
+		}
+	}
+
+	defaultContact := map[string]string{}
+	var contacts []Contact
+	if quiet.Where("tenant_id = ?", tenant).Order("is_default DESC, id").Find(&contacts).Error == nil {
+		for _, c := range contacts {
+			if defaultContact[c.KnowledgeBaseID] == "" {
+				defaultContact[c.KnowledgeBaseID] = c.Name
+			}
 		}
 	}
 
@@ -466,48 +697,27 @@ func (s *Service) collectKBHealth(ctx context.Context, tenant uint64, filterKB s
 			note += "（含 disabled 文档）"
 		}
 		out = append(out, kbHealthSummary{
-			ID:             kb.ID,
-			Name:           kb.Name,
-			Docs:           ds.total,
-			Ready:          ds.ready,
-			Disabled:       ds.disabled,
-			PPTX:           ds.pptx,
-			XLSX:           ds.xlsx,
-			WikiPages:      wikiCounts[kb.ID],
-			SyncStatus:     status,
-			PartialRuns14d: ss.partial14d,
-			LastSyncAt:     ss.lastAt,
-			Schedule:       ss.schedule,
-			SyncNote:       note,
+			ID:                kb.ID,
+			Name:              kb.Name,
+			Docs:              ds.total,
+			Ready:             ds.ready,
+			Disabled:          ds.disabled,
+			PPTX:              ds.pptx,
+			XLSX:              ds.xlsx,
+			WikiPages:         wikiCounts[kb.ID],
+			ScopeCount:        scopeCounts[kb.ID],
+			UnreadableSources: unreadableByKB[kb.ID],
+			DefaultContact:    defaultContact[kb.ID],
+			SyncStatus:        status,
+			PartialRuns14d:    ss.partial14d,
+			LastSyncAt:        ss.lastAt,
+			Schedule:          ss.schedule,
+			SyncNote:          note,
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		return out[i].Docs > out[j].Docs
 	})
-	return out
-}
-
-func (s *Service) issueReplyCounts(ctx context.Context, tenant uint64, issues []Issue) map[string]int {
-	out := map[string]int{}
-	if len(issues) == 0 {
-		return out
-	}
-	ids := make([]string, 0, len(issues))
-	for _, i := range issues {
-		ids = append(ids, i.ID)
-	}
-	var rows []struct {
-		IssueID string
-		Cnt     int
-	}
-	quiet := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx)
-	if quiet.Table("octo_issue_replies").Select("issue_id, COUNT(*) AS cnt").
-		Where("tenant_id = ? AND issue_id IN ? AND status = 'sent'", tenant, ids).
-		Group("issue_id").Find(&rows).Error == nil {
-		for _, r := range rows {
-			out[r.IssueID] = r.Cnt
-		}
-	}
 	return out
 }
 

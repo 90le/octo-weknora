@@ -7,22 +7,24 @@
       </div>
       <nav class="ops-tabs" aria-label="知识运营导航">
         <router-link :to="{ name: 'knowledgeOperations' }" :aria-current="activeView === 'overview' ? 'page' : undefined">
-          工作台
+          总览
         </router-link>
         <router-link :to="{ name: 'knowledgeQuality' }" :aria-current="activeView === 'quality' ? 'page' : undefined">
           问答质量
-          <span v-if="counts.pendingQA" class="cnt">{{ counts.pendingQA }}</span>
+          <span v-if="counts.pendingQA" class="cnt hot">{{ counts.pendingQA }}</span>
         </router-link>
         <router-link :to="{ name: 'knowledgeIssues' }" :aria-current="activeView === 'issues' || activeView === 'issueDetail' ? 'page' : undefined">
-          问题闭环
+          问题列表
           <span v-if="counts.openIssues" class="cnt">{{ counts.openIssues }}</span>
         </router-link>
         <router-link :to="{ name: 'knowledgeReports' }" :aria-current="activeView === 'reports' ? 'page' : undefined">
-          报告与分发
+          运营报告
+          <span v-if="counts.pendingReports" class="cnt hot">{{ counts.pendingReports }}</span>
         </router-link>
       </nav>
       <div class="ops-hd-r">
         <t-button size="small" variant="outline" @click="settingsOpen = true">复核设置</t-button>
+        <t-button size="small" theme="primary" variant="outline" @click="openNewIssue">+ 手工登记问题</t-button>
       </div>
     </header>
 
@@ -31,6 +33,7 @@
       :scopes="scopes"
       :kbs="kbs"
       :bots="bots"
+      :coverage="coverage"
       :summary-text="`${counts.pendingQA} 条待审 · ${counts.openIssues} 件在办`"
       @change="reloadActiveView"
     />
@@ -41,12 +44,16 @@
         :key="`${workspaceKey}:overview`"
         ref="workbenchRef"
         @counts-updated="onCounts"
+        @coverage-updated="onCoverage"
+        @open-settings="settingsOpen = true"
       />
       <OctoQualitySplitView
         v-else-if="activeView === 'quality'"
         :key="`${workspaceKey}:quality`"
         ref="qualityRef"
         :kbs="kbs"
+        @open-settings="settingsOpen = true"
+        @counts-stale="refreshCounts"
       />
       <OctoIssueDetailView
         v-else-if="activeView === 'issueDetail'"
@@ -59,26 +66,82 @@
         ref="reportsRef"
         :kbs="kbs"
         :bots="bots"
+        :scopes="scopes"
+        @runs-updated="onRunsUpdated"
       />
       <OctoIssuesListView
         v-else
         :key="`${workspaceKey}:issues`"
         ref="issuesRef"
         :kbs="kbs"
+        :scopes="scopes"
+        @new-issue="openNewIssue"
+        @issues-changed="refreshCounts"
       />
     </main>
 
     <OctoSettingsDrawer v-model:visible="settingsOpen" @saved="reloadActiveView" />
+
+    <!-- Console Manual Issue Creation Modal -->
+    <t-dialog
+      v-model:visible="newIssueOpen"
+      header="手工登记知识问题"
+      width="600px"
+      :confirm-btn="{ content: '确认登记并打开', loading: creatingIssue }"
+      @confirm="submitManualIssue"
+    >
+      <div class="new-iss-form">
+        <label class="fld">
+          <span>问题标题 *</span>
+          <t-input v-model="manualForm.title" :maxlength="300" placeholder="简明概括知识缺口、错答口径或改进建议" />
+        </label>
+        <div class="two-col">
+          <label class="fld">
+            <span>所属产品知识库 *</span>
+            <t-select
+              v-model="manualForm.kbId"
+              :options="kbSelectOptions"
+              filterable
+              placeholder="选择知识库"
+            />
+          </label>
+          <label class="fld">
+            <span>问题类型 *</span>
+            <t-select v-model="manualForm.kind" :options="kindOptions" />
+          </label>
+        </div>
+        <label class="fld">
+          <span>关联 Octo 群 / 子区（可选）</span>
+          <t-select
+            v-model="manualForm.scopeId"
+            :options="scopeSelectOptions"
+            clearable
+            filterable
+            placeholder="留空记为控制台手工登记"
+          />
+        </label>
+        <label class="fld">
+          <span>用于复测的原问题（可选，默认使用标题）</span>
+          <t-input v-model="manualForm.originalMessage" :maxlength="1000" placeholder="填入希望复测验证的典型业务提问" />
+        </label>
+        <label class="fld">
+          <span>问题描述 / 核实结论</span>
+          <t-textarea v-model="manualForm.description" :maxlength="4000" :autosize="{ minRows: 3, maxRows: 6 }" placeholder="补充冲突条款、期望口径或需新增的资料范围" />
+        </label>
+        <t-checkbox v-model="manualForm.claimSelf">自动认领为我跟进的工单（加入「我跟进的」视图）</t-checkbox>
+      </div>
+    </t-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { MessagePlugin } from 'tdesign-vue-next'
 import { listAllIMChannels } from '@/api/agent'
 import { listKnowledgeBases } from '@/api/knowledge-base'
 import { listScopes, type OctoScope } from '@/api/octo'
-import { workbenchSummary } from '@/api/octo-business'
+import { createConsoleIssue, listAllReportRuns, workbenchSummary, type IssueKind } from '@/api/octo-business'
 import { useAuthStore } from '@/stores/auth'
 import OctoScopeBar from './ops/OctoScopeBar.vue'
 import OctoSettingsDrawer from './ops/OctoSettingsDrawer.vue'
@@ -87,8 +150,10 @@ import OctoQualitySplitView from './ops/OctoQualitySplitView.vue'
 import OctoIssuesListView from './ops/OctoIssuesListView.vue'
 import OctoIssueDetailView from './ops/OctoIssueDetailView.vue'
 import OctoReportsCenterView from './ops/OctoReportsCenterView.vue'
+import { opsScope, resolveScopeQuery } from './ops/useOctoOpsScope'
 
 const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
 
 const activeView = computed(() => {
@@ -104,16 +169,60 @@ const scopes = ref<OctoScope[]>([])
 const kbs = ref<Array<{ id: string; name: string }>>([])
 const bots = ref<Array<{ id: string; name: string }>>([])
 const settingsOpen = ref(false)
-const counts = reactive({ pendingQA: 0, openIssues: 0 })
+const counts = reactive({ pendingQA: 0, openIssues: 0, pendingReports: 0 })
+const coverage = ref<{ sampleSize: number; analyzedCount: number; truncated: boolean } | null>(null)
 
 const workbenchRef = ref<{ reload: () => void } | null>(null)
 const qualityRef = ref<{ reload: () => void } | null>(null)
 const issuesRef = ref<{ reload: () => void } | null>(null)
 const reportsRef = ref<{ reload: () => void } | null>(null)
 
+const newIssueOpen = ref(false)
+const creatingIssue = ref(false)
+const manualForm = reactive<{
+  title: string
+  kbId: string
+  kind: IssueKind
+  scopeId: string
+  originalMessage: string
+  description: string
+  claimSelf: boolean
+}>({
+  title: '',
+  kbId: '',
+  kind: 'missing',
+  scopeId: '',
+  originalMessage: '',
+  description: '',
+  claimSelf: true,
+})
+
+const kbSelectOptions = computed(() =>
+  kbs.value.filter((k) => !k.name.startsWith('__')).map((k) => ({ label: k.name, value: k.id })),
+)
+const scopeSelectOptions = computed(() =>
+  scopes.value.map((sc) => ({
+    label: sc.subarea_id ? `子区 · ${sc.display_name}` : `主群 · ${sc.display_name}`,
+    value: sc.id,
+  })),
+)
+const kindOptions = [
+  { value: 'missing', label: '知识缺口' },
+  { value: 'bug', label: 'Bug / 错答反馈' },
+  { value: 'suggestion', label: '优化建议' },
+]
+
 function onCounts(v: { pendingQA: number; openIssues: number }) {
   counts.pendingQA = v.pendingQA
   counts.openIssues = v.openIssues
+}
+
+function onCoverage(v: { sampleSize: number; analyzedCount: number; truncated: boolean }) {
+  coverage.value = v
+}
+
+function onRunsUpdated(attentionCount: number) {
+  counts.pendingReports = attentionCount
 }
 
 function reloadActiveView() {
@@ -123,12 +232,71 @@ function reloadActiveView() {
   reportsRef.value?.reload()
 }
 
+async function refreshCounts() {
+  const [wbRes, runsRes] = await Promise.allSettled([
+    workbenchSummary(resolveScopeQuery(opsScope)),
+    listAllReportRuns(),
+  ])
+  if (wbRes.status === 'fulfilled' && wbRes.value.data) {
+    const d = wbRes.value.data
+    counts.pendingQA = d.pending_qa || 0
+    counts.openIssues = d.open_issues || 0
+    coverage.value = {
+      sampleSize: d.sample_size ?? d.kpis.total_questions ?? 0,
+      analyzedCount: d.kpis.analyzed_count ?? 0,
+      truncated: Boolean(d.truncated),
+    }
+  }
+  if (runsRes.status === 'fulfilled' && runsRes.value.data) {
+    counts.pendingReports = runsRes.value.data.filter((r) =>
+      ['pending', 'failed', 'uncertain'].includes(r.status),
+    ).length
+  }
+}
+
+function openNewIssue() {
+  manualForm.title = ''
+  manualForm.kbId = opsScope.lockedKbId || opsScope.kbId || kbSelectOptions.value[0]?.value || ''
+  manualForm.kind = 'missing'
+  manualForm.scopeId = opsScope.sourceValue.startsWith('scope:') ? opsScope.sourceValue.slice(6) : ''
+  manualForm.originalMessage = ''
+  manualForm.description = ''
+  manualForm.claimSelf = true
+  newIssueOpen.value = true
+}
+
+async function submitManualIssue() {
+  if (!manualForm.title.trim() || !manualForm.kbId) {
+    MessagePlugin.warning('请填写问题标题并选择所属产品知识库')
+    return
+  }
+  creatingIssue.value = true
+  try {
+    const res = await createConsoleIssue({
+      title: manualForm.title.trim(),
+      knowledge_base_id: manualForm.kbId,
+      kind: manualForm.kind,
+      scope_id: manualForm.scopeId || undefined,
+      original_message: manualForm.originalMessage.trim() || undefined,
+      description: manualForm.description.trim() || undefined,
+      claim_self: manualForm.claimSelf,
+    })
+    newIssueOpen.value = false
+    MessagePlugin.success('已登记新问题，正在进入工单工作台')
+    void refreshCounts()
+    router.push({ name: 'knowledgeIssueDetail', params: { issueId: res.data.id } })
+  } catch {
+    MessagePlugin.error('手工登记问题失败，请检查所选知识库与权限')
+  } finally {
+    creatingIssue.value = false
+  }
+}
+
 async function loadMeta() {
-  const [scRes, kbRes, chRes, wbRes] = await Promise.allSettled([
+  const [scRes, kbRes, chRes] = await Promise.allSettled([
     listScopes(),
     listKnowledgeBases(),
     listAllIMChannels(),
-    workbenchSummary({}),
   ])
   if (scRes.status === 'fulfilled') scopes.value = scRes.value.data || []
   if (kbRes.status === 'fulfilled') {
@@ -140,11 +308,21 @@ async function loadMeta() {
       .filter((c) => c.platform === 'octo')
       .map((c) => ({ id: c.id, name: c.name || c.bot_identity || c.id }))
   }
-  if (wbRes.status === 'fulfilled' && wbRes.value.data) {
-    counts.pendingQA = wbRes.value.data.pending_qa || 0
-    counts.openIssues = wbRes.value.data.open_issues || 0
-  }
+  await refreshCounts()
 }
+
+watch(
+  () => route.query.kbId,
+  (val) => {
+    opsScope.lockedKbId = typeof val === 'string' ? val : ''
+    if (opsScope.lockedKbId) opsScope.kbId = opsScope.lockedKbId
+  },
+  { immediate: true },
+)
+
+watch(workspaceKey, () => {
+  void loadMeta()
+})
 
 onMounted(loadMeta)
 </script>
@@ -173,7 +351,7 @@ onMounted(loadMeta)
   align-items: center;
   gap: 8px;
   white-space: nowrap;
-  h1 { margin: 0; font-size: 16px; font-weight: 700; }
+  h1 { margin: 0; font-size: var(--app-text-xl); font-weight: 700; }
 }
 .ops-tabs {
   display: flex;
@@ -191,9 +369,10 @@ onMounted(loadMeta)
   padding: 0 12px;
   color: var(--td-text-color-secondary);
   text-decoration: none;
-  font-size: 13.5px;
+  font-size: var(--app-text-base);
   white-space: nowrap;
 }
+.ops-tabs a:hover { color: var(--td-brand-color); }
 .ops-tabs a[aria-current='page'] {
   color: var(--td-brand-color);
   font-weight: 600;
@@ -205,7 +384,7 @@ onMounted(loadMeta)
   right: 10px;
   bottom: 0;
   height: 2.5px;
-  border-radius: 2px 2px 0 0;
+  border-radius: var(--app-radius-xs) var(--app-radius-xs) 0 0;
   background: var(--td-brand-color);
 }
 .cnt {
@@ -215,12 +394,23 @@ onMounted(loadMeta)
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 99px;
+  border-radius: var(--app-radius-pill);
   background: var(--td-bg-color-secondarycontainer);
-  font-size: 11px;
+  color: var(--td-text-color-secondary);
+  font-size: var(--app-text-xs);
   font-weight: 600;
+}
+.cnt.hot {
+  background: var(--td-error-color-1);
+  color: var(--td-error-color);
 }
 .ops-hd-r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .ops-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 22px 64px; }
 .ops-body.no-pad { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.new-iss-form { display: grid; gap: 12px; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fld { display: grid; gap: 5px; font-size: var(--app-text-md); color: var(--td-text-color-secondary); }
+@media (max-width: 640px) {
+  .two-col { grid-template-columns: 1fr; }
+}
 </style>
