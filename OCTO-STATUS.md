@@ -1,5 +1,14 @@
 # 项目进度
 
+## 2026-12-03 Octo AI 复核失败根因修复与配额上限放宽（生产）
+
+- 在分支 `feat/octo-ops-final`（基于 `a94a28ef5`）提交热修 `1b3ffeecc`（零数据库迁移），根治线上 49 条 `AI 复核失败` 与配额表单/后端 500 条硬上限限制：
+  - **私聊 `scope_id` 统一归口与回退核查**（[quality_worker.go](internal/octobusiness/quality_worker.go)、[ops_v4.go](internal/octobusiness/ops_v4.go)、[quality_v3.go](internal/octobusiness/quality_v3.go)、[ops_v5_agent.go](internal/octobusiness/ops_v5_agent.go)）：统一将私聊写入 `octo_quality_reviews.scope_id` 归口为 `""`（此前批量入队/转单写入 `dm:<uid>` 导致后台复核查询 `octo_scopes` 瞬时 `record_not_found` 失败 41 条，并产生 8 对重复行）；`executeQualityReview` 兼容任意历史 `dm:<uid>` 记录；对无显式 `octo_scope_bindings` 的群/子区（如 `ce36431b` 导致 7 条瞬时失败）增加严格同租户+当轮授权库校验的 `runQualityFindingInbox` 回退核查；`enrichQualityV3` 增加重复行确定性合并；批处理升级为 4 路有界并发执行并延长手动扫描上下文至 10 分钟。
+  - **引文校验容错**（[quality_analysis.go](internal/octobusiness/quality_analysis.go)）：`quoteMatchesExcerpt` 容错 Markdown 粗体/反引号、中英文引号与末尾省略号；新增 `sanitizeQualityEvidence`，过滤局部漂移引文并在结论结构合法时自动附带原文兜底摘录，消除此前 18 条无效重试与 1 条永久失败。
+  - **AI 配额与批次上限放宽**（[quality_worker.go](internal/octobusiness/quality_worker.go)、[OctoSettingsDrawer.vue](frontend/src/views/integrations/ops/OctoSettingsDrawer.vue)、[OctoQualitySplitView.vue](frontend/src/views/integrations/ops/OctoQualitySplitView.vue)）：前后端同步将 `per_run` 上限由 `12` 放宽至 `100`、`daily_limit` 上限由 `500` 放宽至 `10,000`，并同步提升后台待处理拉取上限（原硬编码 `Limit(32)`）与智能分流单次入队上限（至 100）。
+- **自动化测试与镜像构建**：Linux CGO 下 `go test -count=1 ./internal/octobusiness/... ./internal/router/...` 全部通过（含新增回归用例 `TestQualityReviewFixesAndHighQuotaLimits`）；`node:24-bookworm` 下 `npm ci && npx tsx --test src/views/integrations/ops/useOctoOpsScope.test.ts && npm run build` 4/4 通过，产出 `OctoIssuesPage-CXxIUH1O.js`（195.87 kB）；`-tags anydoc` 生产镜像 `local/octo-weknora-app:octo-ops-final-1b3ffeecc-anydoc`（`sha256:5306efba73b080079ec32068539823ac426da393d7c3c34dc7ea7818e65b3061`）通过 `go version -m` 与 `ldd` 校验，前端镜像 `local/octo-weknora-ui:octo-ops-final-1b3ffeecc`（`sha256:76bb049bc2370a86e15d45fc140f06dd119c4a89df63c9bab70f95cd870f4e6a`）。
+- **生产切流与回查**：北京时间 10:46 备份 `compose.before-1b3ffeecc.json` 与 `pg-before-1b3ffeecc.sql.gz`（259M）后切换 `app`、`frontend` 与 `:18080` 预览入口；非破坏性将 55 条历史 `state='failed'` 记录重入队为 `queued`。回查确认：运行二进制命中 `1b3ffeecc`、`/health` 200、`/api/v1/auth/register` 403、`/api/v1/octo/business/quality/status` 401、`OctoIssuesPage-CXxIUH1O.js` 200、「秒针业问」WebSocket 在线、线上 `failed` 计数归零。回滚可直接切回 `a94a28ef5` 镜像。
+
 ## 2026-12-02 Octo 知识运营分类互斥、AI Agent 智能分流与全链路生命周期升级（生产）
 
 - 在分支 `feat/octo-ops-final`（基于 `b5a837e1d`）完成深度治理与细节升级，核心代码提交为 `a94a28ef5`，继续保持零数据库结构迁移（`140:false`）。交互原型同步升级至 v5 并保留于 [knowledge-ops-v2.html](docs/prototypes/knowledge-ops-v2.html)。
