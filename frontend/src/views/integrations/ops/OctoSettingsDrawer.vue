@@ -65,12 +65,12 @@
       </label>
       <div class="two-col">
         <label class="fld">
-          <span>每批上限（1–12）</span>
-          <t-input-number v-model="form.per_run" :min="1" :max="12" theme="normal" />
+          <span>每批上限（1–100）</span>
+          <t-input-number v-model="form.per_run" :min="1" :max="100" theme="normal" />
         </label>
         <label class="fld">
-          <span>每日上限（条）</span>
-          <t-input-number v-model="form.daily_limit" :min="1" :max="500" theme="normal" />
+          <span>每日上限（1–10,000 条）</span>
+          <t-input-number v-model="form.daily_limit" :min="1" :max="10000" theme="normal" />
         </label>
       </div>
       <label class="fld">
@@ -186,6 +186,10 @@ async function triggerNow() {
 async function save() {
   saving.value = true
   try {
+    const perRun = Math.max(1, Math.min(100, Number(form.per_run) || 1))
+    const dailyLimit = Math.max(perRun, Math.min(10000, Number(form.daily_limit) || perRun))
+    form.per_run = perRun
+    form.daily_limit = dailyLimit
     await saveQualitySettings({ ...form, model_id: form.model_id || '' })
     MessagePlugin.success('Octo 复核设置已保存')
     emit('saved')

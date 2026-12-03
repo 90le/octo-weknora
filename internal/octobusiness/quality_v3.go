@@ -243,10 +243,14 @@ func (s *Service) convertQualityToIssue(ctx context.Context, messageID string, i
 		}
 		scoped := *s
 		scoped.db = tx
+		reviewScopeID := scopeID
+		if isDirect {
+			reviewScopeID = ""
+		}
 		review := qualityReview{
 			TenantID:    p.TenantID,
 			ChannelID:   entry.ChannelID,
-			ScopeID:     scopeID,
+			ScopeID:     reviewScopeID,
 			MessageID:   messageID,
 			IssueID:     issue.ID,
 			Disposition: "",
@@ -608,7 +612,11 @@ func (s *Service) enrichQualityV3(ctx context.Context, tenant uint64, rows []qua
 		if quiet.Model(&qualityReview{}).Where("tenant_id = ? AND message_id IN ?", tenant, ids).Find(&reviews).Error == nil {
 			byMsg := map[string]qualityReview{}
 			for _, rv := range reviews {
-				byMsg[rv.MessageID] = rv
+				if prev, exists := byMsg[rv.MessageID]; !exists {
+					byMsg[rv.MessageID] = rv
+				} else {
+					byMsg[rv.MessageID] = mergeQualityReviewRows(prev, rv)
+				}
 			}
 			for j := range window {
 				if rv, ok := byMsg[window[j].ID]; ok {
@@ -656,6 +664,48 @@ func (s *Service) enrichQualityV3(ctx context.Context, tenant uint64, rows []qua
 
 func qualityMatchesV3(row qualityRow, outcome string) bool {
 	return qualityMatches(row, outcome)
+}
+
+func qualityStateRank(state string) int {
+	switch state {
+	case "done":
+		return 4
+	case "working":
+		return 3
+	case "queued":
+		return 2
+	case "failed":
+		return 1
+	default:
+		return 0
+	}
+}
+
+func mergeQualityReviewRows(a, b qualityReview) qualityReview {
+	// Prefer the row with stronger AI review state (done > working > queued > failed),
+	// while never losing human disposition, linked issue, topic, or group overrides.
+	out := a
+	other := b
+	if qualityStateRank(b.State) > qualityStateRank(a.State) ||
+		(qualityStateRank(b.State) == qualityStateRank(a.State) && b.UpdatedAt.After(a.UpdatedAt)) {
+		out, other = b, a
+	}
+	if out.Disposition == "" && other.Disposition != "" {
+		out.Disposition = other.Disposition
+	}
+	if out.IssueID == "" && other.IssueID != "" {
+		out.IssueID = other.IssueID
+	}
+	if out.Topic == "" && other.Topic != "" {
+		out.Topic = other.Topic
+	}
+	if out.GroupID == "" && other.GroupID != "" {
+		out.GroupID = other.GroupID
+	}
+	if out.LibraryID == "" && other.LibraryID != "" {
+		out.LibraryID = other.LibraryID
+	}
+	return out
 }
 
 func firstNonEmpty(a, b string) string {

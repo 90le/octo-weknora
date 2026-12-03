@@ -45,6 +45,18 @@ func (s *Service) readQualitySettings(ctx context.Context, tenant uint64) (quali
 	return settings, err
 }
 
+func isDirectQualityScope(scopeID string) bool {
+	s := strings.TrimSpace(scopeID)
+	return s == "" || strings.HasPrefix(s, "dm:")
+}
+
+func canonicalQualityReviewScopeID(sourceType, scopeID string) string {
+	if sourceType == "dm" || isDirectQualityScope(scopeID) {
+		return ""
+	}
+	return strings.TrimSpace(scopeID)
+}
+
 func (s *Service) writeQualitySettings(
 	ctx context.Context, models qualityModelResolver, settings qualitySettings,
 ) (qualitySettings, error) {
@@ -52,8 +64,8 @@ func (s *Service) writeQualitySettings(
 	if err != nil || !p.Console {
 		return settings, ErrDenied
 	}
-	if settings.PerRun < 1 || settings.PerRun > 12 || settings.DailyLimit < settings.PerRun ||
-		settings.DailyLimit > 500 || settings.SamplePercent < 0 || settings.SamplePercent > 100 ||
+	if settings.PerRun < 1 || settings.PerRun > 100 || settings.DailyLimit < settings.PerRun ||
+		settings.DailyLimit > 10000 || settings.SamplePercent < 0 || settings.SamplePercent > 100 ||
 		settings.ModelID != "" && !validText(settings.ModelID, 36) {
 		return settings, ErrInvalid
 	}
@@ -151,19 +163,30 @@ func (s *Service) runQualityReviews(ctx context.Context, models qualityModelReso
 	if err := q.Where("enabled = TRUE").Order("updated_at DESC").Limit(100).Find(&settings).Error; err != nil {
 		return err
 	}
+	maxPerRun := 32
 	for _, setting := range settings {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if setting.PerRun > maxPerRun {
+			maxPerRun = setting.PerRun
+		}
 		s.scheduleQualityCandidates(qualityWorkerContext(ctx, setting.TenantID), setting, now)
 	}
+	fetchLimit := min(300, max(120, maxPerRun*2))
 	var pending []qualityReview
 	err := q.Where("state = ? AND (available_at IS NULL OR available_at <= ?)", "queued", now).
-		Order("updated_at, tenant_id, message_id").Limit(32).Find(&pending).Error
+		Order("updated_at, tenant_id, message_id").Limit(fetchLimit).Find(&pending).Error
 	if err != nil {
 		return err
 	}
+	type reservedJob struct {
+		tenantCtx context.Context
+		item      qualityReview
+		setting   qualitySettings
+	}
 	tenantRuns := map[uint64]int{}
+	jobs := make([]reservedJob, 0, len(pending))
 	for _, item := range pending {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -177,8 +200,26 @@ func (s *Service) runQualityReviews(ctx context.Context, models qualityModelReso
 			continue
 		}
 		tenantRuns[item.TenantID]++
-		s.executeQualityReview(tenantCtx, models, item, setting)
+		jobs = append(jobs, reservedJob{tenantCtx: tenantCtx, item: item, setting: setting})
 	}
+	const maxConcurrency = 4
+	sem := make(chan struct{}, maxConcurrency)
+	var wg sync.WaitGroup
+	for _, job := range jobs {
+		if ctx.Err() != nil {
+			break
+		}
+		sem <- struct{}{}
+		wg.Add(1)
+		go func(j reservedJob) {
+			defer func() {
+				<-sem
+				wg.Done()
+			}()
+			s.executeQualityReview(j.tenantCtx, models, j.item, j.setting)
+		}(job)
+	}
+	wg.Wait()
 	return nil
 }
 
@@ -324,16 +365,19 @@ func (s *Service) executeQualityReview(
 ) {
 	var fields map[string]any
 	var err error
-	if strings.TrimSpace(item.ScopeID) == "" {
-		fields, err = s.runQualityFindingDM(ctx, models, item, setting)
+	if isDirectQualityScope(item.ScopeID) {
+		fields, err = s.runQualityFindingInbox(ctx, models, item, setting, true)
 	} else {
 		input := qualityAnalysisInput{ScopeID: item.ScopeID, LibraryID: item.LibraryID, Messages: []string{item.MessageID}}
 		var scope *qualityScope
 		scope, err = s.qualityScope(ctx, item.ScopeID)
-		if err == nil && scope.ChannelID == item.ChannelID {
+		if err == nil && scope.ChannelID == item.ChannelID && scope.permits(item.LibraryID) {
 			fields, err = s.runQualityFinding(ctx, models, scope, input, setting)
-		} else if err == nil {
-			err = ErrDenied
+		} else {
+			// Scope bindings may have changed or be empty while the turn was answered
+			// under authorized KBs; fall back to direct inbox-grounded review under
+			// strict tenant + KB + turn-authority verification.
+			fields, err = s.runQualityFindingInbox(ctx, models, item, setting, false)
 		}
 	}
 	if err != nil || fields == nil {
@@ -352,8 +396,8 @@ func (s *Service) executeQualityReview(
 		Where("state = 'working' AND attempt_count = ?", item.AttemptCount+1).Updates(fields).Error
 }
 
-func (s *Service) runQualityFindingDM(
-	ctx context.Context, models qualityModelResolver, item qualityReview, settings qualitySettings,
+func (s *Service) runQualityFindingInbox(
+	ctx context.Context, models qualityModelResolver, item qualityReview, settings qualitySettings, requireDM bool,
 ) (map[string]any, error) {
 	quiet := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx)
 	var entry struct {
@@ -367,16 +411,40 @@ func (s *Service) runQualityFindingDM(
 		Take(&entry).Error; err != nil {
 		return nil, err
 	}
+	var scopes []octointegration.Scope
+	scopeByID := map[string]*octointegration.Scope{}
+	if !requireDM {
+		_ = quiet.Where("tenant_id = ?", item.TenantID).Find(&scopes).Error
+		for i := range scopes {
+			scopeByID[scopes[i].ID] = &scopes[i]
+		}
+	}
 	validKBs := map[string]bool{}
-	if item.LibraryID != "" {
+	var kbs []struct{ ID string }
+	if quiet.Table("knowledge_bases").Select("id").
+		Where("tenant_id = ? AND deleted_at IS NULL", item.TenantID).Find(&kbs).Error == nil {
+		for _, kb := range kbs {
+			validKBs[kb.ID] = true
+		}
+	}
+	if item.LibraryID != "" && len(validKBs) == 0 {
 		validKBs[item.LibraryID] = true
 	}
-	row, ok := parseQualityInboxV3(entry.ChannelID, entry.MessageID, entry.Input, entry.Authority, entry.Reply, entry.State, entry.CreatedAt, nil, validKBs, nil)
-	if !ok || row.SourceType != "dm" {
+	row, ok := parseQualityInboxV3(entry.ChannelID, entry.MessageID, entry.Input, entry.Authority, entry.Reply, entry.State, entry.CreatedAt, scopeByID, validKBs, nil)
+	if !ok {
+		return nil, ErrDenied
+	}
+	if requireDM && row.SourceType != "dm" {
 		return nil, ErrDenied
 	}
 	libraryID := item.LibraryID
-	if libraryID == "" && len(row.libraries) > 0 {
+	if libraryID == "" || (len(validKBs) > 0 && !validKBs[libraryID]) {
+		if len(row.libraries) > 0 {
+			libraryID = row.libraries[0]
+		}
+	}
+	if libraryID != "" && len(row.libraries) > 0 && !contains(row.libraries, libraryID) {
+		// Prefer the KB that was actually authorized for this turn.
 		libraryID = row.libraries[0]
 	}
 	scope := &qualityScope{Scope: &octointegration.Scope{TenantID: item.TenantID}}

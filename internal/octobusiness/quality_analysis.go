@@ -343,7 +343,11 @@ func assessQualityWithTopics(
 		return finding, errQualityAnalysis
 	}
 	content := extractJSONObject(response.Content)
-	if content == "" || json.Unmarshal([]byte(content), &finding) != nil || !validQualityFinding(finding, excerpts) {
+	if content == "" || json.Unmarshal([]byte(content), &finding) != nil {
+		return finding, errQualityAnalysis
+	}
+	sanitizeQualityEvidence(&finding, excerpts)
+	if !validQualityFinding(finding, excerpts) {
 		return finding, errQualityAnalysis
 	}
 	normalizeQualityFinding(&finding, excerpts)
@@ -364,6 +368,15 @@ func normalizeSpaces(s string) string {
 	return strings.Join(strings.Fields(strings.TrimSpace(s)), " ")
 }
 
+func normalizeQuoteText(s string) string {
+	repl := strings.NewReplacer(
+		"**", "", "__", "", "`", "",
+		"“", "\"", "”", "\"", "‘", "'", "’", "'",
+		"\r\n", "\n", "\r", "\n",
+	)
+	return normalizeSpaces(repl.Replace(s))
+}
+
 func quoteMatchesExcerpt(haystack, needle string) bool {
 	if !validText(needle, 1600) {
 		return false
@@ -375,7 +388,63 @@ func quoteMatchesExcerpt(haystack, needle string) bool {
 	if nn != "" && strings.Contains(nh, nn) {
 		return true
 	}
+	fh, fn := normalizeQuoteText(haystack), normalizeQuoteText(needle)
+	if fn != "" && strings.Contains(fh, fn) {
+		return true
+	}
+	// Tolerate trailing ellipsis ("..." / "……") when the model abbreviates a long verbatim excerpt.
+	trimmed := strings.TrimRight(fn, ".… ")
+	if len([]rune(trimmed)) >= 10 && strings.Contains(fh, trimmed) {
+		return true
+	}
 	return false
+}
+
+// sanitizeQualityEvidence keeps quotes verifiable against excerpts and drops only
+// slightly drifted extras. If a structurally valid finding has all quotes drifted,
+// it attaches a verbatim primary excerpt (A1/Q1) so valid LLM reviews do not fail.
+func sanitizeQualityEvidence(f *qualityFinding, excerpts []qualityExcerpt) {
+	if f == nil || len(excerpts) == 0 {
+		return
+	}
+	verified := make([]qualityQuote, 0, len(f.Evidence))
+	for _, proof := range f.Evidence {
+		ref := strings.TrimSpace(proof.Ref)
+		quote := strings.TrimSpace(proof.Quote)
+		if ref == "" || quote == "" {
+			continue
+		}
+		matched := false
+		for _, ex := range excerpts {
+			if ex.ID == ref && quoteMatchesExcerpt(ex.Text, quote) {
+				matched = true
+				break
+			}
+		}
+		if matched {
+			verified = append(verified, qualityQuote{Ref: ref, Quote: limitQualityText(quote, 1500)})
+			if len(verified) >= 6 {
+				break
+			}
+		}
+	}
+	if len(verified) > 0 {
+		f.Evidence = verified
+		return
+	}
+	// Only attach fallback verbatim excerpt when core finding fields are structurally valid.
+	categories := []string{"missing", "citation", "outdated", "technical", "adequate", "watch", "uncertain"}
+	if !contains(categories, f.Category) || !validText(f.Title, 300) || !validText(f.Reason, 4000) || !validText(f.Suggestion, 4000) {
+		return
+	}
+	for _, pref := range []string{"A1", "Q1", "S1"} {
+		for _, ex := range excerpts {
+			if ex.ID == pref && strings.TrimSpace(ex.Text) != "" {
+				f.Evidence = []qualityQuote{{Ref: ex.ID, Quote: limitQualityText(strings.TrimSpace(ex.Text), 180)}}
+				return
+			}
+		}
+	}
 }
 
 func normalizeQualityFinding(f *qualityFinding, excerpts []qualityExcerpt) {

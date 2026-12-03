@@ -377,3 +377,76 @@ func TestBackgroundWorkerReviewsPrivateDMAndAgentTriageEndToEnd(t *testing.T) {
 	require.Equal(t, 1, attPage.Stats.Counts["watching"])
 	require.Equal(t, 2, attPage.Stats.Counts["linked"])
 }
+
+func TestQualityReviewFixesAndHighQuotaLimits(t *testing.T) {
+	s := testService(t)
+	ctx := consoleTestContext()
+	now := time.Now().UTC()
+	require.NoError(t, s.db.Exec(`CREATE TABLE IF NOT EXISTS octo_scopes (id text primary key, tenant_id integer, account_id text, group_id text, subarea_id text, display_name text, sync_status text, name_source text, verified_at datetime)`).Error)
+	require.NoError(t, s.db.Exec(`INSERT OR IGNORE INTO octo_scopes (id, tenant_id, account_id, group_id, subarea_id, display_name, sync_status, name_source, verified_at) VALUES ('sc-nobind', 1, 'acc-1', 'g-1', 'sub-1', '测试专区', 'verified', 'octo', ?)`, now).Error)
+
+	// 1. High quota caps (per_run up to 100, daily_limit up to 10000).
+	models := stubQualityModelResolver{model: stubQualityChat{reply: `{
+		"category":"missing",
+		"topic":"报价口径",
+		"title":"缺少新版本阶梯报价",
+		"reason":"现有答复未提供最新阶梯价",
+		"suggestion":"补充最新报价表",
+		"confidence":"high",
+		"issue_kind":"missing",
+		"root_cause":"material",
+		"evidence":[{"ref":"A1","quote":"**这是经过模型轻微改写的引文**..."}]
+	}`}}
+	savedCfg, err := s.writeQualitySettings(ctx, models, qualitySettings{
+		Enabled: true, ModelID: "stub-model", PerRun: 50, DailyLimit: 2000, SamplePercent: 100,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 50, savedCfg.PerRun)
+	require.Equal(t, 2000, savedCfg.DailyLimit)
+	_, err = s.writeQualitySettings(ctx, models, qualitySettings{
+		Enabled: true, ModelID: "stub-model", PerRun: 50, DailyLimit: 10001, SamplePercent: 100,
+	})
+	require.ErrorIs(t, err, ErrInvalid)
+
+	// 2. DM turn with authority.ScopeID = "dm:u-legacy":
+	//    (a) batch review writes canonical scope_id = ""
+	//    (b) pre-existing legacy row with scope_id = "dm:u-legacy" ALSO executes to state='done'
+	dmInput := `{"MessageType":"text","UserID":"u-legacy","UserName":"王五","Content":"阶梯报价是多少","ChatType":"direct"}`
+	dmAuth := `{"AccountID":"acc-1","ScopeID":"dm:u-legacy","KnowledgeBaseIDs":["kb-a"]}`
+	require.NoError(t, s.db.Exec(`INSERT INTO octo_message_inbox (tenant_id, channel_id, message_id, input, authority, reply, state, created_at) VALUES (1,'ch-1','dm-batch-1',?,?,?,'delivered',?)`, dmInput, dmAuth, "目前资料里没有阶梯报价明细。", now).Error)
+	require.NoError(t, s.db.Exec(`INSERT INTO octo_message_inbox (tenant_id, channel_id, message_id, input, authority, reply, state, created_at) VALUES (1,'ch-1','dm-legacy-1',?,?,?,'delivered',?)`, dmInput, dmAuth, "暂未找到该报价文档。", now).Error)
+
+	// Enqueue dm-batch-1 via qualityBatch -> must canonicalize scope_id to ""!
+	batchRes, err := s.qualityBatch(ctx, qualityBatchInput{Action: "review", Messages: []string{"dm-batch-1"}})
+	require.NoError(t, err)
+	require.Len(t, batchRes, 1)
+	require.Equal(t, "updated", batchRes[0].State)
+	var batchRow qualityReview
+	require.NoError(t, s.db.Where("tenant_id = 1 AND message_id = ?", "dm-batch-1").Take(&batchRow).Error)
+	require.Equal(t, "", batchRow.ScopeID)
+
+	// Insert legacy dm:u-legacy queued row directly (reproducing pre-fix production rows).
+	require.NoError(t, s.db.Create(&qualityReview{
+		TenantID: 1, ChannelID: "ch-1", ScopeID: "dm:u-legacy", MessageID: "dm-legacy-1",
+		LibraryID: "kb-a", State: "queued", UpdatedAt: now,
+	}).Error)
+
+	// 3. Group turn in a scope that has NO octo_scope_bindings (reproducing ce36431b failures).
+	grpInput := `{"MessageType":"text","UserID":"u-2","UserName":"李四","Content":"Media Studio 支持导出吗","ChatType":"group"}`
+	grpAuth := `{"AccountID":"acc-1","ScopeID":"sc-nobind","KnowledgeBaseIDs":["kb-a"]}`
+	require.NoError(t, s.db.Exec(`INSERT INTO octo_message_inbox (tenant_id, channel_id, message_id, input, authority, reply, state, created_at) VALUES (1,'ch-1','grp-nobind-1',?,?,?,'delivered',?)`, grpInput, grpAuth, "当前文档未说明导出上限。", now).Error)
+	require.NoError(t, s.db.Create(&qualityReview{
+		TenantID: 1, ChannelID: "ch-1", ScopeID: "sc-nobind", MessageID: "grp-nobind-1",
+		LibraryID: "kb-a", State: "queued", UpdatedAt: now,
+	}).Error)
+
+	// Run worker -> ALL 3 must complete cleanly with state='done' (even with drifted LLM quote)!
+	require.NoError(t, s.runQualityReviews(ctx, models))
+	for _, msgID := range []string{"dm-batch-1", "dm-legacy-1", "grp-nobind-1"} {
+		var rv qualityReview
+		require.NoError(t, s.db.Where("tenant_id = 1 AND message_id = ?", msgID).Take(&rv).Error)
+		require.Equal(t, "done", rv.State, "expected done for %s", msgID)
+		require.Equal(t, "process", rv.Suggestion)
+		require.Equal(t, "报价口径", rv.Topic)
+	}
+}

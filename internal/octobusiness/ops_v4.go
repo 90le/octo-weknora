@@ -743,10 +743,11 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 			}
 			scoped := *s
 			scoped.db = tx
+			reviewScopeID := canonicalQualityReviewScopeID(row.SourceType, row.ScopeID)
 			review := qualityReview{
 				TenantID:  p.TenantID,
 				ChannelID: row.ChannelID,
-				ScopeID:   row.ScopeID,
+				ScopeID:   reviewScopeID,
 				MessageID: id,
 				UpdatedAt: time.Now().UTC(),
 			}
@@ -768,7 +769,7 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 				}
 				change := tx.Model(&qualityReview{}).
 					Where("tenant_id = ? AND channel_id = ? AND scope_id = ? AND message_id = ? AND state <> 'working'",
-						p.TenantID, row.ChannelID, row.ScopeID, id).
+						p.TenantID, row.ChannelID, reviewScopeID, id).
 					Updates(map[string]any{"state": "queued", "library_id": lib, "available_at": nil, "attempt_count": 0})
 				if change.Error != nil {
 					return change.Error
@@ -776,7 +777,7 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 				if change.RowsAffected != 1 {
 					return ErrConflict
 				}
-				return audit(tx, p, types.AuditAction("octo.quality.review"), id, map[string]string{"scope_id": row.ScopeID})
+				return audit(tx, p, types.AuditAction("octo.quality.review"), id, map[string]string{"scope_id": reviewScopeID})
 			case "topic":
 				review.Topic = strings.TrimSpace(in.Value)
 				columns = append(columns, "topic")
@@ -784,7 +785,7 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 				if in.Value == "deleted" {
 					var existing qualityReview
 					if err := tx.Where("tenant_id = ? AND channel_id = ? AND scope_id = ? AND message_id = ?",
-						p.TenantID, row.ChannelID, row.ScopeID, id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
+						p.TenantID, row.ChannelID, reviewScopeID, id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
 						return ErrConflict
 					}
 				}
@@ -802,7 +803,7 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 			case "delete":
 				var existing qualityReview
 				if err := tx.Where("tenant_id = ? AND channel_id = ? AND scope_id = ? AND message_id = ?",
-					p.TenantID, row.ChannelID, row.ScopeID, id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
+					p.TenantID, row.ChannelID, reviewScopeID, id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
 					return ErrConflict
 				}
 				review.Disposition = "deleted"

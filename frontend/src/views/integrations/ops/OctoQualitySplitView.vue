@@ -1371,7 +1371,7 @@ async function executeAgentTriage() {
           }))
       : []
     const enqueue_review_ids = triageSel.enqueueUnreviewed
-      ? [...p.failed_ids, ...p.unreviewed_ids].slice(0, 60)
+      ? [...p.failed_ids, ...p.unreviewed_ids].slice(0, 100)
       : []
 
     const res = await applyAgentTriage({

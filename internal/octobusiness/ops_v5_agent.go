@@ -6,6 +6,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -163,7 +164,7 @@ func (s *Service) readQualityStatus(ctx context.Context, tenant uint64) (*qualit
 		}
 	}
 	_ = quiet.Model(&qualityReview{}).
-		Where("tenant_id = ? AND scope_id = '' AND state = 'done' AND disposition NOT IN ?", tenant, []string{"trash", "deleted"}).
+		Where("tenant_id = ? AND (scope_id = '' OR scope_id LIKE 'dm:%') AND state = 'done' AND disposition NOT IN ?", tenant, []string{"trash", "deleted"}).
 		Count(&out.DMReviewed).Error
 	return out, nil
 }
@@ -225,7 +226,7 @@ func (s *Service) triggerTenantQualityRunAsync(tenant uint64, models qualityMode
 	}
 	go func() {
 		defer qualityRunNowGuard.Delete(tenant)
-		runCtx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+		runCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 		s.runQualityReviewsForTenant(runCtx, tenant, models)
 	}()
@@ -253,6 +254,7 @@ func (s *Service) runQualityReviewsForTenant(ctx context.Context, tenant uint64,
 		Order("updated_at, message_id").Limit(max(1, setting.PerRun)).Find(&pending).Error; err != nil {
 		return
 	}
+	reserved := make([]qualityReview, 0, len(pending))
 	for _, item := range pending {
 		if ctx.Err() != nil {
 			return
@@ -260,8 +262,26 @@ func (s *Service) runQualityReviewsForTenant(ctx context.Context, tenant uint64,
 		if !s.reserveQualityAttempt(tenantCtx, item, setting) {
 			break
 		}
-		s.executeQualityReview(tenantCtx, models, item, setting)
+		reserved = append(reserved, item)
 	}
+	const maxConcurrency = 4
+	sem := make(chan struct{}, maxConcurrency)
+	var wg sync.WaitGroup
+	for _, item := range reserved {
+		if ctx.Err() != nil {
+			break
+		}
+		sem <- struct{}{}
+		wg.Add(1)
+		go func(it qualityReview) {
+			defer func() {
+				<-sem
+				wg.Done()
+			}()
+			s.executeQualityReview(tenantCtx, models, it, setting)
+		}(item)
+	}
+	wg.Wait()
 }
 
 type agentTriageFilterInput struct {
