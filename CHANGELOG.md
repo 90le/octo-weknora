@@ -12,6 +12,7 @@
 
 ### 新增
 
+- **Wiki 生成进度**保存生成计划和逐页结果，任务中断可从未完成的页面继续。同批资料可分别完成，无需等待整批处理结束（上游 `dc74b04fe`）。
 - **Nextcloud 数据源**：支持通过 WebDAV 选取目录和文件、按扩展名过滤及增量同步（上游 `76cbed812`）。
 - **前端吸收 96 笔上游提交**（PR [#334](https://github.com/90le/octo-weknora/pull/334)）：新增 455 个前端测试，`package.json` 未动，无新依赖。业问 / Octo / 秒针的产品名与主题样式未被覆盖，`check_octo_identity.py` 全程通过。
 - **Confluence Server 和 Data Center** 支持使用个人访问令牌连接，仍可使用原有用户名与密码。Cloud 的登录方式保持不变（上游 `0c3c7c5cc`）。

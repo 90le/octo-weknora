@@ -18,12 +18,13 @@
 
 ## 数据库与迁移
 
-- 生产 PostgreSQL：版本化迁移位于 `migrations/versioned/`，当前仓库最新迁移版本为 **146**（各环境实际已应用版本以库内 `schema_migrations` 为准）。
+- 生产 PostgreSQL：版本化迁移位于 `migrations/versioned/`，当前仓库最新迁移版本为 **148**（各环境实际已应用版本以库内 `schema_migrations` 为准）。
 - 生产必备环境变量：`AUTO_MIGRATE=false`、`AUTO_RECOVER_DIRTY=false`、`DISABLE_REGISTRATION=true`。
 - `OCTO_PRESERVE_DELETING_KNOWLEDGE=false`（2026-12-07 起）：设为 `false` 后，运维巡检会把超过约 1 小时仍未推进的“删除中”文档改判为失败，并在错误信息里注明是巡检回收的；设为 `true` 会保留这些行不动，历史上它们会一直留在列表里。
 - Wiki 整页重写的输入上限：`WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES`（`0` 表示不启用），取值见 [发布记录](releases.md)；超限直接报错不调用模型，原页面保持不变。
 - 迁移由独立 `migrate` 工具执行，绕过应用启动守卫，详见 [构建与部署](deploy.md)。
-- SQLite（桌面版与测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 62。
+- SQLite（桌面版与测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 64。
+- Wiki 续跑（PostgreSQL 147–148、SQLite 63–64）保存逐页进度和领取代次。PostgreSQL 为处理记录加触发器，SQLite 依靠单写入者机制。升级前安排维护窗口并核对一致性备份。
 - IM 会话索引（PostgreSQL 146、SQLite 62）调整了非 Octo 渠道的唯一约束，不改写会话。切换时须配套更新应用，旧版可能误选话题会话。结构性迁移回退须恢复切换前的一致性恢复点。
 
 ## 磁盘与清理

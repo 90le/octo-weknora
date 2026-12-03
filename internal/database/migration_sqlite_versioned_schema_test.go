@@ -28,6 +28,8 @@ var versionedSQLiteTables = []string{
 	"octo_scope_bindings",
 	"memory_extraction_sessions",
 	"task_pending_ops",
+	"wiki_ingest_plans",
+	"wiki_ingest_page_progress",
 	"task_dead_letters",
 	"datasource_restart_recovery_runs",
 	"github_document_sync_runs", "github_document_sync_items",
@@ -52,6 +54,13 @@ var versionedSQLiteTables = []string{
 // versionedSQLiteColumns maps each existing table to the columns that the
 // versioned migrations add and the SQLite baseline was missing.
 var versionedSQLiteColumns = map[string][]string{
+	// 000063: durable Wiki plans, page receipts and the worker fencing token.
+	"wiki_ingest_plans": {"source_attempt", "payload"},
+	"task_pending_ops":  {"claim_epoch"},
+	"wiki_ingest_page_progress": {
+		"applied", "effects_done", "page_id", "page_version", "changed", "old_out_links", "new_out_links",
+	},
+
 	"model_catalog_configs": {"version", "overlay", "history", "updated_by", "updated_at"}, // 000031
 	"octo_scopes":           {"allow_public_web", "member_questions_enabled"},
 	"octo_connections":      {"verified_identity"},                                                // 000045
@@ -88,7 +97,7 @@ var versionedSQLiteColumns = map[string][]string{
 	"octo_report_schedules":   {"sender_channel_id", "delivery_targets_json", "scope_filter_json"},
 }
 
-const expectedSQLiteMigrationVersion = 62
+const expectedSQLiteMigrationVersion = 64
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
