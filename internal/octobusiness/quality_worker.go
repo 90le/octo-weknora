@@ -373,10 +373,13 @@ func (s *Service) executeQualityReview(
 		scope, err = s.qualityScope(ctx, item.ScopeID)
 		if err == nil && scope.ChannelID == item.ChannelID && scope.permits(item.LibraryID) {
 			fields, err = s.runQualityFinding(ctx, models, scope, input, setting)
-		} else {
-			// Scope bindings may have changed or be empty while the turn was answered
-			// under authorized KBs; fall back to direct inbox-grounded review under
-			// strict tenant + KB + turn-authority verification.
+		} else if err == nil {
+			err = ErrDenied
+		}
+		// Scope bindings or historical KB lists may have changed since the turn was
+		// answered; when strict scope matching rejects a captured turn, fall back to
+		// direct inbox-grounded review under tenant + active-KB + turn-authority checks.
+		if err != nil && !errors.Is(err, errQualityAnalysis) {
 			fields, err = s.runQualityFindingInbox(ctx, models, item, setting, false)
 		}
 	}
