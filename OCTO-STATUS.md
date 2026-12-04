@@ -43,6 +43,14 @@
 - **生产切换与回查**：北京时间 15:33 在 `desktop-l9fnllu` 备份生产数据库与 Compose 后，基于现网已验证运行层叠层构建并切换应用、前端及 `:18080` 预览入口至 `local/octo-weknora-app:octo-ops-final-b5a837e1d-anydoc`（镜像 ID `9f17f7aa71f8`）与 `local/octo-weknora-ui:octo-ops-final-b5a837e1d`（镜像 ID `2f65853bc9b2`）。切流后回查：`/health` 返回 200、匿名运营接口（含新增 `POST /issues` 与 `GET /report-runs/:run`）返回 401、注册接口返回 403（`DISABLE_REGISTRATION=true`）、四个运营路由与 `OctoIssuesPage-BXECROQ4.js` 均返回 200；应用日志无 panic/fatal，`AUTO_MIGRATE=false` 与 `OCTO_PRESERVE_DELETING_KNOWLEDGE=true` 维持开启，Octo 渠道「秒针业问」在线；数据库迁移维持 `140:false`，现存 10 个有效知识库、590 篇有效文档、14 件问题、65 条质量复核与 1 条报告运行记录保持完整。本次未向真实 Octo 群或个人发送测试消息，未重跑生产文档解析；已登录态浏览器交互与真实外发回执待运营人员在日常会话中实测验收。
 - **回滚基线**：保留切换前 `compose.before-b5a837e1d.json`、逻辑备份 `pg-before-b5a837e1d.sql.gz`（189M）及上一版镜像 `local/octo-weknora-app:octo-ops-v3-a5d15a139-anydoc`（`98035532d3e4`）与 `local/octo-weknora-ui:octo-ops-v3-a5d15a139`（`672e3e65f30e`），因无结构迁移可直接切回旧镜像。
 
+## 2026-11-24「业问」身份答复和产品说明（生产）
+
+- [PR #180](https://github.com/90le/octo-weknora/pull/180) 合并为 `a3b4e3bc2b2b`。快速问答和智能体对单独的产品身份或技术来源问题直接使用业问的固定口径。混合业务问题仍按原有授权、检索和引用链路处理。
+- 模型可见的 Skill 目录指引改为 `YEWEN_SKILL_DIR`，已安装脚本可继续使用旧别名。产品说明不再展开上游项目介绍，开源和依赖许可单独可查。
+- 隔离环境以最终镜像运行。登录后分别通过快速问答和智能体接口发送 4 条身份问题，8 次流式答复和历史记录均一致。生产回查核对了两个前端和应用镜像、Windows 18080 入口、产品说明、许可证与注册关闭状态。没有向真实 Octo 群投递验收消息。
+- 北京时间 09:46 在 `desktop-l9fnllu` 完成切换。后端镜像 `local/octo-weknora-app:yewen-identity-9a91546`（`sha256:56d927031e49faad92cd6be66a26a77838f64b04cceb4e30f80f094953e9d5c4`），前端镜像 `local/octo-weknora-ui:yewen-identity-1514c54`（`sha256:26948c3769e043f552423ba5a88a202a128069f8e3d1d59ba5325f3991030bef`）。合并前最后一个修订只改安装测试断言，运行时代码与候选一致。迁移状态为 `139:false`，数据库、DocReader 和检索服务未重启。
+- 回退使用 `/srv/octo-yewen-identity-1514c54/compose.before-identity-9a91546.json`、原应用和前端镜像 `yewen-0429d9f`、`yewen-aae0028`，以及保留的独立前端容器 `octo-preview-before-yewen-identity-9a91546`。回退无需恢复业务数据库。
+
 ## 2026-11-23「业问 · 秒针」品牌更新（生产）
 
 - 业问是秒针的企业知识问答产品。Web 登录、工作台、设置和嵌入组件使用 B2「透窗」标志与业问名称。产品说明页交代秒针归属，保留正式开源声明及依赖许可入口。新旧嵌入脚本地址返回相同文件，支持 `Yewen` 和 `WeKnora` 两个全局名称。
