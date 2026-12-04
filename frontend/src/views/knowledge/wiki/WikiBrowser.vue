@@ -5585,7 +5585,7 @@ onUnmounted(() => {
   overflow-wrap: anywhere;
   padding: 12px;
   margin-bottom: 12px;
-  border-radius: 6px;
+  border-radius: var(--app-radius-sm);
   background: var(--td-bg-color-container-hover);
 }
 .entity-detail-document span { color: var(--td-text-color-secondary); font-size: 12px; }
@@ -5669,13 +5669,13 @@ onUnmounted(() => {
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    font-size: 12px;
+    font-size: var(--app-text-sm);
     color: var(--td-brand-color);
     white-space: nowrap;
   }
 
   .wiki-queue-status__doc {
-    font-size: 12px;
+    font-size: var(--app-text-sm);
     color: var(--td-text-color-placeholder);
     white-space: nowrap;
     overflow: hidden;

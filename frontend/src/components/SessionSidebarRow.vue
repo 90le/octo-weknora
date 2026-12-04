@@ -449,7 +449,7 @@ const confirmDangerAction = (): void => {
 }
 
 .submenu_octo-meta {
-  font-size: 11px;
+  font-size: var(--app-text-xs);
   line-height: 14px;
   color: var(--td-text-color-placeholder);
   max-width: 100%;
@@ -551,7 +551,7 @@ const confirmDangerAction = (): void => {
 }
 
 .submenu_octo-meta {
-  font-size: 11px;
+  font-size: var(--app-text-xs);
   line-height: 14px;
   color: var(--td-text-color-placeholder);
   max-width: 100%;

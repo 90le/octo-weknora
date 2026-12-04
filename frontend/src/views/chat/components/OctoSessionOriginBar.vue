@@ -89,7 +89,7 @@ const returnPathSummary = computed(() => {
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--app-radius-pill);
   background: var(--td-brand-color);
   color: #fff;
   font-size: 11.5px;
@@ -103,7 +103,7 @@ const returnPathSummary = computed(() => {
 }
 .origin-type-pill {
   padding: 2px 7px;
-  border-radius: 6px;
+  border-radius: var(--app-radius-sm);
   font-size: 11.5px;
   font-weight: 600;
   border: 1px solid var(--td-component-border);
@@ -164,11 +164,11 @@ const returnPathSummary = computed(() => {
   align-items: center;
   gap: 6px;
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--app-radius-pill);
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-brand-color-3);
   color: var(--td-brand-color);
-  font-size: 12px;
+  font-size: var(--app-text-sm);
   font-weight: 500;
   max-width: 380px;
   overflow: hidden;

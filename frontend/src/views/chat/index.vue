@@ -2135,7 +2135,7 @@ onBeforeRouteUpdate((to, from, next) => {
     }
 
     &::-webkit-scrollbar-thumb {
-        border-radius: 6px;
+        border-radius: var(--app-radius-sm);
         background: var(--td-component-stroke);
     }
 
@@ -2383,7 +2383,7 @@ onBeforeRouteUpdate((to, from, next) => {
     display: inline-flex;
     align-items: center;
     padding: 2px 8px;
-    border-radius: 6px;
+    border-radius: var(--app-radius-sm);
     font-size: 11.5px;
     font-weight: 500;
 }
@@ -2399,11 +2399,11 @@ onBeforeRouteUpdate((to, from, next) => {
     border: 1px solid var(--td-component-border);
     background: var(--td-bg-color-container);
     color: var(--td-brand-color);
-    border-radius: 6px;
+    border-radius: var(--app-radius-sm);
     padding: 2px 9px;
     font-size: 11.5px;
     cursor: pointer;
-    transition: background-color 0.15s ease;
+    transition: background-color var(--app-motion-fast) ease;
     &:hover:not(:disabled) {
         background: var(--td-brand-color-light);
     }
@@ -2420,24 +2420,24 @@ onBeforeRouteUpdate((to, from, next) => {
     flex-wrap: wrap;
     margin-bottom: 8px;
     padding: 6px 10px;
-    border-radius: 8px;
+    border-radius: var(--app-radius-md);
     background: var(--td-bg-color-secondarycontainer);
     border: 1px solid var(--td-component-border);
-    font-size: 12px;
+    font-size: var(--app-text-sm);
 }
 .octo-mode-seg {
     display: inline-flex;
     padding: 2px;
-    border-radius: 6px;
+    border-radius: var(--app-radius-sm);
     background: var(--td-bg-color-container);
     border: 1px solid var(--td-component-border);
     button {
         height: 24px;
         padding: 0 10px;
         border: 0;
-        border-radius: 4px;
+        border-radius: var(--app-radius-xs);
         background: transparent;
-        font-size: 12px;
+        font-size: var(--app-text-sm);
         color: var(--td-text-color-secondary);
         cursor: pointer;
         &[aria-pressed='true'] {
@@ -2455,7 +2455,7 @@ onBeforeRouteUpdate((to, from, next) => {
     display: grid;
     gap: 8px;
     padding: 10px 12px;
-    border-radius: 10px;
+    border-radius: var(--app-radius-lg);
     background: var(--td-bg-color-container);
     border: 1px solid var(--td-brand-color-3);
 }
@@ -2476,10 +2476,10 @@ onBeforeRouteUpdate((to, from, next) => {
     align-items: center;
     gap: 4px;
     padding: 2px 8px;
-    border-radius: 6px;
+    border-radius: var(--app-radius-sm);
     background: var(--td-brand-color-light);
     border: 1px solid var(--td-brand-color-3);
-    font-size: 12px;
+    font-size: var(--app-text-sm);
     color: var(--td-text-color-primary);
 }
 .octo-file-x {
@@ -2487,7 +2487,7 @@ onBeforeRouteUpdate((to, from, next) => {
     background: transparent;
     cursor: pointer;
     color: var(--td-text-color-secondary);
-    font-size: 14px;
+    font-size: var(--app-text-base);
     padding: 0 2px;
 }
 .octo-manual-ft-l {
@@ -2565,7 +2565,7 @@ onBeforeRouteUpdate((to, from, next) => {
     display: inline-flex;
     align-items: center;
     padding: 2px 8px;
-    border-radius: 6px;
+    border-radius: var(--app-radius-sm);
     font-size: 11.5px;
     font-weight: 500;
 }
@@ -2581,11 +2581,11 @@ onBeforeRouteUpdate((to, from, next) => {
     border: 1px solid var(--td-component-border);
     background: var(--td-bg-color-container);
     color: var(--td-brand-color);
-    border-radius: 6px;
+    border-radius: var(--app-radius-sm);
     padding: 2px 9px;
     font-size: 11.5px;
     cursor: pointer;
-    transition: background-color 0.15s ease;
+    transition: background-color var(--app-motion-fast) ease;
     &:hover:not(:disabled) {
         background: var(--td-brand-color-light);
     }
@@ -2602,24 +2602,24 @@ onBeforeRouteUpdate((to, from, next) => {
     flex-wrap: wrap;
     margin-bottom: 8px;
     padding: 6px 10px;
-    border-radius: 8px;
+    border-radius: var(--app-radius-md);
     background: var(--td-bg-color-secondarycontainer);
     border: 1px solid var(--td-component-border);
-    font-size: 12px;
+    font-size: var(--app-text-sm);
 }
 .octo-mode-seg {
     display: inline-flex;
     padding: 2px;
-    border-radius: 6px;
+    border-radius: var(--app-radius-sm);
     background: var(--td-bg-color-container);
     border: 1px solid var(--td-component-border);
     button {
         height: 24px;
         padding: 0 10px;
         border: 0;
-        border-radius: 4px;
+        border-radius: var(--app-radius-xs);
         background: transparent;
-        font-size: 12px;
+        font-size: var(--app-text-sm);
         color: var(--td-text-color-secondary);
         cursor: pointer;
         &[aria-pressed='true'] {
@@ -2637,7 +2637,7 @@ onBeforeRouteUpdate((to, from, next) => {
     display: grid;
     gap: 8px;
     padding: 10px 12px;
-    border-radius: 10px;
+    border-radius: var(--app-radius-lg);
     background: var(--td-bg-color-container);
     border: 1px solid var(--td-brand-color-3);
 }
@@ -2658,10 +2658,10 @@ onBeforeRouteUpdate((to, from, next) => {
     align-items: center;
     gap: 4px;
     padding: 2px 8px;
-    border-radius: 6px;
+    border-radius: var(--app-radius-sm);
     background: var(--td-brand-color-light);
     border: 1px solid var(--td-brand-color-3);
-    font-size: 12px;
+    font-size: var(--app-text-sm);
     color: var(--td-text-color-primary);
 }
 .octo-file-x {
@@ -2669,7 +2669,7 @@ onBeforeRouteUpdate((to, from, next) => {
     background: transparent;
     cursor: pointer;
     color: var(--td-text-color-secondary);
-    font-size: 14px;
+    font-size: var(--app-text-base);
     padding: 0 2px;
 }
 .octo-manual-ft-l {

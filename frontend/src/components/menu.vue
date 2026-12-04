@@ -2208,7 +2208,7 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
         height: 24px;
         border: none;
         background: transparent;
-        border-radius: 6px;
+        border-radius: var(--app-radius-sm);
         color: var(--td-text-color-secondary);
         display: inline-flex;
         align-items: center;
@@ -2216,7 +2216,7 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
         cursor: pointer;
         position: relative;
         padding: 0;
-        transition: background-color 0.12s ease, color 0.12s ease;
+        transition: background-color var(--app-motion-instant) ease, color var(--app-motion-instant) ease;
 
         &:hover {
             background: var(--td-bg-color-container-hover);
@@ -2255,7 +2255,7 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
         background: var(--td-bg-color-container);
         border: 1px solid var(--td-component-border);
         border-radius: 7px;
-        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        transition: border-color var(--app-motion-fast) ease, box-shadow var(--app-motion-fast) ease;
 
         &:focus-within {
             border-color: var(--td-brand-color);
@@ -2273,7 +2273,7 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
             border: none;
             outline: none;
             background: transparent;
-            font-size: 12px;
+            font-size: var(--app-text-sm);
             color: var(--td-text-color-primary);
 
             &::placeholder {
@@ -2286,7 +2286,7 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
             background: none;
             color: var(--td-text-color-placeholder);
             cursor: pointer;
-            font-size: 14px;
+            font-size: var(--app-text-base);
             line-height: 1;
             padding: 0 2px;
 
@@ -2310,10 +2310,10 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
         max-width: 100%;
         height: 20px;
         padding: 0 7px;
-        border-radius: 999px;
+        border-radius: var(--app-radius-pill);
         background: var(--td-brand-color-light);
         color: var(--td-brand-color);
-        font-size: 11px;
+        font-size: var(--app-text-xs);
         font-weight: 500;
 
         &__text {
@@ -2328,7 +2328,7 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
             background: none;
             color: inherit;
             cursor: pointer;
-            font-size: 13px;
+            font-size: var(--app-text-md);
             line-height: 1;
             padding: 0;
             opacity: 0.72;
@@ -2441,7 +2441,7 @@ html[theme-mode="dark"] .aside_box .menu_item_c_active .menu_icon img.icon {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        font-size: 11px;
+        font-size: var(--app-text-xs);
         font-weight: 500;
         color: var(--td-text-color-placeholder);
     }
@@ -2451,7 +2451,7 @@ html[theme-mode="dark"] .aside_box .menu_item_c_active .menu_icon img.icon {
         background: none;
         padding: 0;
         color: var(--td-brand-color);
-        font-size: 11px;
+        font-size: var(--app-text-xs);
         cursor: pointer;
 
         &:hover {
@@ -2464,7 +2464,7 @@ html[theme-mode="dark"] .aside_box .menu_item_c_active .menu_icon img.icon {
         grid-template-columns: repeat(4, 1fr);
         gap: 2px;
         padding: 2px;
-        border-radius: 6px;
+        border-radius: var(--app-radius-sm);
         background: var(--td-bg-color-secondarycontainer);
 
         button {
@@ -2475,7 +2475,7 @@ html[theme-mode="dark"] .aside_box .menu_item_c_active .menu_icon img.icon {
             font-size: 11.5px;
             color: var(--td-text-color-secondary);
             cursor: pointer;
-            transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+            transition: background-color var(--app-motion-instant) ease, color var(--app-motion-instant) ease, box-shadow var(--app-motion-instant) ease;
 
             &:hover {
                 color: var(--td-text-color-primary);
@@ -2495,10 +2495,10 @@ html[theme-mode="dark"] .aside_box .menu_item_c_active .menu_icon img.icon {
         height: 28px;
         padding: 0 8px;
         border: 1px solid var(--td-component-border);
-        border-radius: 6px;
+        border-radius: var(--app-radius-sm);
         background: var(--td-bg-color-container);
         color: var(--td-text-color-primary);
-        font-size: 12px;
+        font-size: var(--app-text-sm);
         outline: none;
 
         &:focus {

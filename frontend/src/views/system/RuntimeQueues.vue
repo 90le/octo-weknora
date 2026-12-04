@@ -2186,7 +2186,7 @@ onUnmounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--app-text-md);
   color: var(--td-text-color-primary);
 }
 
@@ -2197,9 +2197,9 @@ onUnmounted(() => {
 }
 
 .rq-wiki-backlog__kb-pill {
-  font-size: 12px;
+  font-size: var(--app-text-sm);
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--app-radius-pill);
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
   color: var(--td-text-color-secondary);
