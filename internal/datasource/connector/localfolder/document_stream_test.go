@@ -8,13 +8,17 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 )
 
 type localStreamRecorder struct {
+	mu             sync.Mutex
 	items          []types.FetchedItem
 	checkpoints    []*types.SyncCursor
 	allowDeletions bool
@@ -54,7 +58,9 @@ func (h *localStreamRecorder) IsCurrent(context.Context, string, string) (bool, 
 }
 func (h *localStreamRecorder) DeletionsEnabled() bool { return h.allowDeletions }
 func (h *localStreamRecorder) RecordState(_ context.Context, state types.LocalSourceFileState) error {
+	h.mu.Lock()
 	h.states = append(h.states, state)
+	h.mu.Unlock()
 	return nil
 }
 
@@ -104,7 +110,9 @@ func (h *localStreamRecorder) EmitWithOutcome(_ context.Context, item types.Fetc
 		}
 		item.ContentStream = nil
 	}
+	h.mu.Lock()
 	h.items = append(h.items, item)
+	h.mu.Unlock()
 	if h.afterEmit != nil {
 		h.afterEmit(item)
 	}
@@ -158,7 +166,9 @@ func (h *localStreamRecorder) Checkpoint(_ context.Context, cursor *types.SyncCu
 	if err := json.Unmarshal(b, &snapshot); err != nil {
 		return err
 	}
+	h.mu.Lock()
 	h.checkpoints = append(h.checkpoints, &snapshot)
+	h.mu.Unlock()
 	return nil
 }
 
@@ -325,4 +335,39 @@ func TestDocumentStreamRetriesFailedChangedVersion(t *testing.T) {
 	require.Len(t, retry.items, 1)
 	require.NotEqual(t, oldVersion, updated.ConnectorCursor["files"].(map[string]string)["doc.pdf"])
 	require.True(t, strings.HasPrefix(retry.items[0].ExternalID, "local:"))
+}
+
+func TestDocumentStreamConcurrentIngestBoundedAndRaceFree(t *testing.T) {
+	ctx, root, cfg, connector := localFixture(t)
+	cfg.Settings["mode"] = "documents"
+	t.Setenv("LOCAL_FOLDER_SYNC_CONCURRENCY", "3")
+
+	names := []string{"d1.pdf", "d2.pdf", "d3.pdf", "d4.pdf", "d5.pdf", "d6.pdf"}
+	for _, name := range names {
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte("payload-"+name), 0o600))
+	}
+
+	var inFlight, maxInFlight atomic.Int32
+	h := &localStreamRecorder{
+		afterEmit: func(types.FetchedItem) {
+			cur := inFlight.Add(1)
+			for {
+				prev := maxInFlight.Load()
+				if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			time.Sleep(40 * time.Millisecond)
+			inFlight.Add(-1)
+		},
+	}
+
+	cursor, err := connector.FetchStream(ctx, cfg, nil, h)
+	require.NoError(t, err)
+	versions := cursor.ConnectorCursor["files"].(map[string]string)
+	for _, name := range names {
+		require.Contains(t, versions, name)
+	}
+	require.GreaterOrEqual(t, maxInFlight.Load(), int32(2), "expected concurrent document ingestion")
+	require.LessOrEqual(t, maxInFlight.Load(), int32(3), "concurrency must respect LOCAL_FOLDER_SYNC_CONCURRENCY")
 }

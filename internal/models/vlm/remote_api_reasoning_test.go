@@ -158,3 +158,32 @@ func TestRemoteAPIVLMReportsTruncatedCompletion(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoteAPIVLMDisablesThinkingAndHonorsMaxTokensEnv(t *testing.T) {
+	withVLMSSRFWhitelist(t, "127.0.0.1")
+	t.Setenv("VLM_MAX_TOKENS", "8192")
+
+	var lastRequest map[string]interface{}
+	server := newVLMChatTestServer(t, &lastRequest)
+	defer server.Close()
+
+	v, err := NewRemoteAPIVLM(&Config{
+		BaseURL:   server.URL,
+		ModelName: "glm-4.5v",
+		APIKey:    "sk-test",
+		Provider:  "zhipu",
+	})
+	if err != nil {
+		t.Fatalf("NewRemoteAPIVLM: %v", err)
+	}
+	if _, err := v.Predict(t.Context(), [][]byte{testPNG}, "extract text"); err != nil {
+		t.Fatalf("Predict: %v", err)
+	}
+	if got := lastRequest["max_tokens"]; got != float64(8192) {
+		t.Fatalf("max_tokens = %v, want 8192", got)
+	}
+	thinking, ok := lastRequest["thinking"].(map[string]interface{})
+	if !ok || thinking["type"] != "disabled" {
+		t.Fatalf("thinking = %#v, want {\"type\":\"disabled\"}", lastRequest["thinking"])
+	}
+}

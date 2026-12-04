@@ -1273,6 +1273,7 @@ func streamStartCursor(ds *types.DataSource, forceFull bool, attempt int) (*type
 // Emit ingests each item as it arrives (bounding memory) and Checkpoint persists
 // the connector cursor plus live progress counts at page boundaries.
 type streamSyncHandler struct {
+	mu       sync.Mutex
 	svc      *DataSourceService
 	ds       *types.DataSource
 	tagIDs   []string
@@ -1282,46 +1283,86 @@ type streamSyncHandler struct {
 	runGuard *syncRunGuard
 }
 
+func mergeSyncResult(dst, delta *types.SyncResult) {
+	if dst == nil || delta == nil {
+		return
+	}
+	dst.Created += delta.Created
+	dst.Updated += delta.Updated
+	dst.Deleted += delta.Deleted
+	dst.Skipped += delta.Skipped
+	dst.Failed += delta.Failed
+	dst.DeletionFailed += delta.DeletionFailed
+	if len(delta.FailureCodes) > 0 {
+		if dst.FailureCodes == nil {
+			dst.FailureCodes = map[string]int{}
+		}
+		for code, count := range delta.FailureCodes {
+			dst.FailureCodes[code] += count
+		}
+	}
+	for _, itemErr := range delta.Errors {
+		if len(dst.Errors) >= maxSyncResultErrors {
+			break
+		}
+		dst.Errors = append(dst.Errors, itemErr)
+	}
+}
+
 // Emit ingests one streamed item. A canceled context aborts the stream so the
 // connector stops fetching; per-item ingest failures are recorded in result and
 // do NOT abort (matching the batch loop, which never fails the whole sync for
 // one bad document).
 func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) error {
-	_, err := h.emit(ctx, item)
+	_, _, err := h.emit(ctx, item)
 	return err
 }
 
-func (h *streamSyncHandler) emit(ctx context.Context, item types.FetchedItem) (string, error) {
+func (h *streamSyncHandler) emit(ctx context.Context, item types.FetchedItem) (string, *types.SyncResult, error) {
+	h.mu.Lock()
+	totalSoFar := h.result.Total
+	h.mu.Unlock()
 	if h.runGuard != nil {
-		if err := h.runGuard.beforeItem(ctx, h.result.Total); err != nil {
+		if err := h.runGuard.beforeItem(ctx, totalSoFar); err != nil {
 			if errors.Is(err, errSyncRunTerminated) {
-				return "", stopSyncAfterRunTermination(err)
+				return "", nil, stopSyncAfterRunTermination(err)
 			}
-			return "", err
+			return "", nil, err
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if h.guard != nil {
-		if err := h.guard.beforeItem(ctx, h.result.Total); err != nil {
-			return "", err
+		if err := h.guard.beforeItem(ctx, totalSoFar); err != nil {
+			return "", nil, err
 		}
 	}
-	h.result.Total++
 	if h.ds.Type == localfolder.Type && item.Metadata["local_unchanged"] == "true" {
+		h.mu.Lock()
+		h.result.Total++
 		h.result.Skipped++
-		return "", nil
+		h.mu.Unlock()
+		return "", &types.SyncResult{Total: 1, Skipped: 1}, nil
 	}
 	if h.ds.Type == localfolder.Type && item.Metadata["local_unsupported"] == "true" {
+		h.mu.Lock()
+		h.result.Total++
 		h.result.Skipped++
 		h.result.SkippedUnsupported++
 		if len(h.result.UnsupportedSamples) < maxSyncResultErrors {
 			h.result.UnsupportedSamples = append(h.result.UnsupportedSamples, item.Title)
 		}
-		return "", nil
+		h.mu.Unlock()
+		return "", &types.SyncResult{Total: 1, Skipped: 1, SkippedUnsupported: 1}, nil
 	}
-	return h.svc.applyFetchedItem(withKBActivitySuppressed(ctx), h.ds, &item, h.tagIDs, h.result), nil
+	itemResult := &types.SyncResult{Total: 1}
+	reason := h.svc.applyFetchedItem(withKBActivitySuppressed(ctx), h.ds, &item, h.tagIDs, itemResult)
+	h.mu.Lock()
+	h.result.Total++
+	mergeSyncResult(h.result, itemResult)
+	h.mu.Unlock()
+	return reason, itemResult, nil
 }
 
 func (h *streamSyncHandler) IsCurrent(ctx context.Context, externalID, version string) (bool, error) {
@@ -1423,22 +1464,22 @@ func (s *DataSourceService) ListLocalFileStates(
 }
 
 func (h *streamSyncHandler) EmitWithOutcome(ctx context.Context, item types.FetchedItem) (bool, string, error) {
-	before := h.result.Failed
-	beforeSkipped := h.result.Skipped
-	reason, err := h.emit(ctx, item)
+	reason, itemResult, err := h.emit(ctx, item)
 	if err != nil {
 		return false, "", err
 	}
 	// Keep a deletion candidate in the cursor while deletion is disabled, so
 	// turning it on later does not silently lose the source-side change.
 	if item.IsDeleted && !h.ds.SyncDeletions {
+		h.mu.Lock()
 		h.result.Skipped++
+		h.mu.Unlock()
 		return false, "", nil
 	}
-	if h.result.Failed != before {
+	if itemResult.Failed > 0 {
 		return false, reason, nil
 	}
-	if h.ds.Type == localfolder.Type && !item.IsDeleted && h.result.Skipped > beforeSkipped {
+	if h.ds.Type == localfolder.Type && !item.IsDeleted && itemResult.Skipped > 0 {
 		// A duplicate may mean an idempotent retry, but conflict_strategy=skip
 		// can also retain an older version. Only acknowledge the current hash
 		// if the canonical record really has it and is searchable.
@@ -1449,6 +1490,7 @@ func (h *streamSyncHandler) EmitWithOutcome(ctx context.Context, item types.Fetc
 		if current {
 			return true, "", nil
 		}
+		h.mu.Lock()
 		h.result.Skipped--
 		h.result.Failed++
 		recordSyncError(
@@ -1459,6 +1501,7 @@ func (h *streamSyncHandler) EmitWithOutcome(ctx context.Context, item types.Fetc
 				Message: "Previous version retained; the changed source was not published",
 			},
 		)
+		h.mu.Unlock()
 		return false, "conflict_preserved", nil
 	}
 	return true, "", nil
@@ -1481,6 +1524,8 @@ func (h *streamSyncHandler) Checkpoint(ctx context.Context, cursor *types.SyncCu
 			return err
 		}
 	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	cursorJSON, err := cursor.ToJSON()
 	if err != nil {
 		return err

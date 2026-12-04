@@ -58,10 +58,19 @@ func (l *privateGORMLogger) Trace(
 	}
 
 	elapsed := time.Since(begin)
-	if err != nil && l.level >= gormlogger.Error {
-		logger.Errorf(ctx, "Database query: status=error elapsed_ms=%.3f error_type=%T record_not_found=%t",
-			float64(elapsed.Nanoseconds())/1e6, err, errors.Is(err, gorm.ErrRecordNotFound))
-		return
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			if l.level >= gormlogger.Info {
+				logger.Infof(ctx, "Database query: status=error elapsed_ms=%.3f error_type=%T record_not_found=true",
+					float64(elapsed.Nanoseconds())/1e6, err)
+			}
+			return
+		}
+		if l.level >= gormlogger.Error {
+			logger.Errorf(ctx, "Database query: status=error elapsed_ms=%.3f error_type=%T record_not_found=false",
+				float64(elapsed.Nanoseconds())/1e6, err)
+			return
+		}
 	}
 	if l.slowThreshold != 0 && elapsed > l.slowThreshold && l.level >= gormlogger.Warn {
 		logger.Warnf(ctx, "Database query: status=slow elapsed_ms=%.3f",
