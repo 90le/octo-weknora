@@ -14,6 +14,7 @@ export default {
       vector_index_failed: '向量索引写入失败。请检查向量库健康状态后重试。',
       embedding_failed: '文档向量化失败。请检查向量模型配置或限流状态后重试。',
       document_parse_failed: '文档解析或分块失败。请检查文件和解析服务后重试。',
+      indexing_timeout: '等待文档解析或向量索引超时（已保留旧版本）。请检查任务队列与向量库状态后重试。',
       conflict_preserved: '已按当前冲突策略保留旧版本。',
     },
 
@@ -56,6 +57,7 @@ export default {
       vector_index_failed: '向量索引写入失败。请检查向量库健康状态后重试。',
       embedding_failed: '文档向量化失败。请检查向量模型配置或限流状态后重试。',
       document_parse_failed: '文档解析或分块失败。请检查文件和解析服务后重试。',
+      indexing_timeout: '等待文档解析或向量索引超时（已保留旧版本）。请检查任务队列与向量库状态后重试。',
       local_deletion_guard: '检测到目录内容大量消失，已暂停删除。请先检查挂载，再审核待删除项目。',
       local_unsafe_file: '符号链接或特殊文件不会读取；本轮未执行删除判断。',
       local_size: '文件为空或超过 {code} MiB 上限；请检查文件及大小设置。',

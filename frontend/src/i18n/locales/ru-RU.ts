@@ -14,6 +14,7 @@ export default {
       vector_index_failed: 'Векторный индекс недоступен или запись не удалась. Проверьте хранилище и повторите попытку.',
       embedding_failed: 'Не удалось создать эмбеддинги. Проверьте настройки модели и ограничения частоты запросов.',
       document_parse_failed: 'Не удалось обработать или разбить документ на части. Проверьте файл и службу обработки.',
+      indexing_timeout: 'Истекло время ожидания обработки документа или векторной индексации (предыдущая версия сохранена). Проверьте очередь задач и векторное хранилище, затем повторите попытку.',
       conflict_preserved: 'Предыдущая версия сохранена согласно политике конфликтов.',
     },
 
@@ -56,6 +57,7 @@ export default {
       vector_index_failed: 'Векторный индекс недоступен или запись не удалась. Проверьте хранилище и повторите попытку.',
       embedding_failed: 'Не удалось создать эмбеддинги. Проверьте настройки модели и ограничения частоты запросов.',
       document_parse_failed: 'Не удалось обработать или разбить документ на части. Проверьте файл и службу обработки.',
+      indexing_timeout: 'Истекло время ожидания обработки документа или векторной индексации (предыдущая версия сохранена). Проверьте очередь задач и векторное хранилище, затем повторите попытку.',
       local_deletion_guard: 'Many indexed files are missing. Deletion was stopped; check the mount and review the missing items.',
       local_unsafe_file: 'Symbolic links and special files are not read; deletion reconciliation was skipped.',
       local_size: 'The file is empty or exceeds the {code} MiB limit.',
