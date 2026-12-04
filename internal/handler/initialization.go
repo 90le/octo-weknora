@@ -2005,7 +2005,7 @@ func (h *InitializationHandler) CheckRemoteModel(c *gin.Context) {
 	}
 	stored, err := h.fillSecretsFromStoredModel(ctx, &req)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
@@ -2066,7 +2066,7 @@ func (h *InitializationHandler) TestEmbeddingModel(c *gin.Context) {
 	}
 	stored, err := h.fillSecretsFromStoredModel(ctx, &req)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	if req.Source == "" {
@@ -2265,7 +2265,7 @@ func (h *InitializationHandler) CheckRerankModel(c *gin.Context) {
 	}
 	stored, err := h.fillSecretsFromStoredModel(ctx, &req)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
@@ -2331,7 +2331,7 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 		return
 	}
 	if _, err := h.fillSecretsFromStoredModel(ctx, &req); err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 
