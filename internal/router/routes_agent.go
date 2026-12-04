@@ -267,9 +267,10 @@ func RegisterEmbedPublicRoutes(
 		embed.GET("/sessions/:session_id/mcp-services/:id/oauth/status", embedHandler.EmbedMCPOAuthStatus)
 		embed.POST("/sessions/:session_id/tool-approvals/:pending_id", embedHandler.EmbedResolveToolApproval)
 		// Serve images embedded in bot replies (e.g. chart exports). EmbedAuth
-		// injects the channel's tenant, and the handler enforces that the
-		// requested path belongs to that tenant.
-		embed.GET("/files", newFileServeHandler(fileService, storageResolver, resourceCatalogs...))
+		// only proves the publish token; the handler additionally requires the
+		// object to be a live knowledge document of a KB this channel's agent
+		// can retrieve from, and marks the response private.
+		embed.GET("/files", newEmbedFileServeHandler(embedService, fileService, storageResolver, resourceCatalogs...))
 	}
 }
 
