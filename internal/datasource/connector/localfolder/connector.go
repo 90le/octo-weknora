@@ -136,18 +136,18 @@ func descend(root *os.Root, dir string) (*os.Root, error) {
 		}
 		info, err := current.Lstat(name)
 		if err != nil {
-			current.Close()
+			_ = current.Close()
 			if errors.Is(err, os.ErrNotExist) {
 				return nil, errors.New("source directory not found")
 			}
 			return nil, errors.New("cannot inspect source directory")
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			current.Close()
+			_ = current.Close()
 			return nil, ErrRootUnsafe
 		}
 		if !info.IsDir() {
-			current.Close()
+			_ = current.Close()
 			return nil, errors.New("source path is not a directory")
 		}
 		next, err := current.OpenRoot(name)
