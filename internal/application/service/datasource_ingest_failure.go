@@ -34,9 +34,10 @@ func (s *DataSourceService) preparedFileFailure(ctx context.Context, knowledgeID
 					switch span.ErrorCode {
 					case werrors.ErrCodeVectorStoreWriteFailed:
 						return &sourceIngestFailure{
-							code:    "vector_index_failed",
-							message: "Vector index unavailable or write failed. Retry when the vector store is healthy.",
-							cause:   cause,
+							code: "vector_index_failed",
+							message: "Vector index unavailable or write failed. " +
+								"Retry when the vector store is healthy.",
+							cause: cause,
 						}
 					case werrors.ErrCodeEmbeddingProviderFail, werrors.ErrCodeEmbeddingRateLimit:
 						return &sourceIngestFailure{
@@ -58,9 +59,10 @@ func (s *DataSourceService) preparedFileFailure(ctx context.Context, knowledgeID
 	}
 	if errors.Is(cause, context.DeadlineExceeded) {
 		return &sourceIngestFailure{
-			code:    "indexing_timeout",
-			message: "Timed out waiting for document parsing or vector indexing; previous version preserved. Check the task queue and vector store, then retry.",
-			cause:   cause,
+			code: "indexing_timeout",
+			message: "Timed out waiting for document parsing or vector indexing; previous version preserved. " +
+				"Check the task queue and vector store, then retry.",
+			cause: cause,
 		}
 	}
 	return cause

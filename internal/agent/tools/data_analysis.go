@@ -597,7 +597,8 @@ func (t *DataAnalysisTool) LoadFromExcel(ctx context.Context, filename string, t
 		if _, err := t.db.ExecContext(ctx, createTableSQL); err != nil {
 			if strings.EqualFold(filepath.Ext(filename), ".xlsx") && isExcelStylesError(err) {
 				logger.Warnf(ctx,
-					"[Tool][DataAnalysis] DuckDB read_xlsx rejected styles.xml for '%s' (sheets=%v): %v; retrying with sanitized copy",
+					"[Tool][DataAnalysis] DuckDB read_xlsx rejected styles.xml for '%s' (sheets=%v): %v; "+
+						"retrying with sanitized copy",
 					filename, sheetNames, err,
 				)
 				cleanPath, cleanErr := sanitizeExcelStylesCopy(ctx, filename, sheetNames)
@@ -617,7 +618,10 @@ func (t *DataAnalysisTool) LoadFromExcel(ctx context.Context, filename string, t
 				}
 			}
 			if err != nil {
-				logger.Errorf(ctx, "[Tool][DataAnalysis] Failed to create table from Excel (sheets=%v): %v", sheetNames, err)
+				logger.Errorf(ctx,
+					"[Tool][DataAnalysis] Failed to create table from Excel (sheets=%v): %v",
+					sheetNames, err,
+				)
 				return nil, fmt.Errorf("failed to create table from Excel file (sheets=%v): %w", sheetNames, err)
 			}
 		}
