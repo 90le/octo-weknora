@@ -22,7 +22,7 @@ func TestTransportRecoveryPreservesKickAndAuthenticationStop(t *testing.T) {
 		{"route-change", &wire.DisconnectError{Reason: 17}, true},
 		{"rate-limit", &wire.DisconnectError{Reason: 22}, true},
 		{"network", errors.New("connection closed"), true},
-		{"same-bot-kicked", &wire.DisconnectError{Reason: 12}, false},
+		{"same-bot-kicked-default-recovers", &wire.DisconnectError{Reason: 12}, true},
 		{"unknown-server-kick", &wire.DisconnectError{Reason: 0}, false},
 		{"authentication", wire.ErrAuthentication, false},
 		{"protocol", wire.ErrProtocol, false},

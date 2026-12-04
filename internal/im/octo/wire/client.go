@@ -14,7 +14,9 @@ import (
 )
 
 // Credentials is obtained from the authenticated Octo register API, not a message.
-type Credentials struct{ UID, Token, URL string }
+// DeviceID is optional; when set it gives the WuKongIM session a stable client
+// identifier across reconnects instead of a fresh random ID every time.
+type Credentials struct{ UID, Token, URL, DeviceID string }
 
 // RunConnection runs one authenticated connection. The caller owns reconnect and
 // registration refresh. Dispatch must durably accept/queue a message before it
@@ -65,11 +67,15 @@ func runConnection(ctx context.Context, conn *websocket.Conn, creds Credentials,
 	if err != nil {
 		return err
 	}
-	device := make([]byte, 16)
-	if _, err = rand.Read(device); err != nil {
-		return err
+	deviceID := creds.DeviceID
+	if deviceID == "" {
+		device := make([]byte, 16)
+		if _, err = rand.Read(device); err != nil {
+			return err
+		}
+		deviceID = hex.EncodeToString(device) + "W"
 	}
-	packet, err := s.Connect(creds.UID, creds.Token, hex.EncodeToString(device)+"W", time.Now().UnixMilli())
+	packet, err := s.Connect(creds.UID, creds.Token, deviceID, time.Now().UnixMilli())
 	if err != nil {
 		return err
 	}

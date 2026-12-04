@@ -2,7 +2,11 @@ package octo
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"math"
 	"math/rand/v2"
 	"time"
 
@@ -23,7 +27,7 @@ func (a *Adapter) Run(ctx context.Context, accept func(context.Context, *im.Inco
 type connectionRunner func(context.Context, wire.Credentials, func(context.Context, *wire.Message) error, ...func()) error
 
 func waitReconnect(ctx context.Context, delay time.Duration) error {
-	timer := time.NewTimer(delay + time.Duration(rand.IntN(1000))*time.Millisecond)
+	timer := time.NewTimer(delay + time.Duration(rand.IntN(2000))*time.Millisecond)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
@@ -33,6 +37,14 @@ func waitReconnect(ctx context.Context, delay time.Duration) error {
 	}
 }
 
+func (a *Adapter) stableDeviceID() string {
+	if a.channelID == "" && a.uid == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("weknora-octo:" + a.channelID + ":" + a.uid))
+	return hex.EncodeToString(sum[:16]) + "W"
+}
+
 func (a *Adapter) run(ctx context.Context, accept func(context.Context, *im.IncomingMessage) error, connect connectionRunner, wait func(context.Context, time.Duration) error) (runErr error) {
 	a.setRuntimeStatus("starting", nil)
 	defer func() { a.setRuntimeStatus("stopped", runErr) }()
@@ -40,10 +52,17 @@ func (a *Adapter) run(ctx context.Context, accept func(context.Context, *im.Inco
 		return errors.New("Octo requires an authorized inbound dispatcher")
 	}
 	delay := time.Second
+	var outageStartedAt time.Time
+	var lastReasonCode string
+	deviceID := a.stableDeviceID()
+
 	for ctx.Err() == nil {
 		reg, err := a.api.register(ctx)
 		if err != nil {
 			if !retryRegistration(err) || ctx.Err() != nil {
+				if ctx.Err() == nil {
+					a.recordRuntimeEvent(ctx, im.RuntimeEventAuthFailed, "registration_rejected", "注册或鉴权失败，已停止", 0)
+				}
 				return err
 			}
 			a.setRuntimeStatus("reconnecting", err)
@@ -71,7 +90,7 @@ func (a *Adapter) run(ctx context.Context, accept func(context.Context, *im.Inco
 			}
 		}()
 		started := time.Now()
-		err = connect(connectionCtx, wire.Credentials{UID: reg.UID, Token: reg.Token, URL: reg.WS}, func(callCtx context.Context, raw *wire.Message) error {
+		err = connect(connectionCtx, wire.Credentials{UID: reg.UID, Token: reg.Token, URL: reg.WS, DeviceID: deviceID}, func(callCtx context.Context, raw *wire.Message) error {
 			msg, normalizeErr := a.Normalize(raw)
 			if normalizeErr != nil {
 				return normalizeErr
@@ -80,13 +99,69 @@ func (a *Adapter) run(ctx context.Context, accept func(context.Context, *im.Inco
 				return nil
 			}
 			return accept(callCtx, msg)
-		}, func() { a.setRuntimeStatus("online", nil) })
+		}, func() {
+			a.setRuntimeStatus("online", nil)
+			if !outageStartedAt.IsZero() {
+				downtime := int64(math.Round(time.Since(outageStartedAt).Seconds()))
+				if downtime < 1 {
+					downtime = 1
+				}
+				a.recordRuntimeEvent(ctx, im.RuntimeEventRecovered, lastReasonCode, fmt.Sprintf("连接已自动恢复（中断 %d 秒）", downtime), downtime)
+				outageStartedAt = time.Time{}
+				lastReasonCode = ""
+			}
+		})
 		cancel()
-		if terminalTransport(err) {
-			return err
-		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if isKickDisconnect(err) {
+			policy := a.currentRecoveryPolicy(ctx)
+			if policy.AutoRecoverOnKick {
+				secs := int(policy.KickRecoverInterval / time.Second)
+				if outageStartedAt.IsZero() {
+					outageStartedAt = time.Now()
+				}
+				lastReasonCode = "server_disconnect_12"
+				a.recordRuntimeEvent(ctx, im.RuntimeEventKicked, "server_disconnect_12",
+					fmt.Sprintf("服务端断开连接（原因码 12，本次在线 %d 秒），%d 秒后自动恢复", int64(time.Since(started).Seconds()), secs), 0)
+				logger.Warnf(ctx, "[IM] Octo channel %s kicked by server (reason=12, uptime=%v), auto-recovering in %v",
+					a.channelID, time.Since(started).Round(time.Second), policy.KickRecoverInterval)
+				a.setKickReconnectingStatus(policy.KickRecoverInterval)
+				delay = time.Second
+				if err = wait(ctx, policy.KickRecoverInterval); err != nil {
+					return err
+				}
+				continue
+			}
+			a.recordRuntimeEvent(ctx, im.RuntimeEventKicked, "server_disconnect_12", "服务端断开连接（原因码 12），已按配置停止", 0)
+			return err
+		}
+		if terminalTransport(err) {
+			eventType, reasonCode, msg := im.RuntimeEventStopped, "connection_rejected", "连接被拒绝或协议异常，已停止"
+			var disconnect *wire.DisconnectError
+			switch {
+			case errors.As(err, &disconnect):
+				reasonCode = fmt.Sprintf("server_disconnect_%d", disconnect.Reason)
+				msg = fmt.Sprintf("服务端断开连接（原因码 %d），已停止", disconnect.Reason)
+			case errors.Is(err, wire.ErrAuthentication):
+				eventType = im.RuntimeEventAuthFailed
+				reasonCode = "authentication_rejected"
+				msg = "IM 鉴权失败，已停止"
+			}
+			a.recordRuntimeEvent(ctx, eventType, reasonCode, msg, 0)
+			return err
+		}
+		if outageStartedAt.IsZero() {
+			outageStartedAt = time.Now()
+			reasonCode, msg := "transport_unavailable", "连接中断，正在自动重连"
+			var disconnect *wire.DisconnectError
+			if errors.As(err, &disconnect) {
+				reasonCode = fmt.Sprintf("server_disconnect_%d", disconnect.Reason)
+				msg = fmt.Sprintf("服务端临时断开（原因码 %d），正在自动重连", disconnect.Reason)
+			}
+			lastReasonCode = reasonCode
+			a.recordRuntimeEvent(ctx, im.RuntimeEventDisconnected, reasonCode, msg, 0)
 		}
 		logger.Warnf(ctx, "[IM] Octo transport reconnecting: %v", err)
 		a.setRuntimeStatus("reconnecting", err)

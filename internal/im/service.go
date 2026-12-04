@@ -1015,13 +1015,18 @@ func (s *Service) Stop() {
 			s.qaQueue.Stop()
 		}
 		s.mu.Lock()
-		defer s.mu.Unlock()
+		stoppedChannels := make(map[string]*channelState, len(s.channels))
 		for id, cs := range s.channels {
-			s.stopChannelLocked(id, cs)
+			stoppedChannels[id] = cs
+			delete(s.channels, id)
 		}
 		for id, retry := range s.leaderRetries {
 			retry.cancel()
 			delete(s.leaderRetries, id)
+		}
+		s.mu.Unlock()
+		for id, cs := range stoppedChannels {
+			s.finalizeChannelStop(id, cs, true)
 		}
 	})
 }
@@ -1196,11 +1201,17 @@ func (s *Service) StartChannel(channel *IMChannel) error {
 		s.mu.Unlock()
 		return fmt.Errorf("no adapter factory for platform: %s", channel.Platform)
 	}
-	// Stop existing channel if running
-	if existing, ok := s.channels[channel.ID]; ok {
-		s.stopChannelLocked(channel.ID, existing)
+	// Detach existing channel if running, then stop it outside s.mu so
+	// synchronous socket close / Redis leader release never blocks other channels.
+	var existing *channelState
+	if cs, ok := s.channels[channel.ID]; ok {
+		existing = cs
+		delete(s.channels, channel.ID)
 	}
 	s.mu.Unlock()
+	if existing != nil {
+		s.finalizeChannelStop(channel.ID, existing, true)
+	}
 
 	// For WebSocket / long-poll channels, try leader election to avoid
 	// duplicate connections. Only one instance should actively poll or
@@ -1260,10 +1271,12 @@ func (s *Service) startChannelInternal(channel *IMChannel, factory AdapterFactor
 		return fmt.Errorf("im service is stopped")
 	}
 	// Idempotency: another goroutine may have started this channel while
-	// factory was running above (factory is called unlocked). Stop the old
-	// state before overwriting so its adapter / long connection doesn't leak.
+	// factory was running above (factory is called unlocked). Detach the old
+	// state before overwriting so its adapter / long connection doesn't leak,
+	// without releasing the Redis leader lock owned by the replacement state.
+	var replaced *channelState
 	if existing, ok := s.channels[channel.ID]; ok {
-		s.stopChannelLocked(channel.ID, existing)
+		replaced = existing
 	}
 	s.channels[channel.ID] = &channelState{
 		Channel:      channel,
@@ -1272,6 +1285,9 @@ func (s *Service) startChannelInternal(channel *IMChannel, factory AdapterFactor
 		leaderCancel: leaderCancel,
 	}
 	s.mu.Unlock()
+	if replaced != nil {
+		s.finalizeChannelStop(channel.ID, replaced, false)
+	}
 
 	return nil
 }
@@ -1279,10 +1295,15 @@ func (s *Service) startChannelInternal(channel *IMChannel, factory AdapterFactor
 // StopChannel stops and removes a running channel.
 func (s *Service) StopChannel(channelID string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.stopLeaderRetryLocked(channelID)
-	if cs, ok := s.channels[channelID]; ok {
-		s.stopChannelLocked(channelID, cs)
+	var cs *channelState
+	if existing, ok := s.channels[channelID]; ok {
+		cs = existing
+		delete(s.channels, channelID)
+	}
+	s.mu.Unlock()
+	if cs != nil {
+		s.finalizeChannelStop(channelID, cs, true)
 	}
 }
 
@@ -1293,21 +1314,27 @@ func (s *Service) stopLeaderRetryLocked(channelID string) {
 	}
 }
 
-// stopChannelLocked stops a channel and removes it from the map.
-// Caller must hold s.mu.
-func (s *Service) stopChannelLocked(channelID string, cs *channelState) {
+// finalizeChannelStop cancels a detached channel's runtime and optionally
+// releases its Redis leader lock. Must be called without holding s.mu because
+// WebSocket stop functions may wait briefly for the underlying socket to close.
+func (s *Service) finalizeChannelStop(channelID string, cs *channelState, releaseLeader bool) {
+	if cs == nil {
+		return
+	}
 	if cs.leaderCancel != nil {
 		cs.leaderCancel()
 	}
 	if cs.Cancel != nil {
 		cs.Cancel()
 	}
-	delete(s.channels, channelID)
+	if !releaseLeader {
+		return
+	}
 	// For long-poll channels, do NOT release the leader lock immediately.
 	// Let it expire naturally via TTL so the old poll goroutine has time to
 	// fully drain before another instance takes over. This prevents a brief
 	// dual-writer window where both old and new instances process messages.
-	// For websocket channels, the connection closes synchronously, so
+	// For websocket channels, the connection closes synchronously above, so
 	// immediate release is safe.
 	if cs.Channel != nil && cs.Channel.Mode == "longpoll" {
 		logger.Infof(context.Background(), "[IM] Stopped longpoll channel: id=%s (leader lock will expire via TTL)", channelID)
@@ -3573,9 +3600,12 @@ func (s *Service) ListChannelsByAgent(agentID string, tenantID uint64) ([]IMChan
 		Order("created_at DESC").Find(&channels).Error; err != nil {
 		return nil, err
 	}
+	statuses := make(map[string]*ChannelRuntimeStatus, len(channels))
 	for i := range channels {
 		channels[i].RuntimeStatus = s.channelRuntimeStatus(channels[i].ID, channels[i].Enabled)
+		statuses[channels[i].ID] = channels[i].RuntimeStatus
 	}
+	s.attachRuntimeEventCounts(context.Background(), tenantID, statuses)
 	return channels, nil
 }
 
@@ -3634,8 +3664,10 @@ func (s *Service) ListChannelsByTenant(ctx context.Context, tenantID uint64) ([]
 		return nil, err
 	}
 	relocalizeBuiltinChannelAgentNames(ctx, rows)
+	statuses := make(map[string]*ChannelRuntimeStatus, len(rows))
 	for i := range rows {
 		rows[i].RuntimeStatus = s.channelRuntimeStatus(rows[i].ID, rows[i].Enabled)
+		statuses[rows[i].ID] = rows[i].RuntimeStatus
 		if rows[i].Platform == "octo" && role.HasPermission(types.TenantRoleAdmin) {
 			cfg, err := ParseCredentials(rows[i].Credentials)
 			if err == nil {
@@ -3648,6 +3680,7 @@ func (s *Service) ListChannelsByTenant(ctx context.Context, tenantID uint64) ([]
 		}
 		rows[i].Credentials = nil
 	}
+	s.attachRuntimeEventCounts(ctx, tenantID, statuses)
 	return rows, nil
 }
 
@@ -3760,7 +3793,9 @@ func (s *Service) UpdateChannel(channel *IMChannel) error {
 			return err
 		}
 		if sameChannelRuntimeConfig(before, channel) {
-			return nil
+			if !channel.Enabled || s.channelRuntimeStatus(channel.ID, channel.Enabled).State != "stopped" {
+				return nil
+			}
 		}
 	} else if err := s.db.Save(channel).Error; err != nil {
 		return err

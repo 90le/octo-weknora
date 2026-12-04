@@ -344,11 +344,26 @@ export function getAgentTools() {
 
 // ===== IM渠道 =====
 
+export interface IMChannelRuntimeEvent {
+  id: string;
+  tenant_id: number;
+  channel_id: string;
+  platform: string;
+  event_type: 'kicked' | 'disconnected' | 'recovered' | 'auth_failed' | 'stopped' | string;
+  reason_code?: string;
+  message?: string;
+  downtime_seconds?: number;
+  created_at: string;
+}
+
 export interface IMChannelRuntimeStatus {
   state: string;
   error_code?: string;
   message?: string;
   updated_at?: string;
+  recover_count_24h?: number;
+  recent_kick_count?: number;
+  recent_events?: IMChannelRuntimeEvent[];
 }
 export interface IMChannel {
   id: string;
@@ -442,6 +457,10 @@ export function createIMChannel(agentId: string, data: IMChannelWrite) {
 
 export function updateIMChannel(id: string, data: IMChannelWrite) {
   return put<{ data: IMChannel }>(`/api/v1/im-channels/${id}`, data);
+}
+
+export function listIMChannelRuntimeEvents(id: string) {
+  return get<{ data: IMChannelRuntimeEvent[] }>(`/api/v1/im-channels/${id}/runtime-events`);
 }
 
 export function deleteIMChannel(id: string) {

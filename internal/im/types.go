@@ -132,6 +132,12 @@ func SummarizeIMChannelsForRole(channels []IMChannel, role types.TenantRole) []I
 		public["allow_file_delivery"] = GetExplicitBool(config, "allow_file_delivery")
 		public["allow_sandbox_shell"] = GetExplicitBool(config, "allow_sandbox_shell")
 		public["allow_sandbox_skills"] = GetExplicitBool(config, "allow_sandbox_skills")
+		recovery := DefaultOctoRecoveryPolicy()
+		if parsed, err := ReadOctoRecoveryPolicy(config); err == nil {
+			recovery = parsed
+		}
+		public["auto_recover_on_kick"] = recovery.AutoRecoverOnKick
+		public["kick_recover_interval_sec"] = int(recovery.KickRecoverInterval / time.Second)
 		if policy, err := ReadOctoPrivatePolicy(&ch, config); err == nil {
 			if _, explicit := config["dm_access_mode"]; explicit {
 				public["dm_access_mode"] = policy.Mode
@@ -223,6 +229,9 @@ func (ch *IMChannel) validateSessionMode() error {
 			return fmt.Errorf("Octo account_id and bot_uid required")
 		}
 		if _, err := ReadOctoPrivatePolicy(ch, config); err != nil {
+			return err
+		}
+		if _, err := ReadOctoRecoveryPolicy(config); err != nil {
 			return err
 		}
 		for _, key := range []string{
