@@ -265,7 +265,7 @@ import OctoSessionOriginBar from './components/OctoSessionOriginBar.vue';
 import { getMessageList, getSession, forkSession, rewindSession, sendOctoManualReply, relayMessageToOcto } from "@/api/chat/index";
 import { getChannelArtifactChat } from "@/api/artifacts";
 import { isChannelArtifactMessage } from './channelArtifactMode';
-import { resolveForkAffordance } from './forkPoint';
+import { forkableMessageIds } from './forkPoint';
 import { rewindSkipMessage } from './rewindNotice';
 import { rewindPrefillText, rewindBlockedByOutgoingWork, canReplaceRewindTranscript, shouldApplyRewindLocally, rewindHistoryHasMore, keepMessagesThroughRewindPoint, rewindableMessageIds, rewindHttpConflictCode, rewindConflictI18nKey } from './rewindView';
 import { getSuggestedQuestions } from "@/api/agent/index";
@@ -427,9 +427,15 @@ const channelBeforeId = ref('');
 const limit = ref(20);
 const messagesList = reactive([]);
 
+// Derive every row's fork state once per render. Asking per rendered row costs
+// two transcript scans each and re-runs on every streamed token.
+const forkableIds = computed(() =>
+    forkableMessageIds(messagesList),
+)
+
 function forkAffordanceOf(messageId) {
     if (!messageId) return { canFork: false }
-    return resolveForkAffordance(messagesList, messageId)
+    return { canFork: forkableIds.value.has(messageId) }
 }
 
 // One pass over the transcript per render instead of two per rendered row:
