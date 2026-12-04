@@ -83,28 +83,28 @@ func currentPrincipal(ctx context.Context) (Principal, error) {
 }
 
 type Issue struct {
-	ID              string     `json:"id" gorm:"primaryKey"`
-	TenantID        uint64     `json:"-"`
-	AccountID       string     `json:"account_id"`
-	ChannelID       string     `json:"channel_id"`
-	ScopeID         string     `json:"scope_id"`
-	ScopeName       string     `json:"scope_name"`
-	GroupID         string     `json:"group_id"`
-	SubareaID       string     `json:"subarea_id"`
-	IsDirect        bool       `json:"is_direct"`
-	KnowledgeBaseID string     `json:"knowledge_base_id"`
-	Kind            string     `json:"kind"`
-	Title           string     `json:"title"`
-	Description     string     `json:"description"`
-	Expected        string     `json:"expected"`
-	Steps           string     `json:"steps"`
-	ReporterUID     string     `json:"reporter_uid"`
-	ReporterName    string     `json:"reporter_name"`
-	MessageID       string     `json:"message_id"`
-	OriginalMessage string     `json:"original_message"`
-	Attachments     types.JSON `json:"attachments" gorm:"type:json"`
-	OwnerUID        string     `json:"owner_uid"`
-	OwnerName       string     `json:"owner_name"`
+	ID               string     `json:"id" gorm:"primaryKey"`
+	TenantID         uint64     `json:"-"`
+	AccountID        string     `json:"account_id"`
+	ChannelID        string     `json:"channel_id"`
+	ScopeID          string     `json:"scope_id"`
+	ScopeName        string     `json:"scope_name"`
+	GroupID          string     `json:"group_id"`
+	SubareaID        string     `json:"subarea_id"`
+	IsDirect         bool       `json:"is_direct"`
+	KnowledgeBaseID  string     `json:"knowledge_base_id"`
+	Kind             string     `json:"kind"`
+	Title            string     `json:"title"`
+	Description      string     `json:"description"`
+	Expected         string     `json:"expected"`
+	Steps            string     `json:"steps"`
+	ReporterUID      string     `json:"reporter_uid"`
+	ReporterName     string     `json:"reporter_name"`
+	MessageID        string     `json:"message_id"`
+	OriginalMessage  string     `json:"original_message"`
+	Attachments      types.JSON `json:"attachments" gorm:"type:json"`
+	OwnerUID         string     `json:"owner_uid"`
+	OwnerName        string     `json:"owner_name"`
 	Status           string     `json:"status"`
 	ArchiveState     string     `json:"archive_state"`
 	IdempotencyKey   string     `json:"-" gorm:"uniqueIndex"`

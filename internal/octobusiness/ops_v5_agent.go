@@ -314,14 +314,14 @@ type agentTriageItem struct {
 }
 
 type agentTriagePreview struct {
-	ActiveTotal     int               `json:"active_total"`
-	AutoDismiss     []agentTriageItem `json:"auto_dismiss"`
-	AutoWatch       []agentTriageItem `json:"auto_watch"`
-	AutoLink        []agentTriageItem `json:"auto_link"`
-	CreateIssue     []agentTriageItem `json:"create_issue"`
-	UnreviewedIDs   []string          `json:"unreviewed_ids"`
-	FailedIDs       []string          `json:"failed_ids"`
-	ExistingTopics  []string          `json:"existing_topics"`
+	ActiveTotal    int               `json:"active_total"`
+	AutoDismiss    []agentTriageItem `json:"auto_dismiss"`
+	AutoWatch      []agentTriageItem `json:"auto_watch"`
+	AutoLink       []agentTriageItem `json:"auto_link"`
+	CreateIssue    []agentTriageItem `json:"create_issue"`
+	UnreviewedIDs  []string          `json:"unreviewed_ids"`
+	FailedIDs      []string          `json:"failed_ids"`
+	ExistingTopics []string          `json:"existing_topics"`
 }
 
 type agentTriageApplyInput struct {

@@ -68,7 +68,7 @@ type SystemHandler struct {
 	// unit tests, in which case only the legacy config is consulted.
 	storageBackendRepo interfaces.StorageBackendRepository
 	sandboxConfigSvc   sandboxConfigService
-	imRuntime *im.Service
+	imRuntime          *im.Service
 	// Optional durable Wiki queue inspection/recovery deps injected via SetRuntimeWikiDeps.
 	runtimeDB           *gorm.DB
 	runtimeRedis        *redis.Client
