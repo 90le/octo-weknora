@@ -25,6 +25,17 @@ const (
 	defaultTemp    = float32(0.1)
 )
 
+// vlmMaxTokens returns the completion token budget for a single VLM request,
+// read from VLM_MAX_TOKENS when set and positive, falling back to defaultMaxToks.
+func vlmMaxTokens() int {
+	if v := strings.TrimSpace(os.Getenv("VLM_MAX_TOKENS")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return defaultMaxToks
+}
+
 // vlmHTTPTimeout returns the HTTP client timeout for VLM requests, read from
 // the VLM_HTTP_TIMEOUT_SECONDS env var when set (and positive), falling back to
 // defaultTimeout otherwise. Shared by all OpenAI-compatible VLM backends.
@@ -111,9 +122,12 @@ func (v *RemoteAPIVLM) Predict(ctx context.Context, imgBytesList [][]byte, promp
 
 	ctx, cancel := context.WithTimeout(ctx, vlmHTTPTimeout())
 	defer cancel()
+	maxToks := vlmMaxTokens()
+	thinkingOff := false
 	resp, err := v.chat.Chat(ctx, []chat.Message{{Role: "user", MultiContent: parts}}, &chat.ChatOptions{
 		Temperature: v.temperature,
-		MaxTokens:   defaultMaxToks,
+		MaxTokens:   maxToks,
+		Thinking:    &thinkingOff,
 	})
 	if err != nil {
 		return "", fmt.Errorf("VLM request: %w", err)
@@ -122,7 +136,7 @@ func (v *RemoteAPIVLM) Predict(ctx context.Context, imgBytesList [][]byte, promp
 	if resp.FinishReason == "length" {
 		// Non-empty partial output is still incomplete and must not be indexed
 		// as successful OCR. Returning an error also marks the model trace failed.
-		return "", fmt.Errorf("%w at %d tokens (finish_reason=length)", ErrTruncatedCompletion, defaultMaxToks)
+		return "", fmt.Errorf("%w at %d tokens (finish_reason=length)", ErrTruncatedCompletion, maxToks)
 	}
 	logger.Infof(ctx, "[VLM] response received, len=%d", len(content))
 	return content, nil

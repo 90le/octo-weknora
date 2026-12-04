@@ -6,11 +6,40 @@ import (
 	"errors"
 	"fmt"
 	"mime/multipart"
+	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/datasource/connector/localfolder"
 	"github.com/Tencent/WeKnora/internal/types"
 )
+
+const (
+	defaultPreparedCoreWait       = 10 * time.Minute
+	defaultPreparedFinalizingWait = 30 * time.Minute
+)
+
+func preparedFileWaitDuration(envKey string, fallback time.Duration) time.Duration {
+	if raw := strings.TrimSpace(os.Getenv(envKey)); raw != "" {
+		if mins, err := strconv.Atoi(raw); err == nil && mins > 0 {
+			return time.Duration(mins) * time.Minute
+		}
+	}
+	return fallback
+}
+
+func preparedFileCoreWaitTimeout() time.Duration {
+	return preparedFileWaitDuration("DATASOURCE_PREPARED_CORE_WAIT_MINUTES", defaultPreparedCoreWait)
+}
+
+func preparedFileFinalizingWaitTimeout(core time.Duration) time.Duration {
+	fin := preparedFileWaitDuration("DATASOURCE_PREPARED_FINALIZING_WAIT_MINUTES", defaultPreparedFinalizingWait)
+	if fin < core {
+		return core
+	}
+	return fin
+}
 
 // A prepared repository file is identified by its source and path, not by a
 // KB-wide content hash. Keep this authority in a private context value: file
@@ -130,10 +159,22 @@ func (s *DataSourceService) ingestPreparedFile(ctx context.Context, ds *types.Da
 	}
 	// A timeout leaves the candidate available for the next retry; a failed
 	// parse is cleaned up so it can be retried without deleting the old version.
-	waitCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
+	// Once a document reaches finalizing (parsing and vector indexing already
+	// succeeded, only async enrichment remains), grant a longer grace window so
+	// graph/question/wiki backlogs do not falsely time out healthy documents.
+	coreWait := preparedFileCoreWaitTimeout()
+	finalizingWait := preparedFileFinalizingWaitTimeout(coreWait)
+	startedWait := time.Now()
+	coreDeadline := startedWait.Add(coreWait)
+	finalizingDeadline := startedWait.Add(finalizingWait)
 	for {
-		candidate, err = repo.GetKnowledgeByID(waitCtx, ds.TenantID, candidate.ID)
+		if err := ctx.Err(); err != nil {
+			cause := fmt.Errorf("document indexing is not ready; previous version preserved: %w", err)
+			return old != nil, s.preparedFileFailure(ctx, candidate.ID, cause)
+		}
+		pollCtx, cancelPoll := context.WithDeadline(ctx, finalizingDeadline)
+		candidate, err = repo.GetKnowledgeByID(pollCtx, ds.TenantID, candidate.ID)
+		cancelPoll()
 		if err != nil {
 			return old != nil, err
 		}
@@ -150,11 +191,28 @@ func (s *DataSourceService) ingestPreparedFile(ctx context.Context, ds *types.Da
 		if indexedForSync(candidate) {
 			break
 		}
-		select {
-		case <-waitCtx.Done():
-			cause := fmt.Errorf("document indexing is not ready; previous version preserved: %w", waitCtx.Err())
+		activeDeadline := coreDeadline
+		if candidate.ParseStatus == types.ParseStatusFinalizing {
+			activeDeadline = finalizingDeadline
+		}
+		remaining := time.Until(activeDeadline)
+		if remaining <= 0 {
+			cause := fmt.Errorf(
+				"document indexing is not ready; previous version preserved: %w", context.DeadlineExceeded,
+			)
 			return old != nil, s.preparedFileFailure(ctx, candidate.ID, cause)
-		case <-time.After(2 * time.Second):
+		}
+		sleep := 2 * time.Second
+		if remaining < sleep {
+			sleep = remaining
+		}
+		timer := time.NewTimer(sleep)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			cause := fmt.Errorf("document indexing is not ready; previous version preserved: %w", ctx.Err())
+			return old != nil, s.preparedFileFailure(ctx, candidate.ID, cause)
+		case <-timer.C:
 		}
 	}
 	// The adoption sequence is shared with restart recovery. It is deliberately

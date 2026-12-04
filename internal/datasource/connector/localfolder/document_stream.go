@@ -11,7 +11,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
@@ -19,6 +21,45 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/utils"
 )
+
+const (
+	defaultLocalFolderSyncConcurrency = 1
+	maxLocalFolderSyncConcurrency     = 8
+)
+
+var localChangeRetryDelays = []time.Duration{
+	500 * time.Millisecond,
+	1500 * time.Millisecond,
+}
+
+func localFolderSyncConcurrency() int {
+	raw := strings.TrimSpace(os.Getenv("LOCAL_FOLDER_SYNC_CONCURRENCY"))
+	if raw == "" {
+		return defaultLocalFolderSyncConcurrency
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		return defaultLocalFolderSyncConcurrency
+	}
+	if n > maxLocalFolderSyncConcurrency {
+		return maxLocalFolderSyncConcurrency
+	}
+	return n
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
 
 // FetchStream processes one stable document at a time and checkpoints only
 // successful versions. A failed file remains eligible for a subsequent retry.
@@ -124,8 +165,11 @@ func (c *Connector) streamDocuments(
 	cursor := &types.SyncCursor{ConnectorCursor: map[string]interface{}{"selection": selection, "files": files}}
 	seen := map[string]bool{}
 	complete := true
+	var stateMu sync.Mutex
 	record := func(p, status, reason string, size int64, version string, previous bool) error {
+		stateMu.Lock()
 		synced := files[p]
+		stateMu.Unlock()
 		if status == "indexed" {
 			synced = version
 		}
@@ -151,21 +195,29 @@ func (c *Connector) streamDocuments(
 	pending := 0
 	lastCheckpoint := time.Now()
 	checkpoint := func(force bool) error {
+		stateMu.Lock()
 		if !force {
 			pending++
 			if pending < 20 && time.Since(lastCheckpoint) < 30*time.Second {
+				stateMu.Unlock()
 				return nil
 			}
 		}
-		if err := h.Checkpoint(ctx, cursor); err != nil {
-			return err
+		filesCopy := make(map[string]string, len(files))
+		for k, v := range files {
+			filesCopy[k] = v
 		}
 		pending = 0
 		lastCheckpoint = time.Now()
-		return nil
+		stateMu.Unlock()
+		snap := &types.SyncCursor{ConnectorCursor: map[string]interface{}{"selection": selection, "files": filesCopy}}
+		return h.Checkpoint(ctx, snap)
 	}
 	failed := func(p, code, message string) error {
+		stateMu.Lock()
 		complete = false
+		hasPrev := files[p] != ""
+		stateMu.Unlock()
 		_, _, err := outcomes.EmitWithOutcome(ctx, types.FetchedItem{
 			ExternalID: "local:" + s.RootID + ":" + p, Title: p,
 			Metadata: map[string]string{
@@ -178,7 +230,66 @@ func (c *Connector) streamDocuments(
 		if err != nil || p == "" {
 			return err
 		}
-		return record(p, "failed", code, 0, "", files[p] != "")
+		return record(p, "failed", code, 0, "", hasPrev)
+	}
+	concurrency := localFolderSyncConcurrency()
+	var (
+		ingestWG  sync.WaitGroup
+		ingestSem chan struct{}
+		errMu     sync.Mutex
+		firstErr  error
+	)
+	if concurrency > 1 {
+		ingestSem = make(chan struct{}, concurrency)
+	}
+	setFirstErr := func(err error) {
+		if err == nil {
+			return
+		}
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		errMu.Unlock()
+	}
+	getFirstErr := func() error {
+		errMu.Lock()
+		defer errMu.Unlock()
+		return firstErr
+	}
+	processStaged := func(
+		p string, size int64, version string, tmp *os.File, stageName string, item types.FetchedItem,
+	) error {
+		defer func() {
+			_ = tmp.Close()
+			_ = os.Remove(stageName)
+		}()
+		stateMu.Lock()
+		hasPrev := files[p] != ""
+		stateMu.Unlock()
+		if err := record(p, "processing", "", size, version, hasPrev); err != nil {
+			return err
+		}
+		accepted, reason, emitErr := outcomes.EmitWithOutcome(ctx, item)
+		if emitErr != nil {
+			return emitErr
+		}
+		if accepted {
+			if err := record(p, "indexed", "", size, version, hasPrev); err != nil {
+				return err
+			}
+			stateMu.Lock()
+			files[p] = version
+			stateMu.Unlock()
+			return checkpoint(false)
+		}
+		if reason == "" {
+			reason = "ingest_failed"
+		}
+		stateMu.Lock()
+		complete = false
+		stateMu.Unlock()
+		return record(p, "failed", reason, size, version, hasPrev)
 	}
 	var walk func(*os.Root, string) error
 	walk = func(dir *os.Root, prefix string) error {
@@ -269,96 +380,143 @@ func (c *Connector) streamDocuments(
 				}
 				continue
 			}
-			f, err := dir.Open(entry.Name())
-			if err != nil {
-				if err := failed(p, "local_read", "source document could not be read"); err != nil {
-					return err
-				}
-				continue
+			if err := getFirstErr(); err != nil {
+				return err
 			}
-			actual, statErr := f.Stat()
-			if statErr != nil || !os.SameFile(before, actual) {
-				_ = f.Close()
-				if err := failed(p, "local_changed", "source document changed during scan"); err != nil {
-					return err
-				}
-				continue
-			}
-			digest := sha256.New()
-			n, readErr := io.Copy(digest, io.LimitReader(&contextReader{ctx: ctx, reader: f}, utils.GetMaxFileSize()+1))
-			after, statErr := f.Stat()
-			if readErr != nil || statErr != nil || n != before.Size() || !before.ModTime().Equal(after.ModTime()) {
-				_ = f.Close()
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				if err := failed(p, "local_changed", "source document changed or could not be read"); err != nil {
-					return err
-				}
-				continue
-			}
-			version := hex.EncodeToString(digest.Sum(nil))
-			if !full && files[p] == version {
-				current, err := outcomes.IsCurrent(ctx, "local:"+s.RootID+":"+p, version)
-				if err != nil {
-					_ = f.Close()
-					return err
-				}
-				if current {
-					_ = f.Close()
-					if err := h.Emit(ctx, types.FetchedItem{
-						Title: p, Metadata: map[string]string{"local_unchanged": "true"},
-					}); err != nil {
+			// Retry transient concurrent writes (e.g. external drive-sync tools
+			// updating files in place) briefly before recording local_changed.
+			var (
+				version   string
+				tmp       *os.File
+				stageName string
+				unchanged bool
+				failCode  string
+				failMsg   string
+			)
+			for attempt := 0; attempt <= len(localChangeRetryDelays); attempt++ {
+				if attempt > 0 {
+					if err := sleepWithContext(ctx, localChangeRetryDelays[attempt-1]); err != nil {
 						return err
 					}
-					if err := record(p, "indexed", "", before.Size(), version, true); err != nil {
-						return err
+					reStat, reErr := dir.Lstat(entry.Name())
+					if reErr != nil {
+						failCode, failMsg = "local_changed", "source entry disappeared during scan"
+						break
 					}
+					if reStat.Mode()&os.ModeSymlink != 0 || !reStat.Mode().IsRegular() {
+						failCode = "local_unsafe_file"
+						failMsg = "symbolic links and special files are not read; deletion reconciliation was skipped"
+						break
+					}
+					if reStat.Size() <= 0 || reStat.Size() > utils.GetMaxFileSize() {
+						failCode = "local_size"
+						failMsg = fmt.Sprintf(
+							"source document is empty or exceeds the configured %d MiB limit", utils.GetMaxFileSizeMB(),
+						)
+						break
+					}
+					before = reStat
+				}
+				failCode, failMsg = "", ""
+				f, openErr := dir.Open(entry.Name())
+				if openErr != nil {
+					failCode, failMsg = "local_read", "source document could not be read"
+					break
+				}
+				actual, statErr := f.Stat()
+				if statErr != nil || !os.SameFile(before, actual) {
+					_ = f.Close()
+					failCode, failMsg = "local_changed", "source document changed during scan"
 					continue
 				}
-			}
-			if _, err := f.Seek(0, io.SeekStart); err != nil {
+				digest := sha256.New()
+				n, readErr := io.Copy(
+					digest, io.LimitReader(&contextReader{ctx: ctx, reader: f}, utils.GetMaxFileSize()+1),
+				)
+				after, statErr := f.Stat()
+				if readErr != nil || statErr != nil || n != before.Size() || !before.ModTime().Equal(after.ModTime()) {
+					_ = f.Close()
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					failCode, failMsg = "local_changed", "source document changed or could not be read"
+					continue
+				}
+				version = hex.EncodeToString(digest.Sum(nil))
+				stateMu.Lock()
+				knownVersion := files[p]
+				stateMu.Unlock()
+				if !full && knownVersion == version {
+					current, err := outcomes.IsCurrent(ctx, "local:"+s.RootID+":"+p, version)
+					if err != nil {
+						_ = f.Close()
+						return err
+					}
+					if current {
+						_ = f.Close()
+						unchanged = true
+						break
+					}
+				}
+				if _, err := f.Seek(0, io.SeekStart); err != nil {
+					_ = f.Close()
+					failCode, failMsg = "local_read", "source document could not be reread"
+					break
+				}
+				// The private temporary copy pins the bytes to the hash even if the
+				// source changes while the downstream parser creates its upload.
+				staged, createErr := os.CreateTemp("", "octo-local-document-*")
+				if createErr != nil {
+					_ = f.Close()
+					return errors.New("cannot stage source document")
+				}
+				stagedPath := staged.Name()
+				// On Linux an unlinked open file remains readable through its file
+				// descriptor and is reclaimed automatically if the process crashes.
+				// Platforms that cannot unlink an open file use the later cleanup.
+				_ = os.Remove(stagedPath)
+				stageHash := sha256.New()
+				n, readErr = io.Copy(
+					io.MultiWriter(staged, stageHash),
+					io.LimitReader(&contextReader{ctx: ctx, reader: f}, utils.GetMaxFileSize()+1),
+				)
+				after, statErr = f.Stat()
 				_ = f.Close()
-				if err := failed(p, "local_read", "source document could not be reread"); err != nil {
+				if readErr != nil || statErr != nil || n != before.Size() ||
+					!before.ModTime().Equal(after.ModTime()) ||
+					hex.EncodeToString(stageHash.Sum(nil)) != version {
+					_ = staged.Close()
+					_ = os.Remove(stagedPath)
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					failCode, failMsg = "local_changed", "source document changed during staging"
+					continue
+				}
+				if _, err := staged.Seek(0, io.SeekStart); err != nil {
+					_ = staged.Close()
+					_ = os.Remove(stagedPath)
+					return err
+				}
+				tmp, stageName = staged, stagedPath
+				break
+			}
+			if unchanged {
+				if err := h.Emit(ctx, types.FetchedItem{
+					Title: p, Metadata: map[string]string{"local_unchanged": "true"},
+				}); err != nil {
+					return err
+				}
+				if err := record(p, "indexed", "", before.Size(), version, true); err != nil {
 					return err
 				}
 				continue
 			}
-			// The private temporary copy pins the bytes to the hash even if the
-			// source changes while the downstream parser creates its upload.
-			tmp, err := os.CreateTemp("", "octo-local-document-*")
-			if err != nil {
-				_ = f.Close()
-				return errors.New("cannot stage source document")
-			}
-			stageName := tmp.Name()
-			// On Linux an unlinked open file remains readable through its file
-			// descriptor and is reclaimed automatically if the process crashes.
-			// Platforms that cannot unlink an open file use the later cleanup.
-			_ = os.Remove(stageName)
-			stageHash := sha256.New()
-			n, readErr = io.Copy(
-				io.MultiWriter(tmp, stageHash),
-				io.LimitReader(&contextReader{ctx: ctx, reader: f}, utils.GetMaxFileSize()+1),
-			)
-			after, statErr = f.Stat()
-			_ = f.Close()
-			if readErr != nil || statErr != nil || n != before.Size() || !before.ModTime().Equal(after.ModTime()) ||
-				hex.EncodeToString(stageHash.Sum(nil)) != version {
-				_ = tmp.Close()
-				_ = os.Remove(stageName)
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				if err := failed(p, "local_changed", "source document changed during staging"); err != nil {
+			if failCode != "" {
+				if err := failed(p, failCode, failMsg); err != nil {
 					return err
 				}
 				continue
-			}
-			if _, err := tmp.Seek(0, io.SeekStart); err != nil {
-				_ = tmp.Close()
-				_ = os.Remove(stageName)
-				return err
 			}
 			item := types.FetchedItem{
 				ExternalID: "local:" + s.RootID + ":" + p, FileName: path.Join(s.RootID, p), Title: p,
@@ -370,38 +528,46 @@ func (c *Connector) streamDocuments(
 					"source_path":    p,
 				},
 			}
-			if err := record(p, "processing", "", before.Size(), version, files[p] != ""); err != nil {
+			if concurrency <= 1 {
+				if err := processStaged(p, before.Size(), version, tmp, stageName, item); err != nil {
+					return err
+				}
+				continue
+			}
+			select {
+			case ingestSem <- struct{}{}:
+			case <-ctx.Done():
+				_ = tmp.Close()
+				_ = os.Remove(stageName)
+				return ctx.Err()
+			}
+			if err := getFirstErr(); err != nil {
+				<-ingestSem
 				_ = tmp.Close()
 				_ = os.Remove(stageName)
 				return err
 			}
-			accepted, reason, emitErr := outcomes.EmitWithOutcome(ctx, item)
-			_ = tmp.Close()
-			_ = os.Remove(stageName)
-			if emitErr != nil {
-				return emitErr
-			}
-			if accepted {
-				if err := record(p, "indexed", "", before.Size(), version, files[p] != ""); err != nil {
-					return err
+			filePath, fileSize, fileVersion := p, before.Size(), version
+			stagedFile, stagedName, stagedItem := tmp, stageName, item
+			ingestWG.Add(1)
+			go func() {
+				defer ingestWG.Done()
+				defer func() { <-ingestSem }()
+				if err := processStaged(
+					filePath, fileSize, fileVersion, stagedFile, stagedName, stagedItem,
+				); err != nil {
+					setFirstErr(err)
 				}
-				files[p] = version
-				if err := checkpoint(false); err != nil {
-					return err
-				}
-			} else {
-				if reason == "" {
-					reason = "ingest_failed"
-				}
-				if err := record(p, "failed", reason, before.Size(), version, files[p] != ""); err != nil {
-					return err
-				}
-				complete = false
-			}
+			}()
 		}
 		return nil
 	}
-	if err := walk(root, s.Directory); err != nil {
+	walkErr := walk(root, s.Directory)
+	ingestWG.Wait()
+	if walkErr != nil {
+		return nil, walkErr
+	}
+	if err := getFirstErr(); err != nil {
 		return nil, err
 	}
 	// Never infer deletion from an incomplete or partially failed scan.

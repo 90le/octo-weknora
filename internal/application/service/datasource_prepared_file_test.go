@@ -216,3 +216,20 @@ func TestFinalizePreparedCandidateWithoutPreviousBlocksCanonicalTarget(t *testin
 	require.NoError(t, json.Unmarshal(candidate.Metadata, &after))
 	require.Equal(t, "doc", after["sync_target_external_id"], "blocked candidates remain unpublished")
 }
+
+func TestPreparedFileWaitDurationEnvConfig(t *testing.T) {
+	t.Setenv("DATASOURCE_PREPARED_CORE_WAIT_MINUTES", "")
+	t.Setenv("DATASOURCE_PREPARED_FINALIZING_WAIT_MINUTES", "")
+	core := preparedFileCoreWaitTimeout()
+	require.Equal(t, 10*time.Minute, core)
+	require.Equal(t, 30*time.Minute, preparedFileFinalizingWaitTimeout(core))
+
+	t.Setenv("DATASOURCE_PREPARED_CORE_WAIT_MINUTES", "15")
+	t.Setenv("DATASOURCE_PREPARED_FINALIZING_WAIT_MINUTES", "10")
+	core = preparedFileCoreWaitTimeout()
+	require.Equal(t, 15*time.Minute, core)
+	require.Equal(t, 15*time.Minute, preparedFileFinalizingWaitTimeout(core))
+
+	t.Setenv("DATASOURCE_PREPARED_FINALIZING_WAIT_MINUTES", "45")
+	require.Equal(t, 45*time.Minute, preparedFileFinalizingWaitTimeout(core))
+}

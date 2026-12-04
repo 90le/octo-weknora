@@ -61,3 +61,21 @@ func TestPrivateGORMLoggerDoesNotWriteSQLValuesOrDriverError(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivateGORMLoggerSilencesRecordNotFoundAtDefaultWarnLevel(t *testing.T) {
+	var captured bytes.Buffer
+	logger.SetOutput(&captured)
+	t.Cleanup(logger.ConfigureFromEnv)
+
+	l := NewPrivateGORMLogger()
+	l.Trace(context.Background(), time.Now(), func() (string, int64) { return "SELECT 1", 0 }, gorm.ErrRecordNotFound)
+	if captured.Len() != 0 {
+		t.Fatalf("expected no log for ErrRecordNotFound at Warn level, got: %s", captured.String())
+	}
+
+	l.Trace(context.Background(), time.Now(), func() (string, int64) { return "SELECT 1", 0 }, errors.New("boom"))
+	logs := captured.String()
+	if !strings.Contains(logs, "status=error") || !strings.Contains(logs, "record_not_found=false") {
+		t.Fatalf("expected real DB error to remain logged, got: %s", logs)
+	}
+}
