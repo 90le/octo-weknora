@@ -139,6 +139,23 @@ function failedItems(log: SyncLog): SyncItemError[] {
   return (log.result?.errors || []).slice(0, FAILED_ITEMS_CAP)
 }
 
+const STORAGE_SPACE_SYNC_ERROR_CODES = new Set([
+  'conflict_preserved',
+  'vector_index_failed',
+  'embedding_failed',
+  'document_parse_failed',
+  'indexing_timeout',
+])
+
+const GENERIC_DOCS_FAILED_RE = /^\d+\s+document\(s\)\s+failed\s+to\s+sync$/i
+
+function distinctRunError(log: SyncLog): string {
+  const msg = (log.error_message || '').trim()
+  if (!msg) return ''
+  if (log.items_failed > 0 && GENERIC_DOCS_FAILED_RE.test(msg)) return ''
+  return msg
+}
+
 // Render one failure sample. The backend sends a stable i18n `code` (+ params)
 // so the reason is localised to the viewer's language; `message` is the fallback
 // for old logs / codes this client doesn't know. The document title is kept
@@ -146,7 +163,7 @@ function failedItems(log: SyncLog): SyncItemError[] {
 function formatSyncError(e: SyncItemError): string {
   let reason = ''
   if (e.code) {
-    const key = e.code.startsWith('local_') || e.code === 'conflict_preserved'
+    const key = e.code.startsWith('local_') || STORAGE_SPACE_SYNC_ERROR_CODES.has(e.code)
       ? `storageSpaces.syncErrors.${e.code}` : `datasource.syncError.${e.code}`
     const localised = t(key, (e.params || {}) as Record<string, unknown>)
     reason = localised === key ? (e.message || e.code) : localised
@@ -264,6 +281,14 @@ const groupedLogs = computed(() => {
                 <span v-if="log.items_failed > 0" class="pill failed">{{ log.items_failed }} {{ t('datasource.logMetric.failed') }}</span>
               </div>
 
+              <div
+                v-if="expandedId !== log.id && (log.status === 'failed' || log.status === 'canceled') && distinctRunError(log)"
+                class="tl-error-preview"
+                :title="distinctRunError(log)"
+              >
+                {{ distinctRunError(log) }}
+              </div>
+
               <!-- Expanded -->
               <div v-if="expandedId === log.id" class="tl-detail" @click.stop>
                 <div class="detail-row">
@@ -278,13 +303,14 @@ const groupedLogs = computed(() => {
                   <span class="detail-label">{{ t('datasource.logMetric.total') }}</span>
                   <span>{{ log.items_total }}</span>
                 </div>
-                <!-- Localised failure summary; raw error_message only for a
-                     pure infra failure with no per-document detail. -->
+                <!-- Run-level failure message (e.g. context deadline exceeded,
+                     directory error) shown alongside per-document summary when
+                     distinct from the generic failed-count text. -->
+                <div v-if="distinctRunError(log)" class="tl-error">
+                  {{ distinctRunError(log) }}
+                </div>
                 <div v-if="log.items_failed > 0" class="tl-error">
                   {{ t('datasource.logDetail.docsFailedSummary', { n: log.items_failed }) }}
-                </div>
-                <div v-else-if="log.error_message" class="tl-error">
-                  {{ log.error_message }}
                 </div>
 
                 <!-- Per-item failures: which documents failed and why.
@@ -550,6 +576,16 @@ const groupedLogs = computed(() => {
 
 .detail-label {
   color: var(--td-text-color-placeholder);
+}
+
+.tl-error-preview {
+  margin-top: 6px;
+  font-size: var(--app-text-xs);
+  line-height: 1.4;
+  color: var(--td-error-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tl-error {

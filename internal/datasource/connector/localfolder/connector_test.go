@@ -98,3 +98,20 @@ func TestLocalGitCitationOnlyMatchesCommittedBytes(t *testing.T) {
 	require.Empty(t, u)
 	require.Empty(t, revision)
 }
+
+func TestLocalFolderMissingAndFileDirectoryErrorsAreNotMisreportedAsSymlink(t *testing.T) {
+	ctx, root, cfg, c := localFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "plain.txt"), []byte("hi"), 0o600))
+
+	cfg.Settings["directory"] = "does-not-exist"
+	err := c.Validate(ctx, cfg)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "not found")
+	require.NotContains(t, err.Error(), "symlink")
+
+	cfg.Settings["directory"] = "plain.txt"
+	err = c.Validate(ctx, cfg)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "not a directory")
+	require.NotContains(t, err.Error(), "symlink")
+}
