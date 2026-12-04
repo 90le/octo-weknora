@@ -595,8 +595,31 @@ func (t *DataAnalysisTool) LoadFromExcel(ctx context.Context, filename string, t
 		createTableSQL := buildExcelCreateTableSQL(tableName, filename, sheetNames)
 
 		if _, err := t.db.ExecContext(ctx, createTableSQL); err != nil {
-			logger.Errorf(ctx, "[Tool][DataAnalysis] Failed to create table from Excel (sheets=%v): %v", sheetNames, err)
-			return nil, fmt.Errorf("failed to create table from Excel file (sheets=%v): %w", sheetNames, err)
+			if strings.EqualFold(filepath.Ext(filename), ".xlsx") && isExcelStylesError(err) {
+				logger.Warnf(ctx,
+					"[Tool][DataAnalysis] DuckDB read_xlsx rejected styles.xml for '%s' (sheets=%v): %v; retrying with sanitized copy",
+					filename, sheetNames, err,
+				)
+				cleanPath, cleanErr := sanitizeExcelStylesCopy(ctx, filename, sheetNames)
+				if cleanErr == nil {
+					defer func() { _ = os.Remove(cleanPath) }()
+					fallbackSQL := buildExcelCreateTableSQL(tableName, cleanPath, sheetNames)
+					if _, retryErr := t.db.ExecContext(ctx, fallbackSQL); retryErr == nil {
+						err = nil
+					} else {
+						err = retryErr
+					}
+				} else {
+					logger.Warnf(ctx,
+						"[Tool][DataAnalysis] Failed to build sanitized Excel copy for '%s': %v",
+						filename, cleanErr,
+					)
+				}
+			}
+			if err != nil {
+				logger.Errorf(ctx, "[Tool][DataAnalysis] Failed to create table from Excel (sheets=%v): %v", sheetNames, err)
+				return nil, fmt.Errorf("failed to create table from Excel file (sheets=%v): %w", sheetNames, err)
+			}
 		}
 		t.markTableLoaded(tableName)
 

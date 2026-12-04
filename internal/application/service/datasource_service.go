@@ -1729,7 +1729,12 @@ func (s *DataSourceService) updateSyncRunResult(
 			// configuration. Once queue retries are exhausted, leave the source
 			// active so its next scheduled window can recover. Auth/config/size
 			// failures still require operator action and become Error.
-			if ds.Type == types.ConnectorTypeGitHub && (retryable || result.RetryNotBefore != nil) {
+			// Likewise, a retryable local-folder failure (such as an indexing
+			// timeout during vector-store recovery or a transient directory
+			// change) is a failed run, not a broken configuration; keep it active
+			// so the next scheduled sync recovers automatically.
+			if (ds.Type == types.ConnectorTypeGitHub && (retryable || result.RetryNotBefore != nil)) ||
+				(ds.Type == localfolder.Type && retryable) {
 				ds.Status = types.DataSourceStatusActive
 			} else {
 				ds.Status = types.DataSourceStatusError

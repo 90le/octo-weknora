@@ -14,6 +14,7 @@ export default {
       vector_index_failed: 'ベクトル索引に接続できないか、書き込みに失敗しました。ストアの状態を確認して再試行してください。',
       embedding_failed: '埋め込みの生成に失敗しました。モデル設定やレート制限を確認してください。',
       document_parse_failed: '文書の解析または分割に失敗しました。ファイルと解析サービスを確認してください。',
+      indexing_timeout: '文書の解析またはベクトル索引の完了待ちがタイムアウトしました（旧バージョンを保持）。タスクキューとベクトルストアの状態を確認して再試行してください。',
       conflict_preserved: '競合ポリシーに従い、以前のバージョンを保持しました。',
     },
 
@@ -56,6 +57,7 @@ export default {
       vector_index_failed: 'ベクトル索引に接続できないか、書き込みに失敗しました。ストアの状態を確認して再試行してください。',
       embedding_failed: '埋め込みの生成に失敗しました。モデル設定やレート制限を確認してください。',
       document_parse_failed: '文書の解析または分割に失敗しました。ファイルと解析サービスを確認してください。',
+      indexing_timeout: '文書の解析またはベクトル索引の完了待ちがタイムアウトしました（旧バージョンを保持）。タスクキューとベクトルストアの状態を確認して再試行してください。',
       local_deletion_guard: 'Many indexed files are missing. Deletion was stopped; check the mount and review the missing items.',
       local_unsafe_file: 'Symbolic links and special files are not read; deletion reconciliation was skipped.',
       local_size: 'The file is empty or exceeds the {code} MiB limit.',
