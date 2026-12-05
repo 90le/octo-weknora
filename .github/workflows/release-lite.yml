@@ -437,8 +437,11 @@ jobs:
             WeKnora-Lite-App_* || true
 
   # ── 4. Update Homebrew Formula ──
+  # Upstream only: the formula downloads from Tencent/WeKnora releases, and this
+  # job pushes straight to main.
   update-homebrew:
     needs: release
+    if: github.repository == 'Tencent/WeKnora'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
