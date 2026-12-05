@@ -1,0 +1,29 @@
+name: Octo identity guard
+
+# Runs scripts/check_octo_identity.py. The product name and brand are hardcoded,
+# and so are the fork-specific pieces of upstream files (the CI repository
+# guards, the version line, the module path). A merge or cherry-pick from
+# Tencent/WeKnora can revert them without failing any other check, so this runs
+# on every pull request, whatever paths it touches.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  identity:
+    name: Octo identity guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 scripts/check_octo_identity.py

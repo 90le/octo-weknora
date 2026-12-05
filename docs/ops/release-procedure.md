@@ -16,7 +16,18 @@
    没有输出就是无迁移。有迁移时，先按 [回滚流程](rollback.md) 判断它是“纯新增”还是“结构性”，这决定回滚方式。
 3. **构建候选镜像。** app 与 ui 来自同一个提交，记下 tag 和完整镜像 ID。有迁移或依赖变化时按部署契约做完整构建，不用运行时镜像叠加。
 4. **隔离验证候选。** 在隔离环境启动候选 app（独立的 PostgreSQL 和 Redis，不连生产），确认 `/health` 返回 200、注册接口返回 403、未带凭据的接口返回 401。有迁移时，先在恢复出的隔离库上演练一遍。
-5. **排空。** 确认没有待处理的消息收件（`inbox_active=0`）、运行中的数据源同步为 0、处于 `pending` / `processing` / `finalizing` 的知识为 0。
+5. **排空。** 切换前生产库里不能有做了一半的工作。在生产库上执行下面四条查询：
+
+   ```sql
+   SELECT state, count(*) FROM octo_message_inbox
+   WHERE state IN ('queued', 'processing', 'reply_pending') GROUP BY state;
+   SELECT count(*) FROM sync_logs WHERE status = 'running';
+   SELECT count(*) FROM github_document_sync_runs WHERE status = 'running';
+   SELECT parse_status, count(*) FROM knowledges
+   WHERE parse_status IN ('pending', 'processing', 'finalizing') GROUP BY parse_status;
+   ```
+
+   第一条是已接收、但还没处理完或还没送达的消息，第四条是排队或处理中的文档，这两条不返回行才继续；中间两条是运行中的数据源同步，计数必须是 0。表名和状态值来自代码，`scripts/check_docs.py` 会核对本节与代码是否一致。
 6. **确认回滚方案可用。** 上一版的 app 和 ui 镜像仍在部署机上。
 
 校验点：六项都成立才继续。任何一项未知，先查清再上线。

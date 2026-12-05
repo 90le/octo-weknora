@@ -45,6 +45,7 @@ DOC_GLOBS = [
     "internal/im/octo/*.md",
     "patches/octo/*.md",
     "tests/octo-agent-eval/*.md",
+    ".agents/skills/*/SKILL.md",
 ]
 
 # development.md §7: the root VERSION is the single source of truth.
@@ -176,6 +177,64 @@ FACTS = [
         lambda m: m,
         "docs/ops/runbook.md",
         lambda n: f"当前是 {n}",
+    ),
+    # The drain queries in release-procedure.md name tables and states; keep
+    # them tied to the code that defines those states.
+    Fact(
+        "消息收件表",
+        "migrations/versioned/000124_octo_message_inbox.up.sql",
+        r"CREATE TABLE IF NOT EXISTS (\w+)",
+        lambda m: m,
+        "docs/ops/release-procedure.md",
+        lambda n: f"FROM {n}",
+    ),
+    Fact(
+        "消息收件的未完成状态",
+        "internal/im/octo/inbox.go",
+        r"(\[\]string\{\"queued\", \"processing\", \"reply_pending\"\})",
+        lambda m: ", ".join(f"'{name}'" for name in re.findall(r"\"(\w+)\"", m)),
+        "docs/ops/release-procedure.md",
+        lambda n: f"IN ({n})",
+    ),
+    Fact(
+        "数据源同步的运行中状态",
+        "internal/types/datasource.go",
+        r'SyncLogStatusRunning\s*=\s*"(\w+)"',
+        lambda m: m,
+        "docs/ops/release-procedure.md",
+        lambda n: f"sync_logs WHERE status = '{n}'",
+    ),
+    Fact(
+        "GitHub 文档同步的运行中状态",
+        "internal/types/github_document_sync.go",
+        r'GitHubDocumentRunRunning\s*=\s*"(\w+)"',
+        lambda m: m,
+        "docs/ops/release-procedure.md",
+        lambda n: f"github_document_sync_runs WHERE status = '{n}'",
+    ),
+    Fact(
+        "知识解析状态：排队",
+        "internal/types/knowledge.go",
+        r'ParseStatusPending\s*=\s*"(\w+)"',
+        lambda m: m,
+        "docs/ops/release-procedure.md",
+        lambda n: f"'{n}'",
+    ),
+    Fact(
+        "知识解析状态：处理中",
+        "internal/types/knowledge.go",
+        r'ParseStatusProcessing\s*=\s*"(\w+)"',
+        lambda m: m,
+        "docs/ops/release-procedure.md",
+        lambda n: f"'{n}'",
+    ),
+    Fact(
+        "知识解析状态：收尾中",
+        "internal/types/knowledge.go",
+        r'ParseStatusFinalizing\s*=\s*"(\w+)"',
+        lambda m: m,
+        "docs/ops/release-procedure.md",
+        lambda n: f"'{n}'",
     ),
 ]
 

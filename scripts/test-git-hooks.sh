@@ -64,4 +64,58 @@ for phase in list vet test; do
   diff -u "$fixture/failure-expected.log" "$HOOK_TEST_LOG"
 done
 
+# Octo's repository guards run before every commit: both scripts, in this
+# order, and a failing one blocks the commit. Without a usable Python they are
+# skipped with a message, because CI runs the same scripts.
+mkdir -p "$fixture/scripts" "$fixture/empty-path"
+export HOOK_TEST_PY_LOG="$fixture/python.log"
+cat > "$fixture/bin/python3" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1" != -c ]] || exit 0
+printf '%s\n' "$*" >> "$HOOK_TEST_PY_LOG"
+case "$*" in
+  *check_docs.py) [[ "${HOOK_TEST_FAIL:-}" != docs ]] ;;
+  *check_octo_identity.py) [[ "${HOOK_TEST_FAIL:-}" != identity ]] ;;
+  *) echo "Unexpected python invocation: $*" >&2; exit 1 ;;
+esac
+EOF
+chmod +x "$fixture/bin/python3"
+# A PATH with nothing but a dirname built from bash builtins, to model a
+# machine without Python. common.sh needs dirname to locate the repository.
+BASH_BIN="$(command -v bash)"
+{
+  printf '#!%s\n' "$BASH_BIN"
+  printf '%s\n' 'for arg; do case "$arg" in */*) echo "${arg%%/*}";; *) echo ".";; esac; done'
+} > "$fixture/empty-path/dirname"
+chmod +x "$fixture/empty-path/dirname"
+
+run_repo_checks() {
+  "$BASH_BIN" -c 'source "$1"; run_repo_checks' bash "$fixture/scripts/git-hooks/common.sh"
+}
+
+: > "$HOOK_TEST_PY_LOG"
+run_repo_checks
+printf '%s\n' "$fixture/scripts/check_docs.py" "$fixture/scripts/check_octo_identity.py" > "$fixture/guards-expected.log"
+diff -u "$fixture/guards-expected.log" "$HOOK_TEST_PY_LOG"
+
+for guard in docs identity; do
+  : > "$HOOK_TEST_PY_LOG"
+  if HOOK_TEST_FAIL="$guard" run_repo_checks > "$fixture/failure.log" 2>&1; then
+    echo "pre-commit accepted a failing $guard guard" >&2
+    exit 1
+  fi
+done
+
+# A failing docs guard stops before the identity guard runs.
+: > "$HOOK_TEST_PY_LOG"
+HOOK_TEST_FAIL=docs run_repo_checks > "$fixture/failure.log" 2>&1 || true
+printf '%s\n' "$fixture/scripts/check_docs.py" > "$fixture/guards-expected.log"
+diff -u "$fixture/guards-expected.log" "$HOOK_TEST_PY_LOG"
+
+: > "$HOOK_TEST_PY_LOG"
+PATH="$fixture/empty-path" run_repo_checks > "$fixture/skip.log" 2>&1
+grep -q 'skip docs and identity checks' "$fixture/skip.log"
+test ! -s "$HOOK_TEST_PY_LOG"
+
 echo 'Git hook coverage checks passed'

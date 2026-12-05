@@ -43,6 +43,7 @@
 | 文档 | 内容 |
 |---|---|
 | [开发流程](workflow/development.md) | 分支、提交、本地检查、PR 与 CI、合并、版本号、与上游的关系 |
+| [从上游移植改动](workflow/upstream.md) | 评估一个上游提交、逐个 cherry-pick、按分类解决冲突、跑身份守卫 |
 
 ## 历史
 
@@ -74,4 +75,4 @@
   python3 scripts/check_docs.py
   ```
 
-  CI 在每个 PR 和每次推送到 `main` 时运行同一检查。
+  CI 在每个 PR 和每次推送到 `main` 时运行同一检查。装了仓库的 Git 钩子时，提交前也会运行它。

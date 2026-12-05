@@ -12,6 +12,7 @@
 | 找 Octo 的代码在哪 | 架构里的“代码分布”一节 |
 | 上线、回滚、查生产现状 | [上线流程](docs/ops/release-procedure.md)、[运维手册](docs/ops/runbook.md) |
 | 分支、提交、PR、CI | [开发流程](docs/workflow/development.md) |
+| 从上游搬修复或功能 | [从上游移植改动](docs/workflow/upstream.md) |
 
 ## 代码分布
 
@@ -25,7 +26,9 @@ Octo 专属的包有三个：`internal/im/octo/`（Octo 渠道适配）、`inter
 - 合并一律经 PR 进 `main`，只用 merge commit，不 squash、不 rebase。
 - golangci-lint 只检查相对合并基线新增的行。CI 输出按每类问题 3 条、每个 linter 50 条截断，不要按显示的数量估算总量；修完先在本地复查再推送。
 - 上线按 [上线流程](docs/ops/release-procedure.md) 执行：备份 → 迁移 → 切换 → 回查 → 记录。每次上线和回滚都在 [发布记录](docs/ops/releases.md) 记一条。
-- 改动文档后运行 `python3 scripts/check_docs.py`，通过再提交。
+- 改动文档后运行 `python3 scripts/check_docs.py`，通过再提交。装了仓库的 Git 钩子（`./scripts/install-git-hooks.sh`）时，提交前会自动运行它。
+- 不整包合并上游。移植上游改动按 [从上游移植改动](docs/workflow/upstream.md) 逐个提交做。
+- 产品身份（产品名、标志、界面文案）和 fork 专属的配置写死在代码里，由 `python3 scripts/check_octo_identity.py` 守着。有意改它们时，在同一个提交里更新这份清单。
 
 ## 文档规则
 
@@ -42,6 +45,18 @@ Octo 专属的包有三个：`internal/im/octo/`（Octo 渠道适配）、`inter
 - Skill 描述的是流程，不是授权。沙箱执行、Skills、网络和投递必须遵守各自独立授予的权限；旧的 Markdown 配置不能悄悄放大它们。
 - 移除已有工具之前，先拿出替代覆盖、兼容、迁移和回滚的证据。源码检查、自动化测试、真实端到端验收和部署要分开报告；计划不等于已实现，也不等于已上线。
 - 保持 CLI 对 Agent 和知识库更新操作的确认门禁（见 `cli/cmd/doc`），重构时不要削弱。
+
+## 给开发代理的技能
+
+`.agents/skills/` 里是给在本仓库工作的 AI 代理用的流程技能。它们只指向文档、列出不能跳过的关口，不复制内容：
+
+- `octo-release`：上线。
+- `octo-rollback`：回滚。
+- `octo-upstream-port`：从上游移植改动。
+
+做这三类事之前先加载对应的技能。宿主不支持 `.agents/skills/` 时，按上面“先读什么”的表读同一份文档。
+
+它们和产品运行时的 Skills 不是一回事：`skills/` 和 `internal/im/octo/plugin-skills/` 是知识助手用的，`cli/skills/` 是 `weknora` CLI 装给使用者的，都不管本仓库的开发流程。
 
 ## graphify（本机代码导航）
 

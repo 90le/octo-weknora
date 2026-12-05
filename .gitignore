@@ -10,6 +10,8 @@
 !.dockerignore
 !.gitattributes
 !.env.lite.example
+# 给开发代理的项目级技能，见 AGENTS.md“给开发代理的技能”
+!.agents/
 
 # 敏感文件
 *.pem
