@@ -7,8 +7,11 @@ Five read-only checks, run by CI and before committing doc changes
   links     relative links in the Octo docs resolve, and their anchors exist
   versions  the files that docs/workflow/development.md says must stay in sync
             all carry the same version as the root VERSION
-  secrets   no credential-like strings or private IP literals in the Octo docs
-  facts     numbers the docs quote from code still match the code
+  secrets   no credential-like strings in any tracked Markdown outside test
+            fixtures, and no private IP literals in the Octo docs
+  facts     what the docs quote from the code still matches the code: numbers,
+            environment variable names, the interface labels configuration.md
+            quotes, the CI check names development.md lists, migration files
   layout    tracked files sit where AGENTS.md says they may: nothing from a
             local-only directory, nothing forced in past .gitignore, no new
             top-level entry, and every Markdown file registered
@@ -228,7 +231,7 @@ VERSION_SOURCES = {
 # The repository is public. These are tripwires for the worst cases, not a
 # substitute for review: topology identifiers such as the production host name
 # are allowed only in docs/ops/runbook.md and are not looked for here.
-SECRET_PATTERNS = [
+CREDENTIAL_PATTERNS = [
     ("私钥内容", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
     (
         "已知令牌前缀",
@@ -241,6 +244,10 @@ SECRET_PATTERNS = [
             r"[A-Za-z0-9_./+=-]{12,}"
         ),
     ),
+]
+# Private addresses are only this deployment's business, so upstream material
+# may keep its own examples; the Octo docs may not.
+SECRET_PATTERNS = CREDENTIAL_PATTERNS + [
     (
         "内网 IP",
         re.compile(
@@ -398,7 +405,10 @@ class Findings:
         self.items = []
 
     def add(self, check, path, line, message):
-        location = path.relative_to(ROOT).as_posix() if path else "-"
+        try:
+            location = path.relative_to(ROOT).as_posix() if path else "-"
+        except ValueError:
+            location = str(path)
         self.items.append((check, location, line, message))
 
     def extend_check(self, check):
@@ -407,8 +417,13 @@ class Findings:
 
 def read_text(path: Path):
     # newline="" keeps line breaks intact so line numbers stay stable.
-    with open(path, "r", encoding="utf-8", newline="") as handle:
-        return handle.read()
+    try:
+        with open(path, "r", encoding="utf-8", newline="") as handle:
+            return handle.read()
+    except UnicodeDecodeError as error:
+        # Name the file: a page that is not UTF-8 cannot be checked, and a bare
+        # traceback would not say which one.
+        raise ValueError(f"{path.relative_to(ROOT).as_posix()} 不是 UTF-8 编码（{error}）") from error
 
 
 def doc_files():
@@ -526,12 +541,31 @@ def check_versions(findings):
                 )
 
 
-def check_secrets(files, findings):
+def check_secrets(files, findings, patterns=SECRET_PATTERNS):
     for path in files:
-        for number, line in enumerate(read_text(path).split("\n"), 1):
-            for label, pattern in SECRET_PATTERNS:
+        try:
+            text = read_text(path)
+        except (OSError, ValueError) as error:
+            findings.add("secrets", path, 0, f"无法读取（{error}）")
+            continue
+        for number, line in enumerate(text.split("\n"), 1):
+            for label, pattern in patterns:
                 if pattern.search(line):
                     findings.add("secrets", path, number, f"疑似{label}，请移出已跟踪文档")
+
+
+def other_markdown(tracked, octo_docs):
+    """Tracked Markdown outside the Octo documentation set, minus test fixtures
+    and the frozen docs/history/: scanned for credentials only."""
+    octo = {path.relative_to(ROOT).as_posix() for path in octo_docs}
+    pages = []
+    for name in tracked:
+        if not name.lower().endswith(".md") or name in octo or is_fixture(name):
+            continue
+        if name.startswith("docs/history/") and name not in DOC_FILES:
+            continue
+        pages.append(ROOT / name)
+    return pages
 
 def check_facts(files, findings):
     for fact in FACTS:
@@ -638,6 +672,195 @@ def check_docs_tree(path, index_text, findings):
         findings.add("layout", ROOT / path, 0, "docs/ 里未登记的文件；新增文档先在已有文档里加小节")
 
 
+# configuration.md quotes the labels the pages and the Bot show. A label that
+# is renamed in the frontend leaves the docs pointing at a name nobody can
+# find, and nothing else notices. So every quoted name has to exist verbatim in
+# the sources that produce user-facing text. Example questions, concept words
+# and section references are exempt; see ui_name_findings.
+UI_NAME_PAGES = ("docs/product/configuration.md",)
+UI_NAME_SCAN_ROOTS = ("frontend/src", "internal/im/octo", "internal/octobusiness")
+UI_NAME_SUFFIXES = (".vue", ".ts", ".tsx", ".js", ".json", ".go")
+UI_NAME_CONCEPTS = {"待审核草稿"}  # the page itself says this is not a real state
+UI_NAME_SENTENCE = re.compile(r"[？?。！；，]")
+UI_NAME_QUOTE = re.compile(r"“([^“”]+)”")
+UI_NAME_HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$")
+UI_NAME_TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$")
+
+# An environment variable the docs name in backticks has to exist in the code
+# or the configuration, or a renamed variable quietly stays in the docs. Only
+# a name that fills the whole span counts, so paths and assignments do not.
+ENV_NAME = re.compile(r"`([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)`")
+
+# development.md §4 names the CI checks in bold, as nested list items. A
+# renamed job has to be reflected there, or the next agent waits for a check
+# that does not exist.
+CI_NAMES_DOC = "docs/workflow/development.md"
+CI_NAMES_SECTION = re.compile(r"^## 4\..*?$(.*?)(?=^## |\Z)", re.M | re.S)
+CI_NAMES_BULLET = re.compile(r"^\s+-\s+\*\*(.+?)\*\*")
+CI_NAMES_WORKFLOW_NAME = re.compile(r"^name:\s*(.+?)\s*$", re.M)
+CI_NAMES_JOBS = re.compile(r"^jobs:\s*$(.*?)(?=^\S|\Z)", re.M | re.S)
+CI_NAMES_JOB_ID = re.compile(r"^ {2}([A-Za-z0-9_-]+):", re.M)
+CI_NAMES_JOB_NAME = re.compile(r"^ {4}name:\s*(.+?)\s*$", re.M)
+CI_NAMES_EXPRESSION = re.compile(r"\$\{\{[^}]*\}\}")
+
+
+def _scan_corpus(roots, suffixes):
+    parts = []
+    for root in roots:
+        base = ROOT / root
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in suffixes or "node_modules" in path.parts:
+                continue
+            try:
+                parts.append(read_text(path))
+            except (OSError, ValueError):
+                pass
+    return "\n".join(parts)
+
+
+def ui_name_findings(text, corpus):
+    """(line number, name) for every quoted label in `text` that `corpus` lacks."""
+    headings = set()
+    example_columns = set()
+    for _, line in prose_lines(text):
+        heading = UI_NAME_HEADING.match(line)
+        if heading:
+            headings.add(heading.group(1).strip())
+        if UI_NAME_TABLE_ROW.match(line):
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            example_columns.update(i for i, cell in enumerate(cells) if "自然语言" in cell)
+    missing = []
+    for number, line in prose_lines(text):
+        for match in UI_NAME_QUOTE.finditer(line):
+            if UI_NAME_TABLE_ROW.match(line) and line[: match.start()].count("|") - 1 in example_columns:
+                continue
+            name = match.group(1).strip()
+            if len(name) > 40 or name in UI_NAME_CONCEPTS or UI_NAME_SENTENCE.search(name):
+                continue
+            parts = [part.strip() for part in name.split("→")] if "→" in name else [name]
+            missing.extend((number, part) for part in parts if part and part not in headings and part not in corpus)
+    return missing
+
+
+def check_ui_names(files, findings):
+    pages = [path for path in files if path.relative_to(ROOT).as_posix() in UI_NAME_PAGES]
+    if not pages:
+        return
+    corpus = _scan_corpus(UI_NAME_SCAN_ROOTS, UI_NAME_SUFFIXES)
+    for path in pages:
+        try:
+            text = read_text(path)
+        except (OSError, ValueError) as error:
+            findings.add("facts", path, 0, f"无法读取文档（{error}）")
+            continue
+        for number, name in ui_name_findings(text, corpus):
+            findings.add(
+                "facts",
+                path,
+                number,
+                f"界面名称在页面源码里找不到：“{name}”；界面改名时同步改文档，概念词加进 UI_NAME_CONCEPTS",
+            )
+
+
+def env_names_defined_outside_markdown(names):
+    """The subset of `names` that also occurs as a whole word in a tracked file
+    other than Markdown: code, workflows, Compose files, env examples."""
+    if not names:
+        return set()
+    command = ["git", "-C", str(ROOT), "grep", "-h", "-o", "-w", "-F"]
+    for name in sorted(names):
+        command += ["-e", name]
+    command += ["--", ":!*.md", ":!docs/history"]
+    result = subprocess.run(command, capture_output=True, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
+    if result.returncode not in (0, 1):
+        raise RuntimeError(result.stderr.decode("utf-8", "replace").strip() or "git grep 失败")
+    return {line.strip() for line in result.stdout.decode("utf-8", "replace").splitlines() if line.strip()}
+
+
+def env_names_in(text):
+    """Environment variable names that the prose of `text` sets in backticks."""
+    names = set()
+    for _, line in prose_lines(text):
+        names.update(ENV_NAME.findall(line))
+    return names
+
+
+def check_env_names(files, findings):
+    mentioned = []
+    for path in files:
+        try:
+            for number, line in prose_lines(read_text(path)):
+                mentioned.extend((path, number, name) for name in ENV_NAME.findall(line))
+        except (OSError, ValueError) as error:
+            findings.add("facts", path, 0, f"无法读取文档（{error}）")
+    try:
+        defined = env_names_defined_outside_markdown({name for _, _, name in mentioned})
+    except (OSError, RuntimeError) as error:
+        findings.add("facts", None, 0, f"无法核对环境变量名：{error}")
+        return
+    for path, number, name in mentioned:
+        if name not in defined:
+            findings.add("facts", path, number, f"环境变量 `{name}` 在代码和配置里找不到；改名时同步改文档")
+
+
+def workflow_check_names(texts):
+    """Workflow names, job names and job ids found in the text of workflow files."""
+    known = set()
+    for text in texts:
+        workflow = CI_NAMES_WORKFLOW_NAME.match(text)
+        if workflow:
+            known.add(workflow.group(1).strip("'\""))
+        jobs = CI_NAMES_JOBS.search(text)
+        if jobs:
+            known.update(CI_NAMES_JOB_ID.findall(jobs.group(1)))
+            known.update(name.strip("'\"") for name in CI_NAMES_JOB_NAME.findall(jobs.group(1)))
+    return known
+
+
+def ci_name_findings(doc_text, known):
+    """(line number, name) for bold check names in the CI section of
+    `doc_text` that no workflow in `known` defines. A `${{ matrix.x }}` in a
+    job name matches any single value."""
+    section = CI_NAMES_SECTION.search(doc_text)
+    if not section:
+        return []
+    offset = doc_text[: section.start(1)].count("\n")
+    exact = {name for name in known if not CI_NAMES_EXPRESSION.search(name)}
+    templates = [
+        "(.+)".join(re.escape(part) for part in CI_NAMES_EXPRESSION.split(name))
+        for name in known
+        if CI_NAMES_EXPRESSION.search(name)
+    ]
+    missing = []
+    for number, line in enumerate(section.group(1).split("\n"), 1):
+        bullet = CI_NAMES_BULLET.match(line)
+        if not bullet:
+            continue
+        name = bullet.group(1).strip()
+        if name not in exact and not any(re.fullmatch(template, name) for template in templates):
+            missing.append((offset + number, name))
+    return missing
+
+
+def check_ci_names(findings):
+    path = ROOT / CI_NAMES_DOC
+    try:
+        text = read_text(path)
+    except (OSError, ValueError) as error:
+        findings.add("facts", path, 0, f"无法读取文档（{error}）")
+        return
+    texts = []
+    for workflow in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        try:
+            texts.append(read_text(workflow))
+        except (OSError, ValueError) as error:
+            findings.add("facts", workflow, 0, f"无法读取工作流（{error}）")
+    for number, name in ci_name_findings(text, workflow_check_names(texts)):
+        findings.add("facts", path, number, f"CI 里没有名为“{name}”的检查；检查改名时同步改文档")
+
+
 def main():
     findings = Findings()
     files = doc_files()
@@ -649,15 +872,22 @@ def main():
     check_versions(findings)
     check_secrets(present, findings)
     check_facts(present, findings)
+    check_ui_names(present, findings)
+    check_env_names(present, findings)
+    check_ci_names(findings)
+    tracked = []
     try:
+        tracked = tracked_paths()
         check_layout(
-            tracked_paths(),
+            tracked,
             set(tracked_paths("-i", "-c", "--exclude-per-directory=.gitignore")),
             read_text(ROOT / "docs/README.md"),
             findings,
         )
-    except (OSError, RuntimeError) as error:
+    except (OSError, RuntimeError, ValueError) as error:
         findings.add("layout", None, 0, f"无法检查文件布局：{error}")
+    # An empty `tracked` means the call above failed, which is already a finding.
+    check_secrets(other_markdown(tracked, present), findings, CREDENTIAL_PATTERNS)
 
     for check in ("links", "versions", "secrets", "facts", "layout"):
         items = findings.extend_check(check)

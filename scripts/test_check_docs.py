@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Tests for the layout check in scripts/check_docs.py.
+"""Tests for scripts/check_docs.py.
 
-The layout check is what stops a stray note or a file from .scratch/ from
-being committed, so it gets its own tests: `python3 scripts/test_check_docs.py`.
+The checks are what stop a stray note, a file from .scratch/ or a renamed
+interface label from being committed unnoticed, so they get their own tests:
+`python3 scripts/test_check_docs.py`.
 """
 
 import importlib.util
@@ -86,6 +87,100 @@ class Layout(unittest.TestCase):
         # docs/images/ is for pictures that pages embed, not a place for notes.
         self.assertIn(("docs/images/notes.md", unregistered), layout(tracked + ["docs/images/notes.md"]))
         self.assertEqual(layout(tracked + ["docs/images/new-diagram.png"]), [])
+
+
+class UiNames(unittest.TestCase):
+    """configuration.md quotes the labels the pages show; each must still exist."""
+    CORPUS = "<h4>谁可以私聊</h4>\n{ value: 'creator_only', label: '仅创建者' }\n渠道接入\n\"保存草稿\""
+
+    def missing(self, text):
+        return check_docs.ui_name_findings(text, self.CORPUS)
+
+    def test_labels_that_exist_pass_and_renamed_ones_are_reported(self):
+        self.assertEqual(self.missing("在“谁可以私聊”里选“仅创建者”，卡片上是“保存草稿”。"), [])
+        self.assertEqual(self.missing("勾选“继承主群知识”。"), [(1, "继承主群知识")])
+
+    def test_examples_concepts_and_section_references_are_exempt(self):
+        text = "\n".join(
+            [
+                "## 最短配置顺序",
+                "",
+                "按“最短配置顺序”操作；上传完成不等于“待审核草稿”。",
+                "| 目标 | 入口／自然语言示例 | 结果 |",
+                "|---|---|---|",
+                "| 查知识 | “列出本区待处理问题” | 只操作当前范围 |",
+                "问“根据知识库，如何安装？”再继续。",
+            ]
+        )
+        self.assertEqual(self.missing(text), [])
+
+    def test_menu_paths_are_checked_segment_by_segment(self):
+        self.assertEqual(self.missing("进入“渠道接入 → 不存在的页面”。"), [(1, "不存在的页面")])
+
+    def test_repository_passes(self):
+        findings = check_docs.Findings()
+        check_docs.check_ui_names(check_docs.doc_files(), findings)
+        self.assertEqual(findings.items, [])
+
+
+class EnvNames(unittest.TestCase):
+    def test_only_a_bare_name_in_backticks_counts(self):
+        line = "设置 `AUTO_MIGRATE`；路径是 `graphify-out/GRAPH_REPORT.md`，写法 `SKIP_HOOKS=1` 不算。"
+        self.assertEqual(check_docs.env_names_in(line), {"AUTO_MIGRATE"})
+
+    def test_repository_passes(self):
+        findings = check_docs.Findings()
+        check_docs.check_env_names(check_docs.doc_files(), findings)
+        self.assertEqual(findings.items, [])
+
+
+class CiNames(unittest.TestCase):
+    DOC = "\n".join(
+        [
+            "## 4. PR 与 CI",
+            "",
+            "- 检查项：",
+            "  - **Docs check**：每个 PR",
+            "  - **golangci-lint (.)**：lint",
+            "  - **NoSuch check**：改名了",
+            "- **必需检查失败**：怎么办",
+            "",
+            "## 5. 合并",
+            "  - **Also outside**",
+        ]
+    )
+    WORKFLOWS = [
+        "name: Docs check\njobs:\n  docs:\n    name: Docs check\n",
+        "name: Lint\njobs:\n  golangci:\n    name: golangci-lint (${{ matrix.module }})\n",
+    ]
+
+    def test_workflow_names_jobs_and_matrix_values_match(self):
+        self.assertEqual(check_docs.ci_name_findings(self.DOC, check_docs.workflow_check_names(self.WORKFLOWS)), [(6, "NoSuch check")])
+
+    def test_repository_passes(self):
+        findings = check_docs.Findings()
+        check_docs.check_ci_names(findings)
+        self.assertEqual(findings.items, [])
+
+
+class Secrets(unittest.TestCase):
+    def test_credentials_are_reported_everywhere_and_addresses_only_in_the_octo_docs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            octo_page, upstream_page = Path(directory) / "a.md", Path(directory) / "b.md"
+            for path in (octo_page, upstream_page):
+                path.write_text("- 示例 `http://10.0.0.12:8080`\n- token: abcdefghijklmnop\n", encoding="utf-8")
+            findings = check_docs.Findings()
+            check_docs.check_secrets([octo_page], findings)
+            check_docs.check_secrets([upstream_page], findings, check_docs.CREDENTIAL_PATTERNS)
+            self.assertEqual(sorted((location, line) for _, location, line, _ in findings.items), [(str(octo_page), 1), (str(octo_page), 2), (str(upstream_page), 2)])
+
+    def test_other_markdown_leaves_out_fixtures_and_frozen_history(self):
+        octo_docs = [check_docs.ROOT / "README.md"]
+        tracked = ["README.md", "cli/README.md", "docreader/testdata/test.md", "docs/history/OCTO-PLAN.md", "docs/history/README.md"]
+        self.assertEqual(
+            [path.relative_to(check_docs.ROOT).as_posix() for path in check_docs.other_markdown(tracked, octo_docs)],
+            ["cli/README.md", "docs/history/README.md"],
+        )
 
 
 class TrackedPaths(unittest.TestCase):
