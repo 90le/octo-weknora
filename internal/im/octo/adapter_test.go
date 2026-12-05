@@ -56,9 +56,11 @@ func TestQuotedAttachmentKeepsNativeFileReference(t *testing.T) {
 		{`{"type":2,"url":"https://cdn.deepminer.com.cn/f/p"}`, "image", "attachment.png"},
 		{`{"type":3,"url":"https://cdn.deepminer.com.cn/f/g","name":"../x/g.gif"}`, "image", "g.gif"},
 	} {
-		raw := &wire.Message{ID: "2098355867442221056", Sender: "user", Channel: "group", ChannelType: 2,
+		raw := &wire.Message{
+			ID: "2098355867442221056", Sender: "user", Channel: "group", ChannelType: 2,
 			Payload: json.RawMessage(`{"type":1,"content":"@秒针业问 test","mention":{"uids":["knowledge_bot"]},` +
-				`"reply":{"message_id":"2098355867442221050","from_uid":"user","payload":` + tc.payload + `}}`)}
+				`"reply":{"message_id":"2098355867442221050","from_uid":"user","payload":` + tc.payload + `}}`),
+		}
 		m, err := a.Normalize(raw)
 		if err != nil || m == nil || m.Quote == nil {
 			t.Fatalf("%s: %v %+v", tc.kind, err, m)
@@ -70,9 +72,11 @@ func TestQuotedAttachmentKeepsNativeFileReference(t *testing.T) {
 		}
 	}
 	// A quoted attachment without a URL, and voice, keep an honest non-text type.
-	raw := &wire.Message{ID: "2098355867442221056", Sender: "user", Channel: "group", ChannelType: 2,
+	raw := &wire.Message{
+		ID: "2098355867442221056", Sender: "user", Channel: "group", ChannelType: 2,
 		Payload: json.RawMessage(`{"type":1,"content":"@x t","mention":{"uids":["knowledge_bot"]},` +
-			`"reply":{"message_id":"2098355867442221050","from_uid":"user","payload":{"type":8,"name":"a.md"}}}`)}
+			`"reply":{"message_id":"2098355867442221050","from_uid":"user","payload":{"type":8,"name":"a.md"}}}`),
+	}
 	if m, err := a.Normalize(raw); err != nil || m.Quote.FileKey != "" || m.Quote.NonTextType != "file" {
 		t.Fatalf("quote without URL: %v %+v", err, m.Quote)
 	}
