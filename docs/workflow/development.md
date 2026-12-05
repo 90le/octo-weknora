@@ -52,6 +52,7 @@
 
 - Dependabot 开的安全更新 PR 和普通 PR 一样处理：看清改了什么，等检查，用 merge commit 合并。它按包逐个开 PR，改同一个锁文件的几个 PR 要一个一个合，其余的等它重新对齐主线（评论 `@dependabot rebase`）。
 - CI 不覆盖的目录（`website-docs/`、`scripts/wemm-transformers/`）里，检查通过只说明没碰坏别的东西，不说明那个目录自己还能用。合并前自己判断要不要在本机验证。
+- `website-docs/` 里 vite、esbuild 和 minimatch 的告警只影响开发服务器的本机运行和代码检查工具，不影响构建出来的静态站点。它们被 vitepress 等依赖的版本范围锁住，在这些依赖发布允许修复版本的发行版之前修不了。不要把文档站的开发服务器（`npm run dev`）暴露给不可信网络。
 - `scripts/wemm-transformers/requirements.txt` 的版本与模型卡和验证过的服务环境对应。升级它要在目标环境用真实模型跑一遍 `smoke_test.py`，然后自己开 PR；它的 Dependabot PR 不要直接合。
 - 大版本升级（例如把前端的 mermaid 从 11 升到 12）不由 Dependabot 的 PR 决定：先确认它带来的行为变化有人验证（图表渲染），再合。
 - 文档解析器运行在 Python 3.13 上，基础镜像在 `docker/Dockerfile.docreader`，`docreader/pyproject.toml` 的 `requires-python` 和 `docreader/uv.lock` 与它保持一致。Pillow 这类库的修复版本只支持较新的 Python：`uv lock` 升不上去时先看这一项，而不是停在旧版本。
