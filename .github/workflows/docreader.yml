@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 env:
-  PYTHON_VERSION: "3.10"
+  PYTHON_VERSION: "3.13"
   GO_VERSION: "1.26"
   GOPROXY: https://proxy.golang.org,direct
 
