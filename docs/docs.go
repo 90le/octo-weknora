@@ -9002,6 +9002,7 @@ const docTemplate = `{
                     {
                         "enum": [
                             "failed",
+                            "partial",
                             "pending",
                             "running",
                             "completed",
@@ -32232,13 +32233,34 @@ const docTemplate = `{
                 "last_error": {
                     "type": "string"
                 },
+                "model_calls": {
+                    "type": "integer"
+                },
+                "page_retries": {
+                    "type": "integer"
+                },
+                "pages_done": {
+                    "type": "integer"
+                },
+                "pages_total": {
+                    "type": "integer"
+                },
                 "parse_status": {
                     "type": "string"
+                },
+                "reported_calls": {
+                    "type": "integer"
                 },
                 "title": {
                     "type": "string"
                 },
+                "tokens": {
+                    "type": "integer"
+                },
                 "wiki_status": {
+                    "type": "string"
+                },
+                "wiki_updated_at": {
                     "type": "string"
                 }
             }
