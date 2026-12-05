@@ -1,10 +1,15 @@
 name: Docs check
 
 # Runs scripts/check_docs.py: broken links, version drift, credential-like
-# strings, numbers the docs quote from code, and the file layout (no stray
+# strings, what the docs quote from the code (numbers, environment variable
+# names, interface labels, CI check names), and the file layout (no stray
 # notes, nothing from local-only directories). It is cheap, so it runs on
 # every PR and push to main instead of listing paths: the fact checks read
 # code files, and a path list would have to keep those in sync by hand.
+#
+# The same job runs the two cheapest syntax gates, so they are required
+# wherever the docs check is: `bash -n` over every tracked shell script and
+# hook, and `node --check` plus the link check over the doc-site scripts.
 on:
   pull_request:
   push:
@@ -27,3 +32,9 @@ jobs:
       - uses: actions/checkout@v6
       - run: python3 scripts/test_check_docs.py
       - run: python3 scripts/check_docs.py
+      - name: Shell syntax
+        run: git ls-files -z '*.sh' 'scripts/git-hooks/*' | xargs -0 -r -n 1 bash -n
+      - name: Doc-site scripts and links
+        run: |
+          git ls-files -z 'website-docs/scripts/*.mjs' | xargs -0 -r -n 1 node --check
+          node website-docs/scripts/check-links.mjs
