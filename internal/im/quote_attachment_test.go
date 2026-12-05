@@ -44,7 +44,7 @@ func TestPrepareIMAttachmentsReadsQuotedFile(t *testing.T) {
 		t.Fatal("quote state must be set on a copy, not on the shared value")
 	}
 	got := formatQuotedContext(msg.Quote)
-	if !strings.Contains(got, "CRM.md") || strings.Contains(got, "无法") {
+	if !strings.Contains(got, "CRM.md") || !strings.Contains(got, "已作为本轮附件提供") {
 		t.Fatalf("quote instruction = %q", got)
 	}
 }
@@ -66,7 +66,9 @@ func TestPrepareIMAttachmentsQuotedFileFailureDoesNotAbortTurn(t *testing.T) {
 func TestPrepareIMAttachmentsQuotedFileOverLimit(t *testing.T) {
 	msg := quotedFileMessage()
 	msg.Quote.FileSize = int64(maxIMAttachmentBytes) + 1
-	adapter := &attachmentTestAdapter{lifecycleTestAdapter: &lifecycleTestAdapter{}, content: []byte("x"), fileName: "a.md"}
+	adapter := &attachmentTestAdapter{
+		lifecycleTestAdapter: &lifecycleTestAdapter{}, content: []byte("x"), fileName: "a.md",
+	}
 	attachments, _, _, err := (&Service{}).prepareIMAttachments(context.Background(), msg, adapter)
 	if err != nil || len(attachments) != 0 || msg.Quote.AttachmentError == "" {
 		t.Fatalf("oversize quote: %d %v %q", len(attachments), err, msg.Quote.AttachmentError)

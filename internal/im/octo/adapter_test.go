@@ -64,7 +64,8 @@ func TestQuotedAttachmentKeepsNativeFileReference(t *testing.T) {
 			t.Fatalf("%s: %v %+v", tc.kind, err, m)
 		}
 		q := m.Quote
-		if q.NonTextType != tc.kind || q.FileName != tc.name || !strings.HasPrefix(q.FileKey, "https://cdn.deepminer.com.cn/") {
+		trusted := strings.HasPrefix(q.FileKey, "https://cdn.deepminer.com.cn/")
+		if q.NonTextType != tc.kind || q.FileName != tc.name || !trusted {
 			t.Fatalf("quote attachment lost: %+v", q)
 		}
 	}

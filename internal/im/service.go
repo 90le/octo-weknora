@@ -418,7 +418,8 @@ func formatQuotedContext(quote *QuotedMessage) string {
 			case quote.AttachmentReady:
 				return "用户引用了一条" + label + "消息「" + name + "」，其内容已作为本轮附件提供，请结合附件内容回答，不要说无法查看。"
 			case quote.AttachmentError != "":
-				return "用户引用了一条" + label + "消息「" + name + "」，但读取失败（" + quote.AttachmentError + "）。请如实告知用户未能读取该" + label + "，建议用户重新发送或改用文字描述。不要猜测该消息的内容。"
+				return "用户引用了一条" + label + "消息「" + name + "」，但读取失败（" + quote.AttachmentError +
+					"）。请如实告知用户未能读取该" + label + "，建议用户重新发送或改用文字描述。不要猜测该消息的内容。"
 			}
 		}
 		return "用户引用了一条" + label + "消息，但你无法查看该内容。请直接告知用户你目前无法处理" + label + "消息，建议用户用文字描述问题。不要猜测该消息的内容。"
@@ -701,7 +702,9 @@ func (s *Service) prepareIMQuotedAttachment(
 	return attachment, urls, true
 }
 
-func (s *Service) prepareIMOwnAttachments(ctx context.Context, msg *IncomingMessage, adapter Adapter) (types.MessageAttachments, []string, *imDownloadedAttachment, error) {
+func (s *Service) prepareIMOwnAttachments(
+	ctx context.Context, msg *IncomingMessage, adapter Adapter,
+) (types.MessageAttachments, []string, *imDownloadedAttachment, error) {
 	var items []*IncomingMessage
 	standalone := msg.MessageType == MessageTypeFile || msg.MessageType == MessageTypeImage
 	if standalone {
