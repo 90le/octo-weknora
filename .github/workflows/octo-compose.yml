@@ -64,7 +64,8 @@ jobs:
       - name: Read back the schema version
         run: |
           set -a; . deploy/octo/compose.env.example; set +a
-          expected="$(ls migrations/versioned/*.up.sql | tail -n 1 | sed -E 's#.*/([0-9]+)_.*#\1#')"
+          # The table stores an integer, without the leading zeros of the file name.
+          expected="$(ls migrations/versioned/*.up.sql | tail -n 1 | sed -E 's#.*/0*([0-9]+)_.*#\1#')"
           actual="$($COMPOSE exec -T postgres psql -U "$DB_USER" -d "$DB_NAME" -Atc 'SELECT version, dirty FROM schema_migrations')"
           echo "schema_migrations: $actual (expected $expected|f)"
           test "$actual" = "$expected|f"
