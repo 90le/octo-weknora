@@ -15,15 +15,30 @@ const maxRichTextImages = 4
 
 var _ im.InlineImageProvider = (*Adapter)(nil)
 
-// InlineImages preserves the text question and returns only the images from
-// its authenticated rich-text payload. DownloadFile applies the same trusted
-// CDN, redirect and byte limits as for standalone image messages.
-func (a *Adapter) InlineImages(msg *im.IncomingMessage) ([]*im.IncomingMessage, error) {
-	if msg == nil || msg.Platform != Platform || msg.MessageType != im.MessageTypeText {
-		return nil, nil
+type richTextImage struct {
+	url  string
+	name string
+	size int64
+}
+
+func resolveOctoCDNURL(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
 	}
-	var payload wire.Payload
-	if json.Unmarshal([]byte(msg.Extra["octo_original_payload"]), &payload) != nil || payload.Type != 14 {
+	resource, err := url.Parse(trimmed)
+	if err != nil {
+		return "", err
+	}
+	if !resource.IsAbs() && resource.Host == "" {
+		base, _ := url.Parse("https://cdn.deepminer.com.cn/")
+		return base.ResolveReference(resource).String(), nil
+	}
+	return trimmed, nil
+}
+
+func parseRichTextImages(payload wire.Payload) ([]richTextImage, error) {
+	if payload.Type != 14 {
 		return nil, nil
 	}
 	var blocks []json.RawMessage
@@ -35,7 +50,7 @@ func (a *Adapter) InlineImages(msg *im.IncomingMessage) ([]*im.IncomingMessage, 
 		}
 		return nil, errors.New("invalid Octo rich text")
 	}
-	var images []*im.IncomingMessage
+	var images []richTextImage
 	for _, raw := range blocks {
 		var kind struct {
 			Type string `json:"type"`
@@ -54,21 +69,39 @@ func (a *Adapter) InlineImages(msg *im.IncomingMessage) ([]*im.IncomingMessage, 
 		if len(images) >= maxRichTextImages {
 			return nil, errors.New("too many Octo rich-text images")
 		}
-		resource, err := url.Parse(image.URL)
+		resolved, err := resolveOctoCDNURL(image.URL)
 		if err != nil {
 			return nil, errors.New("invalid Octo rich-text image URL")
 		}
-		if !resource.IsAbs() && resource.Host == "" {
-			base, _ := url.Parse("https://cdn.deepminer.com.cn/")
-			image.URL = base.ResolveReference(resource).String()
+		name := path.Base(strings.ReplaceAll(image.Name, "\\", "/"))
+		if image.Name == "" || name == "." || name == "/" {
+			name = "image.png"
 		}
+		images = append(images, richTextImage{url: resolved, name: name, size: image.Size})
+	}
+	return images, nil
+}
+
+// InlineImages preserves the text question and returns only the images from
+// its authenticated rich-text payload. DownloadFile applies the same trusted
+// CDN, redirect and byte limits as for standalone image messages.
+func (a *Adapter) InlineImages(msg *im.IncomingMessage) ([]*im.IncomingMessage, error) {
+	if msg == nil || msg.Platform != Platform || msg.MessageType != im.MessageTypeText {
+		return nil, nil
+	}
+	var payload wire.Payload
+	if json.Unmarshal([]byte(msg.Extra["octo_original_payload"]), &payload) != nil || payload.Type != 14 {
+		return nil, nil
+	}
+	parsed, err := parseRichTextImages(payload)
+	if err != nil {
+		return nil, err
+	}
+	images := make([]*im.IncomingMessage, 0, len(parsed))
+	for _, item := range parsed {
 		file := *msg
 		file.MessageType = im.MessageTypeImage
-		file.FileKey, file.FileSize = image.URL, image.Size
-		file.FileName = path.Base(strings.ReplaceAll(image.Name, "\\", "/"))
-		if image.Name == "" || file.FileName == "." {
-			file.FileName = "image.png"
-		}
+		file.FileKey, file.FileName, file.FileSize = item.url, item.name, item.size
 		images = append(images, &file)
 	}
 	return images, nil

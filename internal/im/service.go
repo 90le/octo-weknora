@@ -398,6 +398,25 @@ var nonTextTypeLabel = map[string]string{
 	"voice": "语音",
 }
 
+func formatQuotedAttachmentNote(quote *QuotedMessage) string {
+	label := nonTextTypeLabel[quote.NonTextType]
+	if label == "" {
+		label = "该类型的"
+	}
+	if name := strings.TrimSpace(quote.FileName); quote.FileKey != "" && name != "" {
+		name = strings.NewReplacer("「", "", "」", "", "\r", " ", "\n", " ").Replace(name)
+		switch {
+		case quote.AttachmentReady:
+			return "用户引用了一条" + label + "消息「" + name + "」，其内容已作为本轮附件提供，请结合附件内容回答，不要说无法查看。"
+		case quote.AttachmentError != "":
+			return "用户引用了一条" + label + "消息「" + name + "」，但读取失败（" + quote.AttachmentError +
+				"）。请如实告知用户未能读取该" + label + "，建议用户重新发送或改用文字描述。不要猜测该消息的内容。"
+		}
+	}
+	return "用户引用了一条" + label + "消息，但你无法查看该内容。请直接告知用户你目前无法处理" + label +
+		"消息，建议用户用文字描述问题。不要猜测该消息的内容。"
+}
+
 // formatQuotedContext formats a QuotedMessage into a labeled string for LLM context.
 // Returns empty string if quote is nil.
 // For non-text quotes, generates an instruction telling the LLM to acknowledge
@@ -406,15 +425,10 @@ func formatQuotedContext(quote *QuotedMessage) string {
 	if quote == nil {
 		return ""
 	}
-	// Non-text quote: generate instruction, not content placeholder.
-	if quote.NonTextType != "" {
-		label := nonTextTypeLabel[quote.NonTextType]
-		if label == "" {
-			label = "该类型的"
-		}
-		return "用户引用了一条" + label + "消息，但你无法查看该内容。请直接告知用户你目前无法处理" + label + "消息，建议用户用文字描述问题。不要猜测该消息的内容。"
-	}
 	if quote.Content == "" {
+		if quote.NonTextType != "" {
+			return formatQuotedAttachmentNote(quote)
+		}
 		return ""
 	}
 	content := quote.Content
@@ -428,7 +442,11 @@ func formatQuotedContext(quote *QuotedMessage) string {
 	if quote.IsBotMessage {
 		label = "以下是用户引用的你（机器人）之前的回复，仅作为上下文参考："
 	}
-	return label + "\n<quoted_message>\n" + content + "\n</quoted_message>"
+	out := label + "\n<quoted_message>\n" + content + "\n</quoted_message>"
+	if quote.FileKey != "" && (quote.AttachmentReady || quote.AttachmentError != "") {
+		out += "\n" + formatQuotedAttachmentNote(quote)
+	}
+	return out
 }
 
 // withIMIdentity injects a synthetic caller identity into the context for IM
@@ -628,6 +646,81 @@ type imDownloadedAttachment struct {
 // (and, for images, a bounded data URI) to the QA pipeline. This is separate
 // from the optional background knowledge-base save.
 func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage, adapter Adapter) (types.MessageAttachments, []string, *imDownloadedAttachment, error) {
+	attachments, images, downloaded, err := s.prepareIMOwnAttachments(ctx, msg, adapter)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// A quoted attachment is context, not the question: it is read only inside
+	// this admitted turn, shares the same total budget, never replaces a failed
+	// turn, and is never saved to a knowledge base.
+	used := int64(0)
+	for _, attachment := range attachments {
+		used += attachment.FileSize
+	}
+	if quoted, urls, ok := s.prepareIMQuotedAttachment(ctx, msg, adapter, int64(maxIMAttachmentBytes)-used); ok {
+		attachments = append(attachments, quoted)
+		images = append(images, urls...)
+	}
+	return attachments, images, downloaded, nil
+}
+
+// quotedAttachmentMessage returns the quoted file as a downloadable message.
+func quotedAttachmentMessage(msg *IncomingMessage) *IncomingMessage {
+	if msg == nil || msg.Quote == nil || strings.TrimSpace(msg.Quote.FileKey) == "" {
+		return nil
+	}
+	kind := MessageTypeFile
+	if msg.Quote.NonTextType == "image" {
+		kind = MessageTypeImage
+	}
+	return &IncomingMessage{
+		Platform: msg.Platform, MessageType: kind, FileKey: msg.Quote.FileKey,
+		FileName: msg.Quote.FileName, FileSize: msg.Quote.FileSize,
+	}
+}
+
+func (s *Service) prepareIMQuotedAttachment(
+	ctx context.Context, msg *IncomingMessage, adapter Adapter, remaining int64,
+) (types.MessageAttachment, []string, bool) {
+	item := quotedAttachmentMessage(msg)
+	if item == nil {
+		return types.MessageAttachment{}, nil, false
+	}
+	// Do not mutate the shared quote value: persisted input and retries keep the original.
+	quote := *msg.Quote
+	msg.Quote = &quote
+	downloader, ok := adapter.(FileDownloader)
+	if !ok {
+		quote.AttachmentError = "当前渠道不支持读取引用附件"
+		return types.MessageAttachment{}, nil, false
+	}
+	if item.FileSize < 0 {
+		quote.AttachmentError = "文件大小无效"
+		return types.MessageAttachment{}, nil, false
+	}
+	if item.FileSize > remaining || remaining <= 0 {
+		quote.AttachmentError = "文件超过大小限制"
+		return types.MessageAttachment{}, nil, false
+	}
+	attachmentCtx, cancel := context.WithTimeout(ctx, imAttachmentReadTimeout)
+	defer cancel()
+	attachment, urls, _, err := s.prepareIMAttachment(attachmentCtx, item, downloader, remaining)
+	if err != nil {
+		logger.Warnf(ctx, "[IM] quoted attachment unavailable: %v", err)
+		quote.AttachmentError = "下载或解析失败"
+		return types.MessageAttachment{}, nil, false
+	}
+	if strings.TrimSpace(attachment.Content) == "" && len(urls) == 0 {
+		quote.AttachmentError = "格式暂不支持或未能提取内容"
+		return types.MessageAttachment{}, nil, false
+	}
+	quote.AttachmentReady = true
+	return attachment, urls, true
+}
+
+func (s *Service) prepareIMOwnAttachments(
+	ctx context.Context, msg *IncomingMessage, adapter Adapter,
+) (types.MessageAttachments, []string, *imDownloadedAttachment, error) {
 	var items []*IncomingMessage
 	standalone := msg.MessageType == MessageTypeFile || msg.MessageType == MessageTypeImage
 	if standalone {
@@ -2060,7 +2153,8 @@ func emptyIncomingMessageReply(msg *IncomingMessage) (string, bool) {
 	// of HandleMessage must not reject attachments.
 	hasAttachment := msg.MessageType == MessageTypeFile ||
 		msg.MessageType == MessageTypeImage ||
-		strings.TrimSpace(msg.FileKey) != ""
+		strings.TrimSpace(msg.FileKey) != "" ||
+		(msg.Quote != nil && strings.TrimSpace(msg.Quote.FileKey) != "")
 	if hasAttachment {
 		return "", false
 	}
@@ -3920,6 +4014,16 @@ func fileMessageQAContent(msg *IncomingMessage) string {
 		return msg.Content
 	}
 	return fileOnlyQAContent(msg.FileName)
+}
+
+// quotedFileOnlyQAContent is the question used when a user only mentions the
+// Bot while quoting a file, so the quoted attachment still gets a reply.
+func quotedFileOnlyQAContent(name string) string {
+	fileName := strings.TrimSpace(name)
+	if fileName == "" {
+		fileName = "未命名文件"
+	}
+	return fmt.Sprintf("请查看我引用的文件「%s」，概括其主要内容，并告知我接下来可以如何协助。", fileName)
 }
 
 func fileOnlyQAContent(name string) string {
