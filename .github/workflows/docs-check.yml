@@ -1,7 +1,8 @@
 name: Docs check
 
 # Runs scripts/check_docs.py: broken links, version drift, credential-like
-# strings, and numbers the docs quote from code. It is cheap, so it runs on
+# strings, numbers the docs quote from code, and the file layout (no stray
+# notes, nothing from local-only directories). It is cheap, so it runs on
 # every PR and push to main instead of listing paths: the fact checks read
 # code files, and a path list would have to keep those in sync by hand.
 on:
@@ -24,4 +25,5 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+      - run: python3 scripts/test_check_docs.py
       - run: python3 scripts/check_docs.py

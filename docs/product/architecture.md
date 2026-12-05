@@ -1,6 +1,6 @@
 # Octo 原生知识助理架构
 
-本文说明 Octo 的现状架构：业务链路、代码分布、改动导航、数据与边界。后面“目标演进”两节是设计契约，描述期望的形态，不等于每一项都已上线；哪些已部署、哪些还没验收，以 [验收台账](../ops/acceptance.md) 为准。页面操作见 [配置指南](configuration.md)。
+本文说明 Octo 的现状架构：业务链路、代码分布、改动导航、数据与边界。“目标演进”两节是设计契约，不等于每一项都已上线，交付情况看 [验收台账](../ops/acceptance.md)。页面操作见 [配置指南](configuration.md)。
 
 ## 一条业务链路
 
@@ -10,7 +10,7 @@ Octo 原生消息 → WeKnora IM 适配器 → 身份／区域授权 → WeKnora
 
 ## 代码分布
 
-Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.com/Tencent/WeKnora`。判断一段代码属于谁，看它在基线 v0.8.3 的树里是否存在。Octo 的改动集中在下面这些位置（截至 2026-12-05）：
+Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.com/Tencent/WeKnora`。判断一段代码属于谁，看它在基线 v0.8.3 的树里是否存在。Octo 的改动集中在下面这些位置：
 
 | 位置 | 内容 | 与上游的关系 |
 |---|---|---|
@@ -27,7 +27,7 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | `tests/octo-agent-eval/` | Agent 问答评测的用例与评分脚本 | Octo 新增 |
 | `patches/octo/` | 草稿可见性的补丁与测试 | Octo 新增 |
 
-新增迁移接着当前最大号往下编（2026-12-05 时 PostgreSQL 为 141、SQLite 为 59），惯例是两组成对添加。与上游新版本的关系见 [开发流程](../workflow/development.md)。
+新增迁移接着当前最大号往下编，PostgreSQL 与 SQLite 成对添加。与上游新版本的关系见 [开发流程](../workflow/development.md)。
 
 ## 几条重要链路
 

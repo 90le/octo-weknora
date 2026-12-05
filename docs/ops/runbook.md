@@ -31,7 +31,7 @@
 - 归档根目录：`/srv/octo-ops-final-staging/`、`/srv/octo-isolated-20261027/`、`/srv/octo-tech-blue-03cfa76b3/`、`/srv/octo-yewen-7140075b2/`。
 - 向量库恢复快照：`recovery/milvus-20261120T082254Z/etcd.db`（Milvus + etcd）。
 
-更早的备份目录记录在私有资料里。历史记录里提到的开发机异机副本已不存在，恢复点以服务器上的目录为准，使用前先核验它们是否还在。
+更早的备份目录记录在私有资料里。恢复点以服务器上的目录为准，使用前先核验它们是否还在。
 
 ## 回查
 

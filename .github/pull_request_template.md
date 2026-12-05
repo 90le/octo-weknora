@@ -26,7 +26,7 @@
 - [ ] 改动涉及的包或组件的测试通过；本机跑不了的写明原因，以 CI 为准
 - [ ] Go 改动的 lint 与 CI 一致：`golangci-lint run --new-from-merge-base=<base> ./...`，只看新增的行
 - [ ] 新增或更新了覆盖本次改动的测试
-- [ ] 文档已同步：需求 `docs/product/requirements.md`，架构 `docs/product/architecture.md`，运维 `docs/ops/`；新增或移动文档时更新 `docs/README.md`
+- [ ] 文档已按 `AGENTS.md`“文件与文档”里的表同步；没有新增说明文件，临时内容只在 `.scratch/`
 - [ ] 改动了文档、`VERSION` 或文档里引用的代码常量：`python3 scripts/check_docs.py` 通过
 - [ ] 包含数据库迁移：PostgreSQL 与 SQLite 成对添加，编号接续当前最大号，说明里写出回滚方式
 - [ ] 没有把凭据、内网地址、访问方式或新的生产拓扑标识写进已跟踪文档

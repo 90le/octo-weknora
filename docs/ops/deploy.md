@@ -26,7 +26,7 @@ For a reused runtime image, compile the Go binary with the same module path that
 
 Update app and frontend image references in the existing deployment. Preserve existing volume mounts, network, secrets, embedding adapter, PostgreSQL and document parser settings unless a reviewed compatibility change requires otherwise. Do not use `docker compose down -v`.
 
-The retired standalone console stays retired. The public Octo knowledge Bot is received by native WeKnora IM only. Other Bot/runtime services are separate and unchanged. The knowledge service does not read their configuration, credentials or workspaces.
+There is no separate management console. The public Octo knowledge Bot is received by native WeKnora IM only. Other Bot/runtime services are separate and unchanged. The knowledge service does not read their configuration, credentials or workspaces.
 
 ## Persistent storage boundary
 
@@ -42,49 +42,16 @@ When the existing data filesystem lacks the required OverlayFS features and no n
 
 ## Required checks before switching
 
-### Fork 0.8.0 to upstream 0.8.3 migration collision
+### Database rules around a migration
 
-> Kept for reference. This applies to a database still on the fork's pre-v0.8.3 numbering (a legacy `107|false` record). Production has since applied migrations 119–141 and is past this state; do not replay the sequence below on it.
-
-The fork's PostgreSQL migrations 96–107 were renumbered to 119–130 because
-upstream 0.8.3 uses the original numbers for different changes. A legacy
-`107|false` record therefore does not mean that upstream migrations 96–107
-ran. Never run the candidate migration directly against such a database, and
-never force a version based on the number alone.
-
-Before a planned migration, identify the target by its schema and migration
-history, make a consistent recovery point, and rehearse the reviewed
-legacy-107 → shared-95 → 130 sequence on a restored isolated copy. Refuse
-dirty, unexpected or ambiguous schema states. Verify the final version,
-upstream and Octo objects, record counts, extension versions, and the validity
-of concurrently built indexes before starting the candidate application.
-If pre-existing deletion states must be retained, set
-`OCTO_PRESERVE_DELETING_KNOWLEDGE=true` for the candidate and production app.
-This prevents startup and housekeeping from rewriting those states; it does
-not prevent queued delete tasks from running. Independently verify the task
-backend and drain or safely stop deletion workers before enabling the app.
-Keep `DISABLE_REGISTRATION=true` when registration must remain closed. This
-deployment setting takes precedence over the database registration mode for
-both public and invitation-based account registration.
-Allow for locks and backfills during the maintenance window. Do not enable
-automatic dirty recovery without examining the partially applied migration.
-The application's migration guard is not invoked by the standalone `migrate`
-CLI or when `AUTO_MIGRATE=false`; those paths require the same preflight and
-post-migration checks before the application is started.
-
-The renumbered Octo up migrations may encounter objects that existed before
-the upgrade. Their down migrations can drop those objects and data, so they
-are not a safe general-purpose rollback to the fork's prior schema. Restore a
-verified consistent recovery point when database rollback is required; a
-previous application image on an upgraded schema is only an option for the
-specific paths tested. In particular, verify message-artifact access and
-account for writes made since the recovery point.
-
-The embedding adapter is a separately deployed dependency. Configure its
-upstream endpoint privately and verify real embeddings, retrieval and rollback
-compatibility in the candidate environment. When Neo4j is enabled, verify
-that its installed APOC version provides the procedures used by graph writes,
-reprocessing and deletion; an HTTP health response is insufficient.
+- The application's migration guard is not invoked by the standalone `migrate` CLI or when `AUTO_MIGRATE=false`. Those paths need the same preflight and post-migration checks before the application is started.
+- Identify the target database by its schema and migration history, never by a migration number alone. Refuse dirty, unexpected or ambiguous schema states, and do not enable automatic dirty recovery without examining the partially applied migration.
+- Make a consistent recovery point first and rehearse the migration on a restored isolated copy. Check objects, counts, extensions, indexes (including concurrently built ones), documents, vectors, the graph and the real business paths, and allow for locks and backfills during the maintenance window.
+- Octo's down migrations can drop objects and data that existed before the upgrade, so they are not a general-purpose rollback. Restore a verified consistent recovery point instead. A previous application image on an upgraded schema is an option only for the paths actually tested: verify message-artifact access and account for writes made since the recovery point.
+- `OCTO_PRESERVE_DELETING_KNOWLEDGE=true` keeps startup and housekeeping from rewriting existing deletion states. It does not stop queued delete tasks: verify the task backend and drain or stop deletion workers before enabling the app.
+- `DISABLE_REGISTRATION=true` overrides the database registration mode for both public and invitation-based registration. Keep it set when registration must stay closed.
+- The embedding adapter is a separately deployed dependency. Configure its upstream endpoint privately and verify real embeddings, retrieval and rollback compatibility in the candidate environment.
+- When Neo4j is enabled, verify that its APOC version provides the procedures used by graph writes, reprocessing and deletion; an HTTP health response is insufficient.
 
 1. Focused draft visibility tests plus upstream required checks complete successfully.
 2. Compare deployed commit and release commit, including migrations and configuration defaults. Review existing local patches. Drain running source sync and parsing jobs, and check `pending/processing/finalizing` knowledge before replacing the app.
@@ -144,24 +111,6 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 `--network=host` applies only to build networking. Use it only where permitted; it does not publish application ports. On networks where upstream downloads are fast, the original Dockerfile remains available. `VERSION_ARG` 取自根目录的 `VERSION`。
 
 Record both the application source commit and generated recipe SHA-256. A source commit alone does not capture network/build overrides or floating upstream tool versions. The generator fails if its expected Rust environment anchor changes, requiring review.
-
-## 历史构建记录
-
-下面两次是早期的构建记录，保留作依据。其中的镜像、版本和“当前”都指当时。
-
-### 2026-09-14
-
-2026-09-14: app and frontend built from `3b1c23053eebb3dbeb118607a44e54da6013bf69` were deployed. The generated app recipe hash was `eb94e61da84d634d616d4767a62b06270a530fb63ecdbdde868438f52edcdd42`.
-
-Verified: CI, restored-database migrations 91–95, isolated startup and authenticated KB access, running image identities, unchanged three-KB inventory, and one live hybrid search after switching. The search returned HTTP 200 with results in 1.09 seconds; this is one functional check, not a capacity benchmark.
-
-Not claimed: post-release end-to-end Octo conversation acceptance, a new document parsing regression, or completion of the future Octo management module.
-
-### 2026-09-22 发布构建记录
-
-当时线上功能版本为 `c3c1f0c`；镜像和验收状态见 [进度日志](../history/OCTO-STATUS.md)。该次完整 Docker 构建遇到外部 BrowserSkill、DuckDB 和 PyPI 下载阻塞，最终采用受限的覆盖式构建：以此前已验证的应用运行层为基础，放入当前提交重新编译的 Go 服务，并单独构建当前前端。原运行层的 BrowserSkill、DuckDB 及系统资产哈希在发布前后核对一致；隔离候选和上线后检查留在服务器私有运维证据中。
-
-这条路径只适用于 **本次源代码变动不要求新增或替换运行依赖** 的情况，不等同于从头构建了可复现的完整镜像。以后如修改解析器、操作系统包、运行时配置或依赖，必须先完成相应运行层构建和解析回归；不得直接套用本次覆盖式镜像方法。发布约束见本文上半部分的部署契约。
 
 ## 可选解析器缓存布局
 

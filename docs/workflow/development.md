@@ -2,6 +2,15 @@
 
 > 适用范围：octo-weknora fork 的日常开发与发布。向 Tencent/WeKnora 上游贡献不适用本文。
 
+## 0. 一个任务从头到尾
+
+1. **弄清需求。** 谁用、做什么动作、期望什么结果、哪些不做。产品需求写进 [需求地图](../product/requirements.md)，新需求接着编号；缺陷修复不用写。
+2. **在分支上实现。** 代码和测试一起改。中间状态靠提交和 PR 描述承载，不在仓库里写计划或进度文件。
+3. **同步文档。** 按根目录 `AGENTS.md`“文件与文档”里的表逐项核对，`python3 scripts/check_docs.py` 和 `python3 scripts/check_octo_identity.py` 通过。
+4. **开 PR，等检查，合并。** 见第 4、5 节。
+5. **上线。** 按 [上线流程](../ops/release-procedure.md) 做，在 [发布记录](../ops/releases.md) 记一条；没验收完的登记到 [验收台账](../ops/acceptance.md)。
+6. **交接。** 在对话里报告做了什么、验证了什么、没验证什么。临时文件只留在 `.scratch/`。
+
 ## 1. 分支
 
 - 从最新 `origin/main` 切出。
@@ -30,7 +39,7 @@
   - **golangci-lint (.)**：lll（120 列）、govet、revive；formatter 为 gofmt + gofumpt
   - adapter、scopes、detect lint modules
   - Octo 守卫：draft visibility、IM adapter、scope isolation
-  - **Docs check**：每个 PR 都运行 `python3 scripts/check_docs.py`，检查断链、版本号是否一致、敏感信息和文档里引用的代码数值
+  - **Docs check**：每个 PR 都运行 `python3 scripts/check_docs.py`，检查断链、版本号是否一致、敏感信息、文档里引用的代码数值，以及文件布局（未登记的说明文件、临时目录里的文件）
   - **Octo identity guard**：每个 PR 都运行 `python3 scripts/check_octo_identity.py`，检查产品名、标志、界面文案和 fork 专属的配置没有被改回上游的样子
   - 路径过滤的检查（helm/**、cli/**、docreader、anydoc 等）只在对应路径变更时运行
 - golangci-lint 只检查相对合并基线新增的行（`--new-from-merge-base=<base>`）。**注意 CI 输出按每类问题 3 条、每个 linter 50 条截断**：显示 3 条同类问题往往意味着更多。修完显示的条目后，先在本地复查再推：
