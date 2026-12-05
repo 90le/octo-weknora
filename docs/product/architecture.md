@@ -1,6 +1,6 @@
 # Octo 原生知识助理架构
 
-更新：2026-09-23。部署与验收状态见 [OCTO-STATUS](OCTO-STATUS.md)，执行顺序见 [OCTO-PLAN](OCTO-PLAN.md)，操作见 [配置指南](OCTO-SETUP.md)。下文的“目标演进”是设计契约，不等于已经上线。
+更新：2026-09-23。部署与验收状态见 [OCTO-STATUS](../history/OCTO-STATUS.md)，执行顺序见 [OCTO-PLAN](../history/OCTO-PLAN.md)，操作见 [配置指南](configuration.md)。下文的“目标演进”是设计契约，不等于已经上线。
 
 ## 一条业务链路
 
@@ -22,9 +22,9 @@ Octo 原生消息 → WeKnora IM 适配器 → 身份／区域授权 → WeKnora
 
 ## 目标演进：通用会话产物与受控执行
 
-在现有 WeKnora Agent 和渠道链路上演进会话产物、独立沙箱、Skills 与原会话投递，复用知识业务授权；服务端负责身份、资源范围与发送结果。目标、旧 Markdown 兼容和工具退役条件统一见 [产品需求](OCTO-REQUIREMENTS.md) 的 R18–R20；候选源码不代表当前生产已部署或真实客户端已验收。当前渠道能力见 [能力清单](internal/im/octo/CAPABILITIES.md)。
+在现有 WeKnora Agent 和渠道链路上演进会话产物、独立沙箱、Skills 与原会话投递，复用知识业务授权；服务端负责身份、资源范围与发送结果。目标、旧 Markdown 兼容和工具退役条件统一见 [产品需求](requirements.md) 的 R18–R20；候选源码不代表当前生产已部署或真实客户端已验收。当前渠道能力见 [能力清单](internal/im/octo/CAPABILITIES.md)。
 
-沙箱文档依赖的候选构建定义位于 [Dockerfile](deploy/octo/sandbox-artifacts.Dockerfile) 和 [版本及摘要锁定清单](deploy/octo/sandbox-artifacts-requirements.lock)，具体复现步骤见 [沙箱镜像构建说明](deploy/octo/SANDBOX-ARTIFACTS.md)。多阶段构建只把安装后的库带入最终镜像；运行沙箱不因此获得联网权限。镜像、依赖和实际配置的部署状态以 [OCTO-STATUS](OCTO-STATUS.md) 与本机运维资料为准。
+沙箱文档依赖的候选构建定义位于 [Dockerfile](deploy/octo/sandbox-artifacts.Dockerfile) 和 [版本及摘要锁定清单](deploy/octo/sandbox-artifacts-requirements.lock)，具体复现步骤见 [沙箱镜像构建说明](deploy/octo/SANDBOX-ARTIFACTS.md)。多阶段构建只把安装后的库带入最终镜像；运行沙箱不因此获得联网权限。镜像、依赖和实际配置的部署状态以 [OCTO-STATUS](../history/OCTO-STATUS.md) 与本机运维资料为准。
 
 2026-11-03 在独立沙箱 VM 使用合成资料验证候选镜像：分别以 1 CPU／1 GiB 和 2 CPU／2 GiB 运行，生成并重新读取 1,000 段 Word、10,000 行 Excel、12 页 PPT 和 50 页 PDF；两组均完成，cgroup 记录峰值约 62 MiB。此为单容器、小样本结果，不等于大文件或并发容量。现有 VM 为 4 vCPU／6 GiB，四个 2 GiB 容器的上限总和超过其内存；保持现有限额，需扩大时先重新测量并协调并发上限。
 
