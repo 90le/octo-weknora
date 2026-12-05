@@ -41,7 +41,8 @@
   - Octo 守卫：draft visibility、IM adapter、scope isolation
   - **Docs check**：每个 PR 都运行 `python3 scripts/check_docs.py`，检查断链、版本号是否一致、敏感信息、文档里引用的代码数值，以及文件布局（未登记的说明文件、临时目录里的文件）
   - **Octo identity guard**：每个 PR 都运行 `python3 scripts/check_octo_identity.py`，检查产品名、标志、界面文案和 fork 专属的配置没有被改回上游的样子
-  - 路径过滤的检查（helm/**、cli/**、docreader、anydoc 等）只在对应路径变更时运行
+  - **Octo compose config / smoke**：改动 Compose 模板或迁移的 PR 上运行。前者解析模板，后者拉起使用公共镜像的服务，并在空库上把迁移应用到最新版本
+  - 路径过滤的检查（helm/**、cli/**、docreader、anydoc 等）只在对应路径变更时运行；docreader 的改动还会构建并启动解析器镜像
 - golangci-lint 只检查相对合并基线新增的行（`--new-from-merge-base=<base>`）。**注意 CI 输出按每类问题 3 条、每个 linter 50 条截断**：显示 3 条同类问题往往意味着更多。修完显示的条目后，先在本地复查再推：
   ```bash
   golangci-lint run --fast-only --enable-only=lll --new-from-merge-base=<base> ./...

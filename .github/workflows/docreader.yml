@@ -112,3 +112,42 @@ jobs:
           if [ -f /tmp/docreader.pid ]; then
             kill "$(cat /tmp/docreader.pid)" 2>/dev/null || true
           fi
+
+  # The job above runs the parser from the source tree. This one builds the
+  # image that production runs and starts it, so a change to the base image,
+  # the Python version or the Dockerfile is caught before a release build.
+  image:
+    name: Build and start the parser image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Build the image
+        run: docker build -f docker/Dockerfile.docreader -t octo-docreader:ci .
+
+      - name: Start a container from the image
+        run: |
+          docker run -d --name docreader-ci -p 127.0.0.1:50051:50051 octo-docreader:ci
+          for i in $(seq 1 60); do
+            if nc -z 127.0.0.1 50051 2>/dev/null; then
+              echo "The parser image is serving gRPC"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "The parser image did not open its gRPC port"
+          docker logs docreader-ci
+          exit 1
+
+      - name: Run Go client tests against the image
+        run: go test ./docreader/client ./docreader/proto
+
+      - name: Stop the container
+        if: always()
+        run: docker rm -f docreader-ci

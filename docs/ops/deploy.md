@@ -138,7 +138,7 @@ docker compose -f deploy/octo/compose.yaml --env-file <你的变量文件> up -d
 
 Embedding 适配器只在 Compose 网络内监听（`embedding-adapter:8090`，`GET /health` 健康检查）：在模型配置里把 Embedding 模型的接口地址指向 `http://embedding-adapter:8090/v1`，凭据由适配器转发给上游。Neo4j 的 HTTP 健康检查不足以证明图谱可用，验收时核对 APOC 提供图谱写入用到的过程。
 
-目前验证过的只有模板能被 `docker compose config` 解析（CI 的 Octo compose config 检查，用样例变量文件跑）。从零拉起整套模板、全新库迁移、真实 embedding 和文档解析都还没有在真实环境执行过；第一次用它建环境时，按 [上线流程](release-procedure.md) 的验收清单逐项验证并把结果记录进 [发布记录](releases.md)。
+CI 用样例变量文件验证了三件事（Octo compose config 和 Octo compose smoke 两个检查）：模板能被 `docker compose config` 解析；PostgreSQL、Redis、Milvus、Neo4j 和 Embedding 适配器能拉起并达到健康；`migrations/versioned` 能在空库上用独立的 migrate 工具从零应用到最新版本。没有验证过的：从模板启动 app、frontend、docreader 这三个自建镜像，模板里的 `migrate` 一次性服务，真实 embedding 和文档解析。第一次用它建环境时，按 [上线流程](release-procedure.md) 的验收清单逐项验证并把结果记录进 [发布记录](releases.md)。
 
 ## 不属于 Octo 交付路径的部分
 
