@@ -1,4 +1,6 @@
 *.sh text eol=lf
+# Make stops on a CRLF Makefile, and the maintainer's checkout is on Windows.
+Makefile text eol=lf
 
 # Force LF on Go source + JSON golden fixtures so Windows checkouts
 # (with default core.autocrlf=true) don't trip byte-equal comparisons in

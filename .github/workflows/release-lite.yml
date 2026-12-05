@@ -11,21 +11,22 @@ on:
         required: true
 
 concurrency:
-  group: release-lite-${{ github.ref }}
+  group: release-lite-${{ inputs.tag || github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: write
 
 env:
-  GO_VERSION: "1.24"
-  NODE_VERSION: "22"
+  GO_VERSION: "1.26"
+  NODE_VERSION: "24"
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
   # ── 1. Build frontend once, share as artifact (for Web CLI) ──
   build-frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
 
@@ -67,6 +68,7 @@ jobs:
             goos: darwin
             goarch: arm64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     env:
       CGO_ENABLED: 1
     steps:
@@ -171,6 +173,7 @@ jobs:
             arch_label: windows_amd64
             artifact_name: desktop-windows-amd64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     env:
       CGO_ENABLED: 1
     steps:
@@ -348,6 +351,7 @@ jobs:
   release:
     needs: [build-binary, build-desktop-app]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
 
@@ -443,6 +447,7 @@ jobs:
     needs: release
     if: github.repository == 'Tencent/WeKnora'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
