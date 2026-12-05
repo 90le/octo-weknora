@@ -1,5 +1,7 @@
 # WeKnora 官网与文档
 
+> **fork 说明（90le/octo-weknora）**：本目录是上游 WeKnora v0.8.3 的官网与文档，原样保留，不含业问 Octo 的内容，也不随本 fork 的文档更新。下文“产品、部署、API 和开发文档统一在这里维护”说的是上游仓库；在本 fork 里，Octo 的文档在 [`docs/`](../docs/README.md)。
+
 `website-docs/` 包含官网、文档、共享样式和全部构建部署脚本，可独立复制和构建，不依赖仓库外层文件。官网和文档共用一个域名、一次构建和一份部署产物。
 
 产品、部署、API 和开发文档统一在这里维护。旧 `docs/` 的有效内容已按主题合并，过时和重复正文已删除；迁移取舍及仍保留的工程资源见[迁移记录](MIGRATION.md)；该记录仅供维护者使用，不发布到站点。
@@ -167,7 +169,7 @@ npm run test:integration
 
 首页复用其中的 `kb-image-gallery.png`、`kb-image-gallery-detail.png`、`kb-image-vector-settings.png`、`wiki-graph-groups.png`、`chat-source-location.png`，更新时只需替换 `website-docs/public/screenshots/` 中的源图；首页的 `prebuild` / `predev` 会自动同步已有同名副本（终端截图的旧文件名也会对应同步）。添加全新首页截图时，先在 `website-docs/homepage/public/docs/_home/product/` 建立副本。完成后运行 `npm run build`，检查图片引用与本地资源校验结果；页面外观由维护者人工确认。
 
-本次发布整理的提交清单、文档核对依据和验证记录保存在主仓库 `docs/release-v0.8.3-audit.md`，不随独立站点发布。v0.8.3 发布日期为 2026-10-14，版本页、CHANGELOG 与四种语言 README 保持一致。
+本次发布整理的提交清单、文档核对依据和验证记录保存在主仓库 `docs/history/release-v0.8.3-audit.md`，不随独立站点发布。v0.8.3 发布日期为 2026-10-14，版本页、CHANGELOG 与四种语言 README 保持一致。
 
 首页内容按两层维护：当期版本区以左侧功能导航、右侧截图展示画廊、多模态 Embedding（含腾讯 WeMM 支持）、Wiki 图谱、原文引用定位四项重点；左侧四项说明均保持展开，画廊通过「浏览图片 / 查看详情」切换两张截图；本机浏览器左侧分别展开「执行任务」「连接扩展」两种状态的说明，右侧切换对应截图，MCP Server 归入生态集成，对话追加、分叉与回滚归入 Agent 介绍。技能与沙箱、Wiki、模型生态与企业部署保留独立位置。语言新增等较小更新归入版本说明，后续换版时不要随版本区一并移除这些长期能力。
 

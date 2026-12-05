@@ -1,24 +1,77 @@
-# 文档入口
+# 文档索引
 
-面向本产品（业问 Octo）的文档在 `docs/product/`、`docs/ops/`、`docs/workflow/`、`docs/history/`：
+这是业问 Octo 全部文档的唯一索引。根目录的 `AGENTS.md` 和 `README.md` 只指向这里，不各留一份。新增或移动文档时更新本页。
 
-- `product/`：需求（权威）、架构、知识运营工作台设计、配置与数据源接入
-- `ops/`：部署契约、运维手册（生产事实）、回滚、日常维护、发布记录
-- `workflow/`：开发流程（分支 / 提交 / PR / CI / 合并）
-- `history/`：冻结归档（OCTO-STATUS、OCTO-PLAN、v0.8.3 审计、原型稿）
+## 每类信息只有一个去处
 
-上游 WeKnora 的产品、部署、API 和开发文档统一维护在 [website-docs](../website-docs/README.md)；历史内容可从 Git 历史查看。
+写文档之前先确认它属于哪一类：
+
+| 类别 | 回答的问题 | 放在哪 |
+|---|---|---|
+| 现状 | 现在是什么样，怎么用 | `product/`、`ops/runbook.md` |
+| 规则 | 应该怎么做 | 根目录 `AGENTS.md`、`workflow/development.md` |
+| 记录 | 发生过什么 | `ops/releases.md`、根目录 `CHANGELOG.md` |
+| 历史 | 当时是什么情况 | `history/`，已冻结 |
+
+现状文档不写“已部署”“待验收”这类会过期的状态；状态写进发布记录或验收台账。文档不维护“更新：日期”，需要时间就看 git 历史。
+
+## 产品
+
+| 文档 | 内容 |
+|---|---|
+| [需求地图](product/requirements.md) | 产品需求与验收条件的权威入口，R01–R22 |
+| [架构](product/architecture.md) | 业务链路、代码分布、数据与边界；“目标演进”两节是设计契约 |
+| [配置指南](product/configuration.md) | 管理员在页面上配置知识助理、群与子区、权限和日常操作 |
+| [数据源与来源读取](product/datasources.md) | GitHub 与服务器文件夹来源、同步语义、限额、只读接口 |
+| [知识运营工作台](product/knowledge-ops.md) | 问题处理、质量分析、运营报告的设计与界面入口 |
+| [IM 沙箱](product/im-sandbox.md) | IM 渠道的沙箱执行、文件读取、资源上限与部署方式 |
+
+## 运维
+
+| 文档 | 内容 |
+|---|---|
+| [上线流程](ops/release-procedure.md) | 备份 → 迁移 → 切换 → 回查 → 记录，含唯一的一份回查清单 |
+| [运维手册](ops/runbook.md) | 生产环境事实：主机、入口、镜像命名、迁移版本、备份位置 |
+| [回滚流程](ops/rollback.md) | 按迁移类型选择镜像回滚或恢复点回滚 |
+| [日常维护](ops/maintenance.md) | 备份、向量库、渠道健康、沙箱、文档站的定期检查 |
+| [验收台账](ops/acceptance.md) | 已部署但真实环境验收尚未完成的事项 |
+| [发布记录](ops/releases.md) | 每次上线和回滚的记录 |
+| [构建与部署](ops/deploy.md) | 部署契约：发布身份、存储边界、切换前检查、构建方法 |
+
+## 开发流程
+
+| 文档 | 内容 |
+|---|---|
+| [开发流程](workflow/development.md) | 分支、提交、本地检查、PR 与 CI、合并、版本号、与上游的关系 |
+
+## 历史
+
+[history/](history/README.md) 存放已冻结的文件：逐次发布与验收的日志、旧实施计划、上游变更记录。现行文档不把它当现状的出处。
+
+## 上游 WeKnora 的文档
+
+`website-docs/` 是上游 WeKnora v0.8.3 的官网与文档，原样继承，不含 Octo 的内容。查上游功能、API 和部署方式时用它：
 
 - [常见问题与升级排障](../website-docs/01-getting-started/05-troubleshooting.md)
 - [API 参考](../website-docs/04-api/01-api-overview.md)
-- [开发指南](../website-docs/06-development/01-dev-guide.md)
-- [迁移对应表与剩余依赖](../website-docs/MIGRATION.md)
+- [上游开发指南](../website-docs/06-development/01-dev-guide.md)
 
-本目录另保留以下工程资源：
+本仓库的开发流程以 [开发流程](workflow/development.md) 为准，不用上游指南里的分支和贡献流程。
 
-- `docs.go`、`swagger.json`、`swagger.yaml` 与契约测试：参与后端编译和测试，生成物仍由 `make docs` 更新。
+## 本目录里的工程资源
+
+- `docs.go`、`swagger.json`、`swagger.yaml` 与契约测试：参与后端编译和测试，生成物由 `make docs` 更新。
 - `LITE.md`：Lite 发布包复制为离线 README。
-- `images/`、`assets/`：README、Helm 等仍使用的图片资源。
-- `poc/docker-sandbox/`：独立 Go 实验模块，保留源码和运行说明，不作为当前产品指南。
+- `images/logo.png`：仍被 Helm 图标、官网首页和介绍视频脚本引用。
 
-新的产品说明放 `docs/product/`，运维与流程说明放 `docs/ops/`、`docs/workflow/`；不要在此目录根部新增说明文件。
+## 写文档的规则
+
+- 新的产品说明放 `product/`，运维与流程说明放 `ops/`、`workflow/`。不要在本目录根部新增说明文件。
+- 仓库目前是公开的。已跟踪文档不写凭据、内网地址和访问方式；生产主机名、归档目录名只出现在 `ops/runbook.md`，不扩散到其它文档。需要这些值的地方用占位符，并指向运维手册里的私有资料对照表。
+- 提交前运行文档检查。它会找出断链、版本号不同步、敏感信息，以及和代码不一致的数值：
+
+  ```bash
+  python3 scripts/check_docs.py
+  ```
+
+  CI 在每个 PR 和每次推送到 `main` 时运行同一检查。

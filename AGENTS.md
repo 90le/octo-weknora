@@ -1,55 +1,61 @@
 # AGENTS.md
 
-业问（Octo）：基于 Tencent/WeKnora 二次开发的企业知识问答产品（fork：`90le/octo-weknora`）。开发已基本完成，项目处于维护期。
+业问（Octo）：基于 Tencent/WeKnora v0.8.3 二次开发的企业知识问答产品，仓库是公开的 fork `90le/octo-weknora`。开发已基本完成，项目处于维护期。模块路径仍是 `github.com/Tencent/WeKnora`。
 
-## 文档地图
+## 先读什么
 
-| 主题 | 文档 |
+完整索引在 [docs/README.md](docs/README.md)。按任务选：
+
+| 要做的事 | 先读 |
 |---|---|
-| 产品需求（唯一权威） | [docs/product/requirements.md](docs/product/requirements.md) |
-| 架构与 Octo↔WeKnora 边界 | [docs/product/architecture.md](docs/product/architecture.md) |
-| 知识运营工作台与运维界面设计 | [docs/product/knowledge-ops.md](docs/product/knowledge-ops.md) |
-| 配置、助手与数据源接入 | [docs/product/configuration.md](docs/product/configuration.md) |
-| 构建与部署契约 | [docs/ops/deploy.md](docs/ops/deploy.md) |
-| 运维手册（生产环境事实） | [docs/ops/runbook.md](docs/ops/runbook.md) |
-| 回滚流程 | [docs/ops/rollback.md](docs/ops/rollback.md) |
-| 日常维护（备份/恢复/健康检查） | [docs/ops/maintenance.md](docs/ops/maintenance.md) |
-| 开发流程：分支/提交/PR/CI/合并 | [docs/workflow/development.md](docs/workflow/development.md) |
-| 发布与上线记录 | [docs/ops/releases.md](docs/ops/releases.md) |
-| 历史归档（含已冻结的 OCTO-STATUS） | docs/history/ |
+| 改需求相关的功能 | [需求地图](docs/product/requirements.md)、[架构](docs/product/architecture.md) |
+| 找 Octo 的代码在哪 | 架构里的“代码分布”一节 |
+| 上线、回滚、查生产现状 | [上线流程](docs/ops/release-procedure.md)、[运维手册](docs/ops/runbook.md) |
+| 分支、提交、PR、CI | [开发流程](docs/workflow/development.md) |
 
-## 维护期工作方式（摘要）
+## 代码分布
 
-- 分支：`feat/*`、`fix/*`、`docs/*`、`perf/*`；提交遵循 Conventional Commits（`type(scope): subject`）。
-- 合并：一律经 PR 进 `main`，只用 merge commit；不 squash、不 rebase。
-- Lint：golangci-lint 只检查相对合并基线新增的行（`--new-from-merge-base`）；CI 输出按每类问题 3 条、每个 linter 50 条截断，不要按显示数量估算总量，修完先在本地复查再推送。
-- 上线：按 [docs/ops/deploy.md](docs/ops/deploy.md) 的备份 → 迁移 → 切换 → 回查 → 记录流程执行；完成后在 [docs/ops/releases.md](docs/ops/releases.md) 记一条。不要再向 `docs/history/OCTO-STATUS.md` 追加内容，它已冻结。
-- 不要新建顶层 `OCTO-*.md` 文件：需求进 `docs/product/requirements.md`，架构进 `docs/product/architecture.md`，过程记录进 `docs/ops/releases.md`。
+Octo 专属的包有三个：`internal/im/octo/`（Octo 渠道适配）、`internal/octobusiness/`（知识业务）、`internal/octointegration/`（范围与授权的集成）。Octo 对上游代码的改动大部分在 `internal/application/service/`、`internal/sandbox/`、`internal/datasource/` 和 `frontend/src/views/integrations/`。完整表格和迁移编号规则见 [架构](docs/product/architecture.md)。
 
-## graphify
+## 硬规则
 
-This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+细则在 [开发流程](docs/workflow/development.md)，下面是最容易出错的几条：
 
-When the user invokes `$graphify` (or `/graphify` in a host that supports slash commands), use the installed graphify skill or instructions before doing anything else.
+- 分支从最新的 `origin/main` 切出，命名为 `feat/*`、`fix/*`、`docs/*`、`perf/*` 或 `merge/*`。一个 PR 只做一个主题。提交遵循 Conventional Commits（`type(scope): subject`）。
+- 合并一律经 PR 进 `main`，只用 merge commit，不 squash、不 rebase。
+- golangci-lint 只检查相对合并基线新增的行。CI 输出按每类问题 3 条、每个 linter 50 条截断，不要按显示的数量估算总量；修完先在本地复查再推送。
+- 上线按 [上线流程](docs/ops/release-procedure.md) 执行：备份 → 迁移 → 切换 → 回查 → 记录。每次上线和回滚都在 [发布记录](docs/ops/releases.md) 记一条。
+- 改动文档后运行 `python3 scripts/check_docs.py`，通过再提交。
 
-Rules:
-- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
-- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
-- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
-- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
-- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+## 文档规则
 
-## Local safety boundary
+- 现状、规则、记录、历史各归其位，划分见 [文档索引](docs/README.md)。
+- 不新建顶层 `OCTO-*.md`。需求进 `docs/product/requirements.md`，架构进 `docs/product/architecture.md`，过程记录进 `docs/ops/releases.md`。
+- 不向 `docs/history/` 追加内容。那里的文件已经冻结，现行文档不把它当现状的出处。
+- 现状文档不写会过期的状态。“已部署”“待验收”写进发布记录或验收台账。
+- 仓库是公开的。不把凭据、内网地址、访问方式写进已跟踪文档；生产参数用占位符，指向运维手册里的私有资料对照表。
 
-- Graphify is only a local code-architecture navigation index for this setup.
-- For WeKnora, use code-only AST extraction/update; do not semantically ingest project documents, credentials, or media.
-- Never push Graphify output to WeKnora's Neo4j, FalkorDB, MCP, or any production/runtime data store.
-- Keep `graphify-out/` as a local derived artifact; do not commit it or treat graph edges as proof. Verify source code and tests before changing behavior.
+## 产品与开发治理
 
-## Octo product and development governance
+- [docs/product/requirements.md](docs/product/requirements.md) 是唯一权威的产品需求文档。需求只写在这一处，计划和实现文档链接过去，不复制。历史状态和证据查 `docs/history/`，新的发布记录写 `docs/ops/releases.md`。
+- 会话产物和渠道投递走同一条通道，不新增按文件格式区分的工具或开关。复用已有的知识库业务权限，保持它们的授权边界。
+- Skill 描述的是流程，不是授权。沙箱执行、Skills、网络和投递必须遵守各自独立授予的权限；旧的 Markdown 配置不能悄悄放大它们。
+- 移除已有工具之前，先拿出替代覆盖、兼容、迁移和回滚的证据。源码检查、自动化测试、真实端到端验收和部署要分开报告；计划不等于已实现，也不等于已上线。
+- 保持 CLI 对 Agent 和知识库更新操作的确认门禁（见 `cli/cmd/doc`），重构时不要削弱。
 
-- [docs/product/requirements.md](docs/product/requirements.md) is the authoritative Octo product requirements document; use `docs/history/OCTO-STATUS.md` for historical status and evidence, and [docs/ops/releases.md](docs/ops/releases.md) for new release records. Keep requirements in one place and link to them from plans and implementation documentation.
-- Use a common session-artifact and channel-delivery path; do not add format-specific tools or switches. Reuse existing knowledge-base business permissions and preserve their authorization boundaries.
-- A Skill describes a workflow, not authorization. Sandbox execution, Skills, network and delivery must obey the applicable independently granted permissions; legacy Markdown configuration must not silently expand them.
-- Do not remove existing tools until replacement coverage, compatibility, migration and rollback are evidenced. Report source checks, automated tests, real end-to-end acceptance and deployment separately; plans are not implemented or deployed features.
-- Keep the CLI's confirmation gating for agent / knowledge-base update operations (see `cli/cmd/doc`); do not weaken it in refactors.
+## graphify（本机代码导航）
+
+本机的 `graphify-out/graph.json` 是一份代码知识图谱，含节点、社区结构和跨文件关系。它只在存在时适用：由本机生成，不随克隆传播，也不提交。
+
+用户调用 `$graphify`（或宿主支持的 `/graphify`）时，先加载已安装的 graphify 技能或说明，再做别的。
+
+规则：
+
+- 代码问题先运行 `graphify query "<问题>"`。查两个符号的关系用 `graphify path "<A>" "<B>"`，查单个概念用 `graphify explain "<概念>"`。它们返回局部子图，通常远小于 `GRAPH_REPORT.md` 或直接 grep 的输出。
+- `graphify-out/` 下的文件在钩子或增量更新后会变脏，这是正常的，不因此跳过 graphify。只有任务本身是处理过时或错误的图数据，或用户明确要求不用时才跳过。
+- `graphify-out/wiki/index.md` 存在时，用它做整体导航，代替直接翻源码。
+- 只在做整体架构梳理，或 `query`、`path`、`explain` 给不出足够上下文时，才读 `graphify-out/GRAPH_REPORT.md`。
+- 改动代码后运行 `graphify update .`，让图保持最新。它只做 AST 更新，不产生 API 费用。
+- graphify 只是本机的代码结构导航索引。图里的边不能当作证据，改行为之前以源码和测试为准。
+- 对 WeKnora 只做代码 AST 的提取和更新，不语义采集项目文档、凭据或媒体。
+- 不把 graphify 的输出推送到 WeKnora 的 Neo4j、FalkorDB、MCP 或任何生产运行数据存储。

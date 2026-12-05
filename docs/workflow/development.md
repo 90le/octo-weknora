@@ -23,18 +23,19 @@
 ## 4. PR 与 CI
 
 - PR 标题遵循 Conventional Commits（模板见 `.github/pull_request_template.md`）。
-- 检查项（配置均为非 required，但按全绿处理后再合并）：
+- 检查项（仓库目前没有配置分支保护，没有必需检查，但按全绿处理后再合并）：
   - **Format, vet, test, and build**：许可证打包脚本、gofmt、model-catalog 校验、Git 钩子测试、go vet / test、`go build ./cmd/server`
   - **Test, type-check, and build**：前端 npm ci / test / type-check / build，以及 Docker 多阶段镜像
   - **golangci-lint (.)**：lll（120 列）、govet、revive；formatter 为 gofmt + gofumpt
   - adapter、scopes、detect lint modules
   - Octo 守卫：draft visibility、IM adapter、scope isolation
+  - **Docs check**：每个 PR 都运行 `python3 scripts/check_docs.py`，检查断链、版本号是否一致、敏感信息和文档里引用的代码数值
   - 路径过滤的检查（helm/**、cli/**、docreader、anydoc 等）只在对应路径变更时运行
 - golangci-lint 只检查相对合并基线新增的行（`--new-from-merge-base=<base>`）。**注意 CI 输出按每类问题 3 条、每个 linter 50 条截断**：显示 3 条同类问题往往意味着更多。修完显示的条目后，先在本地复查再推：
   ```bash
   golangci-lint run --fast-only --enable-only=lll --new-from-merge-base=<base> ./...
   ```
-- 类型相关的 lint 本地跑不了（见第 7 节），以 CI 结果为准。
+- 类型相关的 lint 本地跑不了（见第 8 节），以 CI 结果为准。
 
 ## 5. 合并
 
@@ -43,20 +44,27 @@
 
 ## 6. 上线、记录与回滚
 
-- 上线五步：**备份 → 迁移 → 切换 → 回查 → 记录**。细则见 [docs/ops/deploy.md](../ops/deploy.md)，回查清单见 [docs/ops/runbook.md](../ops/runbook.md)。
+- 上线五步：**备份 → 迁移 → 切换 → 回查 → 记录**。操作步骤和回查清单见 [docs/ops/release-procedure.md](../ops/release-procedure.md)，发布约束见 [docs/ops/deploy.md](../ops/deploy.md)。
 - 每次上线在 [docs/ops/releases.md](../ops/releases.md) 追加一条：日期、PR/commit、镜像 tag、迁移状态、验收情况、遗留事项。
 - 回滚按 [docs/ops/rollback.md](../ops/rollback.md)；回滚后同样要在 releases.md 记录。
 
 ## 7. 版本号
 
-- Octo 使用独立的 SemVer 版本线，不再跟随上游 WeKnora。根 `VERSION` 是唯一事实来源；`website-docs/VERSION`、前端/文档站 `package.json`、Helm `appVersion` 必须同步更新。
+- Octo 使用独立的 SemVer 版本线，不再跟随上游 WeKnora。根 `VERSION` 是唯一事实来源；`website-docs/VERSION`、前端/文档站 `package.json`、Helm `appVersion` 必须同步更新。`scripts/check_docs.py` 会核对这几处是否一致。
 - 只在准备发布时改版本号；日常合并和上线记录不靠改 `VERSION` 表示。
 - `CHANGELOG.md` 只记录 Octo 的变化；上游历史在 [docs/history/CHANGELOG-upstream.md](../history/CHANGELOG-upstream.md)。
-- 发布顺序：更新 `VERSION` 与 `CHANGELOG.md` → CI 全绿 → 打 `v1.0.0` tag → 构建镜像 → 按 [docs/ops/releases.md](../ops/releases.md) 记录。版本号变更本身不等于已发布。
+- 发布顺序：更新 `VERSION` 与 `CHANGELOG.md` → CI 全绿 → 打 `v<版本号>` tag → 构建镜像 → 按 [docs/ops/releases.md](../ops/releases.md) 记录。版本号变更本身不等于已发布。
 
-## 8. 本地环境注意事项（Windows 开发机）
+## 8. 本地环境注意事项（没有 C 编译器的 Windows 开发机）
 
-- 本机无 C 编译器：`go build ./...` 会在 `internal/utils`（pg_query，cgo）失败；类型相关的 golangci-lint 规则本地不可用，交给 CI。
+- 本机无 C 编译器：`go build ./...` 会在 `internal/utils`（pg_query，cgo）失败，`go build ./cmd/server` 同样依赖它；类型相关的 golangci-lint 规则本地不可用。这些交给 CI，或者在 Linux、WSL 上运行。
 - 前端 `vue-tsc` / `vite build` 在可用内存约 2.5GB 时会 OOM：构建与类型检查依赖 CI。
 - Windows 下 `core.autocrlf=true`：比较内容用 `git diff`，不要逐字节比较工作区文件。
-- `本地运维资料/`（仓库根目录）是本机私有目录，已被 `.git/info/exclude` 排除，不要提交或推送。
+- `本地运维资料/`（仓库根目录）是本机私有目录，由本机的 `.git/info/exclude` 排除，不随克隆传播；不要提交或推送。已跟踪文档需要其中的值时用占位符，并指向 [运维手册](../ops/runbook.md) 的私有资料对照表。
+
+## 9. 与上游的关系
+
+- 基线是上游 Tencent/WeKnora v0.8.3（2026-10-14）。此后没有再合入过上游的版本，模块路径保持 `github.com/Tencent/WeKnora` 不变。
+- 不做例行的上游全量合入。需要上游的某个修复或功能时，单独挑出对应的提交或改动移植过来，再按本文的流程走 PR。
+- 挑选之前先确认它不触碰 Octo 已改动的区域（见 [架构](../product/architecture.md) 的“代码分布”）。迁移尤其要小心：Octo 的迁移从 PostgreSQL `000119`、SQLite `000037` 开始，与上游之后的迁移号会冲突，不能直接合并迁移目录。
+- 仓库里保留的上游发布流水线和交付配置（Docker Hub 镜像、Helm chart、根目录 Compose）不属于 Octo 的交付路径，见 [构建与部署](../ops/deploy.md)。

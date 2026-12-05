@@ -1,19 +1,19 @@
 # 构建与部署
 
-> 本文由 OCTO-DEPLOYMENT.md（部署契约）与 OCTO-BUILD.md（部署网络构建）于 2026-12-05 合并而来，内容未改写。
+> 本文是部署契约：发布身份、替换边界、存储边界、切换前检查和切换后验收。逐步操作见 [上线流程](release-procedure.md)，当前运行版本和验收证据见 [发布记录](releases.md)。
 
 ---
 
 ## octo-weknora deployment contract
 
-This is the deployment contract, not a live release snapshot. The active revision, cutover result and acceptance evidence are maintained only in [OCTO-STATUS.md](OCTO-STATUS.md).
+This is the deployment contract, not a live release snapshot. The active revision, cutover result and acceptance evidence are maintained in [releases.md](releases.md); production facts are in [runbook.md](runbook.md).
 
 The deployment uses app and frontend images built from this repository. Releases update the existing WeKnora application; they do not introduce a second management console or a second knowledge database.
 
 ## Release identity
 
 - Build both images from one clean, tested commit.
-- Tag images `local/octo-weknora-app:<commit>` and `local/octo-weknora-ui:<commit>`.
+- Tag images `local/octo-weknora-app:<branch>-<commit>-anydoc` and `local/octo-weknora-ui:<branch>-<commit>`. The `-anydoc` suffix on the app image marks a build with the anydoc parser enabled. The exact tags in use are recorded in each release entry.
 - Use the upstream Dockerfiles; preserve the app's anydoc parser build rather than disabling it for a faster build.
 - Inject the commit/version build arguments supported by the upstream app Dockerfile. Record image IDs and source commit in the private deployment evidence.
 - Do not claim the old image was replaced merely by retagging it.
@@ -43,6 +43,8 @@ When the existing data filesystem lacks the required OverlayFS features and no n
 ## Required checks before switching
 
 ### Fork 0.8.0 to upstream 0.8.3 migration collision
+
+> Kept for reference. This applies to a database still on the fork's pre-v0.8.3 numbering (a legacy `107|false` record). Production has since applied migrations 119–141 and is past this state; do not replay the sequence below on it.
 
 The fork's PostgreSQL migrations 96–107 were renumbered to 119–130 because
 upstream 0.8.3 uses the original numbers for different changes. A legacy
@@ -101,7 +103,7 @@ reprocessing and deletion; an HTTP health response is insufficient.
 - 当发布涉及 Octo 群／子区控制面时，隔离恢复库的 API 验收必须覆盖直接查询、继承查询、仅维护授权，以及知识库仍被任一有效范围使用时网页删除返回 409。
 - 生产管理界面必须从知识库反向核对最终使用范围；在宣布群管理能力完成前，还须由真实群主／群管理员完成一次本区提案、同人确认、绑定或解绑、撤销维护授权及后续问答。网页工作区管理员操作不能替代这一步。
 
-Do not equate HTTP 200, a passing test suite or an isolated candidate with full integration acceptance. Record which native Bot flows, configuration operations, parsers and failure cases were actually exercised on the released revision. Keep untested combinations explicit in OCTO-STATUS.md.
+Do not equate HTTP 200, a passing test suite or an isolated candidate with full integration acceptance. Record which native Bot flows, configuration operations, parsers and failure cases were actually exercised on the released revision. Keep untested combinations explicit in the [release entry](releases.md) and the [acceptance ledger](acceptance.md).
 
 ## Recovery
 
@@ -125,23 +127,29 @@ These are optional deployment-network choices, not changes to the host VPN or gl
 From a complete, clean Linux checkout with Docker Buildx:
 
 ```sh
+branch=<分支主题>            # 分支名去掉类型前缀：fix/octo-quoted-attachment 取 octo-quoted-attachment
 revision=$(git rev-parse HEAD)
+short=$(git rev-parse --short=9 HEAD)
 python3 scripts/octo_build_recipe.py --output /tmp/octo-Dockerfile.app
 docker build --network=host \
   --build-arg GOPROXY_ARG=https://goproxy.cn,direct \
   --build-arg GOSUMDB_ARG=sum.golang.org \
-  --build-arg VERSION_ARG=0.8.0-octo \
+  --build-arg VERSION_ARG="$(tr -d '[:space:]' < VERSION)" \
   --build-arg COMMIT_ID_ARG="$revision" \
-  -f /tmp/octo-Dockerfile.app -t "local/octo-weknora-app:${revision}" .
+  -f /tmp/octo-Dockerfile.app -t "local/octo-weknora-app:${branch}-${short}-anydoc" .
 docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
-  -f frontend/Dockerfile -t "local/octo-weknora-ui:${revision}" frontend
+  -f frontend/Dockerfile -t "local/octo-weknora-ui:${branch}-${short}" frontend
 ```
 
-`--network=host` applies only to build networking. Use it only where permitted; it does not publish application ports. On networks where upstream downloads are fast, the original Dockerfile remains available.
+`--network=host` applies only to build networking. Use it only where permitted; it does not publish application ports. On networks where upstream downloads are fast, the original Dockerfile remains available. `VERSION_ARG` 取自根目录的 `VERSION`。
 
 Record both the application source commit and generated recipe SHA-256. A source commit alone does not capture network/build overrides or floating upstream tool versions. The generator fails if its expected Rust environment anchor changes, requiring review.
 
-## Historical release evidence (2026-09-14)
+## 历史构建记录
+
+下面两次是早期的构建记录，保留作依据。其中的镜像、版本和“当前”都指当时。
+
+### 2026-09-14
 
 2026-09-14: app and frontend built from `3b1c23053eebb3dbeb118607a44e54da6013bf69` were deployed. The generated app recipe hash was `eb94e61da84d634d616d4767a62b06270a530fb63ecdbdde868438f52edcdd42`.
 
@@ -149,14 +157,23 @@ Verified: CI, restored-database migrations 91–95, isolated startup and authent
 
 Not claimed: post-release end-to-end Octo conversation acceptance, a new document parsing regression, or completion of the future Octo management module.
 
-## 2026-09-22 发布构建记录
+### 2026-09-22 发布构建记录
 
-当前线上功能版本为 `c3c1f0c`；实际镜像和验收状态见 [OCTO-STATUS.md](OCTO-STATUS.md)。该次完整 Docker 构建遇到外部 BrowserSkill、DuckDB 和 PyPI 下载阻塞，最终采用受限的覆盖式构建：以此前已验证的应用运行层为基础，放入当前提交重新编译的 Go 服务，并单独构建当前前端。原运行层的 BrowserSkill、DuckDB 及系统资产哈希在发布前后核对一致；隔离候选和上线后检查留在服务器私有运维证据中。
+当时线上功能版本为 `c3c1f0c`；镜像和验收状态见 [进度日志](../history/OCTO-STATUS.md)。该次完整 Docker 构建遇到外部 BrowserSkill、DuckDB 和 PyPI 下载阻塞，最终采用受限的覆盖式构建：以此前已验证的应用运行层为基础，放入当前提交重新编译的 Go 服务，并单独构建当前前端。原运行层的 BrowserSkill、DuckDB 及系统资产哈希在发布前后核对一致；隔离候选和上线后检查留在服务器私有运维证据中。
 
-这条路径只适用于 **本次源代码变动不要求新增或替换运行依赖** 的情况，不等同于从头构建了可复现的完整镜像。以后如修改解析器、操作系统包、运行时配置或依赖，必须先完成相应运行层构建和解析回归；不得直接套用本次覆盖式镜像方法。发布约束见 [OCTO-DEPLOYMENT.md](OCTO-DEPLOYMENT.md)。
+这条路径只适用于 **本次源代码变动不要求新增或替换运行依赖** 的情况，不等同于从头构建了可复现的完整镜像。以后如修改解析器、操作系统包、运行时配置或依赖，必须先完成相应运行层构建和解析回归；不得直接套用本次覆盖式镜像方法。发布约束见本文上半部分的部署契约。
 
 ## 可选解析器缓存布局
 
 `python scripts/octo_build_recipe.py --cache-parser --output /tmp/Dockerfile.octo` 将 Rust/Anydoc 构建放到完整应用源码与提交元数据之前，只依赖固定的解析器目录和构建脚本。后续业务修改可复用这部分 Docker 层，不关闭解析器，也不跳过网络校验。
 
-结构检查已通过；当前发布仍使用先前验证的配方。首次采用这个新选项仍需验证完整镜像和解析功能，不能把结构检查当成实际缓存加速验收。
+结构检查已通过；当时发布仍使用先前验证的配方。首次采用这个新选项仍需验证完整镜像和解析功能，不能把结构检查当成实际缓存加速验收。
+
+## 不属于 Octo 交付路径的部分
+
+下面这些仍是上游 WeKnora 的交付配置，不用于 Octo 部署，不要把它们当成 Octo 的发布入口：
+
+- `.github/workflows/docker-image.yml`：构建并把 `weknora-*` 镜像推到 Docker Hub，只在上游仓库运行。
+- `helm/`：部署的是 `wechatopenai/weknora-*` 镜像，不含 Octo 的渠道和运营工作台。
+- 根目录的 `docker-compose.yml` 和 `.env.example`：上游的服务编排和变量样例，不含 Octo 的变量。
+- `Makefile` 的镜像目标（`DOCKER_IMAGE`）同样指向上游镜像名。

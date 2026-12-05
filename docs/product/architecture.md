@@ -1,12 +1,33 @@
 # Octo 原生知识助理架构
 
-更新：2026-09-23。部署与验收状态见 [OCTO-STATUS](../history/OCTO-STATUS.md)，执行顺序见 [OCTO-PLAN](../history/OCTO-PLAN.md)，操作见 [配置指南](configuration.md)。下文的“目标演进”是设计契约，不等于已经上线。
+本文说明 Octo 的现状架构：一条业务链路、代码分布、数据与边界。后面“目标演进”两节是设计契约，描述期望的形态，不等于每一项都已上线；哪些已部署、哪些还没验收，以 [验收台账](../ops/acceptance.md) 为准。页面操作见 [配置指南](configuration.md)。
 
 ## 一条业务链路
 
 Octo 原生消息 → WeKnora IM 适配器 → 身份／区域授权 → WeKnora Agent → 原生知识服务与受限业务工具 → 原会话回复。
 
 不需要 OpenClaw 或其他运行时参与。插件源码仅是协议参考，不是依赖。每轮只有一个对话 Agent；解析、向量化等后台模型任务各自按原生配置执行。
+
+## 代码分布
+
+Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.com/Tencent/WeKnora`。判断一段代码属于谁，看它在基线 v0.8.3 的树里是否存在。Octo 的改动集中在下面这些位置（截至 2026-12-05）：
+
+| 位置 | 内容 | 与上游的关系 |
+|---|---|---|
+| `internal/im/octo/` | Octo 渠道适配器：消息准入、机器人策略、渠道内置 skills。说明见 [模块 README](../../internal/im/octo/README.md) 和 [能力清单](../../internal/im/octo/CAPABILITIES.md) | Octo 新增 |
+| `internal/octobusiness/` | 知识业务：问题登记与处理、联系人、报告与订阅、AI 质量复核、运营统计 | Octo 新增 |
+| `internal/octointegration/` | 群／子区范围、连接、目录授权和好友校验的集成代码与隔离测试 | Octo 新增 |
+| `internal/application/service/`、`internal/application/repository/` | 上游的业务层。Octo 的渠道运行时、沙箱会话和知识业务接入大多落在这里，是改动文件最多的目录 | 上游已有，Octo 大量修改 |
+| `internal/sandbox/` | 沙箱执行。`im_policy.go`、`im_docker_budget.go`、`im_session.go` 是 IM 沙箱的资源上限与会话隔离，见 [IM 沙箱](im-sandbox.md) | 上游已有，Octo 增加 |
+| `internal/datasource/` | 数据源连接器、服务器文件夹资料空间、源码快照与 Git 缓存，见 [数据源与来源读取](datasources.md) | 上游已有，Octo 增加 |
+| `frontend/src/views/integrations/` | 渠道接入、群与子区、联系人和知识运营工作台页面；`ops/` 子目录是工作台 | Octo 新增 |
+| `migrations/versioned/`、`migrations/sqlite/` | Octo 的迁移从 PostgreSQL `000119`、SQLite `000037` 开始。上游 v0.8.3 的 PostgreSQL 迁移止于 `000118` | 上游已有，Octo 追加 |
+| `deploy/octo/` | Embedding 适配器、沙箱镜像定义和准入插件 | Octo 新增 |
+| `skills/executive-pptx/` | PPT 生成技能 | Octo 新增 |
+| `tests/octo-agent-eval/` | Agent 问答评测的用例与评分脚本 | Octo 新增 |
+| `patches/octo/` | 草稿可见性的补丁与测试 | Octo 新增 |
+
+新增迁移接着当前最大号往下编（2026-12-05 时 PostgreSQL 为 141、SQLite 为 59），惯例是两组成对添加。与上游新版本的关系见 [开发流程](../workflow/development.md)。
 
 ## 目标演进：一个知识入口，多种受控证据
 
@@ -22,11 +43,11 @@ Octo 原生消息 → WeKnora IM 适配器 → 身份／区域授权 → WeKnora
 
 ## 目标演进：通用会话产物与受控执行
 
-在现有 WeKnora Agent 和渠道链路上演进会话产物、独立沙箱、Skills 与原会话投递，复用知识业务授权；服务端负责身份、资源范围与发送结果。目标、旧 Markdown 兼容和工具退役条件统一见 [产品需求](requirements.md) 的 R18–R20；候选源码不代表当前生产已部署或真实客户端已验收。当前渠道能力见 [能力清单](internal/im/octo/CAPABILITIES.md)。
+在现有 WeKnora Agent 和渠道链路上演进会话产物、独立沙箱、Skills 与原会话投递，复用知识业务授权；服务端负责身份、资源范围与发送结果。目标、旧 Markdown 兼容和工具退役条件统一见 [产品需求](requirements.md) 的 R18–R20；候选源码不代表当前生产已部署或真实客户端已验收。当前渠道能力见 [能力清单](../../internal/im/octo/CAPABILITIES.md)。
 
-沙箱文档依赖的候选构建定义位于 [Dockerfile](deploy/octo/sandbox-artifacts.Dockerfile) 和 [版本及摘要锁定清单](deploy/octo/sandbox-artifacts-requirements.lock)，具体复现步骤见 [沙箱镜像构建说明](deploy/octo/SANDBOX-ARTIFACTS.md)。多阶段构建只把安装后的库带入最终镜像；运行沙箱不因此获得联网权限。镜像、依赖和实际配置的部署状态以 [OCTO-STATUS](../history/OCTO-STATUS.md) 与本机运维资料为准。
+沙箱文档依赖的候选构建定义位于 [Dockerfile](../../deploy/octo/sandbox-artifacts.Dockerfile) 和 [版本及摘要锁定清单](../../deploy/octo/sandbox-artifacts-requirements.lock)，具体复现步骤见 [沙箱镜像构建说明](../../deploy/octo/SANDBOX-ARTIFACTS.md)。多阶段构建只把安装后的库带入最终镜像；运行沙箱不因此获得联网权限。沙箱的资源上限与会话隔离见 [IM 沙箱](im-sandbox.md)；生产部署状态见 [运维手册](../ops/runbook.md)。
 
-2026-11-03 在独立沙箱 VM 使用合成资料验证候选镜像：分别以 1 CPU／1 GiB 和 2 CPU／2 GiB 运行，生成并重新读取 1,000 段 Word、10,000 行 Excel、12 页 PPT 和 50 页 PDF；两组均完成，cgroup 记录峰值约 62 MiB。此为单容器、小样本结果，不等于大文件或并发容量。现有 VM 为 4 vCPU／6 GiB，四个 2 GiB 容器的上限总和超过其内存；保持现有限额，需扩大时先重新测量并协调并发上限。
+2026-11-03 在独立沙箱 VM 使用合成资料验证候选镜像（当时的测试记录，现行资源上限见 [IM 沙箱](im-sandbox.md)）：分别以 1 CPU／1 GiB 和 2 CPU／2 GiB 运行，生成并重新读取 1,000 段 Word、10,000 行 Excel、12 页 PPT 和 50 页 PDF；两组均完成，cgroup 记录峰值约 62 MiB。此为单容器、小样本结果，不等于大文件或并发容量。现有 VM 为 4 vCPU／6 GiB，四个 2 GiB 容器的上限总和超过其内存；保持现有限额，需扩大时先重新测量并协调并发上限。
 
 ## 数据与边界
 
