@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Octo identity and fork guards.
+
+Octo's product identity is hardcoded: there is no setting for the product name
+or logo. So are the fork-specific pieces of files that upstream also owns (CI
+guards, the version line, the module path). A merge or cherry-pick from
+Tencent/WeKnora can silently revert them while every other check stays green,
+because the test suites cover behaviour, not branding. This script pins them.
+It is the manifest of what makes this repository Octo: when one of these
+values changes on purpose, change it here in the same commit.
+
+  identity  the product name and brand where users and developers see them
+  fork      pieces of upstream-owned files that belong to this fork only
+
+Run by CI (.github/workflows/octo-identity.yml) and the pre-commit hook:
+`python3 scripts/check_octo_identity.py`. The exit status is non-zero when any
+rule fails.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+UPSTREAM = "Tencent/WeKnora"
+GUARD = f"github.repository == '{UPSTREAM}'"
+TITLE = "业问 · 秒针"
+NAME = "业问"
+
+# Product-name occurrences per locale file. The floors sit well below the
+# current counts (32-36) so that editing strings does not trip the guard; a
+# revert to upstream's locale files drops them to zero.
+LOCALES = {
+    "frontend/src/i18n/locales/zh-CN.ts": 25,
+    "frontend/src/i18n/locales/zh-TW.ts": 25,
+    "frontend/src/i18n/locales/en-US.ts": 25,
+    "frontend/src/i18n/locales/ja-JP.ts": 25,
+    "frontend/src/i18n/locales/ko-KR.ts": 25,
+    "frontend/src/i18n/locales/ru-RU.ts": 20,
+}
+
+BRAND_ASSETS = [
+    "yewen-favicon.svg",
+    "yewen-horizontal.svg",
+    "yewen-horizontal-dark.svg",
+    "yewen-mark.svg",
+    "yewen-mark-dark.svg",
+    "yewen-touch.png",
+]
+
+# Jobs in upstream's workflows that this fork must not run: they publish
+# artifacts that belong to the upstream repository or need its secrets.
+GUARDED_JOBS = {
+    ".github/workflows/docker-image.yml": ["build-ui", "build-docreader", "build-sandbox", "build-app", "merge"],
+    ".github/workflows/mcp-server.yml": ["publish"],
+    ".github/workflows/dsh-plugin.yml": ["test", "e2e", "drift", "publish"],
+    ".github/workflows/release-lite.yml": ["update-homebrew"],
+}
+
+FORK_WORKFLOWS = [
+    ".github/workflows/octo-draft-guard.yml",
+    ".github/workflows/octo-identity.yml",
+    ".github/workflows/octo-im.yml",
+    ".github/workflows/octo-scopes.yml",
+    ".github/workflows/docs-check.yml",
+]
+
+# Directories that exist only in this fork.
+OCTO_DIRECTORIES = ["internal/im/octo", "internal/octobusiness", "internal/octointegration", "deploy/octo"]
+
+# The first migrations Octo added after the upstream baseline.
+MIGRATION_ANCHORS = [
+    "migrations/versioned/000119_octo_scopes.up.sql",
+    "migrations/sqlite/000037_octo_scopes.up.sql",
+]
+
+
+class Rule:
+    """One thing that must stay true. `value` depends on `kind`:
+
+    contains     every string in the list is in the file
+    count        (plain string, minimum number of occurrences)
+    first-line   the first non-empty line equals the string
+    line         the file has a line matching the regular expression
+    exists       the path is a file, or a directory with at least one file
+    major-at-least  the root VERSION has at least this major number
+    """
+
+    def __init__(self, group, label, path, kind, value):
+        self.group = group
+        self.label = label
+        self.path = ROOT / path
+        self.kind = kind
+        self.value = value
+
+
+def rules():
+    yield Rule("identity", "浏览器标签标题", "frontend/index.html", "contains", [f"<title>{TITLE}</title>"])
+    yield Rule("identity", "嵌入页标题和图标", "frontend/embed.html", "contains", [f"<title>{TITLE}</title>", "/brand/yewen-favicon.svg"])
+    for asset in BRAND_ASSETS:
+        yield Rule("identity", f"品牌图片 {asset}", f"frontend/public/brand/{asset}", "exists", None)
+    yield Rule(
+        "identity",
+        "侧边栏和登录页的标志",
+        "frontend/src/components/BrandLogo.vue",
+        "contains",
+        ["'yewen-mark'", "'yewen-horizontal'", "? '' : '业问'"],
+    )
+    for locale, floor in LOCALES.items():
+        yield Rule("identity", f"界面文案里的产品名（{Path(locale).stem}）", locale, "count", (NAME, floor))
+        yield Rule("identity", f"界面文案里的 Octo 字样（{Path(locale).stem}）", locale, "count", (r"\bOcto\b", 4))
+        yield Rule("identity", f"默认会话标题（{Path(locale).stem}）", locale, "contains", ["defaultChatTitle: '业问'"])
+    yield Rule(
+        "identity",
+        "问答助手的自我介绍",
+        "internal/application/service/session_product_identity.go",
+        "contains",
+        ["我是业问，秒针的企业知识问答助手。", "I’m Yewen, the enterprise knowledge assistant from Miaozhen."],
+    )
+    yield Rule("identity", "自我介绍的测试", "internal/application/service/session_product_identity_test.go", "exists", None)
+    yield Rule("identity", "系统提示词里的产品身份", "internal/types/prompt_instructions.go", "contains", ["Identify the product as 业问"])
+    yield Rule("identity", "README 标题", "README.md", "first-line", "# 业问 Octo（octo-weknora）")
+
+    yield Rule("fork", "Go 模块路径", "go.mod", "line", r"^module github\.com/Tencent/WeKnora$")
+    yield Rule("fork", "独立的版本线（主版本号）", "VERSION", "major-at-least", 1)
+    for workflow, jobs in GUARDED_JOBS.items():
+        for job in jobs:
+            yield Rule("fork", f"{Path(workflow).name} 的 {job} 作业只在上游仓库运行", workflow, "job-if", job)
+    for workflow in FORK_WORKFLOWS:
+        yield Rule("fork", f"fork 自己的工作流 {Path(workflow).name}", workflow, "exists", None)
+    for directory in OCTO_DIRECTORIES:
+        yield Rule("fork", f"Octo 专属目录 {directory}", directory, "exists", None)
+    for anchor in MIGRATION_ANCHORS:
+        yield Rule("fork", f"Octo 迁移起点 {anchor}", anchor, "exists", None)
+
+
+def read_text(path: Path):
+    with open(path, "r", encoding="utf-8", newline="") as handle:
+        return handle.read().replace("\r\n", "\n")
+
+
+def job_if(path: Path, job):
+    """The `if:` expression of a top-level job, read without a YAML parser.
+
+    Handles a plain expression and a folded block scalar (`if: >-` with the
+    expression on the following, deeper-indented lines).
+    """
+    lines = read_text(path).split("\n")
+    inside = False
+    current = None
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        index += 1
+        if not inside:
+            inside = re.match(r"^jobs:\s*(#.*)?$", line) is not None
+            continue
+        if line and not line[0].isspace() and not line.startswith("#"):
+            break  # next top-level key
+        named = re.match(r"^  ([A-Za-z0-9_-]+):\s*(#.*)?$", line)
+        if named:
+            current = named.group(1)
+            continue
+        condition = re.match(r"^    if:\s*(.*?)\s*$", line)
+        if not condition or current != job:
+            continue
+        expression = condition.group(1).split("#", 1)[0].strip()
+        if re.fullmatch(r"[|>][+-]?", expression):
+            folded = []
+            while index < len(lines) and (not lines[index].strip() or lines[index].startswith("      ")):
+                if lines[index].strip():
+                    folded.append(lines[index].strip())
+                index += 1
+            expression = " ".join(folded)
+        return expression
+    return None
+
+
+def directory_has_file(path: Path):
+    return path.is_dir() and any(child.is_file() for child in path.rglob("*"))
+
+
+def broken(rule):
+    """Return a reason when the rule does not hold, else None."""
+    if rule.kind == "exists":
+        if rule.path.is_file() or directory_has_file(rule.path):
+            return None
+        return "文件或目录不存在"
+    if not rule.path.is_file():
+        return "文件不存在"
+    text = read_text(rule.path)
+    if rule.kind == "contains":
+        missing = [item for item in rule.value if item not in text]
+        return f"找不到 {missing[0]}" if missing else None
+    if rule.kind == "count":
+        needle, floor = rule.value
+        found = len(re.findall(needle, text))
+        return f"只出现 {found} 次，少于 {floor} 次" if found < floor else None
+    if rule.kind == "first-line":
+        first = next((line for line in text.split("\n") if line.strip()), "")
+        return f"第一行是 {first}" if first != rule.value else None
+    if rule.kind == "line":
+        pattern = re.compile(rule.value, re.M)
+        return None if pattern.search(text) else "找不到这一行"
+    if rule.kind == "major-at-least":
+        found = re.match(r"\s*v?(\d+)", text)
+        major = int(found.group(1)) if found else -1
+        return f"版本是 {text.strip()}" if major < rule.value else None
+    if rule.kind == "job-if":
+        condition = job_if(rule.path, rule.value)
+        if condition is None:
+            return "作业没有 if 条件"
+        return None if GUARD in condition else f"if 条件里没有仓库守卫：{condition}"
+    return f"未知的检查类型 {rule.kind}"
+
+
+def pinned_paths():
+    """Paths the identity and fork rules read: the files a port must not revert."""
+    return {rule.path.relative_to(ROOT).as_posix() for rule in rules() if rule.kind != "exists"}
+
+
+def main():
+    problems = []
+    for rule in rules():
+        reason = broken(rule)
+        if reason:
+            problems.append((rule.group, rule.path.relative_to(ROOT).as_posix(), rule.label, reason))
+    for group in ("identity", "fork"):
+        items = [item for item in problems if item[0] == group]
+        print(f"{group}: {'ok' if not items else str(len(items)) + ' problem(s)'}")
+        for _, path, label, reason in items:
+            print(f"  {path}: {label}：{reason}")
+    if problems:
+        print("产品身份和 fork 专属配置是写死的，改动要在同一个提交里更新 scripts/check_octo_identity.py")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())

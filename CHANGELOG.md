@@ -29,6 +29,7 @@
 - PR 流程改为 merge commit，补齐格式、lint、前端类型检查、镜像构建和 Octo 守卫检查。
 - 文档重构为 `docs/product`、`docs/ops`、`docs/workflow` 与 `docs/history`，README 和 AGENTS 改为 Octo 入口。
 - 文档体系整理：文档索引统一到 `docs/README.md`，新增上线流程、验收台账和数据源规格；历史目录的失效链接重新指向现位置。断链、版本号一致性、敏感信息和文档数值的检查进入 CI（`scripts/check_docs.py`）。上游遗留的发布流水线只在 upstream 仓库运行。
+- AI 接管支持：产品身份和 fork 专属配置的守卫进入 CI（`scripts/check_octo_identity.py`）；新增上游移植流程和风险报告工具（`docs/workflow/upstream.md`、`scripts/upstream_touch.py`）；`.agents/skills/` 提供上线、回滚和上游移植三个流程技能；提交前钩子自动运行文档和身份检查。
 - 增加 Octo 独立版本线与发布记录；根 `VERSION` 成为构建、镜像和桌面端的唯一版本来源。
 
 ### 修复

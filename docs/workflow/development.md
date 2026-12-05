@@ -18,7 +18,8 @@
 - Go：`gofmt -l .` 无输出；gofumpt 干净；有条件时 `go build ./...` 与 `go test ./...`。
 - 前端：`npm run type-check`、`npm test`、`npm run build`。
 - 行宽：Go 源码 120 列（tab=4）。确实拆不开的行（JSON schema tag、原始 prompt 字面量、多行 SQL fixture）可用 `//nolint:lll // 原因`，仓库已有此惯例。
-- Git 钩子可选：`./scripts/install-git-hooks.sh`（pre-commit 做格式与清单快查，pre-push 镜像 CI 快查）。
+- Git 钩子可选：`./scripts/install-git-hooks.sh`（pre-commit 做格式、文档和身份检查，pre-push 镜像 CI 快查）。
+- 文档和身份：`python3 scripts/check_docs.py`、`python3 scripts/check_octo_identity.py`。装了 Git 钩子后，提交时会自动运行这两个检查。
 
 ## 4. PR 与 CI
 
@@ -30,6 +31,7 @@
   - adapter、scopes、detect lint modules
   - Octo 守卫：draft visibility、IM adapter、scope isolation
   - **Docs check**：每个 PR 都运行 `python3 scripts/check_docs.py`，检查断链、版本号是否一致、敏感信息和文档里引用的代码数值
+  - **Octo identity guard**：每个 PR 都运行 `python3 scripts/check_octo_identity.py`，检查产品名、标志、界面文案和 fork 专属的配置没有被改回上游的样子
   - 路径过滤的检查（helm/**、cli/**、docreader、anydoc 等）只在对应路径变更时运行
 - golangci-lint 只检查相对合并基线新增的行（`--new-from-merge-base=<base>`）。**注意 CI 输出按每类问题 3 条、每个 linter 50 条截断**：显示 3 条同类问题往往意味着更多。修完显示的条目后，先在本地复查再推：
   ```bash
@@ -65,6 +67,7 @@
 ## 9. 与上游的关系
 
 - 基线是上游 Tencent/WeKnora v0.8.3（2026-10-14）。此后没有再合入过上游的版本，模块路径保持 `github.com/Tencent/WeKnora` 不变。
-- 不做例行的上游全量合入。需要上游的某个修复或功能时，单独挑出对应的提交或改动移植过来，再按本文的流程走 PR。
-- 挑选之前先确认它不触碰 Octo 已改动的区域（见 [架构](../product/architecture.md) 的“代码分布”）。迁移尤其要小心：Octo 的迁移从 PostgreSQL `000119`、SQLite `000037` 开始，与上游之后的迁移号会冲突，不能直接合并迁移目录。
+- 不做例行的上游全量合入，也不 `git merge upstream/main`。需要上游的某个修复或功能时，按 [从上游移植改动](upstream.md) 逐个提交移植，再按本文的流程走 PR。先用 `python3 scripts/upstream_touch.py <提交>` 看它会碰到 Octo 的哪些文件；Octo 改动过的区域见 [架构](../product/architecture.md) 的“代码分布”。
+- 上游在 v0.8.3 之后新增的迁移，编号会和 Octo 的撞（Octo 从 PostgreSQL `000119`、SQLite `000037` 开始），移植时要重新编号。
+- 产品身份和 fork 专属的配置由 `scripts/check_octo_identity.py` 守着：移植时保留 Octo 一侧，有意改动时在同一个提交里更新清单。
 - 仓库里保留的上游发布流水线和交付配置（Docker Hub 镜像、Helm chart、根目录 Compose）不属于 Octo 的交付路径，见 [构建与部署](../ops/deploy.md)。
