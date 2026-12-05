@@ -49,6 +49,39 @@ func TestNormalizationPreservesScopeAndNativeIdentity(t *testing.T) {
 	}
 }
 
+func TestQuotedAttachmentKeepsNativeFileReference(t *testing.T) {
+	a, _ := NewAdapter("bf_test", "knowledge_bot")
+	for _, tc := range []struct{ payload, kind, name string }{
+		{`{"type":8,"url":"https://cdn.deepminer.com.cn/f/a.md","name":"CRM 产品.md","size":10432}`, "file", "CRM 产品.md"},
+		{`{"type":2,"url":"https://cdn.deepminer.com.cn/f/p"}`, "image", "attachment.png"},
+		{`{"type":3,"url":"https://cdn.deepminer.com.cn/f/g","name":"../x/g.gif"}`, "image", "g.gif"},
+	} {
+		raw := &wire.Message{ID: "2098355867442221056", Sender: "user", Channel: "group", ChannelType: 2,
+			Payload: json.RawMessage(`{"type":1,"content":"@秒针业问 test","mention":{"uids":["knowledge_bot"]},` +
+				`"reply":{"message_id":"2098355867442221050","from_uid":"user","payload":` + tc.payload + `}}`)}
+		m, err := a.Normalize(raw)
+		if err != nil || m == nil || m.Quote == nil {
+			t.Fatalf("%s: %v %+v", tc.kind, err, m)
+		}
+		q := m.Quote
+		if q.NonTextType != tc.kind || q.FileName != tc.name || !strings.HasPrefix(q.FileKey, "https://cdn.deepminer.com.cn/") {
+			t.Fatalf("quote attachment lost: %+v", q)
+		}
+	}
+	// A quoted attachment without a URL, and voice, keep an honest non-text type.
+	raw := &wire.Message{ID: "2098355867442221056", Sender: "user", Channel: "group", ChannelType: 2,
+		Payload: json.RawMessage(`{"type":1,"content":"@x t","mention":{"uids":["knowledge_bot"]},` +
+			`"reply":{"message_id":"2098355867442221050","from_uid":"user","payload":{"type":8,"name":"a.md"}}}`)}
+	if m, err := a.Normalize(raw); err != nil || m.Quote.FileKey != "" || m.Quote.NonTextType != "file" {
+		t.Fatalf("quote without URL: %v %+v", err, m.Quote)
+	}
+	raw.Payload = json.RawMessage(`{"type":1,"content":"@x t","mention":{"uids":["knowledge_bot"]},` +
+		`"reply":{"message_id":"2098355867442221050","from_uid":"user","payload":{"type":4,"url":"a.mp3"}}}`)
+	if m, err := a.Normalize(raw); err != nil || m.Quote.NonTextType != "voice" || m.Quote.FileKey != "" {
+		t.Fatalf("voice quote: %v %+v", err, m.Quote)
+	}
+}
+
 func TestVoiceAndVideoDoNotFailSilentlyInDirectOrAddressedGroups(t *testing.T) {
 	a, _ := NewAdapter("bf_test", "bot")
 	for _, tc := range []struct {

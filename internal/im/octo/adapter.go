@@ -169,15 +169,7 @@ func (a *Adapter) Normalize(raw *wire.Message) (*im.IncomingMessage, error) {
 		if m.FileKey == "" {
 			return nil, errors.New("missing Octo attachment URL")
 		}
-		if p.Name == "" || m.FileName == "." {
-			m.FileName = "attachment"
-			if p.Type == 2 {
-				m.FileName += ".png"
-			}
-			if p.Type == 3 {
-				m.FileName += ".gif"
-			}
-		}
+		m.FileName = attachmentFileName(&p)
 	case 4, 5:
 		// A direct user or an explicitly addressed group message deserves an
 		// honest capability response rather than being silently discarded.
@@ -196,9 +188,45 @@ func (a *Adapter) Normalize(raw *wire.Message) (*im.IncomingMessage, error) {
 		m.Quote = &im.QuotedMessage{MessageID: wire.ReadID(p.Reply.ID), Content: p.Reply.Payload.Text(), SenderID: p.Reply.Sender, IsBotMessage: p.Reply.Sender == a.uid}
 		if m.Quote.Content == "" && p.Reply.Payload != nil {
 			m.Quote.NonTextType = "attachment"
+			describeQuotedAttachment(m.Quote, p.Reply.Payload)
 		}
 	}
 	return m, nil
+}
+
+// attachmentFileName returns a safe base name for an Octo file, image or GIF payload.
+func attachmentFileName(p *wire.Payload) string {
+	name := path.Base(strings.ReplaceAll(p.Name, "\\", "/"))
+	if p.Name == "" || name == "." || name == "/" {
+		name = "attachment"
+		if p.Type == 2 {
+			name += ".png"
+		}
+		if p.Type == 3 {
+			name += ".gif"
+		}
+	}
+	return name
+}
+
+// describeQuotedAttachment records what the quoted payload is. A quoted file or
+// image keeps its CDN URL so the native service can read it for this turn; it
+// is never downloaded here, and the adapter's CDN allow-list still applies.
+func describeQuotedAttachment(q *im.QuotedMessage, p *wire.Payload) {
+	switch p.Type {
+	case 2, 3, 8:
+		q.NonTextType = "file"
+		if p.Type != 8 {
+			q.NonTextType = "image"
+		}
+		if strings.TrimSpace(p.URL) != "" {
+			q.FileKey, q.FileName, q.FileSize = p.URL, attachmentFileName(p), p.Size
+		}
+	case 4:
+		q.NonTextType = "voice"
+	case 5:
+		q.NonTextType = "video"
+	}
 }
 
 // Octo entity offsets are UTF-16 code units. A renamed local channel is not
