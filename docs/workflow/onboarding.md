@@ -46,7 +46,7 @@ python3 scripts/check_docs.py && python3 scripts/check_octo_identity.py
 
 从最新的 `origin/main` 切分支，改完提交、开 PR、等检查全绿、用 merge commit 合并。一个任务从接需求到上线、交接的完整顺序在 [开发流程](development.md) 第 0 节。
 
-`main` 受保护：必须走 PR，`Docs check` 和 `Octo identity guard` 两项通过才能合并，管理员也不例外。仓库设置里只允许 merge commit。
+`main` 受保护：改动只能经 PR 进入，直接推送会被拒绝；`Docs check` 和 `Octo identity guard` 两项通过才能合并，管理员也不例外。仓库设置里只允许 merge commit。
 
 ## 4. 本机与仓库的边界
 

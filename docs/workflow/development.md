@@ -34,7 +34,7 @@
 ## 4. PR 与 CI
 
 - PR 标题遵循 Conventional Commits（模板见 `.github/pull_request_template.md`）。
-- 检查项（`main` 受保护：必须走 PR，`Docs check` 和 `Octo identity guard` 是必需检查；其余检查要通过才合并，因路径过滤而没有触发的检查除外）：
+- 检查项（`main` 受保护：改动只能经 PR 进入，`Docs check` 和 `Octo identity guard` 是必需检查；其余检查要通过才合并，因路径过滤而没有触发的检查除外）：
   - **Format, vet, test, and build**：许可证打包脚本、gofmt、model-catalog 校验、Git 钩子测试、go vet / test、`go build ./cmd/server`
   - **Test, type-check, and build**：前端 npm ci / test / type-check / build，以及 Docker 多阶段镜像
   - **golangci-lint (.)**：lll（120 列）、govet、revive；formatter 为 gofmt + gofumpt
@@ -69,6 +69,7 @@
 ## 5. 合并
 
 - 只用 merge commit（与仓库历史一致），不 squash、不 rebase。仓库设置里已关闭另外两种合并方式。
+- 不能直接推送 `main`：分支保护要求 `Docs check` 和 `Octo identity guard` 通过，并对管理员同样生效；仓库规则集要求所有改动经 PR 进入，没有设置绕过者。强制推送和删除 `main` 也被拒绝。PR 合并后远端分支自动删除。
 - 集成分支的冲突取舍（例如状态文档两边都新增了小节）在 PR 描述里写明。
 
 ## 6. 上线、记录与回滚

@@ -6,9 +6,9 @@
 
 ## [1.0.0] - 2026-12-05
 
-首个 Octo 独立版本号。代码基线为 `main` 的 `0a48291c8`（包含 PR [#185](https://github.com/90le/octo-weknora/pull/185) 与 [#186](https://github.com/90le/octo-weknora/pull/186)），上游基线为 Tencent/WeKnora v0.8.3（tag 指向 `3e22822c1`，发布内容截止 `31c605568`）。
+首个 Octo 独立版本号，版本号于 2026-12-05 设定。上游基线为 Tencent/WeKnora v0.8.3（tag 指向 `3e22822c1`，发布内容截止 `31c605568`）。本条目记录 `main` 相对上游基线的变化，打 tag 之前随每个 PR 追加。
 
-状态：代码已合入 `main`；生产当前运行的构建来自基线所含的 PR #186 合并提交 `382b35412`，但 **`1.0.0` 尚未打 tag、未构建发布镜像、未按该版本号部署**。不能把本条目当作已按 `1.0.0` 发布。
+合入 `main` 不等于已经上线。各环境实际运行的构建见 [发布记录](docs/ops/releases.md)，没有验收完的事项见 [验收台账](docs/ops/acceptance.md)。
 
 ### 新增
 
@@ -35,6 +35,7 @@
 - 部署模板：`deploy/octo/compose.yaml` 和变量样例 `compose.env.example`，在新环境里编排 Octo 使用的服务集（app、frontend、docreader、PostgreSQL、Redis、Milvus、Neo4j、Embedding 适配器），数据库迁移由一次性服务显式执行。CI 校验配置可解析、使用公共镜像的服务能拉起并健康、迁移能在空库上从零应用；三个自建镜像的启动和完整拉起还没有在真实环境验证。
 - 构建与部署、上线流程和回滚流程写明解析器镜像（`docker/Dockerfile.docreader`）的构建方法，以及什么时候要重建、替换和回滚它；运维手册的运行形态和镜像命名补上解析器。
 - 增加 Octo 独立版本线与发布记录；根 `VERSION` 成为构建、镜像和桌面端的唯一版本来源。
+- 仓库自查：文档里的界面名称、环境变量名和 CI 检查名改为与代码核对，过时的界面名称和解析器文档已改正；CI 补上 `client/` 模块的测试和解析器工作流漏掉的 `packages/` 路径；Lite 发布流程加上超时和按发布分组的并发，工具版本与其它工作流对齐；三个 Octo 工作流补上并发设置；`Makefile` 固定 LF 换行。`main` 加上仓库规则集，只能经 PR 修改。
 
 ### 修复
 
@@ -50,6 +51,6 @@
 
 - **版本号变更**：根 `VERSION`、`website-docs/VERSION`、前端和文档站 `package.json`、Helm `appVersion` 统一为 `1.0.0`。这是 Octo 自己的版本线，不再跟随上游 WeKnora 的 `0.8.x`。
 - **不是上游 0.8.3 的等价发布**：本版本包含大量 Octo 定制代码和迁移；升级、回滚和数据库操作按 [docs/ops/deploy.md](docs/ops/deploy.md)、[docs/ops/rollback.md](docs/ops/rollback.md) 执行。
-- **数据库迁移**：当前基线包含 PostgreSQL 迁移 `000139`–`000141`；SQLite 版本化迁移到 `000059`。生产切换前仍须按部署契约备份并单独执行迁移。
+- **数据库迁移**：数据库迁移到 PostgreSQL `000141`、SQLite `000059`，其中 PostgreSQL `000119` 起、SQLite `000037` 起是 Octo 在上游 v0.8.3 之后新增的。生产切换前仍须按部署契约备份并单独执行迁移。
 
-[1.0.0]: https://github.com/90le/octo-weknora/compare/v0.8.3...0a48291c8
+[1.0.0]: https://github.com/90le/octo-weknora/compare/v0.8.3...main
