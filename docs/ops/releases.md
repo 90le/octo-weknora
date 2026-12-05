@@ -6,5 +6,8 @@
 ## 2026-12-05
 
 - PR [#185](https://github.com/90le/octo-weknora/pull/185)（merge commit `a2e6a563d`）合入 `main`：生产线 `feat/octo-ops-final` 的全部内容进入 `main`，CI 7 项全绿。
-- 状态：**未发布、未部署**。合并后的 `main` 与当前生产构建不同（含 `main` 独有改动与一轮 lint / 格式修复），从该版本发版需要单独走验收。
+- 后继：生产已切换到 PR [#186](https://github.com/90le/octo-weknora/pull/186) 的构建（`382b35412`），因此 #185 的代码已随该构建上线；`1.0.0` 版本本身仍未单独发布。
 - 版本：`VERSION` 切换为 Octo 独立版本线 `1.0.0`；尚未打 tag、未构建发布镜像。发布记录见 [CHANGELOG.md](../../CHANGELOG.md)。
+- PR [#186](https://github.com/90le/octo-weknora/pull/186)（merge commit `382b35412`）合入 `main`：群聊引用文件/图片时 Bot 可读取被引用附件；零数据库迁移、无前端改动；CI 4 项检查通过。
+- 上线：2026-12-05 12:09 CST 切换 `app` 镜像 `local/octo-weknora-app:octo-quoted-attachment-382b35412-anydoc`，前端沿用 `local/octo-weknora-ui:octo-ops-final-1addf2fd6`；数据库迁移保持 `141|f`；`/health` 200、注册接口 403、未授权接口 401，3 个渠道在线且无异常断连。
+- 遗留：真实 Octo 群「引用文件 + @秒针业问」的端到端验收仍待用户完成；本次上线未向真实群外发测试消息。
