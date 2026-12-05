@@ -1,6 +1,6 @@
 # Octo 原生 IM 渠道
 
-本模块直接接入 Octo，不依赖其他 Agent 运行时。正式部署、真实消息验收和限制记录统一见 [OCTO-STATUS](../../../OCTO-STATUS.md)。配置流程见 [OCTO-SETUP](../../../OCTO-SETUP.md)。
+本模块直接接入 Octo，不依赖其他 Agent 运行时。正式部署、真实消息验收和限制记录统一见 [OCTO-STATUS](../../../docs/history/OCTO-STATUS.md)。配置流程见 [OCTO-SETUP](../../../docs/product/configuration.md)。
 
 ## 能力与配置
 
