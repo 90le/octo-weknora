@@ -2,11 +2,11 @@
 
 Octo 渠道的 `allow_sandbox_shell`、`allow_sandbox_skills` 和 `allow_file_delivery` 是独立的显式布尔开关，缺省均为 `false`。旧 `allow_generated_files` 只保留原 Markdown 授权，不授权终端、Skill、联网或通用文件投递。Agent 还必须选择同租户的 Docker 沙箱；Skill 仅限 Agent 选择的已安装、已启用、摘要可验证的包。shell-only 不要求 Skill 镜像或已安装 Skill。
 
-本文描述代码的现状。数值以 `internal/sandbox/` 为准（`im_policy.go`、`im_docker_budget.go`、`im_session.go`），改动这些数值时同步更新本文。生产部署状态见 [运维手册](../ops/runbook.md)，尚未完成的验收见 [验收台账](../ops/acceptance.md)。
+本文描述代码的现状。数值以 `internal/sandbox/` 为准（`im_policy.go`、`im_docker_budget.go`、`im_session.go`），改动这些数值时同步更新本文。
 
 ## 镜像与部署
 
-已部署实现创建只读 rootfs、256 MiB `/workspace` 和 256 MiB `/tmp` tmpfs，并核对实际容器配置。成功命令保持容器运行，同轮收集目标产物后停止；跨轮临时文件不保证保留。独立 VM 的 Docker 容器已验证连续命令共享工作区、停止后 tmpfs 清空及文档生成；真实 Octo 会话里的收发是否已验收，见 [验收台账](../ops/acceptance.md)。
+实现创建只读 rootfs、256 MiB `/workspace` 和 256 MiB `/tmp` tmpfs，并核对实际容器配置。成功命令保持容器运行，同轮收集目标产物后停止；跨轮临时文件不保证保留。同一容器的连续命令共享工作区，容器停止后 tmpfs 清空。真实 Octo 会话里的收发验收见 [验收台账](../ops/acceptance.md)。
 
 在隔离 Docker 守护进程上准备并审计干净基础镜像：不得含未授权 Skill、用户或宿主凭据、知识库数据库或 Docker socket。必须具备 `bash`、`timeout`、`python3`，且 `/workspace` 可写。镜像摘要只能固定身份，不能证明文件内容安全。Python 文档库可放在基础镜像内，不等同于授权 Skill。
 
@@ -37,4 +37,4 @@ OCTO_IM_SANDBOX_CLEAN_IMAGE_ID=sha256:<64位本地镜像ID>
 
 若重新授权且 Agent、沙箱配置、Skill 集和干净镜像的指纹完全恢复原值，可重新使用相同的停止容器，但停止后 tmpfs 工作区内容不保证保留。若指纹变化，旧容器被拒绝，不能自动覆盖、删除或启动带有旧 Skill 的容器。旧版本持久工作区应先保全，不能靠清除 pin 或删除旧容器恢复。
 
-候选文档镜像已在独立 VM 做过 96 MiB/64 MiB 合成测试；该历史测试并非本次创建代码的验证。tmpfs 在容器停止时会消失。集成文件投递时必须在同一会话锁内完成目标产物持久化，然后才停止容器；取消时未完成的临时工作允许丢弃。旧会话文件必须先安全保全；真实端到端流程的验收状态见 [验收台账](../ops/acceptance.md)。
+tmpfs 在容器停止时会消失。集成文件投递时必须在同一会话锁内完成目标产物持久化，然后才停止容器；取消时未完成的临时工作允许丢弃。旧会话文件必须先安全保全；真实端到端流程的验收状态见 [验收台账](../ops/acceptance.md)。

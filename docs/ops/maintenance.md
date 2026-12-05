@@ -10,9 +10,8 @@
 
 ## 向量库（Milvus + etcd）
 
-- 容器重启策略是 `unless-stopped`。2026-11-18 Milvus 因 etcd 落盘延迟退出，当时没有自动重启，次日应用启动时才发现。
-- etcd 元数据快照保存在 `recovery/milvus-20261120T082254Z/etcd.db`，位置相对部署机上的归档目录。
-- 经过和恢复步骤见 [进度日志](../history/OCTO-STATUS.md#2026-11-20-milvus-中断与本地文件增量恢复生产) 的 2026-11-20 条目。
+- 容器重启策略是 `unless-stopped`。Milvus 可能因 etcd 落盘延迟退出后不自动恢复，到应用启动时才暴露；日常检查要核对它的容器状态。
+- 恢复用的 etcd 元数据快照在归档目录的 `recovery/` 下，位置见 [运维手册](runbook.md) 的“备份与归档位置”；恢复步骤见 [进度日志](../history/OCTO-STATUS.md#2026-11-20-milvus-中断与本地文件增量恢复生产)。
 
 ## 渠道健康
 

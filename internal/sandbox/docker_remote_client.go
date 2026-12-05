@@ -653,8 +653,8 @@ func (c *DockerRemoteClient) removeQuietly(ctx context.Context, id string) {
 // Exec runs one command inside the sandbox.
 //
 // The command is wrapped so that the container, not the client, enforces the
-// timeout: cancelling the HTTP request leaves the process running (verified in
-// docs/poc/docker-sandbox), which would let a runaway script keep burning the
+// timeout: cancelling the HTTP request leaves the process running (verified
+// against a Docker daemon), which would let a runaway script keep burning the
 // host's CPU long after WeKnora reported a timeout to the user.
 func (c *DockerRemoteClient) Exec(
 	ctx context.Context,
