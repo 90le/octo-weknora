@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the Octo documentation set.
 
-Four read-only checks, run by CI and before committing doc changes
+Five read-only checks, run by CI and before committing doc changes
 (`python3 scripts/check_docs.py`, works from any directory):
 
   links     relative links in the Octo docs resolve, and their anchors exist
@@ -9,13 +9,19 @@ Four read-only checks, run by CI and before committing doc changes
             all carry the same version as the root VERSION
   secrets   no credential-like strings or private IP literals in the Octo docs
   facts     numbers the docs quote from code still match the code
+  layout    tracked files sit where AGENTS.md says they may: nothing from a
+            local-only directory, nothing forced in past .gitignore, no new
+            top-level entry, and every Markdown file registered
 
 The exit status is non-zero when any check fails.
 """
 from __future__ import annotations
 
+import fnmatch
 import json
+import os
 import re
+import subprocess
 import sys
 import urllib.parse
 from pathlib import Path
@@ -47,6 +53,152 @@ DOC_GLOBS = [
     "tests/octo-agent-eval/*.md",
     ".agents/skills/*/SKILL.md",
 ]
+
+# Where tracked files may live. AGENTS.md ("文件放在哪里") states the rules;
+# these lists make them stick, because this script runs before every commit and
+# as a required check on every PR. Adding to a list is a deliberate act: do it
+# in the same commit and say why.
+
+# Directories that hold work from one machine. .gitignore excludes them, so a
+# tracked path inside one was forced in.
+LOCAL_ONLY_DIRS = (".scratch", "graphify-out", "本地运维资料")
+
+# Tracked files that match a .gitignore rule for reasons that predate these
+# checks. Any other tracked file matching an ignore rule is rejected.
+TRACKED_DESPITE_IGNORE = {
+    "docreader/.pylintrc",
+    "helm/.helmignore",
+    "packages/.gitkeep",
+}
+
+# The top level is closed.
+ROOT_FILES = {
+    ".air.toml",
+    ".dockerignore",
+    ".env.example",
+    ".env.lite.example",
+    ".gitattributes",
+    ".gitignore",
+    ".golangci.yml",
+    "AGENTS.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "Makefile",
+    "README.md",
+    "SECURITY.md",
+    "THIRD_PARTY_NOTICES.md",
+    "VERSION",
+    "docker-compose.dev.yml",
+    "docker-compose.yml",
+    "go.mod",
+    "go.sum",
+    "rerank_server_demo.py",
+    "test_agent_config.sh",
+}
+ROOT_DIRS = {
+    ".agents",
+    ".github",
+    "Formula",
+    "cli",
+    "client",
+    "cmd",
+    "config",
+    "dataset",
+    "deploy",
+    "docker",
+    "docreader",
+    "docs",
+    "examples",
+    "frontend",
+    "helm",
+    "internal",
+    "licenses",
+    "mcp-server",
+    "migrations",
+    "miniprogram",
+    "misc",
+    "packages",
+    "patches",
+    "scripts",
+    "skills",
+    "testdata",
+    "tests",
+    "third_party",
+    "website-docs",
+}
+
+# docs/history/ is frozen: nothing is added and nothing is checked there.
+HISTORY_FILES = {
+    "docs/history/CHANGELOG-upstream.md",
+    "docs/history/OCTO-PLAN.md",
+    "docs/history/OCTO-STATUS.md",
+    "docs/history/README.md",
+    "docs/history/prototypes/knowledge-ops-v2.html",
+    "docs/history/release-v0.8.3-audit.md",
+}
+
+# Files under docs/ that are not documentation pages: the generated API
+# reference and the images that pages embed.
+DOC_RESOURCE_FILES = {
+    "docs/docs.go",
+    "docs/swagger.json",
+    "docs/swagger.yaml",
+    "docs/swagger_contract_test.go",
+}
+DOC_RESOURCE_PREFIXES = ("docs/images/",)
+DOC_ASSET_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
+
+DOC_PAGE = re.compile(r"(product|ops|workflow)/([^/]+)\.md$")
+
+# Markdown outside the Octo documentation set that ships with the code. It is
+# left unchecked and is not a place to add to: new documentation goes under
+# docs/ and is registered in DOC_FILES or DOC_GLOBS. website-docs/ and test
+# fixtures are exempt and not listed.
+UPSTREAM_MARKDOWN = {
+    ".github/pull_request_template.md",
+    "cli/CHANGELOG.md",
+    "cli/skills/weknora-rag-search/SKILL.md",
+    "cli/skills/weknora-rag-search/references/chat.md",
+    "cli/skills/weknora-rag-search/references/search-chunks.md",
+    "cli/skills/weknora-shared/SKILL.md",
+    "client/README.md",
+    "client/README_EN.md",
+    "cmd/milvus-migrate/README.md",
+    "dataset/README_zh.md",
+    "docreader/README.md",
+    "docreader/THIRD_PARTY_NOTICES.md",
+    "examples/mcp-demo/README.md",
+    "examples/skills/README.md",
+    "examples/skills/pdf-processing/FORMS.md",
+    "examples/skills/pdf-processing/SKILL.md",
+    "frontend/tests/source-locate/README.md",
+    "helm/README.md",
+    "internal/application/access/README.md",
+    "internal/application/attachment/README.md",
+    "internal/datasource/CONNECTOR_IMPLEMENTATION_GUIDE.md",
+    "internal/datasource/README.md",
+    "internal/datasource/connector/github/README.md",
+    "internal/event/SUMMARY.md",
+    "internal/event/usage_example.md",
+    "internal/modelcontext/README.md",
+    "internal/textconv/data/README.md",
+    "mcp-server/CHANGELOG.md",
+    "mcp-server/EXAMPLES.md",
+    "mcp-server/INSTALL.md",
+    "mcp-server/MCP_CONFIG.md",
+    "mcp-server/PROJECT_SUMMARY.md",
+    "mcp-server/README.md",
+    "migrations/mysql/README.md",
+    "miniprogram/README.md",
+    "misc/intro-video/README.md",
+    "packages/dsh-weknora/README.md",
+    "packages/dsh-weknora/README_CN.md",
+    "scripts/browserskill.md",
+    "scripts/cloud-image/README.md",
+    "skills/executive-pptx/SKILL.md",
+    "third_party/anydoc-go/README.md",
+    "third_party/anydoc-go/UPGRADE-0.2.4.md",
+}
 
 # development.md §7: the root VERSION is the single source of truth.
 def _read_version_file(path: Path) -> str:
@@ -414,6 +566,78 @@ def check_facts(files, findings):
                     findings.add("facts", path, number, f"引用的迁移文件不存在：{name}")
 
 
+def tracked_paths(*options):
+    """Paths in the index, read without taking the index lock (the pre-commit
+    hook runs this script while git itself holds that lock)."""
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
+    result = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files", "-z", *options], capture_output=True, env=env
+    )
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.decode("utf-8", "replace").strip() or "git ls-files 失败")
+    return [p.decode("utf-8") for p in result.stdout.split(b"\0") if p]
+
+
+def is_fixture(path):
+    return path.startswith("testdata/") or "/testdata/" in path or "/fixtures/" in path
+
+
+def is_registered_doc(path):
+    return path in DOC_FILES or any(fnmatch.fnmatchcase(path, pattern) for pattern in DOC_GLOBS)
+
+
+def is_doc_asset(path):
+    return path.startswith(DOC_RESOURCE_PREFIXES) and path.lower().endswith(DOC_ASSET_SUFFIXES)
+
+
+def check_layout(tracked, ignored, index_text, findings):
+    """`tracked` is what git tracks, `ignored` the subset that matches a
+    .gitignore rule, `index_text` the content of docs/README.md."""
+    top_level = set()
+    for path in tracked:
+        top_level.add(path.split("/")[0])
+        if path.split("/")[0] in LOCAL_ONLY_DIRS:
+            findings.add("layout", ROOT / path, 0, "本机专有目录里的文件不能入库")
+        elif path in ignored and path not in TRACKED_DESPITE_IGNORE:
+            findings.add("layout", ROOT / path, 0, "被 .gitignore 忽略的文件被强行加入")
+        elif path.startswith("docs/"):
+            check_docs_tree(path, index_text, findings)
+        elif path.lower().endswith(".md") and "/" in path:
+            if not (
+                path.startswith("website-docs/")
+                or is_fixture(path)
+                or is_registered_doc(path)
+                or path in UPSTREAM_MARKDOWN
+            ):
+                findings.add(
+                    "layout",
+                    ROOT / path,
+                    0,
+                    "未登记的 Markdown 文件；说明只写进已有文档，临时的内容放 .scratch/",
+                )
+    for entry in sorted(top_level - ROOT_DIRS - ROOT_FILES):
+        findings.add("layout", ROOT / entry, 0, "顶层多出未登记的条目；确需新增时在 scripts/check_docs.py 登记")
+    for entry in sorted((ROOT_DIRS | ROOT_FILES) - top_level):
+        findings.add("layout", ROOT / entry, 0, "顶层条目被删除，但没有更新 scripts/check_docs.py 的清单")
+
+
+def check_docs_tree(path, index_text, findings):
+    rest = path[len("docs/") :]
+    page = DOC_PAGE.search(rest)
+    if rest == "README.md" or path in DOC_FILES or path in HISTORY_FILES:
+        return
+    if page and f"({page.group(1)}/{page.group(2)}.md" in index_text:
+        return
+    if path in DOC_RESOURCE_FILES or is_doc_asset(path):
+        return
+    if rest.startswith("history/"):
+        findings.add("layout", ROOT / path, 0, "docs/history/ 已冻结，不能新增文件")
+    elif page:
+        findings.add("layout", ROOT / path, 0, "新文档没有登记到 docs/README.md 的索引")
+    else:
+        findings.add("layout", ROOT / path, 0, "docs/ 里未登记的文件；新增文档先在已有文档里加小节")
+
+
 def main():
     findings = Findings()
     files = doc_files()
@@ -425,8 +649,17 @@ def main():
     check_versions(findings)
     check_secrets(present, findings)
     check_facts(present, findings)
+    try:
+        check_layout(
+            tracked_paths(),
+            set(tracked_paths("-i", "-c", "--exclude-per-directory=.gitignore")),
+            read_text(ROOT / "docs/README.md"),
+            findings,
+        )
+    except (OSError, RuntimeError) as error:
+        findings.add("layout", None, 0, f"无法检查文件布局：{error}")
 
-    for check in ("links", "versions", "secrets", "facts"):
+    for check in ("links", "versions", "secrets", "facts", "layout"):
         items = findings.extend_check(check)
         print(f"{check}: {'ok' if not items else str(len(items)) + ' problem(s)'}")
         for _, location, line, message in items:

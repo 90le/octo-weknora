@@ -31,6 +31,7 @@
 - 文档体系整理：文档索引统一到 `docs/README.md`，新增上线流程、验收台账和数据源规格；历史目录的失效链接重新指向现位置。断链、版本号一致性、敏感信息和文档数值的检查进入 CI（`scripts/check_docs.py`）。上游遗留的发布流水线只在 upstream 仓库运行。
 - AI 接管支持：产品身份和 fork 专属配置的守卫进入 CI（`scripts/check_octo_identity.py`）；新增上游移植流程和风险报告工具（`docs/workflow/upstream.md`、`scripts/upstream_touch.py`）；`.agents/skills/` 提供上线、回滚和上游移植三个流程技能；提交前钩子自动运行文档和身份检查。
 - 接手与边界：新增上手指南（`docs/workflow/onboarding.md`），说明新机器准备、本机与仓库的边界和交接模板；架构补上重要链路和“改动去哪里找”的导航；README 说明 `start_all.sh` 和根目录 Compose 启动的是上游镜像而不是 Octo。`main` 开启分支保护，`Docs check` 和 `Octo identity guard` 为必需检查。钩子脚本固定 LF 换行，本机私有目录登记进 `.gitignore`。
+- 文件与文档规则：仓库不新增说明文件，临时内容放被忽略的 `.scratch/`。文档检查增加文件布局一项，拦下未登记的 Markdown、顶层新增的条目、`docs/history/` 里的新文件和被强行加入的忽略文件；规则写在 `AGENTS.md`，并补上“从需求到上线”的顺序和任务结束前的检查。删除无引用的截图和 `docs/poc/`，现行文档去掉历史叙述和会过期的状态。
 - 增加 Octo 独立版本线与发布记录；根 `VERSION` 成为构建、镜像和桌面端的唯一版本来源。
 
 ### 修复

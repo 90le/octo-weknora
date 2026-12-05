@@ -44,7 +44,7 @@ python3 scripts/check_docs.py && python3 scripts/check_octo_identity.py
 
 ## 3. 第一次改动
 
-从最新的 `origin/main` 切分支，改完提交、开 PR、等检查全绿、用 merge commit 合并。细则在 [开发流程](development.md)。
+从最新的 `origin/main` 切分支，改完提交、开 PR、等检查全绿、用 merge commit 合并。一个任务从接需求到上线、交接的完整顺序在 [开发流程](development.md) 第 0 节。
 
 `main` 受保护：必须走 PR，`Docs check` 和 `Octo identity guard` 两项通过才能合并，管理员也不例外。仓库设置里只允许 merge commit。
 
@@ -66,7 +66,7 @@ python3 scripts/check_docs.py && python3 scripts/check_octo_identity.py
 | 凭据 | 本机的凭据管理位置 | 密码、Token、密钥 |
 | 针对某一套环境的脚本 | 本机 | 生产的切换、回滚和网关切换脚本 |
 | 运行证据 | 生产相关的留本机；不含敏感值的结论进 [发布记录](../ops/releases.md) 和 [验收台账](../ops/acceptance.md) | 备份校验值、配置回执、切换日志 |
-| 本机生成的索引和临时产物 | 本机，被忽略 | `graphify-out/` 和其它点开头的目录 |
+| 本机生成的索引和临时产物 | 本机，被忽略，不能提交 | `graphify-out/`、`.scratch/` |
 
 两条配套规则：
 
@@ -95,6 +95,12 @@ python3 scripts/check_docs.py && python3 scripts/check_octo_identity.py
 ## 6. 交接
 
 交接给人或 AI 都用下面的任务模板。完成时逐条回答后面的问题；答不上来的写“未验证”并给出核验方法，不用猜测填满。
+
+### 结束一个任务之前
+
+- 分支已提交，PR 已开或已合并；仓库里没有留下临时文件（临时内容只在 `.scratch/`）。
+- 按根目录 `AGENTS.md`“文件与文档”里的表核对了该更新的文档，`python3 scripts/check_docs.py` 和 `python3 scripts/check_octo_identity.py` 通过。
+- 做了什么、验证了什么、没验证什么，已经在对话里说清楚。
 
 ### 任务模板
 

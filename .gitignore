@@ -72,10 +72,11 @@ miniprogram/project.private.config.json
 # Locally built BrowserSkill runtime and extension bundles
 /artifacts/browserskill/
 
-# 本机派生产物，不随克隆传播（见 AGENTS.md：graphify-out/ 不提交；.local-audit/ 存本地审查截图）
+# 本机专有的目录：不随克隆传播，也不能被提交（scripts/check_docs.py 会拦下）。
+#   graphify-out/   本机代码图谱索引
+#   .scratch/       临时文件：交接、报告、实验脚本（见 AGENTS.md“文件与文档”）
+#   本地运维资料/   维护者的私有运维资料，只留某一套环境的取值、访问方式和证据
+# 名称登记在这里而不是 .git/info/exclude，规则才随克隆传播。
 /graphify-out/
-/.local-audit/
-
-# 维护者本机的私有运维资料：某一套环境的取值、访问方式和证据只留本机。
-# 名称要登记在这里，不能只靠 .git/info/exclude（不随克隆传播）；见 docs/workflow/onboarding.md
+/.scratch/
 /本地运维资料/
