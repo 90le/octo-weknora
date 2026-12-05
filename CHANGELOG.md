@@ -6,9 +6,9 @@
 
 ## [1.0.0] - 2026-12-05
 
-首个 Octo 独立版本号。代码基线为 `main` 的 `0a48291c8`（包含 PR [#185](https://github.com/90le/octo-weknora/pull/185) 与 [#186](https://github.com/90le/octo-weknora/pull/186)），上游基线为 Tencent/WeKnora v0.8.3（`31c605568`）。
+首个 Octo 独立版本号。代码基线为 `main` 的 `0a48291c8`（包含 PR [#185](https://github.com/90le/octo-weknora/pull/185) 与 [#186](https://github.com/90le/octo-weknora/pull/186)），上游基线为 Tencent/WeKnora v0.8.3（tag 指向 `3e22822c1`，发布内容截止 `31c605568`）。
 
-状态：代码已合入 `main`；生产当前运行其后继提交 `382b35412` 的构建，但 **`1.0.0` 尚未打 tag、未构建发布镜像、未按该版本号部署**。不能把本条目当作已按 `1.0.0` 发布。
+状态：代码已合入 `main`；生产当前运行的构建来自基线所含的 PR #186 合并提交 `382b35412`，但 **`1.0.0` 尚未打 tag、未构建发布镜像、未按该版本号部署**。不能把本条目当作已按 `1.0.0` 发布。
 
 ### 新增
 
@@ -28,6 +28,7 @@
 - 检索、回答证据与来源展示统一到可核验的引用协议，减少无来源断言。
 - PR 流程改为 merge commit，补齐格式、lint、前端类型检查、镜像构建和 Octo 守卫检查。
 - 文档重构为 `docs/product`、`docs/ops`、`docs/workflow` 与 `docs/history`，README 和 AGENTS 改为 Octo 入口。
+- 文档体系整理：文档索引统一到 `docs/README.md`，新增上线流程、验收台账和数据源规格；历史目录的失效链接重新指向现位置。断链、版本号一致性、敏感信息和文档数值的检查进入 CI（`scripts/check_docs.py`）。上游遗留的发布流水线只在 upstream 仓库运行。
 - 增加 Octo 独立版本线与发布记录；根 `VERSION` 成为构建、镜像和桌面端的唯一版本来源。
 
 ### 修复
@@ -43,4 +44,4 @@
 - **不是上游 0.8.3 的等价发布**：本版本包含大量 Octo 定制代码和迁移；升级、回滚和数据库操作按 [docs/ops/deploy.md](docs/ops/deploy.md)、[docs/ops/rollback.md](docs/ops/rollback.md) 执行。
 - **数据库迁移**：当前基线包含 PostgreSQL 迁移 `000139`–`000141`；SQLite 版本化迁移到 `000059`。生产切换前仍须按部署契约备份并单独执行迁移。
 
-[1.0.0]: https://github.com/90le/octo-weknora/commits/a2e6a563d
+[1.0.0]: https://github.com/90le/octo-weknora/compare/v0.8.3...0a48291c8

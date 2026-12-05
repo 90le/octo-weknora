@@ -4,6 +4,12 @@
 !.env.example
 !.gitignore
 !.github/
+# 已跟踪的根目录配置文件：不反选的话它们仍命中 `.*`，删除后重新 add 会静默失败
+!.golangci.yml
+!.air.toml
+!.dockerignore
+!.gitattributes
+!.env.lite.example
 
 # 敏感文件
 *.pem
@@ -63,3 +69,7 @@ miniprogram/project.private.config.json
 
 # Locally built BrowserSkill runtime and extension bundles
 /artifacts/browserskill/
+
+# 本机派生产物，不随克隆传播（见 AGENTS.md：graphify-out/ 不提交；.local-audit/ 存本地审查截图）
+/graphify-out/
+/.local-audit/

@@ -4,6 +4,8 @@ This is the WeKnora CLI (`weknora`), a command-line client for the WeKnora RAG s
 
 The wire contract for AI agents *consuming* `weknora` output (JSON shape, exit codes, error format) is documented below and in [README.md](README.md). Read this file if you're integrating with the CLI binary — build / test / architecture details follow the wire contract sections.
 
+This file came from upstream WeKnora. It was checked against this repository's code on 2026-12-05 and corrected where the two disagreed. If they disagree again, the code wins; behavior changes are listed under Unreleased in [CHANGELOG.md](CHANGELOG.md).
+
 ## Wire contract for AI agents
 
 This CLI's primary consumers include AI agents (Claude Code, Cursor, Gemini CLI,
@@ -36,13 +38,12 @@ fields are `omitempty` — they only appear when populated:
 ```
 
 `data` is omitted on mutation-only success (no payload). `meta` carries list
-counters (`count`, `has_more`) and batch successes/failures, and is omitted
-when empty. `meta.next_cursor`, `meta.total_count`, and `meta.request_id` are
-reserved — not currently populated; planned for v0.8 when the SDK exposes
-pagination cursors and response headers. `_notice` is reserved — open-map
-infrastructure is in place for deprecation / version_skew / security notices;
-the field is omitted until a producer is wired in v0.8. `profile` echoes the
-resolved profile name and is omitted when no profile is configured.
+counters (`count`, `has_more`, and `total_count` — the full result size before
+client-side `--limit` truncation) and batch successes/failures, and is omitted
+when empty. `meta.next_cursor` and `meta.request_id` are reserved and not
+populated. Batch commands also set `status`: `success`, `partial`, or `error`.
+`profile` echoes the resolved profile name and is omitted when no profile is
+configured. Agents MUST ignore envelope keys they do not recognize.
 
 ### Stderr (error path)
 
@@ -58,10 +59,10 @@ Errors emit an error envelope on stderr (`--format json`) or prose
     "hint": "run `weknora auth login`",
     "retry_argv": ["weknora", "auth", "login"],
     "retry_after_seconds": 0,
+    "exit_code": 10,
     "risk": {"level": "destructive", "action": "noun.verb"},
     "detail": {}
-  },
-  "_notice": {}
+  }
 }
 ```
 
@@ -75,30 +76,32 @@ details.
 `detail` carries structured per-error context (e.g. `unknown_subcommand`'s
 `available[]` list).
 
-### NDJSON event stream (chat / session ask)
+### Streaming output (chat / session ask)
 
-`--format json` and `--format ndjson` both produce one JSON event per line —
-no envelope wrapping. The CLI injects exactly one event (`init`) at the head;
-all subsequent events pass through verbatim from the SDK:
+`--format ndjson` produces one JSON event per line, with no envelope wrapping.
+The CLI injects exactly one `init` event at the head; every later event passes
+through verbatim from the SDK. SDK events carry their kind in `response_type`
+(see `AgentStreamResponse` in `client/agent.go`); only the injected `init`
+event uses `type`:
 
 ```
 {"type":"init","session_id":"...","kb_id":"...","profile":"...","agent_id":"..."}
-{"type":"thinking","content":"..."}
-{"type":"answer","content":"Hello"}
-{"type":"tool_call","name":"...","input":{}}
-{"type":"complete","done":true}
+{"id":"...","response_type":"thinking","content":"...","done":false}
+{"id":"...","response_type":"answer","content":"Hello","done":false}
+{"id":"...","response_type":"complete","done":true}
 ```
 
-For prose rendering, pass `--format text`.
+`--format json` (the default) does not stream: it buffers a bounded projection
+of the stream into one success envelope, `{ok:true, data:{events:[...]}}`. The
+default projection keeps answer events only; `--reference` adds indexed
+citations and `--verbose` adds reasoning, tool, and lifecycle events. For prose
+rendering, pass `--format text`.
 
-### `_notice` evolution policy
+### Unknown keys
 
-`_notice` is an open map. New keys are **additive non-breaking**; agents MUST
-ignore unknown keys. v0.7 reserves three keys: `deprecation` / `version_skew` /
-`security`. New keys follow snake_case convention. The `_notice` field is
-currently always empty — producer wiring is planned for v0.8 when the SDK
-exposes version metadata. The wire infrastructure is in place so adding a
-producer in v0.8 will not change the envelope shape.
+Nothing in this repository emits a `_notice` key; there is no producer for it.
+The envelope only ever grows by additive keys: agents MUST ignore keys they do
+not recognize, and new keys follow the snake_case convention.
 
 ### CLI vs server SDK contract boundary
 
@@ -135,7 +138,7 @@ Make errors structured, actionable, and specific.
 > and `--help` flag on the root command bypass `--format json` and always emit
 > prose (cobra built-in paths). For machine-readable output use the `version`
 > subcommand (`weknora version --format json`) or `WEKNORA_AGENT_HELP=1
-> weknora <cmd> --help`. Planned fix for v0.8.
+> weknora <cmd> --help`.
 
 ## Design decisions worth flagging
 
@@ -205,7 +208,7 @@ Both `go test -count=1 ./...` and `go vet ./...` must pass before committing.
 
 ## Architecture
 
-Entry point: `cmd/main.go` → `cmd.Execute()` → `cmd.NewRootCmd(cmdutil.New())`.
+Entry point: `main.go` → `cmd.Execute()` → `cmd.NewRootCmd(cmdutil.New())`.
 
 Key packages:
 
@@ -466,7 +469,7 @@ The server **replays all stored events from the start** of the assistant message
 ### Agent contract
 
 1. **Dedupe by message_id** (or maintain a per-message event hash set). Naively processing all received events causes duplicate side effects (re-running tool calls, re-rendering answers).
-2. **Capture message_id from the init event** of the original `chat` or `session ask` invocation — the CLI injects `{"event":"init", "session_id":"...", "message_id":"..."}` as the first NDJSON line.
+2. **Capture message_id from the init event** of the original `chat` or `session ask` invocation — the CLI injects `{"type":"init", "session_id":"...", "message_id":"..."}` as the first NDJSON line.
 3. **Handle `local.sse_stream_aborted` typed error**: server-side buffer expired (TTL exceeded) or process restarted (memory mode). The message is no longer recoverable; restart the original query.
 
 ### Server-side buffer TTL
@@ -480,7 +483,7 @@ After TTL, `weknora session resume` returns the typed error `local.sse_stream_ab
 
 ## Dry-run contract
 
-The `--dry-run` flag is available on every mutation cobra command (`kb create/edit/delete`, `agent create/edit/delete`, `doc create/upload/fetch/delete`, `chunk delete`, `session delete`, `auth refresh/logout`, `link/unlink`, `profile add/remove`) and on `weknora api` (POST/PUT/PATCH/DELETE only; GET rejected with FlagError exit 2).
+The `--dry-run` flag is available on every mutation cobra command (`kb create/update/delete/pin/unpin`, `kb config set`, `model create/update/delete`, `agent create/update/delete`, `doc create/upload/fetch/delete/reparse/update`, `chunk delete`, `message delete`, `session delete`, `session stop`, `session tool-approval resolve`, `auth refresh/logout`, `link/unlink`, `profile add/use/remove`, `skills install`) and on `weknora api` (POST/PUT/PATCH/DELETE only; GET rejected with FlagError exit 2). `cli/cmd/dryrun_coverage_test.go` is the authoritative list.
 
 ### Envelope shape on dry-run
 
@@ -508,8 +511,8 @@ The dry-run path is **offline** — no SDK calls, no Factory.Client() init, no R
 | `--dry-run` + `-y` | Equivalent to single `--dry-run`; `-y` is no-op (dry-run early-exits before ConfirmDestructive) |
 | `--dry-run` + `api -X GET` (or default GET) | FlagError exit 2: "--dry-run requires explicit -X POST/PUT/PATCH/DELETE; default GET is read-only with no side effect to preview" |
 | `--dry-run` + `--jq <expr>` | jq applied to envelope output normally |
-| `--dry-run` + `kb edit my-kb` | plan.args contains user raw input (NOT ResolveKB-resolved); agent verifies kb name correctness |
-| `--dry-run` + fetch-then-update (`kb edit / agent edit`) | plan.args contains user-explicit fields ONLY; agent infers server-side fetch-then-update preserves unmentioned fields |
+| `--dry-run` + `kb update my-kb` | plan.args contains user raw input (NOT ResolveKB-resolved); agent verifies kb name correctness |
+| `--dry-run` + fetch-then-update (`kb update / agent update`) | plan.args contains user-explicit fields ONLY; agent infers server-side fetch-then-update preserves unmentioned fields |
 | `--dry-run` + body containing secrets (`--input` payload) | **plan.body echoes the full body to stdout** so the agent can verify what would be sent; avoid piping secret-bearing bodies through dry-run for inspection |
 
 ### Streaming commands explicitly excluded
@@ -517,16 +520,16 @@ The dry-run path is **offline** — no SDK calls, no Factory.Client() init, no R
 `session ask` and `chat` do NOT support `--dry-run` (streaming and dry-run have a semantic mismatch). For prompt-formation preview, use:
 
 ```bash
-echo '{"query":"...","kb":"..."}' | weknora api -X POST /api/v1/sessions/<id>/agent-qa --input - --dry-run
+echo '{"query":"...","kb":"..."}' | weknora api -X POST /api/v1/agent-chat/<id> --input - --dry-run
 ```
 
 ## Risk metadata
 
 Agents see the same `risk.action` string (in the form `noun.verb`) on three independent surfaces:
 
-1. **Error envelope** — `envelope.error.risk.action` on an exit-10 confirmation-required error, so the agent can decide whether to escalate to the user. 11 unique values: `kb.delete`, `kb.edit`, `agent.delete`, `agent.edit`, `doc.delete`, `doc.delete_all`, `session.delete`, `chunk.delete`, `profile.remove`, `auth.logout`, `api.delete`.
+1. **Error envelope** — `envelope.error.risk.action` on an exit-10 confirmation-required error, so the agent can decide whether to escalate to the user. Actions follow the command names, for example `kb.delete`, `kb.update`, `agent.delete`, `agent.update`, `doc.delete`, `doc.update`, `model.update`, `model.delete`, `message.delete`, `session.delete`, `session.tool_approval.resolve`, `chunk.delete`, `profile.remove`, `auth.logout`. The authoritative set is the `SetRisk` / `SetWriteRisk` call sites under `cli/cmd`.
 
-2. **Help text** — a `Risk: <action> (destructive)` line prepended to the top of `--help` output on the 9 destructive cobra commands. `weknora api` is intentionally excluded: it is a generic HTTP passthrough whose risk depends on the method, so a static Risk: line would mislead for non-DELETE methods.
+2. **Help text** — a `Risk: <action> (destructive)` line prepended to the top of `--help` output on every destructive cobra command. `weknora api` is intentionally excluded: it is a generic HTTP passthrough whose risk depends on the method, so a static Risk: line would mislead for non-DELETE methods.
 
 3. **MCP tool annotations** — `Tool.Annotations.destructiveHint` / `readOnlyHint` / `idempotentHint` / `openWorldHint` on every tool returned by `weknora mcp serve`.
 
@@ -574,7 +577,7 @@ Required-input idioms in this codebase:
 
 - Positional required: `cobra.ExactArgs(N)` or `cobra.MinimumNArgs(1)`
 - Flag required: `cmd.MarkFlagRequired("flag")`
-- Custom required (e.g., `agent edit` needs at-least-one-edit-flag): RunE-level validation that returns `input.invalid_argument`
+- Custom required (e.g., `agent update` needs at-least-one-edit-flag): RunE-level validation that returns `input.invalid_argument`
 - Mutex: `cmd.MarkFlagsMutuallyExclusive("a", "b")`
 
 Reasons hard-required-flags is the v0.5+ default:

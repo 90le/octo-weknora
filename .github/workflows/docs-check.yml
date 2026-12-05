@@ -1,0 +1,27 @@
+name: Docs check
+
+# Runs scripts/check_docs.py: broken links, version drift, credential-like
+# strings, and numbers the docs quote from code. It is cheap, so it runs on
+# every PR and push to main instead of listing paths: the fact checks read
+# code files, and a path list would have to keep those in sync by hand.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    name: Docs check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 scripts/check_docs.py

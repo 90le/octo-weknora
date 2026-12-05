@@ -1,45 +1,56 @@
 # 运维手册（生产环境事实）
 
-> 整理自 [docs/history/OCTO-STATUS.md](../history/OCTO-STATUS.md)（截至 2026-12-04 的生产记录）与 [docs/ops/deploy.md](deploy.md)。
-> 生产状态会变化：执行任何操作前，以服务器当前状态为准重新核验；本文件不替代操作前的核验。
+本文记录生产环境的现状，上线和排障时用它核对。操作顺序在 [上线流程](release-procedure.md)，回滚在 [回滚流程](rollback.md)，定期检查在 [日常维护](maintenance.md)。
+
+生产状态会变化：执行任何操作前，以服务器当前状态为准重新核验。本文的事实截至 2026-12-05，来自已跟踪的发布记录。
 
 ## 环境与入口
 
 | 项 | 值 |
 |---|---|
-| 生产主机 | `desktop-l9fnllu`（Windows，部署执行机 Deploy-Engine） |
-| 访问入口 | 主机 `:18080`（Windows 端口转发到 compose 前端） |
-| 运行形态 | Docker Compose：`octo-weknora-app` + `octo-weknora-ui` 双镜像 |
-| 镜像命名 | `local/octo-weknora-app:<分支>-<提交>-anydoc`；`local/octo-weknora-ui:<分支>-<提交>` |
-| Embedding 适配器 | `deploy/octo/`，监听 `:8090`，上游由 `OCTO_EMBEDDING_UPSTREAM` 指定（见 deploy/octo/README.md） |
-| 文档站 | `/srv/www/weknora/releases/<id>`（website-docs 独立发布） |
+| 生产主机 | `desktop-l9fnllu`（Windows）。容器引擎是它上面 WSL 发行版 `Deploy-Engine` 里的 Docker，与 Windows 上的 Docker Desktop 不是同一个，不要用后者的容器列表判断服务是否存在 |
+| 用户入口 | 主机 `:18080`，由**独立的 Nginx 入口容器**提供。它不是 Compose 的 frontend 容器，只更新 Compose frontend 不会改变用户入口 |
+| 运行形态 | Docker Compose：`octo-weknora-app` 和 `octo-weknora-ui` 两个自建镜像，加文档解析服务、PostgreSQL、Milvus + etcd、Neo4j |
+| 镜像命名 | app：`local/octo-weknora-app:<分支>-<提交>-anydoc`；ui：`local/octo-weknora-ui:<分支>-<提交>`。app 的 `-anydoc` 后缀表示带 anydoc 解析器的构建，以实际 tag 为准 |
+| Embedding 适配器 | `deploy/octo/`，监听 `:8090`，上游地址由 `OCTO_EMBEDDING_UPSTREAM` 指定（[deploy/octo/README.md](../../deploy/octo/README.md)） |
+| 文档站 | `/srv/www/weknora/releases/<id>`，website-docs 独立发布。是否在对外服务，仓库内没有记录 |
+| 开机自启 | 由 Windows 计划任务和 WSL 内的服务拉起，名称见私有资料 |
+
+容器名、Compose 配置路径和访问方式没有入库，见文末对照表。
 
 ## 数据库与迁移
 
-- 生产 PostgreSQL：版本化迁移（`migrations/versioned/`）。截至 2026-12-04，生产最新已应用版本 **141**。
+- 生产 PostgreSQL：版本化迁移，目录是 `migrations/versioned/`。截至 2026-12-04，生产最新已应用版本是 **141**。
 - 生产环境变量：`AUTO_MIGRATE=false`、`DISABLE_REGISTRATION=true`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=true`。
-- 迁移由独立 `migrate` CLI 执行；应用启动时的迁移守卫会被独立 CLI / `AUTO_MIGRATE=false` 绕过，不要依赖它兜底（详见 [deploy.md](deploy.md)）。
-- SQLite（桌面 / 测试形态）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`（当前 59）。
+- 迁移由独立的 `migrate` 命令行工具执行。应用启动时的迁移守卫会被独立工具和 `AUTO_MIGRATE=false` 绕过，不要依赖它兜底，详见 [构建与部署](deploy.md)。
+- SQLite（桌面版和测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 59。
 
 ## 备份与归档位置
 
-- 切流前备份：`compose.before-<id>.json` + `pg-before-<id>.sql.gz`（单份 197–299 MB）。
+- 切换前备份：`compose.before-<提交>.json` 和 `pg-before-<提交>.sql.gz`，做法见 [上线流程](release-procedure.md#备份)。
 - 归档根目录：`/srv/octo-ops-final-staging/`、`/srv/octo-isolated-20261027/`、`/srv/octo-tech-blue-03cfa76b3/`、`/srv/octo-yewen-7140075b2/`。
-- 向量库恢复快照：`recovery/milvus-20261120T082254Z/etcd.db`（Milvus + etcd；容器重启策略 `unless-stopped`）。
+- 向量库恢复快照：`recovery/milvus-20261120T082254Z/etcd.db`（Milvus + etcd）。
 
-## 每次操作后的回查清单
+更早的备份目录和异机副本记录在私有资料里。
 
-1. `GET /health` → 200
-2. `/api/v1/auth/register` → 403（注册已关闭）
-3. 匿名访问业务 API → 401
-4. 前端构建产物（JS chunk）→ 200
-5. 渠道状态：秒针业问、企业微信渠道在线
-6. 日志无 panic / fatal
+## 回查
+
+每次上线后的回查清单只有一份，在 [上线流程](release-procedure.md#回查)。
 
 ## 数据规模参考
 
-- 截至 2026-12-02：知识库 10 个、文档约 590 篇。
+截至 2026-12-02：知识库 10 个，文档约 590 篇。
 
-## 本地私有资料
+## 私有资料
 
-- 本机仓库根目录的 `本地运维资料/`（不入库，含设备拓扑与敏感信息）是私有运维补充，与本文互为参照；不得推送到远程仓库，换机或备份时按敏感性单独处理。
+`本地运维资料/` 在仓库根目录，不入库。它保存设备拓扑、交接记录和运维脚本，含敏感信息：不要推送，换机或备份时单独处理。
+
+下面这些参数只在私有资料里，已跟踪文档一律用占位符指过去：
+
+| 需要什么 | 去哪里找 |
+|---|---|
+| 访问方式、Compose 配置路径、容器名、开机自启的服务名 | 《Octo / WeKnora 项目开发与运维接手手册》第 4 节 |
+| 只读巡检命令和故障对照表 | 同上，第 11 节 |
+| 切换与回滚脚本的说明、恢复点边界 | 同上，第 12 节 |
+| Embedding 适配器的上游与切换脚本 | 《Octo 沙箱与向量并发交接》 |
+| 沙箱虚拟机的运维 | 《Octo 独立沙箱部署与运维交接》 |
