@@ -85,8 +85,8 @@ python3 scripts/check_docs.py && python3 scripts/check_octo_identity.py
 
 | 环节 | 只靠仓库能做到什么 |
 |---|---|
-| 构建镜像 | 能。方法在 [构建与部署](../ops/deploy.md)：Linux、Docker Buildx，从一个干净的提交构建 app 和 ui |
-| 数据库迁移 | 迁移文件齐全（`migrations/`），由独立的 `migrate` 工具执行。在全新的空库上从零应用，本文没有验证过 |
+| 构建镜像 | 能。方法在 [构建与部署](../ops/deploy.md)：Linux、Docker Buildx，从一个干净的提交构建 app、ui 和解析器镜像 |
+| 数据库迁移 | 能。PostgreSQL 迁移文件在 `migrations/versioned/`，由独立的 `migrate` 工具执行；CI 在模板拉起的空库上从零应用到了最新版本（Octo compose smoke） |
 | 上线、回查、回滚 | 有完整的步骤和校验点，见 [上线流程](../ops/release-procedure.md) 和 [回滚流程](../ops/rollback.md)。命令里的路径和容器名换成目标环境的 |
 | 服务编排 | 能，按模板起一套。`deploy/octo/compose.yaml` 编排 Octo 实际使用的服务集（app、frontend、docreader、PostgreSQL、Redis、Milvus、Neo4j、Embedding 适配器），变量样例在同目录 `compose.env.example`，用法见 [构建与部署](../ops/deploy.md)。入口容器、沙箱虚拟机、对象存储和真实取值不在模板里；CI 验证过公共服务健康和空库迁移，三个自建镜像的启动还没有验证过 |
 
