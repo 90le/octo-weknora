@@ -163,8 +163,11 @@ func (a *Adapter) Normalize(raw *wire.Message) (*im.IncomingMessage, error) {
 		if p.Type != 8 {
 			m.MessageType = im.MessageTypeImage
 		}
-		m.FileKey = p.URL
-		m.FileName = path.Base(strings.ReplaceAll(p.Name, "\\", "/"))
+		resolved, err := resolveOctoCDNURL(p.URL)
+		if err != nil {
+			resolved = p.URL
+		}
+		m.FileKey = resolved
 		m.FileSize = p.Size
 		if m.FileKey == "" {
 			return nil, errors.New("missing Octo attachment URL")
@@ -185,10 +188,17 @@ func (a *Adapter) Normalize(raw *wire.Message) (*im.IncomingMessage, error) {
 		return nil, nil // structured platform events are not user questions
 	}
 	if p.Reply != nil {
-		m.Quote = &im.QuotedMessage{MessageID: wire.ReadID(p.Reply.ID), Content: p.Reply.Payload.Text(), SenderID: p.Reply.Sender, IsBotMessage: p.Reply.Sender == a.uid}
-		if m.Quote.Content == "" && p.Reply.Payload != nil {
-			m.Quote.NonTextType = "attachment"
+		m.Quote = &im.QuotedMessage{
+			MessageID:    wire.ReadID(p.Reply.ID),
+			Content:      p.Reply.Payload.Text(),
+			SenderID:     p.Reply.Sender,
+			IsBotMessage: p.Reply.Sender == a.uid,
+		}
+		if p.Reply.Payload != nil {
 			describeQuotedAttachment(m.Quote, p.Reply.Payload)
+			if m.Quote.Content == "" && m.Quote.NonTextType == "" {
+				m.Quote.NonTextType = "attachment"
+			}
 		}
 	}
 	return m, nil
@@ -219,13 +229,23 @@ func describeQuotedAttachment(q *im.QuotedMessage, p *wire.Payload) {
 		if p.Type != 8 {
 			q.NonTextType = "image"
 		}
-		if strings.TrimSpace(p.URL) != "" {
-			q.FileKey, q.FileName, q.FileSize = p.URL, attachmentFileName(p), p.Size
+		if resolved, err := resolveOctoCDNURL(p.URL); err == nil && resolved != "" {
+			q.FileKey, q.FileName, q.FileSize = resolved, attachmentFileName(p), p.Size
 		}
 	case 4:
 		q.NonTextType = "voice"
 	case 5:
 		q.NonTextType = "video"
+	case 14:
+		images, err := parseRichTextImages(*p)
+		if err != nil || len(images) == 0 {
+			return
+		}
+		q.NonTextType = "image"
+		q.FileKey, q.FileName, q.FileSize = images[0].url, images[0].name, images[0].size
+		if strings.TrimSpace(strings.ReplaceAll(q.Content, "[图片]", "")) == "" {
+			q.Content = ""
+		}
 	}
 }
 

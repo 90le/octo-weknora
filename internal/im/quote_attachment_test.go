@@ -108,3 +108,32 @@ func TestMentionOnlyQuotingFileGetsQuestion(t *testing.T) {
 		t.Fatal("quote-only file question was rejected as empty")
 	}
 }
+
+func TestPrepareIMAttachmentsQuotedUnsupportedBinaryReportsError(t *testing.T) {
+	adapter := &attachmentTestAdapter{
+		lifecycleTestAdapter: &lifecycleTestAdapter{}, content: []byte("PK\x03\x04"), fileName: "archive.zip",
+	}
+	msg := quotedFileMessage()
+	msg.Quote.FileName = "archive.zip"
+	attachments, _, _, err := (&Service{}).prepareIMAttachments(context.Background(), msg, adapter)
+	if err != nil || len(attachments) != 0 || msg.Quote.AttachmentReady || msg.Quote.AttachmentError == "" {
+		t.Fatalf("unextracted binary should report failure: %d %v %+v", len(attachments), err, msg.Quote)
+	}
+	if got := formatQuotedContext(msg.Quote); !strings.Contains(got, "读取失败") {
+		t.Fatalf("expected honest failure prompt, got %q", got)
+	}
+}
+
+func TestFormatQuotedContextKeepsTextAndAttachmentNote(t *testing.T) {
+	got := formatQuotedContext(&QuotedMessage{
+		Content:         "看图[图片]",
+		NonTextType:     "image",
+		FileKey:         "https://cdn.deepminer.com.cn/files/c.png",
+		FileName:        "image.png",
+		AttachmentReady: true,
+	})
+	if !strings.Contains(got, "<quoted_message>\n看图[图片]\n</quoted_message>") ||
+		!strings.Contains(got, "image.png") || !strings.Contains(got, "已作为本轮附件提供") {
+		t.Fatalf("expected both text and attachment note, got %q", got)
+	}
+}
