@@ -124,7 +124,7 @@ docker build --network=host \
   -t "local/octo-weknora-docreader:${branch}-${short}" .
 ```
 
-`APT_MIRROR` 可省略；填的是 Debian 镜像源的根地址（不带 `debian` 路径）。构建时还要下载 uv 和 Python 依赖（PyPI）、protoc 和 grpc_health_probe（GitHub Releases；`packages/` 里放了对应该版本的 protoc 压缩包时改用本地包）以及 Playwright 的 WebKit（默认官方源，可用 `PLAYWRIGHT_DOWNLOAD_HOST` 或 `PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST` 指到内部制品库）。基础镜像、Python 版本和依赖锁的对应关系见 [开发流程](../workflow/development.md#依赖安全更新)。
+`APT_MIRROR` 填的是 Debian 镜像源的根地址（不带 `debian` 路径），例如 `https://mirrors.tuna.tsinghua.edu.cn`。构建的两个阶段都要用 apt 装系统包，部署机在国内时不要省略：默认的 Debian 源只有几十 KB/s，换镜像源后整个构建约十分钟。基础镜像拉不下来时（镜像加速站偶发失败），先单独 `docker pull` 基础镜像再构建。构建时还要下载 uv 和 Python 依赖（PyPI）、protoc 和 grpc_health_probe（GitHub Releases；`packages/` 里放了对应该版本的 protoc 压缩包时改用本地包）以及 Playwright 的 WebKit（默认官方源，可用 `PLAYWRIGHT_DOWNLOAD_HOST` 或 `PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST` 指到内部制品库）。基础镜像、Python 版本和依赖锁的对应关系见 [开发流程](../workflow/development.md#依赖安全更新)。
 
 ## 可选解析器缓存布局
 
