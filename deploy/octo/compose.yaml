@@ -1,0 +1,323 @@
+# 业问 Octo 的 Compose 模板：在一个新环境里编排 Octo 实际使用的服务集。
+# 变量全部来自同目录的 compose.env.example：复制一份，把必填项换成真实值，
+# 再用 --env-file 指向它启动。与根目录的 docker-compose.yml（上游 WeKnora
+# 全量编排）无关；不含 searxng、minio、qdrant、weaviate、doris、langfuse、
+# dex、mcp、odl-hybrid，也不含应用内 Docker 沙箱（Octo 沙箱跑在独立虚拟机）。
+#
+# 迁移不自动执行：AUTO_MIGRATE=false，schema 由 migrate 一次性服务手动应用
+#（该服务带 profiles: ["migrate"]，普通 up 不会启动它）：
+#   docker compose -f deploy/octo/compose.yaml --env-file <env> --profile migrate run --rm migrate
+#
+# 完整拉起本模板尚未在真实环境执行过；CI 只验证 docker compose config 能解析。
+# 唯一发布到宿主机的端口是 frontend 的 FRONTEND_PORT；其余服务只在 compose 网络内可达。
+
+services:
+  frontend:
+    image: ${OCTO_UI_IMAGE:-local/octo-weknora-ui:set-octo-ui-image-before-starting}
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    environment:
+      # MAX_FILE_SIZE_MB 须与 app、docreader 一致（nginx client_max_body_size）。
+      - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-50}
+      - MAX_SKILL_BUNDLE_SIZE_MB=${MAX_SKILL_BUNDLE_SIZE_MB:-256}
+      - DEFAULT_LOCALE=${DEFAULT_LOCALE:-}
+      # 前端镜像的 Nginx 经 compose 网络代理到 app（APP_HOST 是服务名）。
+      - APP_HOST=app
+      - APP_PORT=${APP_BACKEND_PORT:-8080}
+      - APP_SCHEME=${APP_SCHEME:-http}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - octo-network
+    restart: unless-stopped
+
+  app:
+    image: ${OCTO_APP_IMAGE:-local/octo-weknora-app:set-octo-app-image-before-starting}
+    # config/config.yaml 不从宿主机挂载：app 镜像在构建时已把该提交的 config
+    # 一并打入（docker/Dockerfile.app），模板不引用宿主机路径。
+    volumes:
+      - app-data:/data/files
+      - docreader-tmp:/tmp/docreader:ro
+    environment:
+      # ---- Octo 部署固定值（出处：docs/ops/release-procedure.md 迁移一节、
+      #      docs/ops/deploy.md 切换前检查、docs/ops/runbook.md 生产环境变量）----
+      # 迁移必须用上面的 migrate 一次性服务显式执行；应用启动时的迁移守卫
+      # 在这条路径上不生效，不能指望它兜底。
+      - AUTO_MIGRATE=${AUTO_MIGRATE:-false}
+      - DISABLE_REGISTRATION=${DISABLE_REGISTRATION:-true}
+      - OCTO_PRESERVE_DELETING_KNOWLEDGE=${OCTO_PRESERVE_DELETING_KNOWLEDGE:-true}
+      # Octo 沙箱跑在独立虚拟机上，本编排里应用内 Docker 沙箱始终关闭。
+      - WEKNORA_SANDBOX_DOCKER_ENABLED=${WEKNORA_SANDBOX_DOCKER_ENABLED:-false}
+      # ---- 运行时 ----
+      - GIN_MODE=${GIN_MODE:-release}
+      - TZ=${TZ:-Asia/Shanghai}
+      - LOG_LEVEL=${LOG_LEVEL:-}
+      - WEKNORA_LANGUAGE=${WEKNORA_LANGUAGE:-}
+      # ---- PostgreSQL（ParadeDB 镜像，带 pg_search / vector 扩展）----
+      - DB_DRIVER=postgres
+      - DB_HOST=postgres
+      - DB_PORT=${DB_PORT:-5432}
+      - DB_USER=${DB_USER:?DB_USER-is-required}
+      - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD-is-required}
+      - DB_NAME=${DB_NAME:?DB_NAME-is-required}
+      # ---- Redis ----
+      - REDIS_ADDR=redis:6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD-is-required}
+      # ---- 向量检索（Milvus standalone）----
+      - RETRIEVE_DRIVER=${RETRIEVE_DRIVER:-milvus}
+      - MILVUS_ADDRESS=milvus:19530
+      - MILVUS_COLLECTION=${MILVUS_COLLECTION:-weknora_embeddings}
+      - MILVUS_METRIC_TYPE=${MILVUS_METRIC_TYPE:-IP}
+      - MULTI_STORE_RETRIEVE_TIMEOUT_SEC=${MULTI_STORE_RETRIEVE_TIMEOUT_SEC:-}
+      # ---- 知识图谱（Neo4j + APOC）----
+      - NEO4J_ENABLE=true
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USERNAME=${NEO4J_USERNAME:-neo4j}
+      - NEO4J_PASSWORD=${NEO4J_PASSWORD:?NEO4J_PASSWORD-is-required}
+      # ---- 文档解析（docreader gRPC，仅 compose 网络内可达）----
+      - DOCREADER_ADDR=docreader:50051
+      - DOCREADER_TRANSPORT=grpc
+      - GRPC_TLS_ENABLED=${GRPC_TLS_ENABLED:-false}
+      - GRPC_TLS_CERT=${GRPC_TLS_CERT:-}
+      - GRPC_TLS_KEY=${GRPC_TLS_KEY:-}
+      - GRPC_TLS_CA=${GRPC_TLS_CA:-}
+      - GRPC_TLS_SERVER_NAME=${GRPC_TLS_SERVER_NAME:-}
+      - GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
+      # ---- 文件存储（本地持久卷，非对象存储）----
+      - STORAGE_TYPE=local
+      - LOCAL_STORAGE_BASE_DIR=/data/files
+      # 解析临时目录与数据源源码快照必须落在持久卷内（docs/ops/deploy.md 存储边界）。
+      - TMPDIR=${TMPDIR:-/data/files/tmp}
+      - DATASOURCE_SNAPSHOT_DIR=${DATASOURCE_SNAPSHOT_DIR:-/data/files/source-snapshots}
+      - AUTO_RECOVER_DIRTY=${AUTO_RECOVER_DIRTY:-true}
+      # ---- 密钥与 SSRF ----
+      - SYSTEM_AES_KEY=${SYSTEM_AES_KEY:?SYSTEM_AES_KEY-is-required-32-bytes}
+      - JWT_SECRET=${JWT_SECRET:-}
+      - SSRF_WHITELIST=${SSRF_WHITELIST:-}
+      # embedding-adapter 是模板内的服务名； Milvus 是向量库服务名。
+      # 注意：自定义本变量会覆盖默认值，需重新包含这两个名字。
+      - SSRF_WHITELIST_EXTRA=${SSRF_WHITELIST_EXTRA:-milvus,embedding-adapter}
+      - SSRF_DNS_WHITELIST_ONLY=${SSRF_DNS_WHITELIST_ONLY:-}
+      # ---- 限额（app / frontend / docreader 三处保持一致）----
+      - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-50}
+      - MAX_SKILL_BUNDLE_SIZE_MB=${MAX_SKILL_BUNDLE_SIZE_MB:-256}
+      # ---- 外部地址（可选；需要独立反向代理配合，本模板不含）----
+      - APP_EXTERNAL_URL=${APP_EXTERNAL_URL:-}
+      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-}
+      # ---- 首次自举（可选）：启动时把该 email 的用户提为系统管理员 ----
+      - WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL=${WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL:-}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      docreader:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      embedding-adapter:
+        condition: service_healthy
+    networks:
+      - octo-network
+    restart: unless-stopped
+
+  # 一次性迁移服务：复用 app 镜像（内含 golang-migrate 二进制和完整
+  # migrations/versioned 目录，见 docker/Dockerfile.app 的 COPY 步骤），
+  # DSN 构造方式与 scripts/migrate.sh 一致（python3 对密码做 URL 编码，
+  # sslmode=disable）。带 profiles: ["migrate"]，只在显式 run 时启动。
+  migrate:
+    image: ${OCTO_APP_IMAGE:-local/octo-weknora-app:set-octo-app-image-before-starting}
+    profiles: ["migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        pwd_enc="$(python3 -c 'import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$$DB_PASSWORD")"
+        exec migrate -path /app/migrations/versioned \
+          -database "postgres://$$DB_USER:$$pwd_enc@postgres:$$DB_PORT/$$DB_NAME?sslmode=disable" \
+          up
+    environment:
+      - DB_USER=${DB_USER:?DB_USER-is-required}
+      - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD-is-required}
+      - DB_NAME=${DB_NAME:?DB_NAME-is-required}
+      - DB_PORT=${DB_PORT:-5432}
+    networks:
+      - octo-network
+
+  docreader:
+    image: ${OCTO_DOCREADER_IMAGE:-local/octo-weknora-docreader:set-octo-docreader-image-before-starting}
+    # gRPC 只被 app 消费，不发布到宿主机；expose 仅为文档用途。
+    expose:
+      - "50051"
+    volumes:
+      - docreader-tmp:/tmp/docreader
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - LOG_LEVEL=${LOG_LEVEL:-}
+      - DOCREADER_IMAGE_OUTPUT_DIR=/tmp/docreader
+      - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-50}
+      # docreader 对外 HTTP 抓取的 SSRF 白名单（与 app 共用同名变量）
+      - SSRF_WHITELIST=${SSRF_WHITELIST:-}
+      - SSRF_WHITELIST_EXTRA=${SSRF_WHITELIST_EXTRA:-milvus,embedding-adapter}
+      - SSRF_DNS_WHITELIST_ONLY=${SSRF_DNS_WHITELIST_ONLY:-}
+      # ---- gRPC 服务端 TLS / 认证 ----
+      - GRPC_TLS_ENABLED=${GRPC_TLS_ENABLED:-false}
+      - GRPC_TLS_CERT=${GRPC_TLS_CERT:-}
+      - GRPC_TLS_KEY=${GRPC_TLS_KEY:-}
+      - GRPC_TLS_CA=${GRPC_TLS_CA:-}
+      - GRPC_TLS_SERVER_NAME=${GRPC_TLS_SERVER_NAME:-}
+      - GRPC_MTLS_REQUIRE_CLIENT_CERT=${GRPC_MTLS_REQUIRE_CLIENT_CERT:-false}
+      - GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
+      # ---- gRPC 服务参数 ----
+      - DOCREADER_GRPC_MAX_WORKERS=${DOCREADER_GRPC_MAX_WORKERS:-4}
+      - DOCREADER_GRPC_MAX_FILE_SIZE_MB=${DOCREADER_GRPC_MAX_FILE_SIZE_MB:-${MAX_FILE_SIZE_MB:-50}}
+      - DOCREADER_GRPC_PORT=50051
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=localhost:50051"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - octo-network
+    restart: unless-stopped
+
+  postgres:
+    image: paradedb/paradedb:v0.25.11-pg17
+    environment:
+      - POSTGRES_USER=${DB_USER:?DB_USER-is-required}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?DB_PASSWORD-is-required}
+      - POSTGRES_DB=${DB_NAME:?DB_NAME-is-required}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - octo-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    stop_grace_period: 1m
+
+  redis:
+    image: redis:7.0-alpine
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD-is-required}"]
+    environment:
+      # 仅供容器内 healthcheck 读取；真实口令同样出现在上面的命令行里。
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD-is-required}
+    volumes:
+      - redis-data:/data
+    networks:
+      - octo-network
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+  milvus:
+    image: milvusdb/milvus:v2.6.11
+    security_opt:
+      - seccomp:unconfined
+    command: ["milvus", "run", "standalone"]
+    environment:
+      # 内嵌 etcd + 本地存储的单机模式；数据全部落在 milvus-data 卷。
+      - ETCD_USE_EMBED=true
+      - ETCD_DATA_DIR=/var/lib/milvus/etcd
+      - COMMON_STORAGETYPE=local
+      - DEPLOY_MODE=STANDALONE
+    volumes:
+      - milvus-data:/var/lib/milvus
+    networks:
+      - octo-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 90s
+    restart: unless-stopped
+
+  neo4j:
+    image: neo4j:2025.10.1
+    volumes:
+      - neo4j-data:/data
+    environment:
+      - NEO4J_AUTH=${NEO4J_USERNAME:-neo4j}/${NEO4J_PASSWORD:?NEO4J_PASSWORD-is-required}
+      # APOC Core：首次启动时官方镜像按 NEO4JLABS_PLUGINS 从 Neo4j 的发布源下载
+      # 并装进 /plugins，需要容器能出网。离线环境去掉这一项，改为把 apoc core
+      # 的 jar 只读挂载到 /plugins。两种做法都要核对 APOC 版本提供图谱写入用到
+      # 的过程（docs/ops/deploy.md 切换前检查）。
+      - NEO4JLABS_PLUGINS=["apoc"]
+      - NEO4J_apoc_export_file_enabled=true
+      - NEO4J_apoc_import_file_enabled=true
+      - NEO4J_apoc_import_file_use__neo4j__config=true
+    networks:
+      - octo-network
+    # cypher-shell 走 Bolt 实际执行一条查询；HTTP 200 不足以证明图谱可用
+    #（docs/ops/deploy.md）。密码由 compose 从变量文件插入，注意口令里不要
+    # 使用空格或 shell 特殊字符。
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -a bolt://localhost:7687 -u ${NEO4J_USERNAME:-neo4j} -p '${NEO4J_PASSWORD}' 'RETURN 1'"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    restart: unless-stopped
+
+  # Octo 的 Embedding 适配器（deploy/octo/embedding-adapter.py，仅标准库）。
+  # 脚本以只读方式挂载进小型 Python 镜像；上游多模态 embedding 端点是必填
+  # 变量 OCTO_EMBEDDING_UPSTREAM（HTTPS、不带凭据，否则适配器拒绝启动，
+  # 见 deploy/octo/README.md）。app 侧在模型配置里把 Embedding 模型的
+  # 接口地址指向 http://embedding-adapter:8090/v1 即可。
+  embedding-adapter:
+    image: ${OCTO_EMBEDDING_ADAPTER_IMAGE:-python:3.12-slim-bookworm}
+    command: ["python", "/opt/octo/embedding-adapter.py"]
+    volumes:
+      - ./embedding-adapter.py:/opt/octo/embedding-adapter.py:ro
+    environment:
+      - OCTO_EMBEDDING_UPSTREAM=${OCTO_EMBEDDING_UPSTREAM:?OCTO_EMBEDDING_UPSTREAM-is-required}
+    networks:
+      - octo-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+networks:
+  octo-network:
+    driver: bridge
+
+volumes:
+  app-data:
+  docreader-tmp:
+  postgres-data:
+  redis-data:
+  milvus-data:
+  neo4j-data:
