@@ -134,7 +134,23 @@ install_ollama() {
         return 0
     fi
 
-    log_info "本地Ollama未安装，正在安装..."
+    log_warning "本地Ollama未安装。安装会在本机装上Ollama（Linux由官方安装脚本创建ollama用户和系统服务，Mac通过Homebrew或下载安装包）"
+    if [ ! -t 0 ]; then
+        log_warning "当前不是交互终端，不自动安装。请先手动安装Ollama，或在.env中将OLLAMA_BASE_URL指向已有的Ollama服务"
+        return 1
+    fi
+    printf "是否现在安装Ollama？[y/N] "
+    read -r answer
+    case "$answer" in
+        [yY]|[yY][eE][sS])
+            ;;
+        *)
+            log_info "已取消安装Ollama"
+            return 1
+            ;;
+    esac
+
+    log_info "正在安装Ollama..."
     
     OS=$(uname)
     if [ "$OS" = "Darwin" ]; then
