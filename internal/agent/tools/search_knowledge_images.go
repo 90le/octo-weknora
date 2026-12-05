@@ -368,15 +368,16 @@ func (t *SearchKnowledgeTool) collectGalleryImageCandidates(
 			continue
 		}
 		for kwIdx, kw := range keywords {
-			rows, _, err := chunkRepo.ListImageAssets(ctx, target.TenantID, target.KnowledgeBaseID, &types.ImageAssetQuery{
-				Keyword:      kw,
-				SearchFields: searchFields,
-				IsEnabled:    &enabled,
-				KnowledgeIDs: target.KnowledgeIDs,
-				SortField:    types.ImageAssetField{Builtin: "updated_at"},
-				SortDesc:     true,
-				Limit:        15,
-			})
+			rows, _, err := chunkRepo.ListImageAssets(ctx, target.TenantID, target.KnowledgeBaseID,
+				&types.ImageAssetQuery{
+					Keyword:      kw,
+					SearchFields: searchFields,
+					IsEnabled:    &enabled,
+					KnowledgeIDs: target.KnowledgeIDs,
+					SortField:    types.ImageAssetField{Builtin: "updated_at"},
+					SortDesc:     true,
+					Limit:        15,
+				})
 			if err != nil {
 				logger.Warnf(ctx, "[Tool][SearchKnowledge] Gallery image lookup failed for KB %s: %v",
 					target.KnowledgeBaseID, err)
@@ -493,7 +494,8 @@ func (t *SearchKnowledgeTool) formatImageAssetOutput(
 
 	kbCounts := make(map[string]int)
 	var ob strings.Builder
-	fmt.Fprintf(&ob, "<search_results count=\"%d\" mode=\"%s\" asset_type=\"image\">\n", len(candidates), xmlEscape(mode))
+	fmt.Fprintf(&ob, "<search_results count=\"%d\" mode=\"%s\" asset_type=\"image\">\n",
+		len(candidates), xmlEscape(mode))
 	fmt.Fprintf(&ob, "<query>%s</query>\n", xmlEscape(query))
 	if filteredSmallIcons > 0 {
 		fmt.Fprintf(&ob, "<note>Filtered %d small icon/logo image(s) (&lt;15KB without substantial OCR text).</note>\n",
@@ -550,8 +552,10 @@ func (t *SearchKnowledgeTool) formatImageAssetOutput(
 		if chunkID == "" {
 			chunkID = fmt.Sprintf("img_%d", i+1)
 		}
-		fmt.Fprintf(&ob, "<chunk rank=\"%d\" chunk_id=\"%s\" chunk_index=\"%d\" knowledge_id=\"%s\" knowledge_base_id=\"%s\" knowledge_title=\"%s\" score=\"%.3f\">\n",
-			i+1, xmlEscape(chunkID), c.ChunkIndex, xmlEscape(c.KnowledgeID), xmlEscape(c.KnowledgeBaseID), xmlEscape(c.KnowledgeTitle), c.Score)
+		fmt.Fprintf(&ob, "<chunk rank=\"%d\" chunk_id=\"%s\" chunk_index=\"%d\" knowledge_id=\"%s\" "+
+			"knowledge_base_id=\"%s\" knowledge_title=\"%s\" score=\"%.3f\">\n",
+			i+1, xmlEscape(chunkID), c.ChunkIndex, xmlEscape(c.KnowledgeID), xmlEscape(c.KnowledgeBaseID),
+			xmlEscape(c.KnowledgeTitle), c.Score)
 		fmt.Fprintf(&ob, "<content>%s</content>\n", xmlEscape(summary))
 		if c.OCRText != "" {
 			ocr := c.OCRText

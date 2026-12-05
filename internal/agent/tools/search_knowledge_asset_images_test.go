@@ -16,11 +16,15 @@ type fakeImageSearchKBSvc struct {
 	results []*types.SearchResult
 }
 
-func (f *fakeImageSearchKBSvc) GetKnowledgeBasesByIDsOnly(_ context.Context, _ []string) ([]*types.KnowledgeBase, error) {
+func (f *fakeImageSearchKBSvc) GetKnowledgeBasesByIDsOnly(
+	_ context.Context, _ []string,
+) ([]*types.KnowledgeBase, error) {
 	return f.kbs, nil
 }
 
-func (f *fakeImageSearchKBSvc) ResolveEmbeddingModelKeys(_ context.Context, kbs []*types.KnowledgeBase) map[string]string {
+func (f *fakeImageSearchKBSvc) ResolveEmbeddingModelKeys(
+	_ context.Context, kbs []*types.KnowledgeBase,
+) map[string]string {
 	out := make(map[string]string, len(kbs))
 	for _, kb := range kbs {
 		if kb != nil {
@@ -34,7 +38,9 @@ func (f *fakeImageSearchKBSvc) GetQueryEmbedding(_ context.Context, _, _ string)
 	return []float32{0.1, 0.2}, nil
 }
 
-func (f *fakeImageSearchKBSvc) HybridSearch(_ context.Context, _ string, _ types.SearchParams) ([]*types.SearchResult, error) {
+func (f *fakeImageSearchKBSvc) HybridSearch(
+	_ context.Context, _ string, _ types.SearchParams,
+) ([]*types.SearchResult, error) {
 	return f.results, nil
 }
 
@@ -91,8 +97,8 @@ func (f *fakeImageMetaLookup) LookupImageResourceMeta(
 
 func TestSearchKnowledgeImageAssetsFiltersSmallLogosAndAuthorizesGallery(t *testing.T) {
 	kb := kbWithIndexes("kb-1", true, true, "")
-	imgJSON := func(u, cap, ocr string) string {
-		b, _ := json.Marshal([]types.ImageInfo{{URL: u, Caption: cap, OCRText: ocr}})
+	imgJSON := func(u, caption, ocr string) string {
+		b, _ := json.Marshal([]types.ImageInfo{{URL: u, Caption: caption, OCRText: ocr}})
 		return string(b)
 	}
 

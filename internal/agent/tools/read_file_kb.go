@@ -104,7 +104,8 @@ func (t *ReadFileTool) readKnowledgeResource(ctx context.Context, input ReadFile
 		}
 		fmt.Fprintf(&b, "size=%s exceeds the %s sandbox staging limit.\n",
 			formatFileSize(res.Size), formatFileSize(res.LimitBytes))
-		b.WriteString("Use read_document to read its parsed text/structure, and call read_file on its extracted resource://<handle> images instead of staging the full archive.\n")
+		b.WriteString("Use read_document to read its parsed text/structure, and call read_file " +
+			"on its extracted resource://<handle> images instead of staging the full archive.\n")
 		dataMap["too_large"] = true
 		dataMap["limit_bytes"] = res.LimitBytes
 		return &types.ToolResult{Success: true, Output: b.String(), Data: dataMap}, nil
@@ -228,7 +229,8 @@ func (t *ReadFileTool) formatKBFileResult(
 	}
 
 	// For UTF-8 text files within preview size, also return paginated content.
-	if len(res.Data) > 0 && len(res.Data) <= maxKBTextPreviewBytes && isReadableKBText(res.Data, res.OriginalName, mime) {
+	if len(res.Data) > 0 && len(res.Data) <= maxKBTextPreviewBytes &&
+		isReadableKBText(res.Data, res.OriginalName, mime) {
 		displayPath := ref
 		if res.StagedPath != "" {
 			displayPath = res.StagedPath
@@ -250,7 +252,8 @@ func (t *ReadFileTool) formatKBFileResult(
 	}
 
 	if res.StagedPath == "" {
-		header.WriteString("Binary source file cannot be displayed as text directly; use read_document for parsed text or enable a sandbox to inspect it.\n")
+		header.WriteString("Binary source file cannot be displayed as text directly; " +
+			"use read_document for parsed text or enable a sandbox to inspect it.\n")
 	}
 	dataMap["binary"] = true
 	return &types.ToolResult{
@@ -271,7 +274,8 @@ func isReadableKBText(data []byte, fileName, mime string) bool {
 	}
 	ext := strings.ToLower(path.Ext(fileName))
 	switch ext {
-	case ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".jsonl", ".yaml", ".yml", ".xml", ".html", ".htm", ".sql", ".log":
+	case ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".jsonl",
+		".yaml", ".yml", ".xml", ".html", ".htm", ".sql", ".log":
 		return true
 	}
 	return strings.HasPrefix(mime, "text/") || strings.Contains(mime, "json") || strings.Contains(mime, "xml")

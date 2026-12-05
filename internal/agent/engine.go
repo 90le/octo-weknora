@@ -829,8 +829,9 @@ func (e *AgentEngine) runReActIteration(
 	// verifies deliverables in /workspace/output/ instead of hitting the hard cap mid-task.
 	if e.config != nil && e.config.MaxIterations >= 12 && round == e.config.MaxIterations-1 {
 		*messagesPtr = append(*messagesPtr, chat.Message{
-			Role:    "user",
-			Content: "[System notice: 2 tool rounds remaining. Ensure all requested finished deliverables are saved and non-empty under /workspace/output/, then provide a clear final summary.]",
+			Role: "user",
+			Content: "[System notice: 2 tool rounds remaining. Ensure all requested finished deliverables " +
+				"are saved and non-empty under /workspace/output/, then provide a clear final summary.]",
 		})
 	}
 
@@ -954,7 +955,8 @@ func (e *AgentEngine) runReActIteration(
 		guards.sawPlainRound = true
 		guards.lastResponseContent = response.Content
 		if guards.consecutiveSameContent >= maxRepeatedResponseRounds {
-			logger.Warnf(ctx, "[Agent][Round-%d] Detected stuck loop: same content repeated %d times (finish=%s), stopping",
+			logger.Warnf(ctx, "[Agent][Round-%d] Detected stuck loop: same content repeated %d times "+
+				"(finish=%s), stopping",
 				round, guards.consecutiveSameContent+1, response.FinishReason)
 			e.finishStalledTurn(ctx, state, sessionID, response, false)
 			return iterOutcomeBreak, nil
@@ -1175,7 +1177,8 @@ func (e *AgentEngine) runReActIteration(
 
 const (
 	maxRecoveryToolArgumentsBytes = 8192
-	invalidToolRecoveryError      = "Tool call was not executed: recovery requires exactly one complete JSON object under 8 KiB."
+	invalidToolRecoveryError      = "Tool call was not executed: recovery requires exactly one complete JSON " +
+		"object under 8 KiB."
 )
 
 // truncatedToolCallFallback explains a turn that ended because the model kept
@@ -1284,7 +1287,8 @@ func (e *AgentEngine) describeImages(ctx context.Context, imageDataURIs, prompts
 			}
 		}
 		if ctx.Err() != nil {
-			logger.Warnf(ctx, "[Agent] Context cancelled, skipping remaining %d tool result images", len(imageDataURIs)-i)
+			logger.Warnf(ctx, "[Agent] Context cancelled, skipping remaining %d tool result images",
+				len(imageDataURIs)-i)
 			break
 		}
 		wg.Add(1)

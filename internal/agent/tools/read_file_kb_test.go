@@ -63,7 +63,8 @@ func TestReadFileKnowledgeResourceImageVisionAndStage(t *testing.T) {
 		},
 	})
 
-	res, err := tool.Execute(context.Background(), json.RawMessage(`{"path":"resource://AbCdEfGhIjKlMnOpQrStUv","detail":"full","focus":"架构图模块"}`))
+	res, err := tool.Execute(context.Background(),
+		json.RawMessage(`{"path":"resource://AbCdEfGhIjKlMnOpQrStUv","detail":"full","focus":"架构图模块"}`))
 	require.NoError(t, err)
 	require.True(t, res.Success)
 	require.False(t, gotStage)

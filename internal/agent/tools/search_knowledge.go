@@ -38,6 +38,9 @@ const (
 // search that returned an error; the panic value itself is never surfaced.
 var errSearchPanicked = errors.New("knowledge base search failed with an internal error")
 
+// searchKnowledgeTool is the search_knowledge tool definition.
+//
+//nolint:lll // The JSON schema is a raw literal; its description strings cannot be wrapped.
 var searchKnowledgeTool = BaseTool{
 	name: ToolSearchKnowledge,
 	description: "Search the knowledge bases in scope and return the most relevant chunks with their content.\n" +
