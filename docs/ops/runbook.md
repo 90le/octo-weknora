@@ -2,7 +2,7 @@
 
 本文记录生产环境的现状，上线和排障时用它核对。操作顺序在 [上线流程](release-procedure.md)，回滚在 [回滚流程](rollback.md)，定期检查在 [日常维护](maintenance.md)。
 
-生产状态会变化：执行任何操作前，以服务器当前状态为准重新核验。本文的事实截至 2026-12-05，来自已跟踪的发布记录。
+生产状态会变化：执行任何操作前，以服务器当前状态为准重新核验。本文的事实截至 2026-12-05，来自已跟踪的发布记录；“运行形态”一行的服务组成另按当天运行中的 Compose 配置核对。
 
 ## 环境与入口
 
@@ -10,8 +10,8 @@
 |---|---|
 | 生产主机 | `desktop-l9fnllu`（Windows）。容器引擎是它上面 WSL 发行版 `Deploy-Engine` 里的 Docker，与 Windows 上的 Docker Desktop 不是同一个，不要用后者的容器列表判断服务是否存在 |
 | 用户入口 | 主机 `:18080`，由**独立的 Nginx 入口容器**提供。它不是 Compose 的 frontend 容器，只更新 Compose frontend 不会改变用户入口 |
-| 运行形态 | Docker Compose：`octo-weknora-app` 和 `octo-weknora-ui` 两个自建镜像，加文档解析服务、PostgreSQL、Milvus + etcd、Neo4j |
-| 镜像命名 | app：`local/octo-weknora-app:<分支>-<提交>-anydoc`；ui：`local/octo-weknora-ui:<分支>-<提交>`。app 的 `-anydoc` 后缀表示带 anydoc 解析器的构建，以实际 tag 为准 |
+| 运行形态 | 一个 Docker Compose 项目，六个服务：app、frontend、docreader、redis、milvus、neo4j。PostgreSQL、Embedding 适配器和入口 Nginx 是项目外的独立容器 |
+| 镜像命名 | app：`local/octo-weknora-app:<分支>-<提交>-anydoc`；ui：`local/octo-weknora-ui:<分支>-<提交>`；docreader：`local/octo-weknora-docreader:<分支>-<提交>`。app 的 `-anydoc` 后缀表示带 anydoc 解析器的构建，以实际 tag 为准 |
 | Embedding 适配器 | `deploy/octo/`，监听 `:8090`，上游地址由 `OCTO_EMBEDDING_UPSTREAM` 指定（[deploy/octo/README.md](../../deploy/octo/README.md)） |
 | 文档站 | `/srv/www/weknora/releases/<id>`，website-docs 独立发布。是否在对外服务，仓库内没有记录 |
 | 开机自启 | 由 Windows 计划任务和 WSL 内的服务拉起，名称见私有资料 |

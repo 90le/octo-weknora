@@ -8,12 +8,13 @@
 
 This is the deployment contract, not a live release snapshot. The active revision, cutover result and acceptance evidence are maintained in [releases.md](releases.md); production facts are in [runbook.md](runbook.md).
 
-The deployment uses app and frontend images built from this repository. Releases update the existing WeKnora application; they do not introduce a second management console or a second knowledge database.
+The deployment uses app, frontend and document-parser images built from this repository. Releases update the existing WeKnora application; they do not introduce a second management console or a second knowledge database.
 
 ## Release identity
 
-- Build both images from one clean, tested commit.
-- Tag images `local/octo-weknora-app:<branch>-<commit>-anydoc` and `local/octo-weknora-ui:<branch>-<commit>`. The `-anydoc` suffix on the app image marks a build with the anydoc parser enabled. The exact tags in use are recorded in each release entry.
+- Build app and frontend images from one clean, tested commit; build the parser image from the same commit when the release changes it.
+- Tag images `local/octo-weknora-app:<branch>-<commit>-anydoc`, `local/octo-weknora-ui:<branch>-<commit>` and `local/octo-weknora-docreader:<branch>-<commit>`. The `-anydoc` suffix on the app image marks a build with the anydoc parser enabled. The exact tags in use are recorded in each release entry.
+- The document parser (`docreader`) runs as its own service and image, built from `docker/Dockerfile.docreader`. A change under `docreader/` or to that Dockerfile, such as a parser dependency upgrade, reaches production only when the parser image is rebuilt from the new commit and the `docreader` container is replaced. Releases that do not touch those paths keep the running parser image.
 - Use the upstream Dockerfiles; preserve the app's anydoc parser build rather than disabling it for a faster build.
 - Inject the commit/version build arguments supported by the upstream app Dockerfile. Record image IDs and source commit in the private deployment evidence.
 - Do not claim the old image was replaced merely by retagging it.
@@ -24,7 +25,7 @@ For a reused runtime image, compile the Go binary with the same module path that
 
 ## Replacement boundary
 
-Update app and frontend image references in the existing deployment. Preserve existing volume mounts, network, secrets, embedding adapter, PostgreSQL and document parser settings unless a reviewed compatibility change requires otherwise. Do not use `docker compose down -v`.
+Update app and frontend image references in the existing deployment, and the parser image reference when it was rebuilt; recreate only the affected containers. Preserve existing volume mounts, network, secrets, embedding adapter, PostgreSQL and document parser settings unless a reviewed compatibility change requires otherwise. Do not use `docker compose down -v`.
 
 There is no separate management console. The public Octo knowledge Bot is received by native WeKnora IM only. Other Bot/runtime services are separate and unchanged. The knowledge service does not read their configuration, credentials or workspaces.
 
@@ -57,7 +58,7 @@ When the existing data filesystem lacks the required OverlayFS features and no n
 2. Compare deployed commit and release commit, including migrations and configuration defaults. Review existing local patches. Drain running source sync and parsing jobs, and check `pending/processing/finalizing` knowledge before replacing the app.
 3. Create a consistent database backup and corresponding file snapshot; record the exact old images and Compose configuration privately. Record which stores and volumes the recovery point actually covers, including whether Milvus and Neo4j are included. A PostgreSQL dump plus application files is not a complete recovery point for stores it omits.
 4. Test the release against an isolated restored database before its first deployment. Avoid connecting a second test application to the production database.
-5. Build both images from the reviewed commit. Keep the original image IDs available.
+5. Build the images from the reviewed commit: app and frontend always, the parser image when this release changes it. Keep the original image IDs available.
 
 ## Acceptance after switching
 
@@ -111,6 +112,19 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 `--network=host` applies only to build networking. Use it only where permitted; it does not publish application ports. On networks where upstream downloads are fast, the original Dockerfile remains available. `VERSION_ARG` 取自根目录的 `VERSION`。
 
 Record both the application source commit and generated recipe SHA-256. A source commit alone does not capture network/build overrides or floating upstream tool versions. The generator fails if its expected Rust environment anchor changes, requiring review.
+
+### 解析器镜像
+
+文档解析服务（Compose 里的 `docreader`）是独立的 gRPC 服务，用自己的镜像，和 app 镜像里编译进去的 anydoc 解析器不是一回事。镜像从 `docker/Dockerfile.docreader` 构建，构建上下文是仓库根目录（Dockerfile 要复制 `packages/`、`docreader/` 和 `LICENSE`），用与 app、ui 相同的提交和命名：
+
+```sh
+docker build --network=host \
+  --build-arg APT_MIRROR=<Debian 镜像源> \
+  -f docker/Dockerfile.docreader \
+  -t "local/octo-weknora-docreader:${branch}-${short}" .
+```
+
+`APT_MIRROR` 可省略；填的是 Debian 镜像源的根地址（不带 `debian` 路径）。构建时还要下载 uv 和 Python 依赖（PyPI）、protoc 和 grpc_health_probe（GitHub Releases；`packages/` 里放了对应该版本的 protoc 压缩包时改用本地包）以及 Playwright 的 WebKit（默认官方源，可用 `PLAYWRIGHT_DOWNLOAD_HOST` 或 `PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST` 指到内部制品库）。基础镜像、Python 版本和依赖锁的对应关系见 [开发流程](../workflow/development.md#依赖安全更新)。
 
 ## 可选解析器缓存布局
 
