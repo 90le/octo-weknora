@@ -1021,23 +1021,22 @@ func (s *Service) buildRichReportMarkdown(
 		stats := qualityStats(rows)
 		b.WriteString("## 一、问答质量概览\n")
 		_, _ = fmt.Fprintf(&b, "- 文字问答总量：**%d** 条（提问人数 **%d** 人）\n", stats.Questions, stats.Users)
-		b.WriteString(
-			fmt.Sprintf(
-				"- 待关注样本：**%d** 条 ｜ 异常/失败：**%d** 条 ｜ 资料不可用：**%d** 条\n",
-				stats.NeedsReview,
-				stats.Failed,
-				stats.Unavailable,
-			),
+		_, _ = fmt.Fprintf(
+			&b,
+			"- 待关注样本：**%d** 条 ｜ 异常/失败：**%d** 条 ｜ 资料不可用：**%d** 条\n",
+			stats.NeedsReview,
+			stats.Failed,
+			stats.Unavailable,
 		)
-		b.WriteString(fmt.Sprintf("- AI 复核覆盖：**%d / %d** 条\n\n", stats.Reviewed, stats.Questions))
+		_, _ = fmt.Fprintf(&b, "- AI 复核覆盖：**%d / %d** 条\n\n", stats.Reviewed, stats.Questions)
 		if len(stats.Groups) > 0 {
 			b.WriteString("### 高频问法 Top 5\n")
 			for i, g := range stats.Groups {
 				if i >= 5 {
 					break
 				}
-				b.WriteString(
-					fmt.Sprintf("%d. **%s**（%d 次 / %d 人，疑似未答 %d 次）\n", i+1, g.Question, g.Count, g.Users, g.Gaps),
+				_, _ = fmt.Fprintf(
+					&b, "%d. **%s**（%d 次 / %d 人，疑似未答 %d 次）\n", i+1, g.Question, g.Count, g.Users, g.Gaps,
 				)
 			}
 			b.WriteString("\n")
@@ -1045,14 +1044,15 @@ func (s *Service) buildRichReportMarkdown(
 	}
 
 	b.WriteString("## 二、问题闭环统计\n")
-	b.WriteString(fmt.Sprintf(
+	_, _ = fmt.Fprintf(
+		&b,
 		"- 登记问题总数：**%d** 件（待处理 %d · 处理中 %d · 已解决 %d · 已关闭 %d）\n",
 		report.Total,
 		report.Counts["open"],
 		report.Counts["inprogress"],
 		report.Counts["resolved"],
 		report.Counts["closed"],
-	))
+	)
 	if len(report.Items) > 0 {
 		kbNames := map[string]string{}
 		var kbs []struct{ ID, Name string }
@@ -1068,14 +1068,13 @@ func (s *Service) buildRichReportMarkdown(
 				break
 			}
 			kbLabel := firstNonEmpty(kbNames[item.KnowledgeBaseID], item.KnowledgeBaseID)
-			b.WriteString(
-				fmt.Sprintf(
-					"- [%s] **%s**（%s · %s）\n",
-					item.Status,
-					item.Title,
-					kbLabel,
-					firstNonEmpty(item.ScopeName, "工作区"),
-				),
+			_, _ = fmt.Fprintf(
+				&b,
+				"- [%s] **%s**（%s · %s）\n",
+				item.Status,
+				item.Title,
+				kbLabel,
+				firstNonEmpty(item.ScopeName, "工作区"),
 			)
 		}
 	}
