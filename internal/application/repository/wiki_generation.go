@@ -68,7 +68,8 @@ func ListWikiGenerationRows(
 	var rows []WikiGenerationRow
 	err := scope.Table("(?) AS candidate", candidates).
 		Select(`k.id AS knowledge_id, k.title, k.parse_status, k.enable_status,
-			failure.failed_at, COALESCE(failure.fail_count, 0) AS fail_count, failure.payload AS failure, `+published+` AS published,
+			failure.failed_at, COALESCE(failure.fail_count, 0) AS fail_count,
+			failure.payload AS failure, `+published+` AS published,
 			COALESCE(pending.id, 0) AS pending_id, pending.enqueued_at, pending.claimed_at,
 			COALESCE(pending.fail_count, 0) AS retry_count,
 			COALESCE(span.status, '') AS span_status, span.started_at AS span_started,

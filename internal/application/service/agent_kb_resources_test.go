@@ -102,13 +102,36 @@ func TestKBResourceReaderAuthorizationStagingAndQuota(t *testing.T) {
 	tiffBytes := makeTinyTIFF(t)
 	lookup := &fakeKBResLookup{
 		resources: map[string]*types.StoredResource{
-			handleImg:   {ID: "r-img", Handle: handleImg, TenantID: 10000, Kind: "image", MimeType: "image/png", OriginalName: "ui.png", PhysicalPath: "local://ui.png", Size: 16},
-			handleTIFF:  {ID: "r-tif", Handle: handleTIFF, TenantID: 10000, Kind: "image", MimeType: "image/tiff", OriginalName: "legacy.tiff", PhysicalPath: "local://legacy.tiff", Size: int64(len(tiffBytes))},
-			handleXLSX:  {ID: "r-xls", Handle: handleXLSX, TenantID: 10000, Kind: "file", MimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", OriginalName: "报价表 2026.xlsx", PhysicalPath: "local://quote.xlsx", Size: 12},
-			handleBig:   {ID: "r-big", Handle: handleBig, TenantID: 10000, Kind: "file", MimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation", OriginalName: "huge.pptx", PhysicalPath: "local://huge.pptx", Size: 50 << 20},
-			handleOther: {ID: "r-oth", Handle: handleOther, TenantID: 10000, Kind: "image", MimeType: "image/png", OriginalName: "secret.png", PhysicalPath: "local://secret.png", Size: 8},
-			handleDraft: {ID: "r-drf", Handle: handleDraft, TenantID: 10000, Kind: "image", MimeType: "image/png", OriginalName: "draft.png", PhysicalPath: "local://draft.png", Size: 8},
-			handleMsg:   {ID: "r-msg", Handle: handleMsg, TenantID: 10000, Kind: "file", MimeType: "application/zip", OriginalName: "skill.zip", PhysicalPath: "local://skill.zip", Size: 8},
+			handleImg: {
+				ID: "r-img", Handle: handleImg, TenantID: 10000, Kind: "image", MimeType: "image/png",
+				OriginalName: "ui.png", PhysicalPath: "local://ui.png", Size: 16,
+			},
+			handleTIFF: {
+				ID: "r-tif", Handle: handleTIFF, TenantID: 10000, Kind: "image", MimeType: "image/tiff",
+				OriginalName: "legacy.tiff", PhysicalPath: "local://legacy.tiff", Size: int64(len(tiffBytes)),
+			},
+			handleXLSX: {
+				ID: "r-xls", Handle: handleXLSX, TenantID: 10000, Kind: "file",
+				MimeType:     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+				OriginalName: "报价表 2026.xlsx", PhysicalPath: "local://quote.xlsx", Size: 12,
+			},
+			handleBig: {
+				ID: "r-big", Handle: handleBig, TenantID: 10000, Kind: "file",
+				MimeType:     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+				OriginalName: "huge.pptx", PhysicalPath: "local://huge.pptx", Size: 50 << 20,
+			},
+			handleOther: {
+				ID: "r-oth", Handle: handleOther, TenantID: 10000, Kind: "image", MimeType: "image/png",
+				OriginalName: "secret.png", PhysicalPath: "local://secret.png", Size: 8,
+			},
+			handleDraft: {
+				ID: "r-drf", Handle: handleDraft, TenantID: 10000, Kind: "image", MimeType: "image/png",
+				OriginalName: "draft.png", PhysicalPath: "local://draft.png", Size: 8,
+			},
+			handleMsg: {
+				ID: "r-msg", Handle: handleMsg, TenantID: 10000, Kind: "file", MimeType: "application/zip",
+				OriginalName: "skill.zip", PhysicalPath: "local://skill.zip", Size: 8,
+			},
 		},
 		owners: map[string][]kbResourceOwner{
 			"r-img": {{KnowledgeID: "k-allowed", Relation: types.ResourceRelationExtractedImage}},

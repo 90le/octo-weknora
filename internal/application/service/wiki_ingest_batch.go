@@ -471,11 +471,13 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 				ctx, payload.KnowledgeBaseID, batchSize, wikiOrphanClaimStaleAfter)
 			if reclaimErr != nil {
 				exitStatus = "load_pending_failed"
-				logger.Warnf(ctx, "wiki ingest: orphan-claim recovery failed for KB %s: %v", payload.KnowledgeBaseID, reclaimErr)
+				logger.Warnf(ctx, "wiki ingest: orphan-claim recovery failed for KB "+
+					"%s: %v", payload.KnowledgeBaseID, reclaimErr)
 				return fmt.Errorf("wiki ingest: orphan-claim recovery: %w", reclaimErr)
 			}
 			if len(reclaimedOps) > 0 {
-				logger.Infof(ctx, "wiki ingest: reclaimed %d orphaned pending op(s) for KB %s (no other live inflight batch)",
+				logger.Infof(ctx, "wiki ingest: reclaimed %d orphaned pending op(s) for KB %s "+
+					"(no other live inflight batch)",
 					len(reclaimedOps), payload.KnowledgeBaseID)
 				pendingOps = reclaimedOps
 				peekedIDs = reclaimedIDs

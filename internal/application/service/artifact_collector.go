@@ -704,7 +704,8 @@ func (c *ArtifactCollector) collect(
 			limit := min(maxIMArtifactFileBytes, remaining)
 			if !ok || len(uploads) >= maxIMArtifactFiles || entry.Size <= 0 ||
 				entry.Size > limit || limit <= 0 {
-				logger.Warnf(ctx, "[ArtifactCollector] IM skipped entry: session=%s path=%s size=%d limit=%d count=%d reason=bounds_or_empty",
+				logger.Warnf(ctx, "[ArtifactCollector] IM skipped entry: session=%s path=%s size=%d "+
+					"limit=%d count=%d reason=bounds_or_empty",
 					sessionID, entry.Path, entry.Size, limit, len(uploads))
 				captureErr = errors.New("one or more IM artifacts could not be collected")
 				continue
@@ -717,7 +718,8 @@ func (c *ArtifactCollector) collect(
 				return nil, err
 			}
 			if readErr != nil || len(data) == 0 || int64(len(data)) > limit {
-				logger.Warnf(ctx, "[ArtifactCollector] IM skipped entry: session=%s path=%s read_bytes=%d err=%v reason=read_failed",
+				logger.Warnf(ctx, "[ArtifactCollector] IM skipped entry: session=%s path=%s "+
+					"read_bytes=%d err=%v reason=read_failed",
 					sessionID, entry.Path, len(data), readErr)
 				captureErr = errors.New("one or more IM artifacts could not be collected")
 				continue
@@ -725,13 +727,15 @@ func (c *ArtifactCollector) collect(
 			if selection == IMArtifactCurrentTurn || selection == IMArtifactExplicit {
 				isChanged, changeErr := changed(entry, data)
 				if changeErr != nil {
-					logger.Warnf(ctx, "[ArtifactCollector] IM skipped entry: session=%s path=%s err=%v reason=change_check_failed",
+					logger.Warnf(ctx, "[ArtifactCollector] IM skipped entry: session=%s path=%s "+
+						"err=%v reason=change_check_failed",
 						sessionID, entry.Path, changeErr)
 					captureErr = changeErr
 					continue
 				}
 				if !isChanged {
-					logger.Infof(ctx, "[ArtifactCollector] IM skipped entry: session=%s path=%s size=%d reason=unchanged",
+					logger.Infof(ctx, "[ArtifactCollector] IM skipped entry: session=%s path=%s size=%d "+
+						"reason=unchanged",
 						sessionID, entry.Path, entry.Size)
 					continue
 				}

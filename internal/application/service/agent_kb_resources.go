@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	_ "image/gif"
-	_ "image/jpeg"
+	_ "image/gif"  // register the decoder so KB image assets can be read
+	_ "image/jpeg" // register the decoder so KB image assets can be read
 	"image/png"
 	"io"
 	"mime"
@@ -23,7 +23,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"golang.org/x/image/tiff"
-	_ "golang.org/x/image/webp"
+	_ "golang.org/x/image/webp" // register the decoder so KB image assets can be read
 	"gorm.io/gorm"
 )
 
@@ -48,7 +48,8 @@ type kbResourceOwner struct {
 type kbResourceLookup interface {
 	GetActiveResourceByHandle(ctx context.Context, handle string) (*types.StoredResource, error)
 	ListKnowledgeOwners(ctx context.Context, tenantID uint64, resourceID, resourceRef string) ([]kbResourceOwner, error)
-	LookupImageAnnotation(ctx context.Context, tenantID uint64, knowledgeID, resourceRef string) (caption, ocrText string)
+	LookupImageAnnotation(ctx context.Context, tenantID uint64,
+		knowledgeID, resourceRef string) (caption, ocrText string)
 }
 
 type gormKBResourceLookup struct {
@@ -305,7 +306,8 @@ func (r *kbResourceReader) ReadKnowledgeResource(
 		if kErr != nil || k == nil || k.TenantID != res.TenantID {
 			continue
 		}
-		if _, authErr := tools.AuthorizeLoadedKnowledge(ownerCtx, r.searchTargets, k, r.knowledgeService); authErr == nil {
+		if _, authErr := tools.AuthorizeLoadedKnowledge(ownerCtx, r.searchTargets, k,
+			r.knowledgeService); authErr == nil {
 			authorizedKnowledge = k
 			authorizedRelation = owner.Relation
 			break
@@ -387,11 +389,13 @@ func (r *kbResourceReader) ReadKnowledgeResource(
 	out.MimeType = mimeType
 	out.OriginalName = origName
 	if isImage && len(data) > 0 {
-		if cfg, _, decErr := image.DecodeConfig(bytes.NewReader(data)); decErr == nil && cfg.Width > 0 && cfg.Height > 0 {
+		if cfg, _, decErr := image.DecodeConfig(bytes.NewReader(data)); decErr == nil &&
+			cfg.Width > 0 && cfg.Height > 0 {
 			out.Width = cfg.Width
 			out.Height = cfg.Height
 		}
-		out.Caption, out.OCRText = r.lookup.LookupImageAnnotation(ctx, res.TenantID, authorizedKnowledge.ID, canonicalRef)
+		out.Caption, out.OCRText = r.lookup.LookupImageAnnotation(ctx, res.TenantID,
+			authorizedKnowledge.ID, canonicalRef)
 	}
 
 	if stage && r.sandboxStore != nil && strings.TrimSpace(r.sessionID) != "" && strings.TrimSpace(r.inputDir) != "" {

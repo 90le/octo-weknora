@@ -1091,7 +1091,8 @@ func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.Wik
 
 	if s.taskPendingRepo != nil {
 		if snapshotter, ok := s.taskPendingRepo.(interfaces.TaskPendingOpsQueueSnapshotter); ok {
-			total, claimed, snaps, snapErr := snapshotter.ListPendingSnapshots(ctx, wikiTaskType, wikiTaskScope, kbID, 8)
+			total, claimed, snaps, snapErr := snapshotter.ListPendingSnapshots(
+				ctx, wikiTaskType, wikiTaskScope, kbID, 8)
 			if snapErr == nil {
 				pendingTasks = total
 				queuedTasks = total - claimed
