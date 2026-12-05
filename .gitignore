@@ -75,3 +75,7 @@ miniprogram/project.private.config.json
 # 本机派生产物，不随克隆传播（见 AGENTS.md：graphify-out/ 不提交；.local-audit/ 存本地审查截图）
 /graphify-out/
 /.local-audit/
+
+# 维护者本机的私有运维资料：某一套环境的取值、访问方式和证据只留本机。
+# 名称要登记在这里，不能只靠 .git/info/exclude（不随克隆传播）；见 docs/workflow/onboarding.md
+/本地运维资料/
