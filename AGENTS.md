@@ -8,8 +8,9 @@
 
 | 要做的事 | 先读 |
 |---|---|
+| 第一次接手这个项目 | [上手指南](docs/workflow/onboarding.md) |
 | 改需求相关的功能 | [需求地图](docs/product/requirements.md)、[架构](docs/product/architecture.md) |
-| 找 Octo 的代码在哪 | 架构里的“代码分布”一节 |
+| 找 Octo 的代码在哪 | 架构里的“代码分布”和“改动去哪里找”两节 |
 | 上线、回滚、查生产现状 | [上线流程](docs/ops/release-procedure.md)、[运维手册](docs/ops/runbook.md) |
 | 分支、提交、PR、CI | [开发流程](docs/workflow/development.md) |
 | 从上游搬修复或功能 | [从上游移植改动](docs/workflow/upstream.md) |
@@ -37,6 +38,7 @@ Octo 专属的包有三个：`internal/im/octo/`（Octo 渠道适配）、`inter
 - 不向 `docs/history/` 追加内容。那里的文件已经冻结，现行文档不把它当现状的出处。
 - 现状文档不写会过期的状态。“已部署”“待验收”写进发布记录或验收台账。
 - 仓库是公开的。不把凭据、内网地址、访问方式写进已跟踪文档；生产参数用占位符，指向运维手册里的私有资料对照表。
+- 与环境无关的规则、流程和架构写进仓库；某一套环境的取值、访问方式、凭据和证据留在本机。判断方法和例子见 [上手指南](docs/workflow/onboarding.md#4-本机与仓库的边界)。
 
 ## 产品与开发治理
 

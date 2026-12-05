@@ -16,6 +16,7 @@
 
 全部文档的索引在 [docs/README.md](docs/README.md)。常用入口：
 
+- 上手：[上手指南](docs/workflow/onboarding.md)
 - 需求与架构：[需求地图](docs/product/requirements.md)、[架构](docs/product/architecture.md)
 - 运维：[上线流程](docs/ops/release-procedure.md)、[运维手册](docs/ops/runbook.md)
 - 开发流程：[开发流程](docs/workflow/development.md)
@@ -32,11 +33,13 @@ go test ./internal/...
 # 前端
 cd frontend && npm ci && npm test && npm run build
 
-# 本地环境
-./scripts/dev.sh        # 也可用 quick-dev.sh / start_all.sh，或 docker compose
+# 本地环境：只启动数据库等基础设施，app 和前端用上面的命令在本机运行
+./scripts/dev.sh        # quick-dev.sh 做同样的事，并询问是否在本机启动后端和前端
 ```
 
-提交与合并规范见 [开发流程](docs/workflow/development.md)。Git 钩子可选安装：`./scripts/install-git-hooks.sh`。
+`./scripts/start_all.sh` 和根目录的 `docker compose up` 默认拉取上游发布的镜像（`wechatopenai/weknora-*`），启动的是上游 WeKnora，不包含 Octo 的代码、品牌和 Embedding 适配器，不能当作 Octo 的本地环境。
+
+提交与合并规范见 [开发流程](docs/workflow/development.md)。Git 钩子可选安装：`./scripts/install-git-hooks.sh`，哪些机器不该装见 [上手指南](docs/workflow/onboarding.md#git-钩子装不装)。
 
 ## 许可与上游
 

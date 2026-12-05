@@ -20,7 +20,7 @@
 | 文档 | 内容 |
 |---|---|
 | [需求地图](product/requirements.md) | 产品需求与验收条件的权威入口，R01–R22 |
-| [架构](product/architecture.md) | 业务链路、代码分布、数据与边界；“目标演进”两节是设计契约 |
+| [架构](product/architecture.md) | 业务链路、代码分布、改动去哪里找、数据与边界；“目标演进”两节是设计契约 |
 | [配置指南](product/configuration.md) | 管理员在页面上配置知识助理、群与子区、权限和日常操作 |
 | [数据源与来源读取](product/datasources.md) | GitHub 与服务器文件夹来源、同步语义、限额、只读接口 |
 | [知识运营工作台](product/knowledge-ops.md) | 问题处理、质量分析、运营报告的设计与界面入口 |
@@ -42,6 +42,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [上手指南](workflow/onboarding.md) | 新机器准备、第一次改动、本机与仓库的边界、换一套环境部署的现状、交接模板 |
 | [开发流程](workflow/development.md) | 分支、提交、本地检查、PR 与 CI、合并、版本号、与上游的关系 |
 | [从上游移植改动](workflow/upstream.md) | 评估一个上游提交、逐个 cherry-pick、按分类解决冲突、跑身份守卫 |
 

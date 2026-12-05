@@ -18,13 +18,13 @@
 - Go：`gofmt -l .` 无输出；gofumpt 干净；有条件时 `go build ./...` 与 `go test ./...`。
 - 前端：`npm run type-check`、`npm test`、`npm run build`。
 - 行宽：Go 源码 120 列（tab=4）。确实拆不开的行（JSON schema tag、原始 prompt 字面量、多行 SQL fixture）可用 `//nolint:lll // 原因`，仓库已有此惯例。
-- Git 钩子可选：`./scripts/install-git-hooks.sh`（pre-commit 做格式、文档和身份检查，pre-push 镜像 CI 快查）。
+- Git 钩子可选：`./scripts/install-git-hooks.sh`（pre-commit 做格式、文档和身份检查，pre-push 镜像 CI 快查）。哪些机器不该装，见 [上手指南](onboarding.md#git-钩子装不装)。
 - 文档和身份：`python3 scripts/check_docs.py`、`python3 scripts/check_octo_identity.py`。装了 Git 钩子后，提交时会自动运行这两个检查。
 
 ## 4. PR 与 CI
 
 - PR 标题遵循 Conventional Commits（模板见 `.github/pull_request_template.md`）。
-- 检查项（仓库目前没有配置分支保护，没有必需检查，但按全绿处理后再合并）：
+- 检查项（`main` 受保护：必须走 PR，`Docs check` 和 `Octo identity guard` 是必需检查；其余检查也按全绿处理后再合并）：
   - **Format, vet, test, and build**：许可证打包脚本、gofmt、model-catalog 校验、Git 钩子测试、go vet / test、`go build ./cmd/server`
   - **Test, type-check, and build**：前端 npm ci / test / type-check / build，以及 Docker 多阶段镜像
   - **golangci-lint (.)**：lll（120 列）、govet、revive；formatter 为 gofmt + gofumpt
@@ -38,10 +38,11 @@
   golangci-lint run --fast-only --enable-only=lll --new-from-merge-base=<base> ./...
   ```
 - 类型相关的 lint 本地跑不了（见第 8 节），以 CI 结果为准。
+- Dependabot 开的安全更新 PR 和普通 PR 一样处理：看清改了什么，等检查，用 merge commit 合并。它改的依赖可能在 CI 不覆盖的目录里（例如 `website-docs/`），合并前自己判断要不要在本机构建验证。
 
 ## 5. 合并
 
-- 只用 merge commit（与仓库历史一致），不 squash、不 rebase。
+- 只用 merge commit（与仓库历史一致），不 squash、不 rebase。仓库设置里已关闭另外两种合并方式。
 - 集成分支的冲突取舍（例如状态文档两边都新增了小节）在 PR 描述里写明。
 
 ## 6. 上线、记录与回滚
@@ -62,7 +63,7 @@
 - 本机无 C 编译器：`go build ./...` 会在 `internal/utils`（pg_query，cgo）失败，`go build ./cmd/server` 同样依赖它；类型相关的 golangci-lint 规则本地不可用。这些交给 CI，或者在 Linux、WSL 上运行。
 - 前端 `vue-tsc` / `vite build` 在可用内存约 2.5GB 时会 OOM：构建与类型检查依赖 CI。
 - Windows 下 `core.autocrlf=true`：比较内容用 `git diff`，不要逐字节比较工作区文件。
-- `本地运维资料/`（仓库根目录）是本机私有目录，由本机的 `.git/info/exclude` 排除，不随克隆传播；不要提交或推送。已跟踪文档需要其中的值时用占位符，并指向 [运维手册](../ops/runbook.md) 的私有资料对照表。
+- `本地运维资料/`（仓库根目录）是本机私有目录，由 `.gitignore` 排除；不要提交或推送。已跟踪文档需要其中的值时用占位符，并指向 [运维手册](../ops/runbook.md) 的私有资料对照表。什么该留在本机，见 [上手指南](onboarding.md#4-本机与仓库的边界)。
 
 ## 9. 与上游的关系
 

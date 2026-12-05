@@ -1,6 +1,6 @@
 # Octo 原生知识助理架构
 
-本文说明 Octo 的现状架构：一条业务链路、代码分布、数据与边界。后面“目标演进”两节是设计契约，描述期望的形态，不等于每一项都已上线；哪些已部署、哪些还没验收，以 [验收台账](../ops/acceptance.md) 为准。页面操作见 [配置指南](configuration.md)。
+本文说明 Octo 的现状架构：业务链路、代码分布、改动导航、数据与边界。后面“目标演进”两节是设计契约，描述期望的形态，不等于每一项都已上线；哪些已部署、哪些还没验收，以 [验收台账](../ops/acceptance.md) 为准。页面操作见 [配置指南](configuration.md)。
 
 ## 一条业务链路
 
@@ -28,6 +28,36 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | `patches/octo/` | 草稿可见性的补丁与测试 | Octo 新增 |
 
 新增迁移接着当前最大号往下编（2026-12-05 时 PostgreSQL 为 141、SQLite 为 59），惯例是两组成对添加。与上游新版本的关系见 [开发流程](../workflow/development.md)。
+
+## 几条重要链路
+
+下面是定位问题的线索，不是完整调用图。改行为之前以源码和测试为准。
+
+1. **知识文档**：用户上传或数据源选择 → 服务端鉴权与任务 → docreader／解析引擎 → 文档、分块及文件存储 → 嵌入与向量／关键词索引 → 检索、结果过滤与引用。任何一层出错都可能表现为“搜不到”，不要只凭一个状态就重建索引。
+2. **GitHub 或本地来源**：先明确知识库授权、来源用途、范围和同步状态。文档入库与源码只读快照是不同用途；来源的建立、授权、同步、删除生成内容各有不同副作用，见 [数据源与来源读取](datasources.md)。
+3. **Octo 问答**：消息接入 → 调用者身份及群／子区范围 → 授权知识库与工具 → 检索或源码证据 → 模型生成 → 引用与消息输出。模型输出不能替代服务端权限校验。
+4. **设置页**：`/platform/settings` 的路由出口本身为空，唯一的 `Settings` 组件由 platform 外壳挂载。不要在设置路由里再挂一份，改动后要做真实的导航、刷新和菜单交互验收。
+
+## 改动去哪里找
+
+| 修改目标 | 先查位置 |
+|---|---|
+| 前端入口、路由和权限守卫 | `frontend/src/main.ts`、`frontend/src/router/index.ts`、`frontend/src/stores/` |
+| 平台外壳、菜单和设置 | `frontend/src/views/platform/index.vue`、`frontend/src/components/menu.vue`、`frontend/src/views/settings/Settings.vue`、`frontend/src/components/SettingsModalShell.vue` |
+| 知识库／文档界面 | `frontend/src/views/knowledge/`，以及 `frontend/src/api/`、`frontend/src/stores/` |
+| Octo 业务、工作区和接入页面 | `frontend/src/views/integrations/`、`frontend/src/config/` |
+| 服务入口和路由 | `cmd/server/`、`internal/router/`、`internal/handler/`、`internal/middleware/` |
+| 业务服务与数据访问 | `internal/application/service/`、`internal/application/repository/`、`internal/types/` |
+| 入库、检索与来源 | `internal/datasource/`、`internal/datasource/connector/github/`、`internal/datasource/snapshot/`、`internal/sourceloc/` |
+| 模型和向量／重排 | `internal/models/`、`internal/reranking/`、`deploy/octo/embedding-adapter.py` |
+| Agent 与回答证据 | `internal/agent/`、`internal/answerevidence/`、`tests/octo-agent-eval/` |
+| Octo 与其他 IM | `internal/im/`、`internal/im/octo/`、`internal/octointegration/`、`internal/octobusiness/` |
+| 配置、持久化与迁移 | `config/`、`internal/config/`、`internal/database/`、`migrations/` |
+| 解析服务 | `docreader/`、`third_party/anydoc-go/`、`internal/infrastructure/docparser/`；不能仅凭 HTTP 健康断言所有格式都能解析 |
+| 对外能力 | `mcp-server/`、`internal/mcp/`、`internal/mcpserver/`、`cli/`、`client/` |
+| 测试与 CI | 邻近的 `*_test.go`、`*.test.ts`、`*.test.mjs`，以及 `tests/`、`scripts/`、`.github/workflows/` |
+
+有本机代码图谱时先查询它（见根目录 `AGENTS.md` 的 graphify 一节），再核对对应版本的源码、调用者和测试。
 
 ## 目标演进：一个知识入口，多种受控证据
 
