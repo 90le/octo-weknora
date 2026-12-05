@@ -182,7 +182,7 @@ RUN test -s LICENSE && test -s THIRD_PARTY_NOTICES.md && \
 
 # 代码、原生库和浏览器文件归 root 所有；服务以非 root 用户运行，只能写临时目录。
 # 宿主目录放在 /tmp 下，由服务首次运行时自己创建。
-RUN useradd --uid 10001 --no-create-home --home-dir /tmp/docreader-home docreader
+RUN useradd --uid 10001 --no-create-home --home-dir /tmp/docreader-home docreader && install -d -o 10001 -g 10001 /run/docreader-auth
 ENV HOME=/tmp/docreader-home PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
 USER 10001:10001
 

@@ -243,9 +243,12 @@ services:
     image: wechatopenai/weknora-docreader:${WEKNORA_VERSION:-latest}
     container_name: WeKnora-docreader-dev
     ports:
-      - "${DOCREADER_PORT:-50051}:50051"
-    volumes:
-      - docreader-tmp-dev:/tmp/docreader
+      - "127.0.0.1:${DOCREADER_PORT:-50051}:50051"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1g,mode=1777
     environment:
       # ========== 基础 ==========
       - TZ=${TZ:-Asia/Shanghai}
@@ -581,7 +584,6 @@ volumes:
   qdrant_data_dev:
   opensearch_data_dev:
   milvus_data_dev:
-  docreader-tmp-dev:
   langfuse_clickhouse_data_dev:
   langfuse_clickhouse_logs_dev:
   langfuse_minio_data_dev:
