@@ -1,0 +1,44 @@
+name: Client SDK
+
+# client/ is its own Go module. app.yml excludes it from the server tests and
+# go-lint.yml only lints it, so its tests ran nowhere: the maintainer's machine
+# cannot build the cgo parts of the repository, and no workflow executed them.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "client/**"
+      - ".github/workflows/client.yml"
+  pull_request:
+    paths:
+      - "client/**"
+      - ".github/workflows/client.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GOPROXY: https://proxy.golang.org,direct
+
+jobs:
+  test:
+    name: Client SDK tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: client/go.mod
+
+      - name: go test
+        run: go test ./...

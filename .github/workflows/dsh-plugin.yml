@@ -15,11 +15,9 @@ name: Build & Publish (dsh-weknora)
 # dsh is in developer preview.
 #
 # The e2e, drift and publish jobs are upstream-only (see the `if:` on each).
-# The npm package belongs to Tencent/WeKnora. The e2e job has failed on every
-# run in this fork since 2026-09-28, at the step that runs the plugin inside
-# dsh (latest error: "user patch-layer watching requires the Cordis HMR
-# service"), while the same job passes upstream. Aside from license packaging
-# metadata, this fork carries the plugin as of v0.8.3.
+# The npm package belongs to Tencent/WeKnora, so in this fork those jobs are
+# skipped rather than run. The `test` job runs in both repositories. Aside
+# from license packaging metadata, this fork carries the plugin as of v0.8.3.
 
 on:
   push:

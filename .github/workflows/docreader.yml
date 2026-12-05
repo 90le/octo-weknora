@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "docreader/**"
+      - "packages/**"
       - "go.mod"
       - "go.sum"
       - "testdata/**"
@@ -15,6 +16,7 @@ on:
   pull_request:
     paths:
       - "docreader/**"
+      - "packages/**"
       - "go.mod"
       - "go.sum"
       - "testdata/**"
