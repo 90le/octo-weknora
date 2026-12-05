@@ -62,7 +62,7 @@ func ReadOctoRecoveryPolicy(config map[string]interface{}) (OctoRecoveryPolicy, 
 		}
 		if secs < MinOctoKickRecoverInterval || secs > MaxOctoKickRecoverInterval {
 			return policy, fmt.Errorf(
-				"Octo kick_recover_interval_sec must be between %d and %d",
+				"invalid Octo kick_recover_interval_sec: must be between %d and %d",
 				MinOctoKickRecoverInterval,
 				MaxOctoKickRecoverInterval,
 			)

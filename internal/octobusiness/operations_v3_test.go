@@ -24,8 +24,10 @@ func seedV3ScopesAndInbox(t *testing.T, s *Service) {
 	require.NoError(
 		t,
 		s.db.Exec(
-			`INSERT INTO octo_scopes (id,tenant_id,account_id,group_id,subarea_id,display_name,name_source,sync_status,verified_at,created_at,updated_at)
-		VALUES ('scope-g1',1,'bot','g1','','AN-业问小灶版内测','octo','verified',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+			`INSERT INTO octo_scopes (id,tenant_id,account_id,group_id,subarea_id,display_name,name_source,sync_`+
+				`status,verified_at,created_at,updated_at)
+		VALUES ('scope-g1',1,'bot','g1','','AN-业问小灶版内测','octo','verified',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CU`+
+				`RRENT_TIMESTAMP)`,
 		).Error,
 	)
 	require.NoError(
@@ -39,17 +41,27 @@ func seedV3ScopesAndInbox(t *testing.T, s *Service) {
 	require.NoError(
 		t,
 		s.db.Exec(
-			`INSERT INTO octo_message_inbox (tenant_id,channel_id,message_id,authority,input,reply,state,created_at,updated_at) VALUES
-		(1,'ch-1','msg-group-1','{"AccountID":"bot","ScopeID":"scope-g1","KnowledgeBaseIDs":["kb-a"]}','{"MessageType":"text","ChatType":"group","UserID":"u1","UserName":"周凯","Content":"支持小红书聚光吗？","Extra":{"octo_group_id":"g1","octo_message_id":"101"}}','未找到相关说明。','delivered',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
-		(1,'ch-1','msg-dm-1','{"AccountID":"bot","ScopeID":"","KnowledgeBaseIDs":["kb-a"]}','{"MessageType":"text","ChatType":"direct","UserID":"u2","UserName":"林敏","Content":"支持小红书聚光吗？","Extra":{"octo_message_id":"102"}}','未找到相关说明。','delivered',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
-		(1,'ch-1','msg-fail-1','{"AccountID":"bot","ScopeID":"scope-g1","KnowledgeBaseIDs":["kb-a"]}','{"MessageType":"text","ChatType":"group","UserID":"u3","UserName":"陈宇","Content":"CBP 标签明细？","Extra":{"octo_group_id":"g1","octo_message_id":"103"}}','','failed',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+			`INSERT INTO octo_message_inbox (tenant_id,channel_id,message_id,authority,input,reply,state,created`+
+				`_at,updated_at) VALUES
+		(1,'ch-1','msg-group-1','{"AccountID":"bot","ScopeID":"scope-g1","KnowledgeBaseIDs":["kb-a"]}','{"Messag`+
+				`eType":"text","ChatType":"group","UserID":"u1","UserName":"周凯","Content":"支持小红书聚光吗？","Extra":{"octo`+
+				`_group_id":"g1","octo_message_id":"101"}}','未找到相关说明。','delivered',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
+		(1,'ch-1','msg-dm-1','{"AccountID":"bot","ScopeID":"","KnowledgeBaseIDs":["kb-a"]}','{"MessageType":"tex`+
+				`t","ChatType":"direct","UserID":"u2","UserName":"林敏","Content":"支持小红书聚光吗？","Extra":{"octo_message_i`+
+				`d":"102"}}','未找到相关说明。','delivered',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
+		(1,'ch-1','msg-fail-1','{"AccountID":"bot","ScopeID":"scope-g1","KnowledgeBaseIDs":["kb-a"]}','{"Message`+
+				`Type":"text","ChatType":"group","UserID":"u3","UserName":"陈宇","Content":"CBP `+
+				`标签明细？","Extra":{"octo_group_id":"g1","octo_message_id":"103"}}','','failed',CURRENT_TIMESTAMP,C`+
+				`URRENT_TIMESTAMP)`,
 		).Error,
 	)
 	require.NoError(
 		t,
 		s.db.Exec(
-			`INSERT INTO octo_quality_reviews (tenant_id,channel_id,scope_id,message_id,library_id,state,suggestion,finding,updated_at) VALUES
-		(1,'ch-1','scope-g1','msg-group-1','kb-a','done','process','{"category":"missing","title":"缺少聚光说明","reason":"现有文档未覆盖","suggestion":"补充聚光能力页"}',CURRENT_TIMESTAMP),
+			`INSERT INTO octo_quality_reviews (tenant_id,channel_id,scope_id,message_id,library_id,state,suggest`+
+				`ion,finding,updated_at) VALUES
+		(1,'ch-1','scope-g1','msg-group-1','kb-a','done','process','{"category":"missing","title":"缺少聚光说明","reas`+
+				`on":"现有文档未覆盖","suggestion":"补充聚光能力页"}',CURRENT_TIMESTAMP),
 		(1,'ch-1','scope-g1','msg-fail-1','kb-a','failed','','{}',CURRENT_TIMESTAMP)`,
 		).Error,
 	)

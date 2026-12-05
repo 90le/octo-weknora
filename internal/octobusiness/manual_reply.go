@@ -92,7 +92,8 @@ func (s *Service) manualReplyTarget(
 	if msg.Extra["octo_card_event_key"] != "" || decimalNativeID([]byte(msg.Extra["octo_message_id"])) == "" {
 		return result, nil, errReplySource
 	}
-	if issue.IsDirect && (msg.UserID != issue.ReporterUID || (issue.ScopeID != "dm:"+msg.UserID && issue.ScopeID != "")) {
+	if issue.IsDirect && (msg.UserID != issue.ReporterUID ||
+		(issue.ScopeID != "dm:"+msg.UserID && issue.ScopeID != "")) {
 		return result, nil, errReplySource
 	}
 	resolvedScopeID := issue.ScopeID

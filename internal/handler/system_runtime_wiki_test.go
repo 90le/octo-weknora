@@ -38,7 +38,8 @@ func TestRuntimeWikiBacklogAndRecoverStalled(t *testing.T) {
 		scope_id TEXT, op TEXT, dedup_key TEXT, payload TEXT, fail_count INTEGER DEFAULT 0,
 		enqueued_at DATETIME, claimed_at DATETIME)`).Error)
 
-	require.NoError(t, db.Exec(`INSERT INTO knowledge_bases (id, tenant_id, name) VALUES ('kb-1', 100, 'Case KB')`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO knowledge_bases (id, tenant_id, name) VALUES ('kb-1', 100, 'Case `+
+		`KB')`).Error)
 	claimedAt := time.Now().Add(-5 * time.Minute)
 	require.NoError(t, db.Create(&types.TaskPendingOp{
 		TenantID: 100, TaskType: types.TypeWikiIngest, Scope: types.TaskScopeKnowledgeBase,

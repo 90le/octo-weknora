@@ -1004,7 +1004,7 @@ func (s *Service) buildRichReportMarkdown(
 	b.WriteString("# 业问 · Octo 知识运营报告\n\n")
 	_, _ = fmt.Fprintf(&b, "- **统计区间**：%s 至 %s（北京时间）\n", fromStr, toStr)
 	_, _ = fmt.Fprintf(&b, "- **统计范围**：%s\n", firstNonEmpty(report.Scope, "全部获授权范围"))
-	b.WriteString(fmt.Sprintf("- **生成时间**：%s\n\n", report.GeneratedAt.In(loc).Format("2006-01-02 15:04")))
+	_, _ = fmt.Fprintf(&b, "- **生成时间**：%s\n\n", report.GeneratedAt.In(loc).Format("2006-01-02 15:04"))
 
 	// Attempt to include QA summary for the same window (best effort).
 	qf := qualityFilterV3{
@@ -1020,7 +1020,7 @@ func (s *Service) buildRichReportMarkdown(
 	if rows, _, _, _, _, err := s.loadQualityRowsV3(ctx, f.ScopeID, qf); err == nil && len(rows) > 0 {
 		stats := qualityStats(rows)
 		b.WriteString("## 一、问答质量概览\n")
-		b.WriteString(fmt.Sprintf("- 文字问答总量：**%d** 条（提问人数 **%d** 人）\n", stats.Questions, stats.Users))
+		_, _ = fmt.Fprintf(&b, "- 文字问答总量：**%d** 条（提问人数 **%d** 人）\n", stats.Questions, stats.Users)
 		b.WriteString(
 			fmt.Sprintf(
 				"- 待关注样本：**%d** 条 ｜ 异常/失败：**%d** 条 ｜ 资料不可用：**%d** 条\n",

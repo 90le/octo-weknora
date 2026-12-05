@@ -139,6 +139,7 @@ func (a *Adapter) reportPrincipal(ctx context.Context, s octobusiness.ReportSche
 	return p, nil
 }
 
+// ReportContext resolves the schedule's principal and returns a context that carries it.
 func (a *Adapter) ReportContext(ctx context.Context, s octobusiness.ReportSchedule) (context.Context, error) {
 	p, err := a.reportPrincipal(ctx, s)
 	if err != nil {
@@ -148,6 +149,8 @@ func (a *Adapter) ReportContext(ctx context.Context, s octobusiness.ReportSchedu
 	return octobusiness.WithPrincipal(ctx, p), nil
 }
 
+// DeliverReport sends the rendered report and its file to the schedule's bound
+// group, subarea or private recipient through this adapter's channel.
 func (a *Adapter) DeliverReport(
 	ctx context.Context,
 	s octobusiness.ReportSchedule,

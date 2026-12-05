@@ -17,8 +17,11 @@ func TestWorkbenchSummaryEqualWindowDaysBucketsAndR06Guard(t *testing.T) {
 	require.NoError(
 		t,
 		s.db.Exec(
-			`INSERT INTO octo_message_inbox (tenant_id,channel_id,message_id,authority,input,reply,state,created_at,updated_at) VALUES
-		(1,'ch-1','msg-prev-1','{"AccountID":"bot","ScopeID":"scope-g1","KnowledgeBaseIDs":["kb-a"]}','{"MessageType":"text","ChatType":"group","UserID":"u9","UserName":"旧提问人","Content":"历史问题？","Extra":{"octo_group_id":"g1","octo_message_id":"99"}}','已有答案。','delivered',?,?)`,
+			`INSERT INTO octo_message_inbox (tenant_id,channel_id,message_id,authority,input,reply,state,created`+
+				`_at,updated_at) VALUES
+		(1,'ch-1','msg-prev-1','{"AccountID":"bot","ScopeID":"scope-g1","KnowledgeBaseIDs":["kb-a"]}','{"Message`+
+				`Type":"text","ChatType":"group","UserID":"u9","UserName":"旧提问人","Content":"历史问题？","Extra":{"octo_gr`+
+				`oup_id":"g1","octo_message_id":"99"}}','已有答案。','delivered',?,?)`,
 			prevTime,
 			prevTime,
 		).Error,

@@ -279,7 +279,8 @@ func TestBackgroundWorkerReviewsPrivateDMAndAgentTriageEndToEnd(t *testing.T) {
 			"AccountID": "acc-1", "ScopeID": scopeID, "KnowledgeBaseIDs": []string{"kb-a"},
 		})
 		require.NoError(t, s.db.Exec(
-			`INSERT INTO octo_message_inbox (tenant_id, channel_id, message_id, input, authority, reply, state, created_at)
+			`INSERT INTO octo_message_inbox (tenant_id, channel_id, message_id, input, authority, reply, state, `+
+				`created_at)
 			 VALUES (1, 'ch-1', ?, ?, ?, ?, ?, ?)`,
 			msgID,
 			string(inJSON),

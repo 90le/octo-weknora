@@ -63,7 +63,8 @@ func seedRepairChannel(t *testing.T, s *Service, issue *Issue) {
 	require.NoError(
 		t,
 		s.db.Exec(`CREATE TABLE custom_agents (id TEXT, tenant_id INTEGER, config TEXT, deleted_at TIMESTAMP);
-		CREATE TABLE im_channels (id TEXT, tenant_id INTEGER, agent_id TEXT, enabled BOOLEAN, platform TEXT, credentials TEXT, deleted_at TIMESTAMP);
+		CREATE TABLE im_channels (id TEXT, tenant_id INTEGER, agent_id TEXT, enabled BOOLEAN, platform TEXT, `+
+			`credentials TEXT, deleted_at TIMESTAMP);
 		INSERT INTO custom_agents VALUES ('agent',1,'{"agent_mode":"smart-reasoning"}',NULL)`).Error,
 	)
 	require.NoError(
@@ -78,8 +79,11 @@ func seedRepairChannel(t *testing.T, s *Service, issue *Issue) {
 	require.NoError(
 		t,
 		s.db.Exec(
-			`INSERT INTO octo_message_inbox (tenant_id,channel_id,message_id,authority,input,reply,state,created_at,updated_at)
-		VALUES (1,?,?,'{"AccountID":"bot","ScopeID":"scope-A","KnowledgeBaseIDs":["kb-a"]}','{"MessageType":"text","UserID":"alice","Content":"original question","Extra":{"octo_group_id":"group-A","octo_message_id":"10"}}','old answer','delivered',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+			`INSERT INTO octo_message_inbox (tenant_id,channel_id,message_id,authority,input,reply,state,created`+
+				`_at,updated_at)
+		VALUES (1,?,?,'{"AccountID":"bot","ScopeID":"scope-A","KnowledgeBaseIDs":["kb-a"]}','{"MessageType":"tex`+
+				`t","UserID":"alice","Content":"original question","Extra":{"octo_group_id":"group-A","octo_message_`+
+				`id":"10"}}','old answer','delivered',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
 			issue.ChannelID,
 			issue.MessageID,
 		).Error,
