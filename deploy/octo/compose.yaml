@@ -267,9 +267,10 @@ services:
       - neo4j-data:/data
     environment:
       - NEO4J_AUTH=${NEO4J_USERNAME:-neo4j}/${NEO4J_PASSWORD:?NEO4J_PASSWORD-is-required}
-      # APOC Core 由官方镜像自带（labs 目录），启动时按下面两项复制到 /plugins。
-      # 若换用不带 labs 的镜像，改为把 apoc jar 只读挂载到 /plugins，并核对
-      # APOC 版本提供图谱写入用到的过程（docs/ops/deploy.md 切换前检查）。
+      # APOC Core：首次启动时官方镜像按 NEO4JLABS_PLUGINS 从 Neo4j 的发布源下载
+      # 并装进 /plugins，需要容器能出网。离线环境去掉这一项，改为把 apoc core
+      # 的 jar 只读挂载到 /plugins。两种做法都要核对 APOC 版本提供图谱写入用到
+      # 的过程（docs/ops/deploy.md 切换前检查）。
       - NEO4JLABS_PLUGINS=["apoc"]
       - NEO4J_apoc_export_file_enabled=true
       - NEO4J_apoc_import_file_enabled=true
