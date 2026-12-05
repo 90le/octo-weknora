@@ -1,0 +1,34 @@
+name: Octo compose config
+
+# Validates the Octo Compose template in deploy/octo/ by resolving every
+# interpolated variable from the example env file and parsing the result.
+# It never builds or pushes images, and is unrelated to the upstream
+# docker-image publish workflows.
+on:
+  pull_request:
+    paths:
+      - "deploy/octo/compose*"
+      - "deploy/octo/embedding-adapter.py"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/octo/compose*"
+      - "deploy/octo/embedding-adapter.py"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compose-config:
+    name: Octo compose config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate compose template
+        run: docker compose -f deploy/octo/compose.yaml --env-file deploy/octo/compose.env.example config --quiet
