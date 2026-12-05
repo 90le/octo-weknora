@@ -1238,3 +1238,21 @@ func TestWikiProgressManualRetryDoesNotReleaseParseCounter(t *testing.T) {
 		require.Equal(t, 2, pending)
 	})
 }
+
+func TestWikiDrainDoesNotReleaseManualRetryParseCounter(t *testing.T) {
+	forWikiProgressDialects(t, func(t *testing.T, db *gorm.DB) {
+		claim := seedWikiProgressClaim(t, db, "manual")
+		require.NoError(t, db.Exec("UPDATE task_pending_ops SET payload = ?, claimed_at = NULL WHERE id = ?",
+			`{"attempt":3,"manual_retry":true}`, claim.PendingOpID).Error)
+		ids, err := wikiProgressRepo(t, db).DrainWikiIngest(context.Background(), "kb", time.Now().Add(-time.Hour))
+		require.NoError(t, err)
+		require.Empty(t, ids)
+		var pending int
+		require.NoError(t, db.Raw("SELECT pending_subtasks_count FROM knowledges WHERE id = ?", claim.KnowledgeID).
+			Scan(&pending).Error)
+		require.Equal(t, 2, pending)
+		var remaining int64
+		require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("id = ?", claim.PendingOpID).Count(&remaining).Error)
+		require.Zero(t, remaining)
+	})
+}

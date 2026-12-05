@@ -36,7 +36,7 @@ func TestRuntimeWikiBacklogAndRecoverStalled(t *testing.T) {
 	require.NoError(t, db.Exec(`CREATE TABLE task_pending_ops (
 		id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER, task_type TEXT, scope TEXT,
 		scope_id TEXT, op TEXT, dedup_key TEXT, payload TEXT, fail_count INTEGER DEFAULT 0,
-		enqueued_at DATETIME, claimed_at DATETIME)`).Error)
+		enqueued_at DATETIME, claimed_at DATETIME, claim_epoch INTEGER NOT NULL DEFAULT 0)`).Error)
 
 	require.NoError(t, db.Exec(`INSERT INTO knowledge_bases (id, tenant_id, name) VALUES ('kb-1', 100, 'Case `+
 		`KB')`).Error)

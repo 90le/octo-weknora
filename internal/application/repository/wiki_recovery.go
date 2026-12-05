@@ -66,7 +66,9 @@ const wikiDocumentPending = `EXISTS (SELECT 1 FROM task_pending_ops AS p
 	AND p.dedup_key = k.id AND p.op = 'ingest')`
 
 const wikiDocumentStatus = `CASE WHEN ` + wikiDocumentPending + ` THEN
-    CASE WHEN w.status='running' OR (w.status IS NULL AND s.status = 'running') THEN 'running' ELSE 'pending' END
+    CASE WHEN w.status='running' OR
+        ((w.status IS NULL OR (w.status='pending' AND w.attempts=0)) AND s.status = 'running')
+        THEN 'running' ELSE 'pending' END
  WHEN w.status IN ('completed','partial','failed','skipped') THEN w.status
 	WHEN d.id IS NOT NULL THEN 'failed'
 	WHEN s.status = 'done' THEN 'completed'
@@ -238,7 +240,7 @@ func retryWikiDocument(tx *gorm.DB, tenantID uint64, kbID, id string) (bool, err
 	if err := tx.Create(row).Error; err != nil {
 		return false, err
 	}
-	if err := resumeWikiCheckpoint(tx, row, dl.ID); err != nil {
+	if err := resumeWikiCheckpoint(tx, row, dl.ID, op.Attempt); err != nil {
 		return false, err
 	}
 	// 旧版任务面板的手动重试不拥有解析计数，续跑时保持该约定。

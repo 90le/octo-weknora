@@ -689,6 +689,24 @@ func (r *wikiPageRepository) ReconcileWikiPageProgressInLink(
 	})
 }
 
+// Reuse the same owner, source-attempt and epoch checks as page writes. The
+// query reads plan identity columns and one receipt, even for very large plans.
+func (r *taskPendingOpsRepository) LoadWikiPageReceipt(
+	ctx context.Context, claim types.WikiProgressClaim, slug string,
+) (receipt types.WikiIngestPageProgress, err error) {
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		_, pages, err := lockWikiPageProgress(tx, types.WikiPageProgressCommit{
+			Claims: []types.WikiProgressClaim{claim}, Slug: slug,
+		})
+		if err != nil {
+			return err
+		}
+		receipt = pages[0]
+		return nil
+	})
+	return receipt, err
+}
+
 func (r *taskPendingOpsRepository) CompleteWikiPageNoop(
 	ctx context.Context,
 	commit types.WikiPageProgressCommit,
@@ -895,17 +913,7 @@ func (r *taskPendingOpsRepository) settleWikiClaim(
 				}
 			}
 		}
-		if shouldFinalize {
-			// 手动重试复用已解析的分块，不拥有原文档的解析计数。只信任锁内读取的队列记录。
-			var op struct {
-				ManualRetry bool `json:"manual_retry"`
-			}
-			if err := json.Unmarshal(row.Payload, &op); err != nil {
-				return err
-			}
-			shouldFinalize = !op.ManualRetry
-		}
-		if shouldFinalize {
+		if shouldFinalize && !isManualWikiRetry(row.Payload) {
 			// scope 条件随查询传入现有结算助手，避免仅凭全局文档 ID 跨归属扣计数。
 			// 两条 UPDATE 各自复制语句，保留归属限制，避免扣减条件污染状态晋升。
 			scoped := tx.Where("tenant_id = ? AND knowledge_base_id = ?", claim.TenantID, claim.KnowledgeBaseID).
@@ -925,4 +933,13 @@ func (r *taskPendingOpsRepository) settleWikiClaim(
 		return false, err
 	}
 	return settled, nil
+}
+
+// 手动重试复用已解析的分块，不拥有原文档的解析计数。
+// 结算和清空队列都只信任事务内读取的任务记录。
+func isManualWikiRetry(payload []byte) bool {
+	var op struct {
+		ManualRetry bool `json:"manual_retry"`
+	}
+	return json.Unmarshal(payload, &op) == nil && op.ManualRetry
 }
