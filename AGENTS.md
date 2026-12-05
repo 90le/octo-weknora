@@ -23,7 +23,7 @@ Octo 专属的包有三个：`internal/im/octo/`（Octo 渠道适配）、`inter
 
 细则在 [开发流程](docs/workflow/development.md)，下面是最容易出错的几条：
 
-- 分支从最新的 `origin/main` 切出，命名为 `feat/*`、`fix/*`、`docs/*`、`perf/*` 或 `merge/*`。一个 PR 只做一个主题。提交遵循 Conventional Commits（`type(scope): subject`）。
+- 分支从最新的 `origin/main` 切出，命名为 `<type>/<主题>`，type 与提交类型同一组词（`feat`、`fix`、`docs`、`perf`、`ci`、`chore` 等，全表见开发流程第 1 节）。一个 PR 只做一个主题。提交遵循 Conventional Commits（`type(scope): subject`）。
 - 合并一律经 PR 进 `main`，只用 merge commit，不 squash、不 rebase。
 - golangci-lint 只检查相对合并基线新增的行。CI 输出按每类问题 3 条、每个 linter 50 条截断，不要按显示的数量估算总量；修完先在本地复查再推送。
 - 上线按 [上线流程](docs/ops/release-procedure.md) 执行：备份 → 迁移 → 切换 → 回查 → 记录。每次上线和回滚都在 [发布记录](docs/ops/releases.md) 记一条。
