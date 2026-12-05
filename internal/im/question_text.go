@@ -22,6 +22,9 @@ func imQuestionText(msg *IncomingMessage) string {
 	if strings.TrimSpace(text) == "" && (msg.MessageType == MessageTypeFile || msg.MessageType == MessageTypeImage) {
 		return fileOnlyQAContent(msg.FileName)
 	}
+	if strings.TrimSpace(text) == "" && msg.Quote != nil && msg.Quote.FileKey != "" {
+		return quotedFileOnlyQAContent(msg.Quote.FileName)
+	}
 	n := 0
 	for i := range text {
 		if n == maxContentLength {

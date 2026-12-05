@@ -105,6 +105,17 @@ type QuotedMessage struct {
 	// Empty when Content is populated. Used to generate LLM instructions
 	// instead of content placeholders that cause hallucination.
 	NonTextType string
+	// FileKey, FileName and FileSize identify a quoted file or image so the
+	// service can fetch it through the adapter's FileDownloader for the
+	// current, already-admitted turn. They are empty when the platform does
+	// not expose the quoted attachment.
+	FileKey  string
+	FileName string
+	FileSize int64
+	// AttachmentReady and AttachmentError are runtime results of fetching the
+	// quoted attachment. They are set by the service and never by adapters.
+	AttachmentReady bool
+	AttachmentError string
 }
 
 // ChatType represents the IM chat type.

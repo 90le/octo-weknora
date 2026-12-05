@@ -2,6 +2,14 @@
 
 # 项目进度
 
+## 2026-12-05 Octo 群聊引用文件／图片后 Bot 可读取被引用附件（生产）
+
+- 现象：群里「引用文件 + @ 知识库 Bot」时，Bot 只看到占位，回复「无法查看引用内容」。原因是 [adapter.go](internal/im/octo/adapter.go) 只取被引用消息的文本，丢弃其 `url/name/size`，且附件下载只覆盖独立文件消息和富文本内联图片。生产 `octo_message_inbox` 结构复核确认：当日 11:04:57 群聊引用 `.md` 文件的真实 `reply.payload` 为 `type=8`（含 `url/name/size/type/extension`）；既有 `type=14` 富文本消息仅出现过 `text` 与 `image` 块。
+- 改动：通过 [PR #186](https://github.com/90le/octo-weknora/pull/186) 合入 `main`（合并提交 `382b35412`，零数据库迁移、无前端改动）。Octo 适配器保留被引用文件／图片（独立 `type` `2`/`3`/`8` 及富文本 `type` `14` 图片、相对 CDN 路径归一化）的 CDN 地址、名称和大小；[service.go](internal/im/service.go) 在已通过 `@` 与范围准入的本轮复用原有 `FileDownloader` 与解析（同一 `cdn.deepminer.com.cn` 白名单、32 MiB 总量），作为本轮附件交给模型；被引用文件不存入知识库；下载/解析失败、超限或未提取出内容只如实告知用户，不让整轮失败；只 `@` 不写问题时给出默认问题。群里未 `@` 的文件仍按 R22 丢弃；语音／视频仍不支持。
+- **自动化测试与镜像构建**：PR #186 仓库 CI 4 项检查全部通过（`Format, vet, test, and build`、`adapter`、`detect lint modules`、`golangci-lint (.)`）；`desktop-l9fnllu`（`Deploy-Engine`）Linux CGO 下 `go test -count=1 ./internal/im/...` 全包通过；以 `CGO_ENABLED=1`、`GOMODCACHE=/go/pkg/mod`、`-tags anydoc`、`CommitID=382b35412` 编译 `WeKnora`（SHA-256 `8628698fbfeb4cbaecd730288e7607fbf70726818e887326302c2427aa43f0c5`），基于现网已验证运行层叠层构建 `local/octo-weknora-app:octo-quoted-attachment-382b35412-anydoc`（`sha256:5df45b8e04cd2a08ff2b43940420e36bd5fcdd46d0d3b31de1fabeb0321d0af9`），容器内 `ldd` 与 `/go/pkg/mod/github.com/yanyiwu/gojieba@v1.4.7` 校验通过，并在独立隔离 PostgreSQL + Redis 容器完成启动、`/health` 200、`/api/v1/auth/register` 403 与未授权知识库接口 401 验证（验证后清理临时容器）。
+- **生产切流与回查**：北京时间 12:09 在 `desktop-l9fnllu`（`Deploy-Engine`）确认 `inbox_active=0`，留存 `/srv/octo-ops-final-staging/compose.before-382b35412.json`（`0600`）与 `pg-before-382b35412.sql.gz`（383M，`gzip -t` 通过，SHA-256 `b3f3e9b91adfde9481acfad58fe5ba17aae1240bc12e00348f579c7ee54d2f4e`）后，仅替换 `app` 容器并重载 `octo-isolated-preview-20261027` 与 `octo-isolated-20261027-frontend-1` Nginx（前端沿用 `local/octo-weknora-ui:octo-ops-final-1addf2fd6`）。回查确认：运行二进制 SHA-256 命中候选（`CommitID=382b35412`、`-tags=anydoc`）、`DISABLE_REGISTRATION=true`、`AUTO_MIGRATE=false`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=true`、`:18080/health` 200、`/` 200、`/api/v1/auth/register` 403、`/api/v1/knowledge-bases` 401、`/api/v1/im-channels/test-id/runtime-events` 401；数据库迁移 `141|f`、知识库 `11`、文档 `849` 完好；启动日志无 panic/fatal，「企业微信」「知识库-小码」「秒针业问」3 个渠道均已初始化在线且 `im_channel_runtime_events` 零异常断连。**本次未向真实 Octo 群外发测试消息，待用户在真实 Octo 群聊中用「引用文件 + @秒针业问」完成端到端验收。**
+- **回滚基线**：保留 `/srv/octo-ops-final-staging/compose.before-382b35412.json`、`pg-before-382b35412.sql.gz` 及上一版镜像 `local/octo-weknora-app:octo-ops-final-ff79cec6b-anydoc`（`a699a1ddc0f1`）；无数据库结构迁移，回退仅需恢复 `compose.json` 中的 `app` 镜像、重建 `app` 并重载 Nginx。
+
 ## 2026-12-04 Octo 渠道原因码 12 无限自愈、防内部自踢与连接异常持久化记录（生产）
 
 - 在分支 `feat/octo-ops-final`（基于 `ef96d49e7`）提交 `a21e776c2`，解决 Octo WebSocket 收到服务端断开原因码 `12`（`ReasonConnectKick`）后永久停止、必须人工开关渠道恢复的问题，并补齐异常与自愈历史持久化及面板配置：

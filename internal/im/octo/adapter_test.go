@@ -49,6 +49,71 @@ func TestNormalizationPreservesScopeAndNativeIdentity(t *testing.T) {
 	}
 }
 
+func TestQuotedAttachmentKeepsNativeFileReference(t *testing.T) {
+	a, _ := NewAdapter("bf_test", "knowledge_bot")
+	for _, tc := range []struct{ payload, kind, name, key string }{
+		{
+			`{"type":8,"url":"https://cdn.deepminer.com.cn/f/a.md","name":"CRM 产品.md","size":10432}`,
+			"file", "CRM 产品.md", "https://cdn.deepminer.com.cn/f/a.md",
+		},
+		{
+			`{"type":8,"url":"file/2026/b.md","name":"b.md","content":"[文件]"}`,
+			"file", "b.md", "https://cdn.deepminer.com.cn/file/2026/b.md",
+		},
+		{
+			`{"type":2,"url":"https://cdn.deepminer.com.cn/f/p"}`,
+			"image", "attachment.png", "https://cdn.deepminer.com.cn/f/p",
+		},
+		{
+			`{"type":3,"url":"https://cdn.deepminer.com.cn/f/g","name":"../x/g.gif"}`,
+			"image", "g.gif", "https://cdn.deepminer.com.cn/f/g",
+		},
+		{
+			`{"type":14,"plain":"[图片]","content":[{"type":"image","url":"files/img.png","name":"img.png","size":88}]}`,
+			"image", "img.png", "https://cdn.deepminer.com.cn/files/img.png",
+		},
+	} {
+		raw := &wire.Message{
+			ID: "2098355867442221056", Sender: "user", Channel: "group", ChannelType: 2,
+			Payload: json.RawMessage(`{"type":1,"content":"@秒针业问 test","mention":{"uids":["knowledge_bot"]},` +
+				`"reply":{"message_id":"2098355867442221050","from_uid":"user","payload":` + tc.payload + `}}`),
+		}
+		m, err := a.Normalize(raw)
+		if err != nil || m == nil || m.Quote == nil {
+			t.Fatalf("%s: %v %+v", tc.kind, err, m)
+		}
+		q := m.Quote
+		if q.NonTextType != tc.kind || q.FileName != tc.name || q.FileKey != tc.key {
+			t.Fatalf("quote attachment lost: %+v", q)
+		}
+	}
+	// Rich-text quote with both text and image keeps text and image metadata.
+	richWithText := &wire.Message{
+		ID: "2098355867442221056", Sender: "user", Channel: "group", ChannelType: 2,
+		Payload: json.RawMessage(`{"type":1,"content":"@秒针业问 test","mention":{"uids":["knowledge_bot"]},` +
+			`"reply":{"message_id":"2098355867442221050","from_uid":"user",` +
+			`"payload":{"type":14,"content":[{"type":"text","text":"看图"},{"type":"image","url":"files/c.png"}]}}}`),
+	}
+	if m, err := a.Normalize(richWithText); err != nil || m.Quote.Content != "看图[图片]" ||
+		m.Quote.FileKey != "https://cdn.deepminer.com.cn/files/c.png" {
+		t.Fatalf("rich text+image quote: %v %+v", err, m.Quote)
+	}
+	// A quoted attachment without a URL, and voice, keep an honest non-text type.
+	raw := &wire.Message{
+		ID: "2098355867442221056", Sender: "user", Channel: "group", ChannelType: 2,
+		Payload: json.RawMessage(`{"type":1,"content":"@x t","mention":{"uids":["knowledge_bot"]},` +
+			`"reply":{"message_id":"2098355867442221050","from_uid":"user","payload":{"type":8,"name":"a.md"}}}`),
+	}
+	if m, err := a.Normalize(raw); err != nil || m.Quote.FileKey != "" || m.Quote.NonTextType != "file" {
+		t.Fatalf("quote without URL: %v %+v", err, m.Quote)
+	}
+	raw.Payload = json.RawMessage(`{"type":1,"content":"@x t","mention":{"uids":["knowledge_bot"]},` +
+		`"reply":{"message_id":"2098355867442221050","from_uid":"user","payload":{"type":4,"url":"a.mp3"}}}`)
+	if m, err := a.Normalize(raw); err != nil || m.Quote.NonTextType != "voice" || m.Quote.FileKey != "" {
+		t.Fatalf("voice quote: %v %+v", err, m.Quote)
+	}
+}
+
 func TestVoiceAndVideoDoNotFailSilentlyInDirectOrAddressedGroups(t *testing.T) {
 	a, _ := NewAdapter("bf_test", "bot")
 	for _, tc := range []struct {
