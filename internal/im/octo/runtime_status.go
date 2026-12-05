@@ -23,12 +23,65 @@ func retryRegistration(err error) bool {
 	var status *apiStatusError
 	return errors.As(err, &status) && (status.Status == 408 || status.Status == 429 || status.Status >= 500)
 }
+
 func terminalTransport(err error) bool {
 	var disconnect *wire.DisconnectError
 	if errors.As(err, &disconnect) {
 		return !disconnect.Retryable()
 	}
-	return errors.Is(err, wire.ErrAuthentication) || errors.Is(err, wire.ErrDisconnected) || errors.Is(err, wire.ErrProtocol)
+	return errors.Is(err, wire.ErrAuthentication) || errors.Is(err, wire.ErrDisconnected) ||
+		errors.Is(err, wire.ErrProtocol)
+}
+
+func isKickDisconnect(err error) bool {
+	var disconnect *wire.DisconnectError
+	return errors.As(err, &disconnect) && disconnect.Reason == 12
+}
+
+func (a *Adapter) currentRecoveryPolicy(ctx context.Context) im.OctoRecoveryPolicy {
+	if a.recoveryPolicy != nil {
+		return a.recoveryPolicy(ctx)
+	}
+	return im.DefaultOctoRecoveryPolicy()
+}
+
+func (a *Adapter) recordRuntimeEvent(
+	ctx context.Context,
+	eventType, reasonCode, message string,
+	downtimeSeconds int64,
+) {
+	if a.db == nil || a.tenantID == 0 || a.channelID == "" {
+		return
+	}
+	saveCtx := context.WithoutCancel(ctx)
+	saveCtx, cancel := context.WithTimeout(saveCtx, 3*time.Second)
+	defer cancel()
+	_ = im.RecordChannelRuntimeEvent(saveCtx, a.db, im.ChannelRuntimeEvent{
+		TenantID:        a.tenantID,
+		ChannelID:       a.channelID,
+		Platform:        string(Platform),
+		EventType:       eventType,
+		ReasonCode:      reasonCode,
+		Message:         message,
+		DowntimeSeconds: downtimeSeconds,
+		CreatedAt:       time.Now(),
+	})
+}
+
+func (a *Adapter) setKickReconnectingStatus(interval time.Duration) {
+	secs := int(interval / time.Second)
+	if secs < 1 {
+		secs = 1
+	}
+	status := im.ChannelRuntimeStatus{
+		State:     "reconnecting",
+		ErrorCode: "server_disconnect_12",
+		Message:   fmt.Sprintf("服务端断开连接（原因码 12）；可能存在其他接收端占用，正在每 %d 秒自动恢复连接", secs),
+		UpdatedAt: time.Now(),
+	}
+	a.statusMu.Lock()
+	a.status = status
+	a.statusMu.Unlock()
 }
 
 func (a *Adapter) RuntimeStatus() im.ChannelRuntimeStatus {
@@ -39,6 +92,7 @@ func (a *Adapter) RuntimeStatus() im.ChannelRuntimeStatus {
 	}
 	return a.status
 }
+
 func (a *Adapter) setRuntimeStatus(state string, err error) {
 	status := im.ChannelRuntimeStatus{State: state, UpdatedAt: time.Now()}
 	if err != nil {

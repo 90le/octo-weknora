@@ -507,6 +507,70 @@ func (r *taskPendingOpsRepository) ClaimableCount(
 	return n, err
 }
 
+// ListPendingSnapshots returns total rows, claimed rows, and up to `limit`
+// lightweight snapshots (claimed rows first, then oldest queued) enriched with
+// the matching knowledge title when present.
+func (r *taskPendingOpsRepository) ListPendingSnapshots(
+	ctx context.Context, taskType, scope, scopeID string, limit int,
+) (total int64, claimed int64, items []interfaces.TaskPendingOpSnapshot, err error) {
+	if limit <= 0 {
+		limit = 8
+	}
+	if limit > 50 {
+		limit = 50
+	}
+	var counts struct {
+		Total   int64 `gorm:"column:total"`
+		Claimed int64 `gorm:"column:claimed"`
+	}
+	if err = r.db.WithContext(ctx).
+		Model(&types.TaskPendingOp{}).
+		Select("COUNT(*) AS total, SUM(CASE WHEN claimed_at IS NOT NULL THEN 1 ELSE 0 END) AS claimed").
+		Where("task_type = ? AND scope = ? AND scope_id = ?", taskType, scope, scopeID).
+		Scan(&counts).Error; err != nil {
+		return 0, 0, nil, err
+	}
+	total = counts.Total
+	claimed = counts.Claimed
+	if total == 0 {
+		return 0, 0, nil, nil
+	}
+
+	type snapshotRow struct {
+		ID         int64      `gorm:"column:id"`
+		DedupKey   string     `gorm:"column:dedup_key"`
+		Title      string     `gorm:"column:title"`
+		Op         string     `gorm:"column:op"`
+		FailCount  int        `gorm:"column:fail_count"`
+		EnqueuedAt time.Time  `gorm:"column:enqueued_at"`
+		ClaimedAt  *time.Time `gorm:"column:claimed_at"`
+	}
+	var rows []snapshotRow
+	if err = r.db.WithContext(ctx).
+		Table("task_pending_ops p").
+		Select("p.id, p.dedup_key, COALESCE(k.title, '') AS title, p.op, p.fail_count, p.enqueued_at, p.claimed_at").
+		Joins("LEFT JOIN knowledges k ON k.id = p.dedup_key AND k.tenant_id = p.tenant_id AND k.deleted_at IS NULL").
+		Where("p.task_type = ? AND p.scope = ? AND p.scope_id = ?", taskType, scope, scopeID).
+		Order("CASE WHEN p.claimed_at IS NOT NULL THEN 0 ELSE 1 END, p.fail_count ASC, p.id ASC").
+		Limit(limit).
+		Scan(&rows).Error; err != nil {
+		return total, claimed, nil, err
+	}
+	items = make([]interfaces.TaskPendingOpSnapshot, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, interfaces.TaskPendingOpSnapshot{
+			ID:          row.ID,
+			KnowledgeID: row.DedupKey,
+			Title:       row.Title,
+			Op:          row.Op,
+			FailCount:   row.FailCount,
+			EnqueuedAt:  row.EnqueuedAt,
+			ClaimedAt:   row.ClaimedAt,
+		})
+	}
+	return total, claimed, items, nil
+}
+
 // DeleteByDedupKey drops rows in the tuple whose dedup_key matches.
 // If `op` is non-empty, only rows with the matching op are dropped;
 // otherwise every matching row is removed. Empty dedup_key is rejected

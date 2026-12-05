@@ -31,6 +31,8 @@ import (
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/neo4j/neo4j-go-driver/v6/neo4j"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 )
 
 type runtimeKnowledgeCanceller interface {
@@ -67,6 +69,10 @@ type SystemHandler struct {
 	storageBackendRepo interfaces.StorageBackendRepository
 	sandboxConfigSvc   sandboxConfigService
 	imRuntime          *im.Service
+	// Optional durable Wiki queue inspection/recovery deps injected via SetRuntimeWikiDeps.
+	runtimeDB           *gorm.DB
+	runtimeRedis        *redis.Client
+	runtimeTaskEnqueuer interfaces.TaskEnqueuer
 	// startup snapshot for GET /system/capabilities; bound in router.NewRouter.
 	deploymentCapabilities DeploymentCapabilitiesData
 }
@@ -1842,6 +1848,7 @@ type RuntimeQueuesResponse struct {
 	WikiConcurrency       int                        `json:"wiki_concurrency"`  // compatibility field
 	Pools                 []RuntimeWorkerPool        `json:"pools"`
 	Queues                []types.QueueStat          `json:"queues"`
+	WikiBacklog           *RuntimeWikiBacklog        `json:"wiki_backlog,omitempty"`
 	ModelLimiterAvailable bool                       `json:"model_limiter_available"`
 	Models                []modellimiter.RuntimeStat `json:"models"`
 	Timestamp             int64                      `json:"timestamp"`
@@ -1966,6 +1973,7 @@ func (h *SystemHandler) GetRuntimeQueues(c *gin.Context) {
 	if resp.Queues == nil {
 		resp.Queues = []types.QueueStat{}
 	}
+	resp.WikiBacklog = h.runtimeWikiBacklog(ctx)
 	modelStats, modelSupported, modelErr := modellimiter.RuntimeStats(ctx)
 	if modelErr != nil {
 		logger.Errorf(ctx, "get model concurrency stats failed: %s", runtimeFailure(modelErr))

@@ -34,6 +34,8 @@
                 {{ privateAccessSummary(channel.private_access) }}
               </span>
               <p v-if="channel.enabled && ['stopped','unavailable','reconnecting'].includes(channel.runtime_status?.state || '')" class="channel-runtime-message">{{ channel.runtime_status?.message || '请打开详情核对连接。' }}</p>
+              <p v-else-if="channel.enabled && (channel.runtime_status?.recent_kick_count || 0) >= 3" class="channel-runtime-message channel-runtime-message--warn">存在高频抢占（近 10 分钟 {{ channel.runtime_status?.recent_kick_count }} 次，自动恢复中）</p>
+              <p v-else-if="channel.enabled && channel.runtime_status?.state === 'online' && (channel.runtime_status?.recover_count_24h || 0) > 0" class="channel-runtime-hint">近 24h 自动恢复 {{ channel.runtime_status?.recover_count_24h }} 次</p>
             </div>
             <div v-if="authStore.hasRole('admin')" class="channel-card__actions" @click.stop>
               <t-dropdown trigger="click" placement="bottom-right" attach="body" :options="channelMenuOptions(channel)"
@@ -101,7 +103,10 @@
           <span class="im-step-title">{{ title }}</span>
         </component>
       </div>
-      <t-alert v-if="editingChannel?.runtime_status && ['stopped','unavailable','reconnecting'].includes(editingChannel.runtime_status.state)" theme="warning" class="channel-runtime-notice">{{ editingChannel.runtime_status.message || '当前连接未就绪。' }} 配置启用不表示已经连接；修复后重新启用，再核对连接状态。</t-alert>
+      <t-alert v-if="editingChannel?.runtime_status && ['stopped','unavailable','reconnecting'].includes(editingChannel.runtime_status.state)" theme="warning" class="channel-runtime-notice">
+        <template v-if="editingChannel.runtime_status.state === 'reconnecting'">{{ editingChannel.runtime_status.message || '连接暂时中断，正在自动恢复连接。' }}</template>
+        <template v-else>{{ editingChannel.runtime_status.message || '当前连接未就绪。' }} 配置启用不表示已经连接；修复后重新启用，再核对连接状态。</template>
+      </t-alert>
 
       <!-- Step 1: Basic -->
       <div v-if="wizardStep === 0" class="im-step-body">
@@ -189,6 +194,47 @@
                 <p v-if="octoIdentityError" class="form-desc" role="alert">{{ octoIdentityError }}</p>
               </div>
           </div>
+        </section>
+
+        <section v-if="formData.platform === 'octo'" class="setting-drawer__section im-drawer__section">
+          <h4 class="setting-drawer__section-title">连接自愈设置</h4>
+          <div class="drawer-form">
+            <div class="setting-row">
+              <div class="setting-info">
+                <label class="form-label">被踢后无限自动恢复</label>
+                <p class="form-desc">服务端因其他端点占用断开（原因码 12）时，优先保证知识库在线并持续自动重连；真正的鉴权失败仍会停止。</p>
+              </div>
+              <t-switch v-model="formData.credentials.auto_recover_on_kick" size="small" />
+            </div>
+            <div class="form-item">
+              <label class="form-label">自愈重连间隔（秒）</label>
+              <t-input-number v-model="formData.credentials.kick_recover_interval_sec" :min="5" :max="300" :step="1"
+                :disabled="!formData.credentials.auto_recover_on_kick" theme="normal" style="width: 160px" />
+              <p class="form-desc">默认 15 秒（范围 5–300 秒）。保存后即时生效，不会中断当前在线连接。</p>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="editingChannel && formData.platform === 'octo'" class="setting-drawer__section im-drawer__section">
+          <div class="runtime-events-header">
+            <h4 class="setting-drawer__section-title">连接异常与恢复记录</h4>
+            <t-button variant="text" size="small" :loading="runtimeEventsLoading"
+              @click="editingChannel && loadRuntimeEvents(editingChannel.id)">刷新记录</t-button>
+          </div>
+          <t-loading :loading="runtimeEventsLoading" size="small">
+            <p v-if="!runtimeEvents.length" class="form-desc">暂无连接异常或自愈记录。</p>
+            <div v-else class="runtime-events-list">
+              <div v-for="ev in runtimeEvents" :key="ev.id" class="runtime-event-row">
+                <div class="runtime-event-row__top">
+                  <t-tag size="small" variant="light" :theme="runtimeEventMeta(ev.event_type).theme">
+                    {{ runtimeEventMeta(ev.event_type).label }}
+                  </t-tag>
+                  <span class="runtime-event-row__time">{{ formatRuntimeEventTime(ev.created_at) }}</span>
+                </div>
+                <p class="runtime-event-row__msg">{{ ev.message || ev.reason_code || ev.event_type }}</p>
+              </div>
+            </div>
+          </t-loading>
         </section>
 
         <section v-if="formData.platform !== 'wechat'" class="setting-drawer__section im-drawer__section">
@@ -695,7 +741,8 @@ import {
   listIMChannels, createIMChannel, updateIMChannel, deleteIMChannel, toggleIMChannel,
   getIMChannelWebOwner, bindIMChannelWebOwner, unbindIMChannelWebOwner,
   getWeChatQRCode, pollWeChatQRCodeStatus, listAllIMChannels, previewOctoPrivatePolicy,
-  type IMChannelOverview, type CustomAgent, type OctoPrivatePolicy, type OctoPrivatePreview,
+  listIMChannelRuntimeEvents,
+  type IMChannelOverview, type IMChannelRuntimeEvent, type CustomAgent, type OctoPrivatePolicy, type OctoPrivatePreview,
 } from '@/api/agent';
 import { useWebOwnerBinding } from '@/api/agent/webOwner';
 import { useChatResourcesStore } from '@/stores/chatResources';
@@ -783,7 +830,50 @@ const octoConnectionsLoading = ref(false);
 const showOctoConnection = ref(false), octoIdentityLoading = ref(false), octoIdentityError = ref('');
 const octoIdentity = ref<OctoIdentity | null>(null);
 const showOctoEvents=ref(false),octoEventsChannel=ref({id:'',name:''});
+const runtimeEvents = ref<IMChannelRuntimeEvent[]>([]);
+const runtimeEventsLoading = ref(false);
+let runtimeEventsVersion = 0;
 let octoIdentityVersion = 0;
+
+async function loadRuntimeEvents(channelId: string) {
+  const version = ++runtimeEventsVersion;
+  runtimeEventsLoading.value = true;
+  try {
+    const res = await listIMChannelRuntimeEvents(channelId);
+    if (version === runtimeEventsVersion) {
+      runtimeEvents.value = Array.isArray(res?.data) ? res.data : [];
+    }
+  } catch {
+    // Keep any snapshot events loaded from channel runtime_status.
+  } finally {
+    if (version === runtimeEventsVersion) runtimeEventsLoading.value = false;
+  }
+}
+
+function runtimeEventMeta(eventType: string): { label: string; theme: 'success' | 'warning' | 'danger' | 'default' } {
+  switch (eventType) {
+    case 'recovered':
+      return { label: '已恢复', theme: 'success' };
+    case 'kicked':
+      return { label: '被踢断开', theme: 'warning' };
+    case 'disconnected':
+      return { label: '连接中断', theme: 'warning' };
+    case 'auth_failed':
+      return { label: '鉴权失败', theme: 'danger' };
+    case 'stopped':
+      return { label: '已停止', theme: 'danger' };
+    default:
+      return { label: eventType, theme: 'default' };
+  }
+}
+
+function formatRuntimeEventTime(value?: string) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
 function readOctoPrivate(credentials: Record<string, any>, fallback = '', fresh = false): OctoPrivatePolicy {
   const tools = credentials.dm_tools || credentials;
   return {
@@ -1084,7 +1174,7 @@ function onPlatformChange(val: string | number | boolean) {
     formData.value.mode = 'websocket';
     formData.value.output_mode = 'full';
     formData.value.session_mode = 'user';
-    formData.value.credentials = { account_id: '', bot_uid: '', allowed_dm_uids: [], allowed_bot_uids: [], management_bot_uids: [], dm_knowledge_base_ids: [], allow_file_delivery: false, allow_sandbox_shell: false, allow_sandbox_skills: false };
+    formData.value.credentials = { account_id: '', bot_uid: '', allowed_dm_uids: [], allowed_bot_uids: [], management_bot_uids: [], dm_knowledge_base_ids: [], allow_file_delivery: false, allow_sandbox_shell: false, allow_sandbox_skills: false, auto_recover_on_kick: true, kick_recover_interval_sec: 15 };
   } else if (val === 'wechat') {
     editingEnabled.value = true;
     formData.value.mode = 'longpoll';
@@ -1271,11 +1361,19 @@ async function editChannel(channel: IMChannel | IMChannelOverview) {
     formData.value.credentials.dm_knowledge_base_ids = fullChannel.knowledge_base_id ? [fullChannel.knowledge_base_id] : [];
   }
   if (fullChannel.platform === 'octo') {
+    if (typeof formData.value.credentials.auto_recover_on_kick !== 'boolean') {
+      formData.value.credentials.auto_recover_on_kick = true;
+    }
+    if (typeof formData.value.credentials.kick_recover_interval_sec !== 'number' || !Number.isFinite(formData.value.credentials.kick_recover_interval_sec)) {
+      formData.value.credentials.kick_recover_interval_sec = 15;
+    }
     octoPrivateDraft.value = readOctoPrivate(formData.value.credentials, fullChannel.knowledge_base_id);
     octoPrivateBaseline.value = octoDraftSignature();
     if (formData.value.credentials.bot_uid) {
       octoIdentity.value = { bot_uid: formData.value.credentials.bot_uid, name: fullChannel.name };
     }
+    runtimeEvents.value = fullChannel.runtime_status?.recent_events || [];
+    void loadRuntimeEvents(fullChannel.id);
     wizardStep.value = 2;
   }
   normalizeYunzhijiaCredentials();
@@ -1285,6 +1383,7 @@ async function editChannel(channel: IMChannel | IMChannelOverview) {
 function resetForm() {
   channelEditVersion++;
   octoIdentityVersion++; octoIdentity.value = null; octoIdentityError.value = ''; octoIdentityLoading.value = false; showOctoConnection.value = false;
+  runtimeEventsVersion++; runtimeEvents.value = []; runtimeEventsLoading.value = false;
   octoPreviewVersion++; octoPreview.value = undefined; octoPreviewLoading.value = false; octoPrivateBaseline.value = '';
   octoPrivateDraft.value = readOctoPrivate({}, '', true);
   editingChannel.value = null;
@@ -1329,6 +1428,14 @@ async function handleSave() {
         MessagePlugin.warning('允许维护的测试 Bot 必须同时加入允许提问的 Bot 名单');
         return;
       }
+      const rawInterval = Number(formData.value.credentials.kick_recover_interval_sec ?? 15);
+      if (!Number.isInteger(rawInterval) || rawInterval < 5 || rawInterval > 300) {
+        wizardStep.value = 1;
+        MessagePlugin.warning('自愈重连间隔须为 5 到 300 之间的整数秒');
+        return;
+      }
+      formData.value.credentials.auto_recover_on_kick = formData.value.credentials.auto_recover_on_kick !== false;
+      formData.value.credentials.kick_recover_interval_sec = rawInterval;
       formData.value.mode = 'websocket';
       formData.value.session_mode = 'user';
       formData.value.output_mode = 'full';
@@ -1809,6 +1916,63 @@ onUnmounted(() => {
   font-size: var(--app-text-md);
   color: var(--td-text-color-secondary);
   text-align: center;
+}
+
+.channel-runtime-hint {
+  margin: 4px 0 0;
+  font-size: var(--app-text-xs);
+  color: var(--td-text-color-secondary);
+}
+
+.channel-runtime-message--warn {
+  color: var(--td-warning-color);
+}
+
+.runtime-events-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+
+  .setting-drawer__section-title {
+    margin-bottom: 0;
+  }
+}
+
+.runtime-events-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.runtime-event-row {
+  padding: 8px 10px;
+  border-radius: var(--app-radius-sm);
+  background: var(--td-bg-color-secondarycontainer);
+  border: 1px solid var(--td-component-stroke);
+}
+
+.runtime-event-row__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.runtime-event-row__time {
+  font-size: var(--app-text-xs);
+  color: var(--td-text-color-placeholder);
+  font-variant-numeric: tabular-nums;
+}
+
+.runtime-event-row__msg {
+  margin: 0;
+  font-size: var(--app-text-sm);
+  color: var(--td-text-color-primary);
+  line-height: 1.4;
 }
 </style>
 

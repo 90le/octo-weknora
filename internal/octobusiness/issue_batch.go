@@ -38,6 +38,8 @@ func operationState(err error) string {
 		return "unavailable"
 	case errors.Is(err, ErrConflict):
 		return "changed"
+	case errors.Is(err, errRemediationChanged), errors.Is(err, errRetestUnavailable):
+		return "verification_required"
 	case errors.Is(err, ErrInvalid):
 		return "invalid"
 	default:
@@ -50,7 +52,7 @@ func (s *Service) batchIssues(ctx context.Context, in issueBatchInput) ([]operat
 	if err != nil || !p.Console {
 		return nil, ErrDenied
 	}
-	if !contains([]string{"status", "assign", "archive", "trash", "restore"}, in.Action) ||
+	if !contains([]string{"status", "assign", "archive", "trash", "restore", "delete"}, in.Action) ||
 		len(in.Targets) == 0 || len(in.Targets) > 100 || len(in.Note) > 4000 ||
 		in.Action == "assign" && !validText(in.ContactID, 128) {
 		return nil, ErrInvalid
@@ -83,7 +85,8 @@ func (s *Service) applyIssueBatch(
 		return err
 	}
 	if _, err := s.checkKB(ctx, p, row.KnowledgeBaseID, false); err != nil {
-		changesVisibility := in.Action == "archive" || in.Action == "trash" || in.Action == "restore"
+		changesVisibility := in.Action == "archive" || in.Action == "trash" || in.Action == "restore" ||
+			in.Action == "delete"
 		if !changesVisibility || !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
@@ -114,6 +117,11 @@ func (s *Service) applyIssueBatch(
 		row.ArchiveState = "trash"
 	case "restore":
 		row.ArchiveState = ""
+	case "delete":
+		if row.ArchiveState != "trash" {
+			return ErrConflict
+		}
+		return purgeTrashedIssueTx(s.db, p, &row)
 	}
 	if err := s.db.Model(&row).Update("archive_state", row.ArchiveState).Error; err != nil {
 		return err

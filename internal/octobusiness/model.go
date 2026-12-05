@@ -83,33 +83,46 @@ func currentPrincipal(ctx context.Context) (Principal, error) {
 }
 
 type Issue struct {
-	ID              string     `json:"id" gorm:"primaryKey"`
-	TenantID        uint64     `json:"-"`
-	AccountID       string     `json:"account_id"`
-	ChannelID       string     `json:"channel_id"`
-	ScopeID         string     `json:"scope_id"`
-	ScopeName       string     `json:"scope_name"`
-	GroupID         string     `json:"group_id"`
-	SubareaID       string     `json:"subarea_id"`
-	IsDirect        bool       `json:"is_direct"`
-	KnowledgeBaseID string     `json:"knowledge_base_id"`
-	Kind            string     `json:"kind"`
-	Title           string     `json:"title"`
-	Description     string     `json:"description"`
-	Expected        string     `json:"expected"`
-	Steps           string     `json:"steps"`
-	ReporterUID     string     `json:"reporter_uid"`
-	ReporterName    string     `json:"reporter_name"`
-	MessageID       string     `json:"message_id"`
-	OriginalMessage string     `json:"original_message"`
-	Attachments     types.JSON `json:"attachments" gorm:"type:json"`
-	OwnerUID        string     `json:"owner_uid"`
-	OwnerName       string     `json:"owner_name"`
-	Status          string     `json:"status"`
-	ArchiveState    string     `json:"archive_state"`
-	IdempotencyKey  string     `json:"-" gorm:"uniqueIndex"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	ID               string     `json:"id" gorm:"primaryKey"`
+	TenantID         uint64     `json:"-"`
+	AccountID        string     `json:"account_id"`
+	ChannelID        string     `json:"channel_id"`
+	ScopeID          string     `json:"scope_id"`
+	ScopeName        string     `json:"scope_name"`
+	GroupID          string     `json:"group_id"`
+	SubareaID        string     `json:"subarea_id"`
+	IsDirect         bool       `json:"is_direct"`
+	KnowledgeBaseID  string     `json:"knowledge_base_id"`
+	Kind             string     `json:"kind"`
+	Title            string     `json:"title"`
+	Description      string     `json:"description"`
+	Expected         string     `json:"expected"`
+	Steps            string     `json:"steps"`
+	ReporterUID      string     `json:"reporter_uid"`
+	ReporterName     string     `json:"reporter_name"`
+	MessageID        string     `json:"message_id"`
+	OriginalMessage  string     `json:"original_message"`
+	Attachments      types.JSON `json:"attachments" gorm:"type:json"`
+	OwnerUID         string     `json:"owner_uid"`
+	OwnerName        string     `json:"owner_name"`
+	Status           string     `json:"status"`
+	ArchiveState     string     `json:"archive_state"`
+	IdempotencyKey   string     `json:"-" gorm:"uniqueIndex"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	CoordinatorUID   string     `json:"coordinator_uid,omitempty" gorm:"-"`
+	CoordinatorName  string     `json:"coordinator_name,omitempty" gorm:"-"`
+	VerificationMode string     `json:"verification_mode,omitempty" gorm:"-"`
+	RemediationState string     `json:"remediation_state,omitempty" gorm:"-"`
+	RetestTotal      int        `json:"retest_total" gorm:"-"`
+	RetestVerified   int        `json:"retest_verified" gorm:"-"`
+	RetestPending    int        `json:"retest_pending" gorm:"-"`
+	StrictPassed     int        `json:"strict_passed" gorm:"-"`
+	ReplySent        int        `json:"reply_sent" gorm:"-"`
+	ReplyUncertain   int        `json:"reply_uncertain" gorm:"-"`
+	DerivedHint      string     `json:"derived_hint,omitempty" gorm:"-"`
+	DerivedHintLabel string     `json:"derived_hint_label,omitempty" gorm:"-"`
+	DerivedHintTone  string     `json:"derived_hint_tone,omitempty" gorm:"-"`
 }
 
 func (Issue) TableName() string { return "octo_knowledge_issues" }

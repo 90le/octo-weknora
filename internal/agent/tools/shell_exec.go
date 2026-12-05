@@ -39,6 +39,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -78,9 +79,8 @@ const (
 	// pin the session's sandbox for hours.
 	shellExecMaxTimeout = 10 * time.Minute
 	// shellExecMaxCommandBytes rejects excessively long command strings.
-	// Real skill setup one-liners fit comfortably under 8 KiB. Generated
-	// scripts belong in write_sandbox_file, not inlined in the command.
-	shellExecMaxCommandBytes = 8 * 1024
+	// Generated scripts belong in write_sandbox_file, not inlined in the command.
+	shellExecMaxCommandBytes = 16 * 1024
 	// max_output_bytes controls stdout only. Stderr uses a smaller independent
 	// budget so verbose failures cannot consume the entire tool result.
 	defaultShellExecOutputBytes = 16 * 1024
@@ -179,21 +179,21 @@ const hostShellExecDescription = "Execute a command in %s. The process is OS-san
 
 // ShellExecInput defines the input parameters for shell_exec.
 type ShellExecInput struct {
-	Stdin string `json:"stdin,omitempty" jsonschema:"Optional text passed to the command's stdin, up to 65536 bytes. Preserves quotes and newlines exactly; for larger input write a workspace file and redirect from it."`
+	Stdin string `json:"stdin,omitempty" jsonschema:"Optional text passed to the command's stdin, up to 65536 bytes. Preserves quotes and newlines exactly; for larger input write a workspace file and redirect from it."` //nolint:lll // JSON schema tags must remain on one line.
 	// Command is the shell command to execute. Runs under Bash.
-	Command string `json:"command" jsonschema:"Shell command to execute (single line, supports pipes and && chaining). Runs under Bash."`
+	Command string `json:"command" jsonschema:"Shell command to execute (single line, supports pipes and && chaining). Runs under Bash."` //nolint:lll // JSON schema tags must remain on one line.
 	// WorkDir is the working directory for the command; defaults to /workspace.
 	WorkDir string `json:"work_dir,omitempty" jsonschema:"Absolute or relative work dir. Commands already start in /workspace; omit unless the command must run elsewhere."` //nolint:lll // one-line struct tag
 	// TimeoutSec caps execution time. Zero uses the default (120s); the
 	// value is hard-capped at 600s regardless of what the LLM requests.
-	TimeoutSec int `json:"timeout_sec,omitempty" jsonschema:"Per-call timeout in seconds. Defaults to 120, hard-capped at 600."`
+	TimeoutSec int `json:"timeout_sec,omitempty" jsonschema:"Per-call timeout in seconds. Defaults to 120, hard-capped at 600."` //nolint:lll // JSON schema tags must remain on one line.
 	// MaxOutputBytes caps returned stdout. Stderr has an independent smaller
 	// fixed budget, and the complete model-visible output is capped at 64 KiB.
-	MaxOutputBytes int `json:"max_output_bytes,omitempty" jsonschema:"Maximum bytes returned from stdout. Defaults to 16384, hard-capped at 65536. Stderr defaults to 8192 and is hard-capped at 16384; total visible output is hard-capped at 65536."`
+	MaxOutputBytes int `json:"max_output_bytes,omitempty" jsonschema:"Maximum bytes returned from stdout. Defaults to 16384, hard-capped at 65536. Stderr defaults to 8192 and is hard-capped at 16384; total visible output is hard-capped at 65536."` //nolint:lll // JSON schema tags must remain on one line.
 	// MaxStderrBytes caps returned stderr independently from stdout.
-	MaxStderrBytes int `json:"max_stderr_bytes,omitempty" jsonschema:"Maximum bytes returned from stderr. Defaults to 8192, hard-capped at 16384."`
+	MaxStderrBytes int `json:"max_stderr_bytes,omitempty" jsonschema:"Maximum bytes returned from stderr. Defaults to 8192, hard-capped at 16384."` //nolint:lll // JSON schema tags must remain on one line.
 	// Env carries extra environment variables merged into the shell's env.
-	Env map[string]string `json:"env,omitempty" jsonschema:"Optional extra environment variables, e.g. {\"PIP_INDEX_URL\":\"https://mirrors.example.com/pypi/simple\"}."`
+	Env map[string]string `json:"env,omitempty" jsonschema:"Optional extra environment variables, e.g. {\"PIP_INDEX_URL\":\"https://mirrors.example.com/pypi/simple\"}."` //nolint:lll // JSON schema tags must remain on one line.
 	// SkillName, when set, pulls that skill's scoped environment variables
 	// (API keys) into this one command's process only. Resolution
 	// uses the caller-scoped SkillEnvResolver, so values
@@ -483,11 +483,17 @@ func (t *ShellExecTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 		}
 	}
 	if input.SkillName != "" && t.skillEnvironment == nil {
-		return &types.ToolResult{Success: false, Error: "no skill environment is available for this call; omit skill_name for system commands"}, nil
+		return &types.ToolResult{
+			Success: false,
+			Error:   "no skill environment is available for this call; omit skill_name for system commands",
+		}, nil
 	}
 
 	if len(input.Stdin) > 65536 {
-		return &types.ToolResult{Success: false, Error: "stdin exceeds 65536 bytes; write the input to a workspace file and redirect from it"}, nil
+		return &types.ToolResult{
+			Success: false,
+			Error:   "stdin exceeds 65536 bytes; write the input to a workspace file and redirect from it",
+		}, nil
 	}
 	command := strings.TrimSpace(input.Command)
 	if command == "" {
@@ -606,7 +612,8 @@ func (t *ShellExecTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 	execCommand := command
 	if input.SkillName != "" && t.skillEnvironment != nil {
 		var prepErr error
-		execCommand, env, prepErr = t.skillEnvironment.PrepareShellEnvironment(ctx, sessionID, input.SkillName, command, env)
+		execCommand, env, prepErr = t.skillEnvironment.PrepareShellEnvironment(ctx, sessionID,
+			input.SkillName, command, env)
 		if prepErr != nil {
 			return &types.ToolResult{Success: false, Error: prepErr.Error()}, nil
 		}
@@ -624,6 +631,7 @@ func (t *ShellExecTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 	var res *sandbox.ExecuteResult
 	var err error
 	var outputFiles []string
+	var afterEntries map[string]sandbox.RemoteDirEntry
 	if executor, ok := t.executor.(interface {
 		ExecShellCommandWithOutputSnapshot(
 			context.Context, string, string, sandbox.ShellExecOptions, string,
@@ -633,9 +641,10 @@ func (t *ShellExecTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 		res, snapshot, err = executor.ExecShellCommandWithOutputSnapshot(execCtx, sessionID, execCommand,
 			sandbox.ShellExecOptions{WorkDir: workDir, Timeout: timeout, Env: env}, layoutOutputDir(layout))
 		if snapshot != nil {
+			afterEntries = outputEntriesSnapshot(snapshot.After)
 			outputFiles = changedOutputLinks(
 				layoutOutputDir(layout),
-				outputEntriesSnapshot(snapshot.Before), outputEntriesSnapshot(snapshot.After),
+				outputEntriesSnapshot(snapshot.Before), afterEntries,
 			)
 		}
 	} else {
@@ -645,6 +654,7 @@ func (t *ShellExecTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 		res, err = t.executor.ExecShellCommand(execCtx, sessionID, execCommand, workDir, timeout, env)
 		if err == nil && res != nil && inspected {
 			if after, ok := sandboxOutputSnapshot(ctx, t.executor, sessionID, layoutOutputDir(layout)); ok {
+				afterEntries = after
 				outputFiles = changedOutputLinks(layoutOutputDir(layout), before, after)
 			}
 		}
@@ -677,22 +687,24 @@ func (t *ShellExecTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 
 	// Human-readable summary for the LLM.
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("=== Shell Exec (session=%s) ===\n\n", sessionID))
-	b.WriteString(fmt.Sprintf("**Command**: `%s`\n", command))
-	b.WriteString(fmt.Sprintf("**Work Dir**: %s\n", workDir))
-	b.WriteString(fmt.Sprintf("**Exit Code**: %d\n", res.ExitCode))
+	_, _ = fmt.Fprintf(&b, "=== Shell Exec (session=%s) ===\n\n", sessionID)
+	_, _ = fmt.Fprintf(&b, "**Command**: `%s`\n", command)
+	_, _ = fmt.Fprintf(&b, "**Work Dir**: %s\n", workDir)
+	_, _ = fmt.Fprintf(&b, "**Exit Code**: %d\n", res.ExitCode)
 	if res.ExitCode != 0 {
 		b.WriteString("**Command Status**: failed. Do not claim this command succeeded; inspect the error and retry.\n")
 	}
-	b.WriteString(fmt.Sprintf("**Duration**: %v\n", res.Duration))
+	_, _ = fmt.Fprintf(&b, "**Duration**: %v\n", res.Duration)
 	if res.Killed {
 		b.WriteString("**Killed**: yes (timeout or terminated)\n")
 	}
 	if truncated {
-		b.WriteString("**Truncated**: yes (head+tail kept; full output was not saved. For future commands, redirect verbose output to a workspace log and read that file.)\n")
+		b.WriteString("**Truncated**: yes (head+tail kept; full output was not saved. " +
+			"For future commands, redirect verbose output to a workspace log and read that file.)\n")
 	}
 	if stdoutBinary || stderrBinary {
-		b.WriteString("**Binary Output Suppressed**: yes (write binary files to the artifact output directory for download)\n")
+		b.WriteString("**Binary Output Suppressed**: yes " +
+			"(write binary files to the artifact output directory for download)\n")
 	}
 	b.WriteString("\n")
 
@@ -719,6 +731,10 @@ func (t *ShellExecTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 	}
 	if hint := t.recoveryHint(input.SkillName, res.ExitCode, command, stderr); hint != "" {
 		b.WriteString(hint)
+		b.WriteString("\n")
+	}
+	if inv := formatOutputDirInventory(layoutOutputDir(layout), afterEntries); inv != "" {
+		b.WriteString(inv)
 		b.WriteString("\n")
 	}
 	visibleOutput := b.String()
@@ -925,7 +941,8 @@ func (t *ShellExecTool) recoveryHint(skillName string, exitCode int, command, st
 	}
 	if isMissingInterpreterModule(stderr) {
 		if skillName == "" {
-			return "If this command needs an installed skill's packages, repeat shell_exec with that skill_name to select its runtime. Otherwise install the missing dependency in the writable workspace."
+			return "If this command needs an installed skill's packages, repeat shell_exec with that skill_name " +
+				"to select its runtime. Otherwise install the missing dependency in the writable workspace."
 		}
 		if strings.Contains(stderr, "Cannot find module") || strings.Contains(stderr, "MODULE_NOT_FOUND") {
 			return missingSkillPackageGuidance(skillName) +
@@ -1017,9 +1034,12 @@ func shellCommandNotFoundHint(exitCode int, command, stderr string) string {
 	missing := inferredMissingCommand(command, stderr)
 	switch missing {
 	case "tree", "less", "more", "nano", "vim", "vi":
-		return "Hint: `" + missing + "` is not in the default sandbox image. Use find/ls, head, sed, and `file`. Skill scripts: `read_file` for skill instructions, then the execution tool named there. Do not apt-get install inspection tools — session packages are discarded."
+		return "Hint: `" + missing + "` is not in the default sandbox image. Use find/ls, head, sed, and `file`. " +
+			"Skill scripts: `read_file` for skill instructions, then the execution tool named there. " +
+			"Do not apt-get install inspection tools — session packages are discarded."
 	default:
-		return "Hint: that command is not installed. Prefer find, ls, head, tail, cat, sed, grep, awk, file. apt-get install only for a package this task actually needs — session installs are discarded."
+		return "Hint: that command is not installed. Prefer find, ls, head, tail, cat, sed, grep, awk, file. " +
+			"apt-get install only for a package this task actually needs — session installs are discarded."
 	}
 }
 
@@ -1112,7 +1132,8 @@ func rejectExecutableStdin(command, stdin string) string {
 	}
 	if len(stdin) > shellExecMaxCommandBytes {
 		return fmt.Sprintf(
-			"stdin program too long (%d bytes; max %d). Put the program in write_sandbox_file, then run it with shell_exec",
+			"stdin program too long (%d bytes; max %d). "+
+				"Put the program in write_sandbox_file, then run it with shell_exec",
 			len(stdin), shellExecMaxCommandBytes,
 		)
 	}
@@ -1202,4 +1223,50 @@ func truncateShellStream(s string, limit int) (string, bool) {
 	b.WriteString(marker)
 	b.WriteString(s[len(s)-tail:])
 	return b.String(), true
+}
+
+func formatOutputDirInventory(outputDir string, entries map[string]sandbox.RemoteDirEntry) string {
+	if outputDir == "" || len(entries) == 0 {
+		return ""
+	}
+	prefix := strings.TrimRight(path.Clean(outputDir), "/") + "/"
+	paths := make([]string, 0, len(entries))
+	for p := range entries {
+		if strings.HasPrefix(p, prefix) {
+			paths = append(paths, p)
+		}
+	}
+	if len(paths) == 0 {
+		return ""
+	}
+	sort.Strings(paths)
+	items := make([]string, 0, len(paths))
+	var emptyNames []string
+	for _, p := range paths {
+		rel := strings.TrimPrefix(p, prefix)
+		e := entries[p]
+		items = append(items, fmt.Sprintf("%s (%s)", rel, formatHumanBytes(e.Size)))
+		if e.Size == 0 {
+			emptyNames = append(emptyNames, rel)
+		}
+	}
+	var out strings.Builder
+	_, _ = fmt.Fprintf(&out, "## Output Directory (%s)\n\nFiles (%d): %s\n", outputDir, len(items),
+		strings.Join(items, ", "))
+	if len(emptyNames) > 0 {
+		_, _ = fmt.Fprintf(&out, "Warning: empty 0-byte deliverable(s) will not be sent: %s\n",
+			strings.Join(emptyNames, ", "))
+	}
+	return out.String()
+}
+
+func formatHumanBytes(n int64) string {
+	switch {
+	case n < 1024:
+		return fmt.Sprintf("%d B", n)
+	case n < 1024*1024:
+		return fmt.Sprintf("%.1f KB", float64(n)/1024)
+	default:
+		return fmt.Sprintf("%.2f MB", float64(n)/(1024*1024))
+	}
 }

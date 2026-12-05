@@ -325,7 +325,7 @@ type WikiPageRevision struct {
 	ID              string      `json:"id" gorm:"type:varchar(36);primaryKey"`
 	TenantID        uint64      `json:"tenant_id" gorm:"index"`
 	KnowledgeBaseID string      `json:"knowledge_base_id" gorm:"type:varchar(36);index:idx_wiki_page_revisions_kb_slug"`
-	PageID          string      `json:"page_id" gorm:"type:varchar(36);uniqueIndex:idx_wiki_page_revisions_page_version"`
+	PageID          string      `json:"page_id" gorm:"type:varchar(36);uniqueIndex:idx_wiki_page_revisions_page_version"` //nolint:lll // index name is fixed by the migration
 	Slug            string      `json:"slug" gorm:"type:varchar(255);index:idx_wiki_page_revisions_kb_slug"`
 	Version         int         `json:"version" gorm:"uniqueIndex:idx_wiki_page_revisions_page_version"`
 	Title           string      `json:"title" gorm:"type:varchar(512)"`
@@ -535,7 +535,7 @@ type WikiConfig struct {
 	MaxPagesPerIngest int `yaml:"max_pages_per_ingest" json:"max_pages_per_ingest"`
 	// ExtractionGranularity controls how many candidate slugs Pass 0 extracts
 	// per document. Empty / unknown value is treated as WikiExtractionStandard.
-	ExtractionGranularity WikiExtractionGranularity `yaml:"extraction_granularity" json:"extraction_granularity,omitempty"`
+	ExtractionGranularity WikiExtractionGranularity `yaml:"extraction_granularity" json:"extraction_granularity,omitempty"` //nolint:lll // yaml and json keys mirror the field name
 	// ContentInstructions controls tone, structure and emphasis for generated
 	// summary/entity/index prose. Citation and merge rules remain system-owned.
 	ContentInstructions string `yaml:"content_instructions,omitempty" json:"content_instructions,omitempty"`
@@ -732,15 +732,32 @@ type WikiGraphEdge struct {
 }
 
 // WikiStats provides aggregate statistics about the wiki
+// WikiPendingItem describes one document currently waiting in or being
+// processed by the durable Wiki ingest queue.
+type WikiPendingItem struct {
+	KnowledgeID string     `json:"knowledge_id"`
+	Title       string     `json:"title"`
+	Op          string     `json:"op"`
+	Status      string     `json:"status"` // "running" | "queued" | "stalled"
+	FailCount   int        `json:"fail_count"`
+	EnqueuedAt  *time.Time `json:"enqueued_at,omitempty"`
+	ClaimedAt   *time.Time `json:"claimed_at,omitempty"`
+}
+
 type WikiStats struct {
-	TotalPages    int64            `json:"total_pages"`
-	PagesByType   map[string]int64 `json:"pages_by_type"`
-	TotalLinks    int64            `json:"total_links"`
-	OrphanCount   int64            `json:"orphan_count"`   // pages with no inbound links
-	RecentUpdates []*WikiPage      `json:"recent_updates"` // last N updated pages
-	PendingTasks  int64            `json:"pending_tasks"`  // number of documents waiting to be ingested
-	PendingIssues int64            `json:"pending_issues"` // number of pending wiki issues
-	IsActive      bool             `json:"is_active"`      // whether wiki ingestion is currently running
+	TotalPages      int64             `json:"total_pages"`
+	PagesByType     map[string]int64  `json:"pages_by_type"`
+	TotalLinks      int64             `json:"total_links"`
+	OrphanCount     int64             `json:"orphan_count"`     // pages with no inbound links
+	RecentUpdates   []*WikiPage       `json:"recent_updates"`   // last N updated pages
+	PendingTasks    int64             `json:"pending_tasks"`    // queued + running + stalled ingest rows
+	QueuedTasks     int64             `json:"queued_tasks"`     // unclaimed rows waiting in queue
+	ProcessingTasks int64             `json:"processing_tasks"` // claimed rows with a live worker
+	StalledTasks    int64             `json:"stalled_tasks"`    // claimed rows with no live inflight batch
+	ActiveBatches   int64             `json:"active_batches"`   // live Redis wiki:inflight batch slots
+	PendingItems    []WikiPendingItem `json:"pending_items,omitempty"`
+	PendingIssues   int64             `json:"pending_issues"` // number of pending wiki issues
+	IsActive        bool              `json:"is_active"`      // whether wiki ingestion is currently running
 }
 
 // WikiPageIssue represents an issue flagged on a specific wiki page.

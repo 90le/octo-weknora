@@ -1,4 +1,4 @@
-import { get, post, put, del, postChat, getDown } from "../../utils/request";
+import { get, post, put, del, postChat, getDown, postUpload } from "../../utils/request";
 
 export async function createSessions(data: Record<string, unknown> = {}) {
   return post("/api/v1/sessions", data);
@@ -91,6 +91,45 @@ export async function stopSession(session_id: string, message_id: string) {
 
 export async function clearSessionMessages(session_id: string) {
   return del(`/api/v1/sessions/${session_id}/messages`);
+}
+
+export interface SessionIMOrigin {
+  platform: string;
+  channel_id?: string;
+  channel_name?: string;
+  chat_type?: 'direct' | 'group' | 'subarea' | string;
+  group_id?: string;
+  subarea_id?: string;
+  source_name?: string;
+  user_uid?: string;
+  user_name?: string;
+  can_reply_octo?: boolean;
+}
+
+export async function sendOctoManualReply(
+  session_id: string,
+  content: string,
+  quote_latest = true,
+  files: File[] = [],
+) {
+  if (files && files.length > 0) {
+    const fd = new FormData();
+    fd.append("content", content);
+    fd.append("quote_latest", quote_latest ? "true" : "false");
+    for (const f of files) {
+      fd.append("files", f);
+    }
+    return postUpload(`/api/v1/sessions/${session_id}/octo-reply`, fd);
+  }
+  return post(`/api/v1/sessions/${session_id}/octo-reply`, { content, quote_latest }, { timeout: 45000 });
+}
+
+export async function relayMessageToOcto(
+  session_id: string,
+  message_id: string,
+  quote_latest = true,
+) {
+  return post(`/api/v1/sessions/${session_id}/messages/${message_id}/relay-octo`, { quote_latest }, { timeout: 45000 });
 }
 
 // ---------------------------------------------------------------------------

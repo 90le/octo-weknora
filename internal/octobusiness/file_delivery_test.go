@@ -191,6 +191,7 @@ func TestFileDeliveryRejectsExplicitNegativeRequests(t *testing.T) {
 		"把知识生成 md 文件精简给我", "请导出 Markdown 文件", "please export a file",
 		"生成一份 PDF 给我", "请把内容做成 .zip 发送", "制作图片并发给我",
 		"请分别发送 report.txt 和 data.csv",
+		"请生成一份原生可编辑的 PowerPoint (.pptx) 演示文稿，不要死板灰白表格，不要直接贴模糊旧图，禁止编造精确数字，不要用传统模板，导出最终 .pptx 文件",
 	} {
 		if !explicitlyRequestsFile(text) {
 			t.Fatalf("explicit file request denied: %q", text)
@@ -438,8 +439,24 @@ func TestGroupNaturalTextFileRequest(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, result.Success, result.Error)
 	require.True(t, HasDeliveredFile(ctx))
+	// Multi-file group text delivery is now supported up to 5 distinct files.
 	second, err := NewFileDeliveryTool().Execute(ctx, json.RawMessage(`{"name":"other.txt","content":"other"}`))
 	require.NoError(t, err)
-	require.False(t, second.Success)
-	require.Equal(t, []string{"report.txt"}, sent)
+	require.True(t, second.Success, second.Error)
+	// Same filename without multi-version request is still blocked.
+	dup, err := NewFileDeliveryTool().Execute(ctx, json.RawMessage(`{"name":"report.txt","content":"v2"}`))
+	require.NoError(t, err)
+	require.False(t, dup.Success)
+	require.Equal(t, []string{"report.txt", "other.txt"}, sent)
+}
+
+func TestMatchesRequestedArtifactTypeSupportsHTMLAndMultiFormat(t *testing.T) {
+	prompt := "@秒针业问 介绍本群子区，并生成html和pptx介绍给我"
+	require.True(t, WantsFileDelivery(prompt))
+	require.True(t, WantsExplicitFileSend(prompt))
+	require.True(t, MatchesRequestedArtifactType(prompt, "bot对话测试专区-群与子区说明.html"))
+	require.True(t, MatchesRequestedArtifactType(prompt, "bot对话测试专区-群与子区说明.pptx"))
+	require.False(t, MatchesRequestedArtifactType("请生成 PDF 文件并发送给我", "private.csv"))
+	require.True(t, MatchesRequestedArtifactType("帮我做一个网页介绍", "intro.html"))
+	require.True(t, MatchesRequestedArtifactType("导出 drawio 流程图", "flow.drawio"))
 }

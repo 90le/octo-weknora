@@ -17,10 +17,12 @@ import (
 )
 
 type issueEvidence struct {
-	Question          string `json:"question,omitempty"`
-	QuestionMessageID string `json:"question_message_id,omitempty"`
-	Answer            string `json:"answer,omitempty"`
-	AnswerMessageID   string `json:"answer_message_id,omitempty"`
+	referenced        []QualitySource
+	Materials         []qualityExcerpt `json:"materials,omitempty"`
+	Question          string           `json:"question,omitempty"`
+	QuestionMessageID string           `json:"question_message_id,omitempty"`
+	Answer            string           `json:"answer,omitempty"`
+	AnswerMessageID   string           `json:"answer_message_id,omitempty"`
 }
 
 // The inbox has a durable native quote, including the Bot's own reply anchor.
@@ -34,7 +36,13 @@ func (s *Service) issueEvidence(ctx context.Context, issue *Issue) (*issueEviden
 	if _, err = s.checkKB(ctx, p, issue.KnowledgeBaseID, false); err != nil {
 		return nil, err
 	}
-	if issue.IsDirect || issue.GroupID == "" || issue.MessageID == "" {
+	if issue.MessageID == "" {
+		if q := strings.TrimSpace(issue.OriginalMessage); q != "" {
+			return &issueEvidence{Question: limitQualityText(q, 4000)}, nil
+		}
+		return nil, nil
+	}
+	if !issue.IsDirect && issue.GroupID == "" {
 		return nil, nil
 	}
 	inbox := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx).
@@ -44,7 +52,7 @@ func (s *Service) issueEvidence(ctx context.Context, issue *Issue) (*issueEviden
 		return nil, ignoreMissingEvidence(err)
 	}
 	feedback := row.message(issue)
-	if feedback != nil && issue.IdempotencyKey == qualityIssueKey(issue) {
+	if feedback != nil && (issue.IdempotencyKey == qualityIssueKey(issue) || issue.IsDirect) {
 		question := feedback.Content
 		if clean, ok := types.OctoAddressedQuestion(feedback.Extra); ok {
 			question = clean
@@ -54,6 +62,7 @@ func (s *Service) issueEvidence(ctx context.Context, issue *Issue) (*issueEviden
 			answer = limitQualityText(row.Reply, 8000)
 		}
 		return &issueEvidence{
+			referenced:        feedback.sourcesFor(issue.KnowledgeBaseID),
 			Question:          limitQualityText(strings.TrimSpace(question), 4000),
 			QuestionMessageID: feedback.Extra["octo_message_id"], Answer: answer,
 		}, nil
@@ -86,6 +95,7 @@ func (s *Service) issueEvidence(ctx context.Context, issue *Issue) (*issueEviden
 		return evidence, nil
 	}
 	evidence.Question, evidence.QuestionMessageID = question, originalID
+	evidence.referenced = src.sourcesFor(issue.KnowledgeBaseID)
 	if original.Reply != "" {
 		evidence.Answer = original.Reply
 	}
@@ -112,6 +122,26 @@ type evidenceMessage struct {
 	}
 }
 
+func (m evidenceMessage) sourcesFor(library string) []QualitySource {
+	var turn QualityTurn
+	if json.Unmarshal([]byte(m.Extra[QualityTurnKey]), &turn) != nil {
+		return nil
+	}
+	var result []QualitySource
+	seen := map[QualitySource]bool{}
+	for _, src := range turn.Sources {
+		if src.Library != library || seen[src] || (src.ChunkID == "") == (src.WikiSlug == "") {
+			continue
+		}
+		result = append(result, src)
+		seen[src] = true
+		if len(result) == 8 {
+			break
+		}
+	}
+	return result
+}
+
 func (r evidenceInbox) message(issue *Issue) *evidenceMessage {
 	var input evidenceMessage
 	var auth struct {
@@ -119,8 +149,17 @@ func (r evidenceInbox) message(issue *Issue) *evidenceMessage {
 		KnowledgeBaseIDs   []string
 	}
 	if json.Unmarshal([]byte(r.Input), &input) != nil || json.Unmarshal([]byte(r.Authority), &auth) != nil ||
-		input.UserID != issue.ReporterUID || auth.AccountID != issue.AccountID || auth.ScopeID != issue.ScopeID ||
-		!contains(auth.KnowledgeBaseIDs, issue.KnowledgeBaseID) ||
+		input.UserID != issue.ReporterUID || auth.AccountID != issue.AccountID ||
+		!contains(auth.KnowledgeBaseIDs, issue.KnowledgeBaseID) {
+		return nil
+	}
+	if issue.IsDirect {
+		if auth.ScopeID != "" && auth.ScopeID != issue.ScopeID {
+			return nil
+		}
+		return &input
+	}
+	if auth.ScopeID != issue.ScopeID ||
 		input.Extra["octo_group_id"] != issue.GroupID || input.Extra["octo_subarea_id"] != issue.SubareaID {
 		return nil
 	}
@@ -164,10 +203,11 @@ func decimalNativeID(raw json.RawMessage) string {
 }
 
 type issueRetest struct {
-	ID      string   `json:"id"`
-	Answer  string   `json:"answer"`
-	ModelID string   `json:"model_id"`
-	Sources []string `json:"sources"`
+	citedDocuments []string
+	ID             string   `json:"id"`
+	Answer         string   `json:"answer"`
+	ModelID        string   `json:"model_id"`
+	Sources        []string `json:"sources"`
 }
 
 var (
@@ -176,6 +216,26 @@ var (
 )
 
 func (s *Service) retestAgent(ctx context.Context, issue *Issue) (*types.CustomAgent, error) {
+	if issue.IsDirect || (issue.ChannelID == "console" && issue.ScopeID == "") {
+		var kb types.KnowledgeBase
+		if err := s.db.WithContext(ctx).Where("tenant_id = ? AND id = ? AND deleted_at IS NULL",
+			issue.TenantID, issue.KnowledgeBaseID).First(&kb).Error; err != nil {
+			return nil, errRetestUnavailable
+		}
+		var agent types.CustomAgent
+		q := s.db.WithContext(ctx).Table("custom_agents AS a").Select("a.*").
+			Joins("JOIN im_channels AS c ON c.tenant_id = a.tenant_id AND c.agent_id = a.id").
+			Where("a.tenant_id = ? AND a.deleted_at IS NULL AND c.enabled = ? AND c.platform = 'octo' "+
+				"AND c.deleted_at IS NULL",
+				issue.TenantID, true)
+		if issue.ChannelID != "" && issue.ChannelID != "console" {
+			q = q.Where("c.id = ?", issue.ChannelID)
+		}
+		if err := q.Order("c.id").Take(&agent).Error; err != nil || !agent.IsAgentMode() {
+			return nil, errRetestUnavailable
+		}
+		return &agent, nil
+	}
 	store := octointegration.NewStore(s.db)
 	scope, err := store.Get(ctx, issue.TenantID, issue.ScopeID)
 	if err != nil || scope.AccountID != issue.AccountID || scope.GroupID != issue.GroupID ||
@@ -211,7 +271,7 @@ func (s *Service) retestAgent(ctx context.Context, issue *Issue) (*types.CustomA
 }
 
 func (s *Service) retestIssue(
-	ctx context.Context, sessions interfaces.SessionService, id string,
+	ctx context.Context, sessions interfaces.SessionService, id, scenario string, revision int,
 ) (*issueRetest, error) {
 	p, issue, err := s.retestAdminIssue(ctx, id)
 	if err != nil {
@@ -228,11 +288,19 @@ func (s *Service) retestIssue(
 	if err != nil {
 		return nil, err
 	}
-	run, err := s.beginIssueRetest(ctx, p, issue, evidence.QuestionMessageID, time.Now().UTC())
+	run, err := s.prepareRun(ctx, issue, evidence.Question, scenario, revision)
+	if err != nil {
+		return nil, err
+	}
+	evidence.Question = run.Question
+	run, err = s.beginIssueRetest(ctx, p, issue, evidence.QuestionMessageID, time.Now().UTC(), run)
 	if err != nil {
 		return nil, err
 	}
 	result, executionErr := s.executeIssueRetest(ctx, sessions, issue, evidence, agent)
+	if executionErr == nil && run.PlanRevision > 0 {
+		executionErr = s.validateRunVersion(ctx, issue, run)
+	}
 	if err = s.finishIssueRetest(ctx, issue, run, result, executionErr); err != nil {
 		return nil, err
 	}
@@ -293,6 +361,10 @@ func (s *Service) executeIssueRetest(
 			result.Answer, result.ModelID = data.FinalAnswer, data.ModelID
 			for _, raw := range data.KnowledgeRefs {
 				ref, ok := raw.(*types.SearchResult)
+				if ok && ref != nil && ref.KnowledgeBaseID == issue.KnowledgeBaseID && ref.KnowledgeID != "" &&
+					!contains(result.citedDocuments, ref.KnowledgeID) {
+					result.citedDocuments = append(result.citedDocuments, ref.KnowledgeID)
+				}
 				if ok && ref != nil && ref.KnowledgeBaseID == issue.KnowledgeBaseID &&
 					ref.KnowledgeTitle != "" && !contains(result.Sources, ref.KnowledgeTitle) {
 					result.Sources = append(result.Sources, ref.KnowledgeTitle)

@@ -23,9 +23,15 @@ type Service struct {
 	knowledge interfaces.KnowledgeService
 	// Management validates and executes additional native operations (e.g. KB
 	// creation/bindings). It must authorize on both preview and confirmation.
-	Management               ManagementExecutor
-	ReportPrincipal          func(context.Context, ReportSchedule) (context.Context, error)
-	ReportDelivery           func(context.Context, ReportSchedule, *Report, *ReportArtifact) error
+	Management          ManagementExecutor
+	ReportPrincipal     func(context.Context, ReportSchedule) (context.Context, error)
+	ReportDelivery      func(context.Context, ReportSchedule, *Report, *ReportArtifact) error
+	BotDeliveryTargets  func(context.Context, uint64, string) (*BotDeliveryTargetsResponse, error)
+	BotVerifyFriend     func(context.Context, uint64, string, string) (*BotFriendVerifyResult, error)
+	MultiTargetDelivery func(context.Context, uint64, string,
+		DeliveryTarget, string, *Report, *ReportArtifact) (string, error)
+	ResolveOctoUserNames     func(context.Context, uint64, string, []string) map[string]string
+	FindOctoUIDsByNickname   func(uint64, string) []string
 	ManualReplyDelivery      func(context.Context, ManualReplyTarget, string, string) (string, error)
 	ManualReplyRecipientName func(context.Context, ManualReplyTarget) (string, error)
 	reportCron               *cron.Cron
@@ -55,7 +61,8 @@ func validText(s string, max int) bool {
 }
 
 func (s *Service) checkKB(ctx context.Context, p Principal, id string, write bool) (*types.KnowledgeBase, error) {
-	if !validText(id, 128) || (!p.Console && !write && !contains(p.KnowledgeBaseIDs, id)) || (write && !p.Console && !contains(p.ManageKnowledgeBaseIDs, id)) {
+	if !validText(id, 128) || (!p.Console && !write && !contains(p.KnowledgeBaseIDs, id)) ||
+		(write && !p.Console && !contains(p.ManageKnowledgeBaseIDs, id)) {
 		return nil, ErrDenied
 	}
 	var kb types.KnowledgeBase
@@ -95,7 +102,8 @@ func (s *Service) PutContact(ctx context.Context, input Contact) (*Contact, erro
 	if _, err = s.checkKB(ctx, p, input.KnowledgeBaseID, true); err != nil {
 		return nil, err
 	}
-	if !validText(input.Name, 256) || !validText(input.UID, 128) || len(input.Topic) > 256 || len(input.Details) > 2000 {
+	if !validText(input.Name, 256) || !validText(input.UID, 128) || len(input.Topic) > 256 ||
+		len(input.Details) > 2000 {
 		return nil, ErrInvalid
 	}
 	input.TenantID = p.TenantID
@@ -104,21 +112,29 @@ func (s *Service) PutContact(ctx context.Context, input Contact) (*Contact, erro
 		input.CreatedAt = time.Now()
 	} else {
 		var previous Contact
-		if err = s.db.WithContext(ctx).Where("tenant_id = ? AND id = ? AND knowledge_base_id = ?", p.TenantID, input.ID, input.KnowledgeBaseID).First(&previous).Error; err != nil {
+		if err = s.db.WithContext(ctx).Where("tenant_id = ? AND id = ? AND knowledge_base_id = ?",
+			p.TenantID, input.ID, input.KnowledgeBaseID).First(&previous).Error; err != nil {
 			return nil, err
 		}
 		input.CreatedAt = previous.CreatedAt
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if input.IsDefault {
-			if e := tx.Model(&Contact{}).Where("tenant_id = ? AND knowledge_base_id = ? AND id <> ?", p.TenantID, input.KnowledgeBaseID, input.ID).Update("is_default", false).Error; e != nil {
+			if e := tx.Model(&Contact{}).Where("tenant_id = ? AND knowledge_base_id = ? AND id <> ?",
+				p.TenantID, input.KnowledgeBaseID, input.ID).Update("is_default", false).Error; e != nil {
 				return e
 			}
 		}
 		if e := tx.Save(&input).Error; e != nil {
 			return e
 		}
-		return audit(tx, p, "octo.contact.updated", input.ID, map[string]string{"knowledge_base_id": input.KnowledgeBaseID})
+		return audit(
+			tx,
+			p,
+			"octo.contact.updated",
+			input.ID,
+			map[string]string{"knowledge_base_id": input.KnowledgeBaseID},
+		)
 	})
 	return &input, err
 }
@@ -185,7 +201,8 @@ func (s *Service) prepareIssue(ctx context.Context, p Principal, in IssueInput) 
 	if len(in.MissingFields) > 0 || !validText(in.Title, 300) || !validText(in.Description, 12000) {
 		return nil, "", ErrClarify
 	}
-	if in.Kind == "missing" && (in.RetrievalStatus != "no_answer" || !retrievalReady(ctx) || !answerevidence.AllowsMissingIssue(ctx)) {
+	if in.Kind == "missing" &&
+		(in.RetrievalStatus != "no_answer" || !retrievalReady(ctx) || !answerevidence.AllowsMissingIssue(ctx)) {
 		return nil, "", ErrInvalid
 	}
 	if in.Kind == "bug" && (!validText(in.Expected, 4000) || !validText(in.Steps, 6000)) {
@@ -205,7 +222,11 @@ func (s *Service) prepareIssue(ctx context.Context, p Principal, in IssueInput) 
 	}
 	// A single configured default is a routing hint, never an automatic message.
 	var contact Contact
-	if s.db.WithContext(ctx).Where("tenant_id = ? AND knowledge_base_id = ? AND is_default = ?", p.TenantID, in.KnowledgeBaseID, true).Order("id").First(&contact).Error == nil {
+	if s.db.WithContext(ctx).
+		Where("tenant_id = ? AND knowledge_base_id = ? AND is_default = ?", p.TenantID, in.KnowledgeBaseID, true).
+		Order("id").
+		First(&contact).
+		Error == nil {
 		row.OwnerUID = contact.UID
 		row.OwnerName = contact.Name
 	}
@@ -235,25 +256,33 @@ func insertIssue(tx *gorm.DB, p Principal, row *Issue) error {
 type IssueFilter struct {
 	ScopeID, KnowledgeBaseID, Kind, Status, Keyword string
 	OwnerUID, Visibility                            string
+	SourceType, ChannelID, Hint                     string
 	exactChannelID                                  string
 	exactLibraries                                  []string
 	From, To                                        *time.Time
 	Page, PageSize                                  int
 }
 type IssuePage struct {
-	Items    []Issue `json:"items"`
-	Total    int64   `json:"total"`
-	Page     int     `json:"page"`
-	PageSize int     `json:"page_size"`
+	Items    []Issue          `json:"items"`
+	Total    int64            `json:"total"`
+	Page     int              `json:"page"`
+	PageSize int              `json:"page_size"`
+	Counts   map[string]int64 `json:"counts,omitempty"`
 }
 
 func (s *Service) issueQuery(ctx context.Context, p Principal, f IssueFilter) *gorm.DB {
 	q := s.db.WithContext(ctx).Model(&Issue{}).Where("tenant_id = ?", p.TenantID)
 	if !p.Console {
 		if !p.IsDirect && len(p.ReadIssueScopeIDs) > 0 {
-			q = q.Where("account_id = ? AND scope_id IN ? AND is_direct = ?", p.AccountID, append(append([]string(nil), p.ReadIssueScopeIDs...), p.ScopeID), false)
+			q = q.Where(
+				"account_id = ? AND scope_id IN ? AND is_direct = ?",
+				p.AccountID,
+				append(append([]string(nil), p.ReadIssueScopeIDs...), p.ScopeID),
+				false,
+			)
 		} else {
-			q = q.Where("account_id = ? AND channel_id = ? AND scope_id = ? AND is_direct = ?", p.AccountID, p.ChannelID, p.ScopeID, p.IsDirect)
+			q = q.Where("account_id = ? AND channel_id = ? AND scope_id = ? AND is_direct = ?",
+				p.AccountID, p.ChannelID, p.ScopeID, p.IsDirect)
 		}
 		if p.IsDirect {
 			q = q.Where("reporter_uid = ?", p.UserID)
@@ -266,6 +295,17 @@ func (s *Service) issueQuery(ctx context.Context, p Principal, f IssueFilter) *g
 	}
 	if f.ScopeID != "" {
 		q = q.Where("scope_id = ?", f.ScopeID)
+	}
+	if f.ChannelID != "" {
+		q = q.Where("channel_id = ?", f.ChannelID)
+	}
+	switch f.SourceType {
+	case "dm":
+		q = q.Where("is_direct = ?", true)
+	case "group":
+		q = q.Where("is_direct = ? AND subarea_id = ''", false)
+	case "subarea":
+		q = q.Where("is_direct = ? AND subarea_id <> ''", false)
 	}
 	if f.exactChannelID != "" {
 		q = q.Where("channel_id = ? AND knowledge_base_id IN ?", f.exactChannelID, f.exactLibraries)
@@ -285,6 +325,15 @@ func (s *Service) issueQuery(ctx context.Context, p Principal, f IssueFilter) *g
 		q = q.Where("owner_uid = ?", f.OwnerUID)
 	}
 	switch f.Visibility {
+	case "open":
+		q = q.Where("archive_state = '' AND status IN ?", []string{"open", "inprogress"})
+	case "done":
+		q = q.Where("archive_state = '' AND status IN ?", []string{"resolved", "closed"})
+	case "mine":
+		q = q.Where("archive_state = '' AND status IN ?", []string{"open", "inprogress"}).
+			Where("id IN (?)",
+				s.db.Model(&remediationRecord{}).Select("issue_id").Where("tenant_id = ? AND coordinator = ?",
+					p.TenantID, p.UserID))
 	case "archive", "trash":
 		state := f.Visibility
 		if state == "archive" {
@@ -298,7 +347,39 @@ func (s *Service) issueQuery(ctx context.Context, p Principal, f IssueFilter) *g
 		q = q.Where("archive_state = ''")
 	}
 	if f.Keyword != "" {
-		q = q.Where("LOWER(title) LIKE ? OR LOWER(description) LIKE ?", "%"+strings.ToLower(f.Keyword)+"%", "%"+strings.ToLower(f.Keyword)+"%")
+		like := "%" + strings.ToLower(strings.TrimSpace(f.Keyword)) + "%"
+		uids := s.findUIDsByNickname(ctx, p.TenantID, f.Keyword)
+		if len(uids) > 0 {
+			q = q.Where(
+				"LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(reporter_name) LIKE ? OR "+
+					"LOWER(owner_name) LIKE ? OR LOWER(scope_name) LIKE ? "+
+					"OR reporter_uid IN ? OR owner_uid IN ?",
+				like,
+				like,
+				like,
+				like,
+				like,
+				uids,
+				uids,
+			)
+		} else {
+			q = q.Where(
+				"LOWER(title) LIKE ? OR LOWER(description) LIKE ? "+
+					"OR LOWER(reporter_name) LIKE ? OR LOWER(owner_name) LIKE ? OR LOWER(scope_name) LIKE ?",
+				like, like, like, like, like,
+			)
+		}
+	}
+	// SQLite stores timestamp offsets in text. A local timestamp and a UTC bound
+	// need chronological comparison for the operator's date filter and reports.
+	if s.db.Name() == "sqlite" && (f.From != nil || f.To != nil) {
+		if f.From != nil {
+			q = q.Where("julianday(created_at) >= julianday(?)", *f.From)
+		}
+		if f.To != nil {
+			q = q.Where("julianday(created_at) < julianday(?)", *f.To)
+		}
+		return q
 	}
 	if f.From != nil {
 		q = q.Where("created_at >= ?", *f.From)
@@ -327,11 +408,37 @@ func (s *Service) ListIssues(ctx context.Context, f IssueFilter) (*IssuePage, er
 		return nil, ErrInvalid
 	}
 	result := &IssuePage{Items: []Issue{}, Page: f.Page, PageSize: f.PageSize}
+	if p.Console {
+		result.Counts = s.issueQueueCounts(ctx, p, f)
+	}
 	q := s.issueQuery(ctx, p, f)
+	if f.Hint != "" {
+		// Derived hints depend on remediation/retest/reply summaries, so enrich bounded set before slicing.
+		all := []Issue{}
+		if err = q.Order("created_at DESC, id").Limit(1000).Find(&all).Error; err != nil {
+			return nil, err
+		}
+		s.enrichIssuesNames(ctx, p.TenantID, all)
+		s.enrichIssuesOps(ctx, p.TenantID, all)
+		filtered := make([]Issue, 0, len(all))
+		for _, item := range all {
+			if item.DerivedHint == f.Hint {
+				filtered = append(filtered, item)
+			}
+		}
+		result.Total = int64(len(filtered))
+		start := min(len(filtered), (f.Page-1)*f.PageSize)
+		result.Items = append(result.Items, filtered[start:min(start+f.PageSize, len(filtered))]...)
+		return result, nil
+	}
 	if err = q.Count(&result.Total).Error; err != nil {
 		return nil, err
 	}
 	err = q.Order("created_at DESC, id").Offset((f.Page - 1) * f.PageSize).Limit(f.PageSize).Find(&result.Items).Error
+	if err == nil {
+		s.enrichIssuesNames(ctx, p.TenantID, result.Items)
+		s.enrichIssuesOps(ctx, p.TenantID, result.Items)
+	}
 	return result, err
 }
 
@@ -349,7 +456,18 @@ func (s *Service) GetIssue(ctx context.Context, id string) (*Issue, []IssueEvent
 		return nil, nil, err
 	}
 	events := []IssueEvent{}
-	err = s.db.WithContext(ctx).Where("tenant_id = ? AND issue_id = ?", p.TenantID, id).Order("created_at, id").Find(&events).Error
+	err = s.db.WithContext(ctx).
+		Where("tenant_id = ? AND issue_id = ?", p.TenantID, id).
+		Order("created_at, id").
+		Find(&events).
+		Error
+	if err == nil {
+		one := []Issue{row}
+		s.enrichIssuesNames(ctx, p.TenantID, one)
+		s.enrichIssuesOps(ctx, p.TenantID, one)
+		row = one[0]
+		s.enrichIssueEventsNames(ctx, p.TenantID, row.ChannelID, events)
+	}
 	return &row, events, err
 }
 
@@ -359,6 +477,11 @@ type IssueUpdate struct {
 	OwnerName      *string `json:"owner_name"`
 	OwnerContactID string  `json:"owner_contact_id,omitempty"`
 	Note           string  `json:"note"`
+	Title          *string `json:"title,omitempty"`
+	Kind           *string `json:"kind,omitempty"`
+	Description    *string `json:"description,omitempty"`
+	Expected       *string `json:"expected,omitempty"`
+	AutoArchive    bool    `json:"auto_archive,omitempty"`
 }
 
 func (s *Service) UpdateIssue(ctx context.Context, id string, in IssueUpdate) (*Issue, error) {
@@ -373,6 +496,19 @@ func (s *Service) UpdateIssue(ctx context.Context, id string, in IssueUpdate) (*
 		(in.OwnerContactID != "" && (in.OwnerUID != nil || len(in.OwnerContactID) > 128)) {
 		return nil, ErrInvalid
 	}
+	if in.Title != nil && !validText(*in.Title, 300) {
+		return nil, ErrInvalid
+	}
+	if in.Kind != nil && !contains([]string{"missing", "bug", "suggestion"}, *in.Kind) {
+		return nil, ErrInvalid
+	}
+	if in.Description != nil && len(*in.Description) > 12000 {
+		return nil, ErrInvalid
+	}
+	if in.Expected != nil && len(*in.Expected) > 4000 {
+		return nil, ErrInvalid
+	}
+	actorName := s.resolveConsoleUserName(ctx, p.UserID, p.UserName)
 	var row Issue
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		copyService := *s
@@ -380,25 +516,41 @@ func (s *Service) UpdateIssue(ctx context.Context, id string, in IssueUpdate) (*
 		// Aggregation is a read capability, never a maintenance grant.
 		p.ReadIssueScopeIDs = nil
 		p.ReadIssueKnowledgeBaseIDs = nil
-		if e := copyService.issueQuery(ctx, p, IssueFilter{}).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).First(&row).Error; e != nil {
+		if e := copyService.issueQuery(ctx,
+			p, IssueFilter{}).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?",
+			id).First(&row).Error; e != nil {
 			return e
 		}
 		manager := p.Console || p.CanManageScope
 		changesOwner := in.OwnerUID != nil || in.OwnerContactID != ""
+		editsMeta := in.Title != nil || in.Kind != nil || in.Description != nil || in.Expected != nil || in.AutoArchive
 		advancesStatus := in.Status == "resolved" || in.Status == "inprogress"
-		if !manager && (row.ReporterUID != p.UserID || advancesStatus || changesOwner) {
+		if !manager && (row.ReporterUID != p.UserID || advancesStatus || changesOwner || editsMeta) {
 			return ErrDenied
 		}
 		encodedUpdate, _ := json.Marshal(in)
 		eventKey := uuid.NewString()
 		if p.MessageID != "" {
-			eventKey = digest("issue_update", fmtTenant(p.TenantID), p.ChannelID, p.UserID, p.MessageID, id, string(encodedUpdate))
+			eventKey = digest(
+				"issue_update",
+				fmtTenant(p.TenantID),
+				p.ChannelID,
+				p.UserID,
+				p.MessageID,
+				id,
+				string(encodedUpdate),
+			)
 			var existing int64
 			if e := tx.Model(&IssueEvent{}).Where("idempotency_key = ?", eventKey).Count(&existing).Error; e != nil {
 				return e
 			}
 			if existing != 0 {
 				return nil
+			}
+		}
+		if in.Status == "resolved" && row.Status != "resolved" {
+			if e := copyService.requireVerifiedRepair(ctx, &row); e != nil {
+				return e
 			}
 		}
 		if in.OwnerContactID != "" {
@@ -415,17 +567,53 @@ func (s *Service) UpdateIssue(ctx context.Context, id string, in IssueUpdate) (*
 			row.OwnerUID = *in.OwnerUID
 			row.OwnerName = *in.OwnerName
 		}
-		if row.Status == in.Status && in.Note == "" && in.OwnerUID == nil && in.OwnerContactID == "" {
+		if in.Title != nil {
+			row.Title = strings.TrimSpace(*in.Title)
+		}
+		if in.Kind != nil {
+			row.Kind = *in.Kind
+		}
+		if in.Description != nil {
+			row.Description = strings.TrimSpace(*in.Description)
+		}
+		if in.Expected != nil {
+			row.Expected = strings.TrimSpace(*in.Expected)
+		}
+		autoArchived := false
+		if in.AutoArchive && (in.Status == "resolved" || in.Status == "closed") && row.ArchiveState == "" {
+			row.ArchiveState = "archived"
+			autoArchived = true
+		}
+		if row.Status == in.Status && in.Note == "" && in.OwnerUID == nil && in.OwnerContactID == "" && !editsMeta {
 			return nil
 		}
 		row.Status = in.Status
 		if e := tx.Save(&row).Error; e != nil {
 			return e
 		}
-		if e := tx.Create(&IssueEvent{ID: uuid.NewString(), TenantID: p.TenantID, IssueID: id, ActorUID: p.UserID, ActorName: p.UserName, Status: in.Status, Note: in.Note, IdempotencyKey: eventKey}).Error; e != nil {
+		evNote := in.Note
+		if autoArchived {
+			if strings.TrimSpace(evNote) == "" {
+				evNote = "已办结并自动归档"
+			} else {
+				evNote += "（已自动归档）"
+			}
+		}
+		if e := tx.Create(&IssueEvent{
+			ID:       uuid.NewString(),
+			TenantID: p.TenantID, IssueID: id,
+			ActorUID: p.UserID, ActorName: actorName, Status: in.Status,
+			Note: evNote, IdempotencyKey: eventKey,
+		}).Error; e != nil {
 			return e
 		}
-		return audit(tx, p, "octo.issue.updated", id, map[string]string{"status": in.Status, "owner_uid": row.OwnerUID})
+		return audit(
+			tx,
+			p,
+			"octo.issue.updated",
+			id,
+			map[string]string{"status": in.Status, "owner_uid": row.OwnerUID, "archive_state": row.ArchiveState},
+		)
 	})
 	return &row, err
 }
@@ -435,5 +623,16 @@ func audit(tx *gorm.DB, p Principal, action types.AuditAction, id string, detail
 	if err != nil {
 		return err
 	}
-	return tx.Create(&types.AuditLog{TenantID: p.TenantID, ActorUserID: p.UserID, ActorRole: "octo", Action: action, ScopeType: "octo_business", ScopeID: id, Details: types.JSON(b), CreatedAt: time.Now()}).Error
+	return tx.Create(
+		&types.AuditLog{
+			TenantID:    p.TenantID,
+			ActorUserID: p.UserID,
+			ActorRole:   "octo",
+			Action:      action,
+			ScopeType:   "octo_business",
+			ScopeID:     id,
+			Details:     types.JSON(b),
+			CreatedAt:   time.Now(),
+		},
+	).Error
 }

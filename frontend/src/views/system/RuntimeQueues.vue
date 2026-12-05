@@ -177,6 +177,39 @@
           </span>
         </div>
 
+        <div v-if="wikiBacklog && wikiBacklog.total > 0"
+          :class="['rq-wiki-backlog', { 'rq-wiki-backlog--stalled': wikiBacklog.stalled > 0 }]"
+          role="status">
+          <div class="rq-wiki-backlog__main">
+            <div class="rq-wiki-backlog__title">
+              <strong>{{ isZh ? 'Wiki 持久文档队列' : 'Durable Wiki Document Queue' }}</strong>
+              <span>
+                {{ isZh
+                  ? `共 ${wikiBacklog.total} 篇（生成中 ${wikiBacklog.running} · 排队 ${wikiBacklog.queued} · 待恢复 ${wikiBacklog.stalled}）`
+                  : `${wikiBacklog.total} total (${wikiBacklog.running} running · ${wikiBacklog.queued} queued · ${wikiBacklog.stalled} stalled)` }}
+              </span>
+            </div>
+            <div v-if="wikiBacklog.knowledge_bases.length" class="rq-wiki-backlog__kbs">
+              <span v-for="kb in wikiBacklog.knowledge_bases" :key="kb.kb_id" class="rq-wiki-backlog__kb-pill">
+                {{ kb.kb_name || kb.kb_id }}:
+                {{ isZh
+                  ? `${kb.running} 处理中 / ${kb.queued} 排队${kb.stalled > 0 ? ` / ${kb.stalled} 待恢复` : ''}`
+                  : `${kb.running} running / ${kb.queued} queued${kb.stalled > 0 ? ` / ${kb.stalled} stalled` : ''}` }}
+              </span>
+            </div>
+          </div>
+          <t-button
+            v-if="wikiBacklog.stalled > 0"
+            size="small"
+            theme="warning"
+            variant="outline"
+            :loading="recoveringWiki"
+            @click="recoverWikiBacklog"
+          >
+            {{ isZh ? '立即恢复卡住任务' : 'Recover stalled tasks' }}
+          </t-button>
+        </div>
+
         <div v-if="totalArchived > 0" class="rq-failed-notice" role="status">
           <span class="rq-failed-notice__icon" aria-hidden="true">
             <t-icon name="error-circle" />
@@ -208,6 +241,11 @@
               <div class="rq-queue-cell">
                 <span class="rq-queue-name">{{ queueLabel(row.name) }}</span>
                 <span class="rq-queue-meta">{{ queueMeta(row) }}</span>
+                <span v-if="row.name === 'wiki' && wikiBacklog && wikiBacklog.total > 0" class="rq-queue-meta rq-queue-meta--wiki">
+                  {{ isZh
+                    ? `文档队列：${wikiBacklog.total} 篇（处理中 ${wikiBacklog.running} / 排队 ${wikiBacklog.queued}${wikiBacklog.stalled > 0 ? ` / 待恢复 ${wikiBacklog.stalled}` : ''}）`
+                    : `Durable docs: ${wikiBacklog.total} (${wikiBacklog.running} running / ${wikiBacklog.queued} queued${wikiBacklog.stalled > 0 ? ` / ${wikiBacklog.stalled} stalled` : ''})` }}
+                </span>
               </div>
             </template>
             <template #active="{ row }">
@@ -558,8 +596,10 @@ import {
   type RuntimeSupplement,
   mutateRuntimeTask,
   purgeArchivedRuntimeTasks,
+  recoverRuntimeWikiStalled,
   type ModelRuntimeStat,
   type QueueStat,
+  type RuntimeWikiBacklog,
   type RuntimeTask,
   type RuntimeTaskAction,
   type RuntimeTaskState,
@@ -569,8 +609,11 @@ import {
 const { t, te, locale } = useI18n()
 
 const authStore = useAuthStore()
-const runtimeText = computed(() => locale.value.startsWith('zh') ? runtimeStatusMessages.zh : runtimeStatusMessages.en)
+const isZh = computed(() => locale.value.startsWith('zh'))
+const runtimeText = computed(() => isZh.value ? runtimeStatusMessages.zh : runtimeStatusMessages.en)
 const runtimeSupplement = ref<RuntimeSupplement | null>(null)
+const wikiBacklog = ref<RuntimeWikiBacklog | null>(null)
+const recoveringWiki = ref(false)
 const sandboxConfigs = ref<Array<{ id: string; name: string }>>([])
 const selectedSandbox = ref('')
 const configLoadFailed = ref(false)
@@ -1000,6 +1043,7 @@ async function load(showSpinner: boolean) {
     const resp = await getRuntimeQueues(selection)
     if (requestID !== runtimeRequestID) return
     runtimeSupplement.value = resp.octo_runtime ?? null
+    wikiBacklog.value = resp.wiki_backlog ?? null
     available.value = resp.available
     pools.value = resp.pools || []
     queues.value = resp.queues || []
@@ -1018,6 +1062,24 @@ async function load(showSpinner: boolean) {
     error.value = t('system.globalSettings.runtime.errors.generic')
   } finally {
     if (requestID === runtimeRequestID) loading.value = false
+  }
+}
+
+async function recoverWikiBacklog() {
+  if (recoveringWiki.value) return
+  recoveringWiki.value = true
+  try {
+    const res = await recoverRuntimeWikiStalled()
+    MessagePlugin.success(
+      isZh.value
+        ? `已释放 ${res.released_ops} 条卡住认领，并唤醒 ${res.triggered_kbs} 个知识库队列`
+        : `Released ${res.released_ops} stalled claim(s) and triggered ${res.triggered_kbs} KB queue(s)`,
+    )
+    await load(false)
+  } catch (err: any) {
+    MessagePlugin.error(err?.message || (isZh.value ? '恢复 Wiki 队列失败' : 'Failed to recover Wiki queue'))
+  } finally {
+    recoveringWiki.value = false
   }
 }
 
@@ -2093,5 +2155,58 @@ onUnmounted(() => {
   .rq-failed-row-summary {
     gap: 4px;
   }
+}
+
+.rq-wiki-backlog {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--app-radius-sm, 8px);
+  border: 1px solid var(--td-component-stroke);
+  background: var(--td-bg-color-secondarycontainer);
+}
+
+.rq-wiki-backlog--stalled {
+  border-color: var(--td-warning-color-3);
+  background: var(--td-warning-color-light);
+}
+
+.rq-wiki-backlog__main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rq-wiki-backlog__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--app-text-md);
+  color: var(--td-text-color-primary);
+}
+
+.rq-wiki-backlog__kbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rq-wiki-backlog__kb-pill {
+  font-size: var(--app-text-sm);
+  padding: 2px 8px;
+  border-radius: var(--app-radius-pill);
+  background: var(--td-bg-color-container);
+  border: 1px solid var(--td-component-stroke);
+  color: var(--td-text-color-secondary);
+}
+
+.rq-queue-meta--wiki {
+  color: var(--td-brand-color);
+  font-weight: 500;
 }
 </style>

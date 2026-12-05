@@ -315,6 +315,7 @@ func RegisterIMChannelRoutes(r *gin.RouterGroup, imHandler *handler.IMHandler, g
 		channels.GET("", g.Viewer(), imHandler.ListAllIMChannels)
 		channels.POST("/octo-private-preview", g.Admin(), imHandler.PreviewOctoPrivatePolicy)
 		channels.GET("/:id/events", g.Admin(), imHandler.IMChannelEvents)
+		channels.GET("/:id/runtime-events", g.Viewer(), imHandler.IMChannelRuntimeEvents)
 		channels.PUT("/:id", g.Admin(), imHandler.UpdateIMChannel)
 		channels.DELETE("/:id", g.Admin(), imHandler.DeleteIMChannel)
 		channels.POST("/:id/toggle", g.Admin(), imHandler.ToggleIMChannel)

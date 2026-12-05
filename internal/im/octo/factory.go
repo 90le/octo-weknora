@@ -66,10 +66,20 @@ func NewFactory(db *gorm.DB, services ...*octobusiness.Service) im.AdapterFactor
 		}
 		adapter.policy = runtimePolicy(db, adapter, channel.ID, channel.TenantID, account, connection.Token)
 		adapter.receiptPolicy = scopedRuntimePolicy(db, adapter, channel.ID, channel.TenantID, account, connection.Token, true)
+		adapter.recoveryPolicy = loadRecoveryPolicy(db, channel.ID, channel.TenantID)
 		adapter.db, adapter.channelID, adapter.tenantID = db, channel.ID, channel.TenantID
 		runCtx, cancel := context.WithCancel(context.Background())
+		runDone := make(chan struct{})
+		stopFn := func() {
+			cancel()
+			select {
+			case <-runDone:
+			case <-time.After(3 * time.Second):
+			}
+		}
 		routedHandler := adapter.confirmationHandler(handler)
 		go func() {
+			defer close(runDone)
 			select {
 			case <-runCtx.Done():
 				return
@@ -106,7 +116,30 @@ func NewFactory(db *gorm.DB, services ...*octobusiness.Service) im.AdapterFactor
 				logger.Errorf(context.Background(), "[IM] Octo channel %s stopped: %v", channel.ID, err)
 			}
 		}()
-		return adapter, cancel, nil
+		return adapter, stopFn, nil
+	}
+}
+
+func loadRecoveryPolicy(db *gorm.DB, channelID string, tenant uint64) func(context.Context) im.OctoRecoveryPolicy {
+	return func(ctx context.Context) im.OctoRecoveryPolicy {
+		if db == nil || channelID == "" || tenant == 0 {
+			return im.DefaultOctoRecoveryPolicy()
+		}
+		var channel im.IMChannel
+		if err := db.WithContext(ctx).Select("credentials").
+			Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", channelID, tenant).
+			First(&channel).Error; err != nil {
+			return im.DefaultOctoRecoveryPolicy()
+		}
+		cfg, err := im.ParseCredentials(channel.Credentials)
+		if err != nil {
+			return im.DefaultOctoRecoveryPolicy()
+		}
+		policy, err := im.ReadOctoRecoveryPolicy(cfg)
+		if err != nil {
+			return im.DefaultOctoRecoveryPolicy()
+		}
+		return policy
 	}
 }
 

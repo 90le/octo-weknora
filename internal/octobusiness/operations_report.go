@@ -46,9 +46,14 @@ func (s ReportSchedule) validationSource() ReportSchedule {
 
 func normalizeReportSchedule(s *ReportSchedule, now time.Time) (time.Time, error) {
 	periods := []string{"", "last_days", "yesterday", "previous_week", "previous_month", "since_last", "custom"}
-	if !validText(s.Name, 256) || !validText(s.ChannelID, 128) || !validText(s.ScopeID, 128) ||
+	hasMulti := len(s.DeliveryTargets) > 0 ||
+		(strings.TrimSpace(s.DeliveryTargetsJSON) != "" && s.DeliveryTargetsJSON != "[]")
+	if hasMulti && s.RecipientType == "" {
+		s.RecipientType = "source"
+	}
+	if !validText(s.Name, 256) || !validText(s.ChannelID, 128) || (!hasMulti && !validText(s.ScopeID, 128)) ||
 		!contains([]string{"source", "private"}, s.RecipientType) ||
-		(s.RecipientType == "private" && s.Mode != "generate" && !validText(s.RecipientUID, 128)) ||
+		(!hasMulti && s.RecipientType == "private" && s.Mode != "generate" && !validText(s.RecipientUID, 128)) ||
 		!contains([]string{"text", "markdown", "html", "csv"}, s.Format) ||
 		!contains([]string{"", "maintenance", "quality", "topic", "anomaly"}, s.Template) ||
 		!contains([]string{"", "weekly", "daily", "weekdays", "monthly", "interval", "manual"}, s.Frequency) ||
@@ -193,6 +198,8 @@ var reportMetricNames = []struct{ key, label string }{
 	{"retest_verified", "人工核验通过次数"},
 	{"retest_unresolved", "人工确认未修复次数"},
 	{"retest_insufficient", "人工确认依据不足次数"},
+	{"repair_tested_issues", "期内完成修订复测的问题数"},
+	{"repair_needing_work", "期内核验未修复或依据不足的问题数"},
 }
 
 func (s *Service) prepareReport(
@@ -495,13 +502,16 @@ func (r *operationalReport) markdown(report *Report) string {
 	order := map[string][]string{
 		"maintenance": {
 			"backlog", "unassigned", "opened", "resolved", "repeated", "unavailable", "retest_completed",
-			"retest_failed", "retest_verified", "retest_unresolved", "retest_insufficient",
+			"retest_failed",
+			"retest_verified", "retest_unresolved", "retest_insufficient",
+			"repair_tested_issues", "repair_needing_work",
 		},
 		"anomaly": {"attention", "attention_people", "repeated", "failed", "unavailable"},
 		"topic":   {"questions", "people", "attention", "repeated", "reviewed"},
 	}
 	for _, metric := range reportMetricNames {
-		if _, ok := r.Metrics[metric.key]; !ok && strings.HasPrefix(metric.key, "retest_") {
+		if _, ok := r.Metrics[metric.key]; !ok &&
+			(strings.HasPrefix(metric.key, "retest_") || strings.HasPrefix(metric.key, "repair_")) {
 			continue
 		}
 		if keys := order[r.Template]; len(keys) != 0 && !contains(keys, metric.key) {

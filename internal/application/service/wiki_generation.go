@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -63,13 +64,16 @@ var (
 	ErrWikiGenerationModel = errors.New("wiki generation model is unavailable")
 )
 
-// WikiGenerationTask shows the current status of a document with a recorded failure.
+// WikiGenerationTask shows the current status of a document in the Wiki
+// generation queue or with a recorded failure.
 type WikiGenerationTask struct {
 	KnowledgeID string     `json:"knowledge_id"`
 	Title       string     `json:"title"`
 	Status      string     `json:"status"`
 	ErrorCode   string     `json:"error_code,omitempty"`
 	FailedAt    *time.Time `json:"failed_at,omitempty"`
+	EnqueuedAt  *time.Time `json:"enqueued_at,omitempty"`
+	ClaimedAt   *time.Time `json:"claimed_at,omitempty"`
 	Attempts    int        `json:"attempts"`
 }
 
@@ -89,10 +93,11 @@ type WikiGenerationRetryResult struct {
 // WikiGenerationService restores only Wiki ingest operations. The original
 // processing attempt, document chunks, and its other indexing jobs are untouched.
 type WikiGenerationService struct {
-	db    *gorm.DB
-	queue interfaces.TaskEnqueuer
-	model interfaces.ModelService
-	kb    interfaces.KnowledgeBaseService
+	db          *gorm.DB
+	queue       interfaces.TaskEnqueuer
+	model       interfaces.ModelService
+	kb          interfaces.KnowledgeBaseService
+	redisClient *redis.Client
 }
 
 // NewWikiGenerationService wires the Wiki maintenance service to the durable queue.
@@ -102,7 +107,13 @@ func NewWikiGenerationService(
 	return &WikiGenerationService{db: db, queue: queue, model: model, kb: kb}
 }
 
-// List reads generation failures and the current status within one knowledge base.
+// SetRedisClient attaches Redis so the service can distinguish live running
+// Wiki claims from orphaned claims left behind by a crashed/restarted worker.
+func (s *WikiGenerationService) SetRedisClient(rdb *redis.Client) {
+	s.redisClient = rdb
+}
+
+// List reads active/queued ops and generation failures within one knowledge base.
 func (s *WikiGenerationService) List(
 	ctx context.Context, tenantID uint64, kbID, cursor string,
 ) (WikiGenerationPage, error) {
@@ -117,14 +128,21 @@ func (s *WikiGenerationService) List(
 		rows = rows[:wikiGenerationPageSize]
 		result.NextCursor = rows[len(rows)-1].KnowledgeID
 	}
+	activeBatches, redisChecked := WikiInflightActiveCount(ctx, s.redisClient, kbID)
 	now := time.Now()
 	for _, row := range rows {
-		result.Tasks = append(result.Tasks, wikiGenerationTask(row, now))
+		result.Tasks = append(result.Tasks, wikiGenerationTaskWithInflight(row, now, activeBatches, redisChecked))
 	}
 	return result, nil
 }
 
 func wikiGenerationTask(row repository.WikiGenerationRow, now time.Time) WikiGenerationTask {
+	return wikiGenerationTaskWithInflight(row, now, 0, false)
+}
+
+func wikiGenerationTaskWithInflight(
+	row repository.WikiGenerationRow, now time.Time, activeBatches int64, redisChecked bool,
+) WikiGenerationTask {
 	task := WikiGenerationTask{
 		KnowledgeID: row.KnowledgeID,
 		Title:       row.Title,
@@ -134,6 +152,12 @@ func wikiGenerationTask(row repository.WikiGenerationRow, now time.Time) WikiGen
 	if !row.FailedAt.IsZero() {
 		task.FailedAt = &row.FailedAt
 	}
+	if row.EnqueuedAt != nil && !row.EnqueuedAt.IsZero() && row.EnqueuedAt.Year() > 1970 {
+		task.EnqueuedAt = row.EnqueuedAt
+	}
+	if row.ClaimedAt != nil && !row.ClaimedAt.IsZero() {
+		task.ClaimedAt = row.ClaimedAt
+	}
 	switch {
 	case row.PendingID != 0:
 		task.Status = "queued"
@@ -142,7 +166,9 @@ func wikiGenerationTask(row repository.WikiGenerationRow, now time.Time) WikiGen
 		activeSpan := row.SpanStatus == types.SpanStatusRunning && row.SpanStarted != nil &&
 			row.EnqueuedAt != nil && !row.SpanStarted.Before(*row.EnqueuedAt) &&
 			now.Sub(*row.SpanStarted) < wikiClaimStaleAfter
-		if freshClaim || activeSpan {
+		if row.ClaimedAt != nil && redisChecked && activeBatches == 0 {
+			task.Status = "stalled"
+		} else if freshClaim || activeSpan {
 			task.Status = "running"
 		}
 	case row.Published:
@@ -232,12 +258,24 @@ func (s *WikiGenerationService) Retry(
 		if err != nil {
 			return err
 		}
+		activeBatches, redisChecked := WikiInflightActiveCount(ctx, s.redisClient, kbID)
 		now := time.Now()
 		for _, row := range rows {
 			if row.PendingID != 0 {
 				alreadyPending = true
 			}
-			if wikiGenerationTask(row, now).Status != "failed" {
+			status := wikiGenerationTaskWithInflight(row, now, activeBatches, redisChecked).Status
+			if status == "stalled" {
+				if err := tx.Model(&types.TaskPendingOp{}).
+					Where("tenant_id = ? AND task_type = ? AND scope = ? AND scope_id = ? AND dedup_key = ?",
+						tenantID, wikiTaskType, wikiTaskScope, kbID, row.KnowledgeID).
+					Update("claimed_at", nil).Error; err != nil {
+					return err
+				}
+				result.Queued = append(result.Queued, row.KnowledgeID)
+				continue
+			}
+			if status != "failed" {
 				continue
 			}
 			var archived WikiPendingOp

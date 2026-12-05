@@ -642,6 +642,25 @@ export interface RuntimeSupplement {
   docker: { available: boolean; scope: string; running: number | null; capacity: number | null; failure?: string }
 }
 
+export interface RuntimeWikiKBBacklog {
+  kb_id: string
+  kb_name: string
+  tenant_id: number
+  total: number
+  running: number
+  queued: number
+  stalled: number
+  active_batches: number
+}
+
+export interface RuntimeWikiBacklog {
+  total: number
+  running: number
+  queued: number
+  stalled: number
+  knowledge_bases: RuntimeWikiKBBacklog[]
+}
+
 export interface RuntimeQueuesResponse {
   octo_runtime?: RuntimeSupplement
   available: boolean
@@ -650,6 +669,7 @@ export interface RuntimeQueuesResponse {
   wiki_concurrency: number
   pools: RuntimeWorkerPool[]
   queues: QueueStat[]
+  wiki_backlog?: RuntimeWikiBacklog
   model_limiter_available: boolean
   models: ModelRuntimeStat[]
   timestamp: number
@@ -741,6 +761,20 @@ export async function purgeArchivedRuntimeTasks(
     `/api/v1/system/admin/runtime/queues/${encodeURIComponent(queue)}/archived`,
   )
   return response as unknown as { success: boolean; deleted: number }
+}
+
+/**
+ * Release orphaned Wiki pending-op claims (on KBs with 0 live inflight batches)
+ * and enqueue immediate wake-up triggers.
+ * Backend: POST /api/v1/system/admin/runtime/wiki/recover.
+ */
+export async function recoverRuntimeWikiStalled(): Promise<{
+  success: boolean
+  released_ops: number
+  triggered_kbs: number
+}> {
+  const response = await post('/api/v1/system/admin/runtime/wiki/recover', {})
+  return response as unknown as { success: boolean; released_ops: number; triggered_kbs: number }
 }
 
 // --- Sandbox backend configuration (per workspace) ---

@@ -601,6 +601,12 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(octobusiness.NewHandler))
 	// Wiki page handler
 	must(container.Provide(service.NewWikiGenerationService))
+	must(container.Invoke(func(svc *service.WikiGenerationService, rdb *redis.Client) {
+		svc.SetRedisClient(rdb)
+	}))
+	must(container.Invoke(func(h *handler.SystemHandler, db *gorm.DB, rdb *redis.Client, task interfaces.TaskEnqueuer) {
+		h.SetRuntimeWikiDeps(db, rdb, task)
+	}))
 	must(container.Provide(handler.NewWikiPageHandler))
 	// IM integration
 	logger.Debugf(ctx, "[Container] Registering IM integration...")
@@ -1851,9 +1857,11 @@ func registerWebSearchProviders(registry *infra_web_search.Registry) {
 func registerIMService(
 	imService *imPkg.Service, cleaner interfaces.ResourceCleaner, db *gorm.DB,
 	business *octobusiness.Service, queue interfaces.TaskEnqueuer,
-	artifacts *service.ArtifactCollector, systemHandler *handler.SystemHandler, models interfaces.ModelService,
+	artifacts *service.ArtifactCollector, systemHandler *handler.SystemHandler,
+	sessionHandler *session.Handler, models interfaces.ModelService,
 ) {
 	systemHandler.SetIMRuntime(imService)
+	sessionHandler.SetOctoSessionBridge(imService.OctoSessionBridge())
 	imService.ConfigureArtifactCollector(artifacts)
 	imService.RegisterAdapterFactory("wecom", wecom.NewFactory())
 	imService.RegisterAdapterFactory("feishu", feishu.NewFactory(feishu.RegionFeishu))

@@ -45,6 +45,7 @@ export interface CustomAgentConfig {
 
   // ===== 模型设置 =====
   model_id?: string;
+  deep_task_model_id?: string;      // 深度报告/PPT 增强模型（可选，留空跟随默认对话模型）
   rerank_model_id?: string;         // ReRank 模型 ID
   temperature?: number;
   max_completion_tokens?: number;   // 0 = 跟随系统默认（快速问答 2048；智能推理 4096，绑沙箱可写文件时 24576）。大于 0 为自定义上限
@@ -343,11 +344,26 @@ export function getAgentTools() {
 
 // ===== IM渠道 =====
 
+export interface IMChannelRuntimeEvent {
+  id: string;
+  tenant_id: number;
+  channel_id: string;
+  platform: string;
+  event_type: 'kicked' | 'disconnected' | 'recovered' | 'auth_failed' | 'stopped' | string;
+  reason_code?: string;
+  message?: string;
+  downtime_seconds?: number;
+  created_at: string;
+}
+
 export interface IMChannelRuntimeStatus {
   state: string;
   error_code?: string;
   message?: string;
   updated_at?: string;
+  recover_count_24h?: number;
+  recent_kick_count?: number;
+  recent_events?: IMChannelRuntimeEvent[];
 }
 export interface IMChannel {
   id: string;
@@ -441,6 +457,10 @@ export function createIMChannel(agentId: string, data: IMChannelWrite) {
 
 export function updateIMChannel(id: string, data: IMChannelWrite) {
   return put<{ data: IMChannel }>(`/api/v1/im-channels/${id}`, data);
+}
+
+export function listIMChannelRuntimeEvents(id: string) {
+  return get<{ data: IMChannelRuntimeEvent[] }>(`/api/v1/im-channels/${id}/runtime-events`);
 }
 
 export function deleteIMChannel(id: string) {

@@ -28,8 +28,10 @@ import (
 // gist is preserved, and include the original length in metadata.
 const langfuseToolOutputPreview = 4000
 
-const postPreflightSourceBrowseBudgetError = "System evidence preflight already read every explicitly named repository. " +
-	"The narrow follow-up source_browse budget is exhausted. Do not repeat broad searches; answer from the verified evidence, " +
+const postPreflightSourceBrowseBudgetError = "System evidence preflight already read " +
+	"every explicitly named repository. " +
+	"The narrow follow-up source_browse budget is exhausted. " +
+	"Do not repeat broad searches; answer from the verified evidence, " +
 	"or state which precise file or line remains unavailable."
 
 // truncateForLangfuse returns s truncated to at most n runes, with a "…"
@@ -270,9 +272,10 @@ func (e *AgentEngine) executeToolCalls(
 // chasing arguments the failing call does not have.
 const truncatedArgumentsError = "Tool call was not executed: the model output was cut off " +
 	"before the arguments finished, so they are incomplete rather than wrong. " +
-	"Re-issue exactly one needed call with a complete JSON object under 8 KiB. " +
+	"Re-issue exactly one needed call with a complete JSON object under 6 KiB. " +
 	"Use a narrow query or range; do not include a whole document or file body. " +
-	"If more work is needed, split it into smaller calls in later rounds. " +
+	"If more work is needed, split it into smaller calls in later rounds " +
+	"(or use append mode / a compact generator script). " +
 	"Do not answer from this failed call."
 
 // failTruncatedToolCalls records every call in a truncated response as failed
@@ -528,7 +531,8 @@ func (e *AgentEngine) runToolCall(
 	// snapshots. The gate is inactive for ordinary source requests, incomplete
 	// preflights, and every other tool; it is also reached only after arguments
 	// parsed successfully, so malformed calls do not consume the allowance.
-	if tc.Function.Name == agenttools.ToolSourceBrowse && len(tc.UnresolvedHandles) == 0 && !answerevidence.ConsumePostPreflightSourceBrowseBudget(ctx) {
+	if tc.Function.Name == agenttools.ToolSourceBrowse && len(tc.UnresolvedHandles) == 0 &&
+		!answerevidence.ConsumePostPreflightSourceBrowseBudget(ctx) {
 		return types.ToolCall{
 			ID:               tc.ID,
 			Name:             tc.Function.Name,
