@@ -207,6 +207,30 @@ run_frontend_checks() {
   log_ok "frontend checks"
 }
 
+# Octo's two repository guards (see AGENTS.md). Both read the working tree, so
+# stage what is being committed first. CI runs the same scripts, so they are
+# skipped rather than failed on a machine without Python.
+run_repo_checks() {
+  local python=""
+  local candidate
+  for candidate in python3 python; do
+    if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c "" >/dev/null 2>&1; then
+      python="$candidate"
+      break
+    fi
+  done
+  if [[ -z "$python" ]]; then
+    log_step "python not installed; skip docs and identity checks (CI runs both)"
+    return 0
+  fi
+  log_step "docs check (scripts/check_docs.py)"
+  "$python" "$ROOT/scripts/check_docs.py"
+  log_ok "docs check"
+  log_step "Octo identity check (scripts/check_octo_identity.py)"
+  "$python" "$ROOT/scripts/check_octo_identity.py"
+  log_ok "Octo identity check"
+}
+
 paths_match_prefix() {
   local prefix="$1"
   shift
