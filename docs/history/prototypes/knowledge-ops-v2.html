@@ -1,0 +1,2636 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>知识运营 · 终版原型 v3（对齐线上数据模型与双模闭环）</title>
+<style>
+/* ===== 令牌：与 frontend/src/assets/theme/theme.css 同源（TDesign 蓝） ===== */
+:root{--brand:#1d4ed8;--brand1:#eff6ff;--brand2:#dbeafe;--brand3:#2563eb;--solid:#1d4ed8;--sdis:#dbe5f4;--page:#f8fafc;--sb:#f1f5f9;--box:#fff;--sub:#f1f5f9;--stroke:#e2e8f0;--bd:#cbd5e1;--inp:#d4dbe5;--t1:#0f172a;--t2:#475569;--t3:#64748b;--t4:#94a3b8;--warn:#ed7b2f;--warn1:#fef3e6;--warn2:#f7c797;--ok:#00a870;--ok1:#e8f8f2;--err:#e34d59;--err1:#fdecee;--mask:rgba(15,23,42,.55);--shadow:0 8px 28px rgba(15,23,42,.16);--pb:34px;--sh:118px;color-scheme:light}
+[data-theme=dark]{color-scheme:dark;--brand:#93c5fd;--brand1:#172d4c;--brand2:#1e3a5f;--brand3:#487ebd;--solid:#2563eb;--sdis:#33435c;--page:#0f172a;--sb:#101b2d;--box:#172235;--sub:#1c2b41;--stroke:#2c3a52;--bd:#43536e;--inp:#43536e;--t1:#e6edf7;--t2:#b1c0d6;--t3:#8da0bd;--t4:#60728f;--warn:#e8935c;--warn1:#4f2a1d;--warn2:#7a4a2e;--ok:#43af8a;--ok1:#193a2a;--err:#de6670;--err1:#472324;--mask:rgba(0,0,0,.65)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--t1);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+h1,h2,h3,h4,h5,p{margin:0}
+.sp{flex:1}.mini{font-size:12px;color:var(--t2)}.muted{color:var(--t2);font-size:13px}.num{font-variant-numeric:tabular-nums}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.row.nw{flex-wrap:nowrap}
+.hide{display:none!important}
+/* ===== 演示条 ===== */
+.pb{position:sticky;top:0;z-index:100;height:var(--pb);display:flex;align-items:center;gap:10px;padding:0 16px;background:#0f172a;color:#e6edf7;font-size:12px;white-space:nowrap;overflow-x:auto}
+.pb label{display:flex;align-items:center;gap:6px;color:#b1c0d6}
+.pb select,.pb button{height:22px;padding:0 8px;border:1px solid #43536e;background:transparent;color:#e6edf7;border-radius:5px;font-size:12px}
+.pb select option{color:#0f172a}
+.pb button:hover{background:#1c2b41}
+/* ===== 外壳 ===== */
+.shell{display:flex;min-height:calc(100vh - var(--pb))}
+.sb{flex:0 0 232px;width:232px;position:sticky;top:var(--pb);height:calc(100vh - var(--pb));display:flex;flex-direction:column;background:var(--sb);border-right:1px solid var(--stroke);z-index:30}
+.sb-hd{display:flex;align-items:center;gap:10px;padding:16px 16px 12px;font-weight:700;font-size:18px;color:var(--t1)}
+.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#1d4ed8,#345bfa);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.sb nav{padding:4px 8px;display:grid;gap:2px}
+.nv{position:relative;display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border:0;background:transparent;border-radius:6px;color:var(--t1);text-align:left;white-space:nowrap;width:100%}
+.nv:hover{background:var(--stroke)}
+.nv[aria-current=page]{background:var(--brand2)}
+.nv[aria-current=page]::before{content:"";position:absolute;left:-4px;top:8px;bottom:8px;width:3px;border-radius:0 2px 2px 0;background:var(--brand)}
+.nv .bd{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--err);color:#fff;font-size:11px;line-height:18px;text-align:center}
+.sb-ft{display:flex;align-items:center;gap:10px;margin-top:auto;padding:12px 16px;color:var(--t1)}
+.sb-ft small{display:block;color:var(--t3);font-size:12px;line-height:1.3}
+.ava{width:28px;height:28px;border-radius:50%;background:#2563eb;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.mw{flex:1;min-width:0}
+.topbar{display:none;align-items:center;gap:10px;padding:10px 16px;background:var(--sb);border-bottom:1px solid var(--stroke);font-weight:600}
+.sbmask{display:none}
+.main{padding:28px 40px 56px}
+/* ===== 页头 / 页签 / 范围条 ===== */
+.hd{margin-bottom:8px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.hd h1{font-size:24px;font-weight:600;line-height:1.4;margin-bottom:4px}
+.hd p{color:var(--t2)}
+.sticky-head{position:sticky;top:var(--pb);z-index:20;background:var(--box);margin:0 -40px;padding:0 40px;border-bottom:1px solid var(--stroke)}
+.tabs{display:flex;gap:28px;overflow-x:auto}
+.tabs a{display:inline-flex;align-items:center;gap:6px;padding:12px 2px;color:var(--t2);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;font-size:14px;cursor:pointer}
+.tabs a:hover{color:var(--brand)}
+.tabs a[aria-current=page]{color:var(--brand);border-bottom-color:var(--brand);font-weight:600}
+.tabs .cb{min-width:18px;height:18px;padding:0 6px;border-radius:9px;background:var(--sub);color:var(--t2);font-size:12px;font-weight:400;line-height:18px;text-align:center}
+.tabs .cb.hot{background:var(--err1);color:var(--err)}
+.scope{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0 12px}
+.scope .fld{display:flex;flex-direction:column;gap:2px;min-width:0}
+.scope .fld>span{font-size:12px;color:var(--t3);line-height:1.2}
+.scope .sel{width:178px}.scope .in.q{width:200px}
+.cover{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 10px;border:1px solid var(--stroke);border-radius:6px;background:var(--sub);color:var(--t2);font-size:12px;cursor:pointer}
+.cover:hover{border-color:var(--brand3);color:var(--brand)}
+.cover i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.cover.warn i{background:var(--warn)}
+.lockchip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--brand3);border-radius:6px;background:var(--brand1);color:var(--brand);font-size:12px}
+.body{padding-top:20px;min-width:0}
+/* ===== 基础组件 ===== */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:32px;padding:0 14px;border:1px solid var(--inp);border-radius:3px;background:var(--box);color:var(--t1);white-space:nowrap;line-height:1;text-decoration:none}
+.btn:hover{border-color:var(--brand3);color:var(--brand)}
+.btn.primary{background:var(--solid);border-color:var(--solid);color:#fff}
+.btn.primary:hover{background:#1e40af;border-color:#1e40af;color:#fff}
+.btn.outline{color:var(--brand);border-color:var(--brand)}
+.btn.outline:hover{background:var(--brand1)}
+.btn.text{border-color:transparent;background:transparent;color:var(--brand);padding:0 8px}
+.btn.text:hover{background:var(--brand1)}
+.btn.danger{color:var(--err);border-color:var(--err)}
+.btn.danger:hover{background:var(--err1);color:var(--err);border-color:var(--err)}
+.btn.sm{height:24px;padding:0 8px;font-size:12px}
+.btn:disabled,.btn.dis{cursor:not-allowed;opacity:.5;pointer-events:none}
+.btn.primary:disabled{background:var(--sdis);border-color:var(--sdis);opacity:1}
+.lnk{border:0;background:transparent;padding:0;color:var(--brand);text-align:left;text-decoration:none;cursor:pointer}
+.lnk:hover{text-decoration:underline}
+.in,.sel,textarea.in{width:100%;height:30px;padding:0 10px;border:1px solid var(--inp);border-radius:3px;background:var(--box);color:var(--t1);outline:0}
+textarea.in{height:auto;min-height:72px;padding:6px 10px;resize:vertical;line-height:1.6}
+.in::placeholder{color:var(--t3)}
+.in:focus,.sel:focus,textarea.in:focus{border-color:var(--brand3);box-shadow:0 0 0 2px var(--brand1)}
+.sel{appearance:none;-webkit-appearance:none;padding-right:26px;background-image:linear-gradient(45deg,transparent 50%,var(--t3) 50%),linear-gradient(135deg,var(--t3) 50%,transparent 50%);background-position:calc(100% - 14px) 13px,calc(100% - 9px) 13px;background-size:5px 5px;background-repeat:no-repeat;cursor:pointer}
+.sel.sm{height:24px;font-size:12px;padding:0 22px 0 8px;background-position:calc(100% - 12px) 9px,calc(100% - 7px) 9px}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--t1);min-width:0}
+label.f>small{color:var(--t3);font-size:12px}
+.chk{width:15px;height:15px;accent-color:var(--brand);cursor:pointer}
+.tag{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:3px;border:1px solid transparent;font-size:12px;line-height:1;white-space:nowrap}
+.tag.light{border-color:var(--brand3);color:var(--brand)}
+.tag.info{background:var(--brand1);color:var(--brand)}
+.tag.ok{background:var(--ok1);color:var(--ok)}
+.tag.warn{background:var(--warn1);color:var(--warn)}
+.tag.err{background:var(--err1);color:var(--err)}
+.tag.plain{border-color:var(--bd);color:var(--t2)}
+.tag.solid-err{background:var(--err);color:#fff}
+.tag.hint{border:1px dashed var(--bd);color:var(--t2);background:transparent}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bd);flex:0 0 auto}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.err{background:var(--err)}.dot.brand{background:var(--brand)}
+.seg{display:inline-flex;align-items:center;gap:2px;max-width:100%;overflow-x:auto;padding:3px;border:1px solid var(--stroke);border-radius:7px;background:var(--sub)}
+.seg button{flex:0 0 auto;height:26px;padding:0 11px;border:0;border-radius:4px;background:transparent;color:var(--t2);font-size:13px;white-space:nowrap}
+.seg button:hover{background:var(--brand1);color:var(--brand)}
+.seg button[aria-pressed=true]{background:var(--box);color:var(--brand);font-weight:600;box-shadow:0 0 0 1px var(--stroke)}
+.seg b{margin-left:5px;font-weight:600;opacity:.75;font-variant-numeric:tabular-nums}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:1px solid var(--bd);border-radius:14px;background:var(--box);color:var(--t1);font-size:13px}
+.chip:hover{border-color:var(--brand3);color:var(--brand)}
+.chip[aria-pressed=true]{border-color:var(--brand);background:var(--brand1);color:var(--brand);font-weight:600}
+.chip b{font-weight:600;font-variant-numeric:tabular-nums;color:var(--t2)}
+.chip[aria-pressed=true] b{color:var(--brand)}
+.alert{display:flex;align-items:flex-start;gap:10px;margin:0 0 12px;padding:10px 12px;border:1px solid transparent;border-radius:6px;font-size:13px}
+.alert .sp{min-width:0}
+.alert.warn{background:var(--warn1);border-color:var(--warn2);color:var(--t1)}
+.alert.err{background:var(--err1);border-color:var(--err);color:var(--t1)}
+.alert.info{background:var(--brand1);border-color:var(--brand2);color:var(--t1)}
+.alert.ok{background:var(--ok1);border-color:var(--ok);color:var(--t1)}
+.alert>.ic{margin-top:3px}
+.alert.warn>.ic{color:var(--warn)}.alert.err>.ic{color:var(--err)}.alert.info>.ic{color:var(--brand)}.alert.ok>.ic{color:var(--ok)}
+.panel{min-width:0;border:1px solid var(--stroke);border-radius:9px;background:var(--box)}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px 4px}
+.ph h2{font-size:15px;font-weight:600}
+.ph p{font-size:12px;color:var(--t2);margin-top:1px}
+.pbd{padding:8px 16px 14px}
+.empty{padding:36px 16px;text-align:center;color:var(--t3)}
+.empty b{display:block;color:var(--t2);font-weight:600;margin-bottom:4px}
+.sk{border-radius:6px;background:linear-gradient(90deg,var(--sub) 25%,var(--stroke) 37%,var(--sub) 63%);background-size:400% 100%;animation:sk 1.3s ease infinite}
+@keyframes sk{0%{background-position:100% 50%}100%{background-position:0 50%}}
+.bar-meter{height:6px;border-radius:3px;background:var(--stroke);overflow:hidden}
+.bar-meter i{display:block;height:100%;background:var(--brand3);border-radius:3px}
+.bar-meter.warn i{background:var(--warn)}
+.kbd{display:inline-block;min-width:18px;padding:0 5px;border:1px solid var(--bd);border-bottom-width:2px;border-radius:4px;background:var(--box);color:var(--t2);font:11px/16px ui-monospace,Consolas,monospace;text-align:center}
+.md{font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.md p+p{margin-top:6px}.md ul{margin:4px 0;padding-left:20px}.md code{padding:0 4px;border-radius:3px;background:var(--sub);font-size:12px}.md strong{font-weight:600}
+blockquote.qt{margin:0;padding:8px 12px;border-left:3px solid var(--brand3);border-radius:0 6px 6px 0;background:var(--sub);font-size:13px}
+blockquote.qt small{display:block;color:var(--t3);margin-bottom:2px}
+blockquote.qt.old{border-left-color:var(--bd)}
+dl.facts{display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px 14px;margin:0;font-size:13px}
+dl.facts dt{color:var(--t3)}dl.facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
+/* ===== 总览 ===== */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.kpi{display:flex;flex-direction:column;gap:4px;min-width:0;padding:14px 16px;border:1px solid var(--stroke);border-radius:9px;background:var(--box);text-align:left;color:var(--t1)}
+.kpi:hover{border-color:var(--brand3);box-shadow:0 2px 10px rgba(29,78,216,.08)}
+.kpi .l{font-size:13px;color:var(--t2);display:flex;justify-content:space-between;gap:8px}
+.kpi .v{font-size:28px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.kpi .v small{font-size:13px;font-weight:400;color:var(--t2);margin-left:4px}
+.kpi .d{font-size:12px;color:var(--t2);display:flex;gap:10px;flex-wrap:wrap}
+.delta{font-weight:600}.delta.up{color:var(--err)}.delta.dn{color:var(--ok)}.delta.flat{color:var(--t3)}.delta.neu{color:var(--t2)}
+.kpi .tri{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:2px}
+.kpi .tri span{display:block;font-size:12px;color:var(--t3)}.kpi .tri b{display:block;font-size:18px;font-weight:600;color:var(--t1);font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;margin-bottom:14px;align-items:stretch}
+.flow{display:flex;height:34px;border-radius:6px;overflow:hidden;gap:2px;margin:6px 0 10px}
+.flow button{border:0;min-width:34px;color:#fff;font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center;position:relative}
+.flow button:hover{filter:brightness(1.08)}
+.flow button.c1{background:#94a3b8}.flow button.c2{background:#f2995f}.flow button.c3{background:#2563eb}.flow button.c4{background:#7c3aed}.flow button.c5{background:#00a870}
+.flow-legend{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.flow-legend button{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--stroke);border-radius:6px;background:var(--box);text-align:left}
+.flow-legend button:hover{border-color:var(--brand3)}
+.flow-legend b{font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px}
+.flow-legend span{font-size:12px;color:var(--t2);line-height:1.4}
+.flow-legend em{font-style:normal;font-size:12px;color:var(--err)}
+.pipe{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap}
+.pipe .node{flex:0 0 auto;min-width:120px;padding:10px 14px;border:1px solid var(--stroke);border-radius:9px;background:var(--sub);text-align:left}
+.pipe .node:hover{border-color:var(--brand3)}
+.pipe .node b{display:block;font-size:22px;line-height:1.2;font-weight:600}
+.pipe .node span{font-size:12px;color:var(--t2)}
+.pipe .arrow{align-self:center;color:var(--t4)}
+.pipe .mid{flex:1 1 360px;min-width:0}
+.q-row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--stroke)}
+.q-row:first-child{border-top:0}
+.q-row .sev{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--sub);color:var(--t2)}
+.q-row .sev.err{background:var(--err1);color:var(--err)}.q-row .sev.warn{background:var(--warn1);color:var(--warn)}.q-row .sev.brand{background:var(--brand1);color:var(--brand)}
+.q-row .tt{font-weight:600;font-size:13px;line-height:1.4}
+.q-row .ds{font-size:12px;color:var(--t2);line-height:1.5;overflow-wrap:anywhere}
+.grid3{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;margin-bottom:14px;align-items:stretch}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--t2)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+svg.chart{display:block;width:100%;height:auto;overflow:visible}
+svg.chart text{font-size:11px;fill:var(--t3)}
+svg.chart .gl{stroke:var(--stroke);stroke-dasharray:3 3}
+svg.chart .bar{fill:var(--brand3);cursor:pointer}svg.chart .bar:hover{opacity:.8}
+svg.chart .bar2{fill:var(--warn);cursor:pointer}
+svg.chart .hit{fill:transparent;cursor:pointer}svg.chart .hit:hover{fill:rgba(37,99,235,.06)}
+svg.chart .prev{fill:none;stroke:var(--t4);stroke-width:1.5;stroke-dasharray:4 3}
+svg.chart .ln{fill:none;stroke:var(--warn);stroke-width:2}
+.rank{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;width:100%;padding:9px 0;border:0;border-top:1px solid var(--stroke);background:transparent;text-align:left}
+.rank:first-child{border-top:0}
+.rank:hover .rt{color:var(--brand)}
+.rank .rt{font-weight:500;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.rank .rs{font-size:12px;color:var(--t2)}
+.rank .rn{grid-row:1/3;grid-column:2;text-align:right;font-size:12px;color:var(--t2)}
+.rank .rn b{font-size:16px;color:var(--t1);font-weight:600}
+.tbl{border:1px solid var(--stroke);border-radius:9px;overflow:hidden;background:var(--box)}
+.tbl.in-panel{border:0;border-radius:0}
+.tr{display:grid;gap:12px;padding:10px 16px;border-bottom:1px solid var(--stroke);align-items:center;font-size:13px}
+.tr:last-child{border-bottom:0}
+.tr.th{background:var(--sub);color:var(--t2);font-size:12px;padding-top:8px;padding-bottom:8px}
+.tr.click{cursor:pointer}.tr.click:hover{background:var(--sub)}
+.td{min-width:0;overflow-wrap:anywhere}
+.td small{display:block;color:var(--t2);font-size:12px;margin-top:2px}
+.hl{display:grid;grid-template-columns:minmax(0,1.3fr) 70px 90px 90px 110px 100px 64px}
+.warn-n{color:var(--warn);font-weight:600}.zero-n{color:var(--t4)}
+/* ===== 问答质量：主从布局 ===== */
+.qa-bar{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-bottom:10px}
+.qa-split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:14px;align-items:start}
+.qa-list{min-width:0;border:1px solid var(--stroke);border-radius:9px;background:var(--box);overflow:hidden}
+.qa-list .lh{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--sub);border-bottom:1px solid var(--stroke);font-size:12px;color:var(--t2)}
+.batch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;background:var(--brand1);border-bottom:1px solid var(--brand2);font-size:13px;color:var(--brand)}
+.qi{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;padding:11px 14px;border-bottom:1px solid var(--stroke);cursor:pointer;position:relative}
+.qi:last-of-type{border-bottom:0}
+.qi:hover{background:var(--sub)}
+.qi.cur{background:var(--brand1);box-shadow:inset 3px 0 0 var(--brand)}
+.qi .q{font-weight:600;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.qi .a{font-size:12px;color:var(--t2);line-height:1.5;margin-top:2px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.qi .m{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.qi .m .mini{margin-left:auto}
+.qi.done .q{color:var(--t2);font-weight:500}
+.qgrp{padding:0 14px 10px 42px;border-bottom:1px solid var(--stroke);background:var(--sub);font-size:12px;color:var(--t2)}
+.qgrp div{padding:3px 0;display:flex;gap:8px}
+.qgrp div span:first-child{flex:1;min-width:0}
+.qd{position:sticky;top:calc(var(--pb) + var(--sh) + 6px);max-height:calc(100vh - var(--pb) - var(--sh) - 18px);overflow:auto;border:1px solid var(--stroke);border-radius:9px;background:var(--box);display:flex;flex-direction:column}
+.qd-h{padding:14px 18px 10px;border-bottom:1px solid var(--stroke)}
+.qd-h h3{font-size:16px;line-height:1.45;margin:6px 0 4px;overflow-wrap:anywhere}
+.qd-s{padding:12px 18px;border-bottom:1px solid var(--stroke)}
+.qd-s>h4{font-size:13px;font-weight:600;color:var(--t2);margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.qd-f{position:sticky;bottom:0;margin-top:auto;padding:12px 18px;border-top:1px solid var(--stroke);background:var(--box);box-shadow:0 -6px 12px -8px rgba(15,23,42,.18)}
+.chain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.chain>div{padding:9px 10px;border:1px solid var(--stroke);border-radius:6px;background:var(--sub);min-width:0}
+.chain small{display:block;font-size:12px;color:var(--t3);margin-bottom:4px}
+.cite{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px dashed var(--stroke);font-size:13px}
+.cite:first-of-type{border-top:0}
+.act-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.act-seg label{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--bd);border-radius:6px;cursor:pointer;font-size:13px;background:var(--box)}
+.act-seg label small{color:var(--t3);font-size:12px}
+.act-seg input{position:absolute;opacity:0;pointer-events:none}
+.act-seg label:has(input:checked){border-color:var(--brand);background:var(--brand1)}
+.act-seg label:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.fgrid .full{grid-column:1/-1}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 4px;font-size:13px;color:var(--t2)}
+.pager .pg{display:flex;gap:4px}
+.pager .pg button{min-width:28px;height:28px;border:1px solid var(--bd);border-radius:3px;background:var(--box)}
+.pager .pg button[aria-current=true]{border-color:var(--brand);color:var(--brand);font-weight:600}
+.pager .pg button:disabled{opacity:.4;cursor:not-allowed}
+/* ===== 问题列表 ===== */
+.il{grid-template-columns:34px minmax(0,2.3fr) minmax(0,1.25fr) 96px 168px 104px 112px}
+.il .ttl{font-weight:600;font-size:13px;line-height:1.45;overflow-wrap:anywhere;background:none;border:0;padding:0;text-align:left;color:var(--t1)}
+.il .ttl:hover{color:var(--brand)}
+.il .sum{font-size:12px;color:var(--t2);line-height:1.5;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nxt{display:inline-flex;align-items:center;gap:4px;margin-top:4px;height:20px;padding:0 6px;border:1px dashed var(--bd);border-radius:3px;font-size:12px;color:var(--t2);white-space:nowrap}
+.nxt.err{border-color:var(--err);color:var(--err)}.nxt.warn{border-color:var(--warn);color:var(--warn)}.nxt.brand{border-color:var(--brand3);color:var(--brand)}.nxt.ok{border-color:var(--ok);color:var(--ok)}
+/* ===== 抽屉 / 对话框 / toast ===== */
+.mask{position:fixed;inset:var(--pb) 0 0 0;z-index:200;background:var(--mask);display:flex;justify-content:flex-end}
+.mask.dlgm{align-items:center;justify-content:center;padding:16px;z-index:300}
+.mask[hidden]{display:none}
+.drawer{width:min(780px,100vw);height:100%;display:flex;flex-direction:column;background:var(--box);border-left:1px solid var(--stroke);box-shadow:var(--shadow);animation:slide .14s ease-out}
+@keyframes slide{from{transform:translateX(20px)}to{transform:none}}
+.dr-h{padding:16px 22px 0;border-bottom:1px solid var(--stroke)}
+.dr-h .top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.dr-h h3{font-size:18px;line-height:1.45;margin:4px 0 8px;overflow-wrap:anywhere}
+.dr-tabs{display:flex;gap:22px;overflow-x:auto}
+.dr-tabs button{display:inline-flex;align-items:center;gap:6px;padding:10px 2px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--t2);white-space:nowrap}
+.dr-tabs button[aria-selected=true]{color:var(--brand);border-bottom-color:var(--brand);font-weight:600}
+.dr-b{flex:1;overflow:auto;padding:18px 22px 28px;display:grid;gap:16px;align-content:start}
+.sec{padding:14px 16px;border:1px solid var(--stroke);border-radius:9px}
+.sec>h4{font-size:14px;font-weight:600;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.dlg{width:min(560px,100%);max-height:100%;display:flex;flex-direction:column;border-radius:9px;background:var(--box);box-shadow:var(--shadow)}
+.dlg.wide{width:min(760px,100%)}
+.dlg-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:18px 16px 0 22px;font-size:16px;font-weight:600}
+.dlg-b{padding:14px 22px 6px;overflow:auto}
+.dlg-f{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px 18px}
+.ico-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;background:transparent;border-radius:6px;color:var(--t1)}
+.ico-btn:hover{background:var(--stroke)}
+.toast{position:fixed;top:48px;left:50%;z-index:400;max-width:calc(100% - 32px);padding:9px 16px;border-radius:6px;background:var(--box);color:var(--t1);box-shadow:var(--shadow);border:1px solid var(--stroke);opacity:0;pointer-events:none;transform:translate(-50%,-8px);transition:.2s}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{position:relative;padding:0 0 14px 20px;border-left:2px solid var(--stroke);margin-left:6px;font-size:13px}
+.tl li::before{content:"";position:absolute;left:-6px;top:4px;width:10px;height:10px;border-radius:50%;background:var(--bd);border:2px solid var(--box)}
+.tl li.on::before{background:var(--brand)}
+.tl li:last-child{border-left-color:transparent;padding-bottom:0}
+.rt-card{padding:12px 14px;border:1px solid var(--stroke);border-radius:9px;background:var(--box)}
+.rt-card+.rt-card{margin-top:10px}
+.verd{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.verd label{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--bd);border-radius:14px;cursor:pointer;font-size:13px}
+.verd label:has(input:checked){border-color:var(--brand);background:var(--brand1);color:var(--brand)}
+.verd input{accent-color:var(--brand)}
+.bubble{padding:12px 14px;border:1px solid var(--brand2);border-radius:9px;background:var(--brand1);font-size:13px}
+.bubble .qv{padding:6px 10px;margin-bottom:8px;border-left:3px solid var(--brand3);background:var(--box);border-radius:0 4px 4px 0;color:var(--t2);font-size:12px}
+.bubble .at{color:var(--brand);font-weight:600}
+.bubble .hum{display:inline-block;margin-top:6px;padding:0 6px;border:1px solid var(--bd);border-radius:3px;font-size:11px;color:var(--t2);background:var(--box)}
+/* ===== 报告 ===== */
+.sl{grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,1.3fr) 150px 140px 168px}
+.rl{grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) 130px minmax(0,1.6fr) 150px}
+.tcards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tcards label{display:flex;flex-direction:column;gap:3px;padding:12px;border:1px solid var(--bd);border-radius:9px;cursor:pointer}
+.tcards label b{font-size:14px}.tcards label small{color:var(--t2);font-size:12px;line-height:1.5}
+.tcards input{position:absolute;opacity:0;pointer-events:none}
+.tcards label:has(input:checked){border-color:var(--brand);background:var(--brand1);box-shadow:0 0 0 1px var(--brand)}
+.tcards label:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
+.steps{display:flex;gap:6px;margin-bottom:14px}
+.steps .st{flex:1;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--t3);padding-bottom:8px;border-bottom:2px solid var(--stroke)}
+.steps .st i{width:20px;height:20px;border-radius:50%;background:var(--sub);color:var(--t2);display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px}
+.steps .st.on{color:var(--brand);border-bottom-color:var(--brand);font-weight:600}.steps .st.on i{background:var(--brand);color:#fff}
+.steps .st.ok{color:var(--t1);border-bottom-color:var(--ok)}.steps .st.ok i{background:var(--ok);color:#fff}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.checks li{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.checks .ic{margin-top:3px}.checks .ok{color:var(--ok)}.checks .no{color:var(--err)}.checks .wn{color:var(--warn)}
+.radios{display:grid;gap:8px}
+.radios label{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--bd);border-radius:9px;cursor:pointer}
+.radios label>div{min-width:0}.radios small{display:block;color:var(--t2);font-size:12px;line-height:1.5}
+.radios input{margin-top:3px;accent-color:var(--brand)}
+.radios label:has(input:checked){border-color:var(--brand);background:var(--brand1)}
+.rdoc h2{font-size:18px;margin-bottom:4px}
+.rdoc .rm{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.rdoc .rm div{padding:8px 10px;border-radius:6px;background:var(--sub)}
+.rdoc .rm small{display:block;color:var(--t3);font-size:12px}.rdoc .rm b{font-size:18px}
+.rdoc h5{font-size:13px;margin:14px 0 6px;color:var(--t2)}
+.rdoc ol{margin:0;padding-left:20px}.rdoc li{margin:6px 0}
+.pills{display:flex;gap:4px;flex-wrap:wrap}
+.cmp2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cmp2>div{padding:10px 12px;border:1px solid var(--stroke);border-radius:7px;background:var(--sub);min-width:0}
+.cmp2>div.old{border-left:3px solid var(--err)}.cmp2>div.new{border-left:3px solid var(--ok)}
+.tchip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:5px;border:1px solid var(--brand3);background:var(--brand1);font-size:12px}
+.tchip.bad{border-color:var(--err);background:var(--err1);color:var(--err)}
+.tchip button{border:0;background:transparent;padding:0 2px;color:inherit;font-size:13px}
+.case-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);gap:14px;align-items:start}
+@media(max-width:1100px){.case-grid,.cmp2{grid-template-columns:1fr}}
+/* ===== 响应式 ===== */
+@media(max-width:1280px){.qa-split{grid-template-columns:minmax(0,1fr)}.qd{position:fixed;inset:var(--pb) 0 0 auto;width:min(640px,100vw);max-height:none;z-index:150;border-radius:0;box-shadow:var(--shadow)}.qd.closed{display:none}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:1281px){.qd .only-narrow{display:none}}
+@media(max-width:960px){.sb{position:fixed;left:0;top:var(--pb);transform:translateX(-100%);transition:transform .2s;z-index:160}.shell.sbopen .sb{transform:none}.shell.sbopen .sbmask{display:block;position:fixed;inset:0;background:var(--mask);z-index:150}.topbar{display:flex}.main{padding:20px 20px 48px}.sticky-head{margin:0 -20px;padding:0 20px}.flow-legend{grid-template-columns:repeat(2,minmax(0,1fr))}.scope .sel,.scope .in.q{width:140px}.tbl{overflow-x:auto}.tbl>.tr{min-width:860px}.chain{grid-template-columns:1fr}.act-seg{grid-template-columns:1fr}.tcards{grid-template-columns:1fr}}
+@media(max-width:640px){.kpis{grid-template-columns:1fr}.fgrid{grid-template-columns:1fr}.hd h1{font-size:22px}.rdoc .rm{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="pb" id="pb">
+  <b>知识运营 · 终版原型 v5</b><span style="color:#8da0bd">分类严格互斥 · AI Agent 智能分流 · 归档与回收站全链路</span><span class="sp"></span>
+  <label>入口场景<select id="pb-ctx"><option value="">全局知识运营</option><option value="售后政策">知识库内：售后政策</option><option value="财务制度">知识库内：财务制度</option></select></label>
+  <label>数据状态<select id="pb-state"><option value="ok">正常</option><option value="loading">加载中</option><option value="error">读取失败</option><option value="empty">范围内无数据</option></select></label>
+  <button type="button" data-act="notes">设计对比</button><button type="button" data-act="theme" id="pb-theme">深色</button><button type="button" data-act="reset">重置演示</button>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-chat" viewBox="0 0 16 16"><path d="M2.5 3h11a.5.5 0 0 1 .5.5v7a.5.5 0 0 1-.5.5H6.5L3 14v-3H2.5a.5.5 0 0 1-.5-.5v-7a.5.5 0 0 1 .5-.5z"/></symbol>
+  <symbol id="i-kb" viewBox="0 0 16 16"><path d="M8 2.2l5.3 2.9v6L8 14l-5.3-2.9v-6z"/><path d="M2.7 5.1L8 8l5.3-2.9M8 8v6"/></symbol>
+  <symbol id="i-art" viewBox="0 0 16 16"><path d="M8 2.5l5.5 2.8L8 8.1 2.5 5.3z"/><path d="M2.5 8.2L8 11l5.5-2.8M2.5 11L8 13.8 13.5 11"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 16 16"><rect x="3" y="5.5" width="10" height="7.5" rx="1.8"/><path d="M8 5.5V2.8M6 9h.01M10 9h.01"/></symbol>
+  <symbol id="i-tool" viewBox="0 0 16 16"><rect x="2" y="5.5" width="12" height="7.5" rx="1.5"/><path d="M5.5 5.5V4.2a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.3M2 9h12"/></symbol>
+  <symbol id="i-share" viewBox="0 0 16 16"><path d="M5.2 5.8a2.2 2.2 0 1 0 0 4.4c2.2 0 3.4-4.4 5.6-4.4a2.2 2.2 0 1 1 0 4.4c-2.2 0-3.4-4.4-5.6-4.4z"/></symbol>
+  <symbol id="i-chan" viewBox="0 0 16 16"><path d="M2.5 3.5h11v7H9l-3 3v-3H2.5z"/><path d="M5.5 7h5"/></symbol>
+  <symbol id="i-issue" viewBox="0 0 16 16"><path d="M5 2.5h6a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/><path d="M6 6h4M6 8.5h4M6 11h2.5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 16 16"><circle cx="8" cy="5.8" r="2.3"/><path d="M3.8 13.2a4.2 4.2 0 0 1 8.4 0"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 16 16"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.5l6 10.5H2z"/><path d="M8 6.8v3M8 11.6h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M8 7.2v3.6M8 5.2h.01"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M5.4 8.2l1.8 1.8 3.4-3.6"/></symbol>
+  <symbol id="i-no" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5.3a2.5 2.5 0 0 1 5 0V7"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 16 16"><path d="M3 8h9M8.5 4.5L12 8l-3.5 3.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M9.5 3.5L5 8l4.5 4.5M5 8h8"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M4 9.5L8 5.5l4 4"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6.5l4 4 4-4"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 16 16"><path d="M4 13.5V3M4 3.5h7.5L10 6l1.5 2.5H4"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 16 16"><rect x="2" y="3.5" width="12" height="9" rx="1.2"/><path d="M2.5 4.5L8 9l5.5-4.5"/></symbol>
+</svg>
+<div class="shell" id="shell">
+  <div class="sbmask" data-act="menu-close"></div>
+  <aside class="sb" aria-label="侧栏">
+    <div class="sb-hd"><span class="logo">业</span>业问</div>
+    <nav aria-label="主导航">
+      <button class="nv" type="button" data-act="noop"><svg class="ic"><use href="#i-chat"/></svg>新对话</button>
+      <button class="nv" type="button" data-act="noop"><svg class="ic"><use href="#i-kb"/></svg>知识库</button>
+      <button class="nv" type="button" data-act="noop"><svg class="ic"><use href="#i-art"/></svg>产物</button>
+      <button class="nv" type="button" data-act="noop"><svg class="ic"><use href="#i-bot"/></svg>智能体</button>
+      <button class="nv" type="button" data-act="noop"><svg class="ic"><use href="#i-tool"/></svg>工具箱</button>
+      <button class="nv" type="button" data-act="noop"><svg class="ic"><use href="#i-share"/></svg>共享空间</button>
+      <button class="nv" type="button" data-act="noop"><svg class="ic"><use href="#i-chan"/></svg>渠道接入</button>
+      <button class="nv" type="button" aria-current="page" data-act="home"><svg class="ic"><use href="#i-issue"/></svg>知识运营<span class="bd" id="nv-badge"></span></button>
+    </nav>
+    <div class="sb-ft"><span class="ava"><svg class="ic"><use href="#i-user"/></svg></span><span>运营管理员<small>工作区管理员</small></span></div>
+  </aside>
+  <div class="mw">
+    <div class="topbar"><button class="ico-btn" type="button" data-act="menu" aria-label="打开侧栏"><svg class="ic"><use href="#i-menu"/></svg></button>知识运营</div>
+    <main class="main"><div id="app"></div></main>
+  </div>
+</div>
+<div class="mask" id="drawer-mask" hidden></div>
+<div class="mask dlgm" id="dlg-mask" hidden></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(function(){
+'use strict';
+/* =====================================================================
+   知识运营 · 原型 v2
+   设计取舍见 ops-prototype-review.md。数据为合成数据，不代表已实现或已部署。
+   ===================================================================== */
+const $=(s,r)=>(r||document).querySelector(s), $$=(s,r)=>Array.from((r||document).querySelectorAll(s));
+const E=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ic=n=>'<svg class="ic" aria-hidden="true"><use href="#i-'+n+'"/></svg>';
+const tag=(c,t,title)=>'<span class="tag '+c+'"'+(title?' title="'+E(title)+'"':'')+'>'+t+'</span>';
+const NUM=new Intl.NumberFormat('zh-CN');
+const inline=s=>s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/`(.+?)`/g,'<code>$1</code>');
+function md(t){
+  if(!t) return '';
+  let out='',list=false;
+  E(t).split(/\n/).forEach(l=>{
+    const m=/^\s*[-*]\s+(.*)/.exec(l);
+    if(m){ if(!list){out+='<ul>';list=true} out+='<li>'+inline(m[1])+'</li>' }
+    else { if(list){out+='</ul>';list=false} if(l.trim()) out+='<p>'+inline(l)+'</p>' }
+  });
+  if(list) out+='</ul>';
+  return '<div class="md">'+out+'</div>';
+}
+const BASE=new Date(2026,11,1);               // 演示“今天”：12/01
+const dayLabel=off=>{const d=new Date(BASE.getTime()-off*864e5);return (d.getMonth()+1)+'/'+d.getDate()};
+
+/* ---------- 基础数据：Bot / 区域 / 知识库 / 联系人 ---------- */
+const KBS=['售后政策','财务制度','售前知识','会员规则'];
+const SCOPES={
+  s1:{id:'s1',bot:'Octo 小丘',type:'子区',parent:'售后支持群',child:'退换政策',kb:'售后政策',w:.34},
+  s2:{id:'s2',bot:'Octo 小丘',type:'子区',parent:'财务咨询群',child:'结算',kb:'财务制度',w:.26},
+  s3:{id:'s3',bot:'Octo 小丘',type:'群聊',parent:'售前咨询群',child:'',kb:'售前知识',w:.18},
+  s4:{id:'s4',bot:'Octo 小丘',type:'群聊',parent:'会员运营群',child:'',kb:'会员规则',w:.14},
+  s5:{id:'s5',bot:'Octo 小测',type:'私聊',parent:'',child:'',dm:'周洁',kb:'售后政策',w:.08}
+};
+const place=s=>s.type==='群聊'?s.parent:s.type==='子区'?s.parent+' / '+s.child:'私聊 · '+s.dm;
+const CONTACTS=[
+  {id:'c1',name:'林薇',kb:'售后政策',topic:'退换货',def:true},{id:'c2',name:'陈晨',kb:'财务制度',topic:'税务',def:true},
+  {id:'c3',name:'赵敏',kb:'财务制度',topic:'发票',def:false},{id:'c4',name:'吴磊',kb:'售前知识',topic:'配送与价格',def:true},
+  {id:'c5',name:'孙悦',kb:'会员规则',topic:'积分',def:true}
+];
+const contactName=id=>(CONTACTS.find(c=>c.id===id)||{}).name||'';
+const MODELS=['Qwen3-Max','DeepSeek-V3','GPT-4.1'];
+const SUG={process:'建议处理',watch:'建议观察',dismiss:'建议无需处理',uncertain:'证据不足'};
+const SUGC={process:'warn',watch:'info',dismiss:'ok',uncertain:'plain'};
+const CAT={missing:'疑似资料缺口',citation:'疑似引用问题',outdated:'资料需核查',technical:'技术或检索问题',adequate:'现有答复可用',uncertain:'证据不足'};
+const OUT={answered:'有答复',suspected_gap:'疑似未答',failed:'处理失败',retrieval_warning:'检索遇到异常'};
+const OUTC={answered:'plain',suspected_gap:'warn',failed:'err',retrieval_warning:'err'};
+const DISP={seen:'已阅',watch:'观察',dismiss:'无需处理',archived:'已归档',trash:'回收站'};
+const KIND={missing:'知识缺口',bug:'Bug 反馈',suggestion:'建议'};
+const STATUS={open:'待处理',inprogress:'处理中',resolved:'已解决',closed:'已关闭'};
+const STATUSC={open:'plain',inprogress:'info',resolved:'ok',closed:'plain'};
+const TOPICS=['售后 · 退货','售后 · 保修','售后 · 换货','财务 · 发票','财务 · 税率','售前 · 订单修改','售前 · 价格','物流 · 配送','会员 · 积分','会员 · 优惠'];
+
+/* ---------- 合成数据（reset 时重新生成） ---------- */
+function mkAI(sug,cat,title,reason,quotes,extra){return Object.assign({st:'done',sug,cat,title,reason,quotes:quotes||[],model:'Qwen3-Max',at:'今天 10:20'},extra||{})}
+function seed(){
+  const qa=[
+    {id:'s01',q:'签收后几天可申请退货？',a:'签收后 30 天内可申请退货。',sid:'s1',d:0,at:'今天 11:18',asker:'林薇',out:'answered',times:8,people:5,un:4,topic:'售后 · 退货',cites:[{doc:'退货政策.pdf',ver:'v3.1',cur:'v3.2',ok:true}],ai:mkAI('process','outdated','退货期限答复有误','引用的退货政策 v3.1 已被 v3.2 取代，现行口径是签收后 7 天。',[{ref:'S1',t:'签收后 30 天内可申请退货（v3.1 §2.1）'},{ref:'S2',t:'签收后 7 天内可申请退货（v3.2 §2.1）'}]),disp:'',issueId:'i1',src:'用户反馈'},
+    {id:'s02',q:'收到货以后多久之内还能退？',a:'签收后 30 天内可申请退货。',sid:'s1',d:1,at:'昨天 16:42',asker:'赵敏',out:'answered',times:8,people:5,un:4,topic:'售后 · 退货',cites:[{doc:'退货政策.pdf',ver:'v3.1',cur:'v3.2',ok:true}],ai:mkAI('process','outdated','与「退货期限答复有误」同一根因','根因与已登记问题相同，建议关联到已有问题，不重复登记。',[{ref:'S1',t:'签收后 30 天内可申请退货（v3.1 §2.1）'}]),disp:'',issueId:'',src:'自动抽检',similar:'i1'},
+    {id:'s03',q:'怎么修改收货地址？',a:'抱歉，这个问题我还不清楚，请联系人工客服。',sid:'s3',d:0,at:'今天 09:12',asker:'吴磊',out:'suspected_gap',times:4,people:4,un:3,topic:'售前 · 订单修改',cites:[],ai:mkAI('process','missing','修改收货地址没有对应资料','售前知识里没有修改收货地址的说明，4 个人问了 4 次，建议登记为知识缺口并补资料。',[{ref:'A',t:'抱歉，这个问题我还不清楚，请联系人工客服。'}]),disp:'',issueId:'',src:'自动抽检'},
+    {id:'s04',q:'发票怎么开？',a:'请在「账户 - 发票」里开具。',sid:'s2',d:0,at:'今天 08:40',asker:'赵敏',out:'answered',times:11,people:6,un:0,topic:'财务 · 发票',cites:[{doc:'开票指南.pdf',ver:'v2.0',cur:'',ok:true}],ai:mkAI('watch','outdated','开票路径可能已变更','引用开票指南 v2.0，v2.1 尚未发布；建议关联已有问题，等新版发布后一并复测。',[{ref:'S1',t:'请在「账户 - 发票」里开具（v2.0 §1）'}]),disp:'',issueId:'',src:'自动抽检',similar:'i3'},
+    {id:'s05',q:'电子发票在哪里开？',a:'请在「账户 - 发票」里开具。',sid:'s2',d:6,at:'11/25 16:18',asker:'赵敏',out:'answered',times:6,people:4,un:3,topic:'财务 · 发票',cites:[{doc:'开票指南.pdf',ver:'v2.0',cur:'',ok:true}],ai:mkAI('process','missing','开票路径不明确','开票指南 v2.0 没有电子发票入口的说明。',[{ref:'S1',t:'请在「账户 - 发票」里开具（v2.0 §1）'}]),disp:'',issueId:'i3',src:'用户反馈'},
+    {id:'s06',q:'保修期多久？',a:'整机保修一年。',sid:'s1',d:0,at:'今天 07:55',asker:'林薇',out:'answered',times:3,people:3,un:1,topic:'售后 · 保修',cites:[{doc:'保修政策.pdf',ver:'v1.4',cur:'v2.0',ok:true}],ai:mkAI('process','citation','保修期答复引用了旧版资料','保修政策 v2.0 已按品类区分 1–3 年，旧答引用的 v1.4 已下线。',[{ref:'S1',t:'整机保修一年（v1.4）'},{ref:'S2',t:'按品类 1–3 年（v2.0 §1）'}]),disp:'',issueId:'',src:'换版重验'},
+    {id:'s07',q:'价格保护怎么算？',a:'下单后 7 天内出现降价可以申请价保。',sid:'s3',d:1,at:'昨天 20:03',asker:'吴磊',out:'retrieval_warning',times:2,people:2,un:1,topic:'售前 · 价格',cites:[{doc:'价格保护细则（扫描版）.pdf',ver:'—',cur:'',ok:false}],ai:mkAI('uncertain','technical','依据的资料解析失败','价格保护细则没有文字层，检索不到正文；这是资料解析问题，不应登记为知识缺口。先重新解析再复核。',[]),disp:'',issueId:'i12',src:'自动抽检'},
+    {id:'s08',q:'优惠券可以叠加使用吗？',a:'积分会在 24 小时内到账。',sid:'s4',d:0,at:'今天 10:05',asker:'孙悦',out:'answered',times:2,people:2,un:0,topic:'会员 · 优惠',cites:[{doc:'积分规则.pdf',ver:'v1.2',cur:'',ok:true}],ai:mkAI('process','citation','优惠券叠加答成了积分到账','检索命中的是积分规则；会员规则里也没有优惠券叠加条款，建议登记为新问题。',[{ref:'A',t:'积分会在 24 小时内到账。'}]),disp:'',issueId:'i7',src:'用户反馈'},
+    {id:'s09',q:'积分什么时候到账？',a:'积分会在 24 小时内到账。',sid:'s4',d:7,at:'11/24 04:08',asker:'孙悦',out:'answered',times:2,people:1,un:1,topic:'会员 · 积分',cites:[{doc:'积分规则.pdf',ver:'v1.2',cur:'',ok:true}],ai:mkAI('process','citation','积分到账延迟答非所问','问的是延迟原因，答的是规则里的标准时效。',[]),disp:'',issueId:'i5',src:'用户反馈'},
+    {id:'s10',q:'你们送不送顺德？',a:'暂不支持顺德。',sid:'s3',d:1,at:'昨天 15:38',asker:'吴磊',out:'answered',times:2,people:2,un:0,topic:'物流 · 配送',cites:[{doc:'配送范围.pdf',ver:'v1.7',cur:'v1.8',ok:true}],ai:mkAI('process','outdated','配送范围答复与实际不符','配送范围 v1.8 已把顺德加进可配送区域。',[]),disp:'',issueId:'i6',src:'用户反馈'},
+    {id:'s11',q:'退货运费谁承担？',a:'质量问题由我们承担运费；无理由退货的运费由买家承担。',sid:'s1',d:0,at:'今天 09:30',asker:'林薇',out:'answered',times:3,people:3,un:0,topic:'售后 · 退货',cites:[{doc:'退货政策.pdf',ver:'v3.2',cur:'',ok:true}],ai:mkAI('dismiss','adequate','回答与退货政策 v3.2 §4 一致','引用现行版本，口径正确。',[{ref:'S1',t:'无理由退货的运费由买家承担（v3.2 §4）'}]),disp:'',issueId:'',src:'自动抽检'},
+    {id:'s12',q:'办公用品的发票税率是多少？',a:'税率 13%。',sid:'s2',d:1,at:'昨天 09:08',asker:'陈晨',out:'answered',times:5,people:3,un:2,topic:'财务 · 税率',cites:[{doc:'发票税率表.pdf',ver:'v2.0',cur:'v2.1',ok:true}],ai:mkAI('process','outdated','发票税率答复过期','税率表 v2.1 已按纳税人类型拆开税率。',[]),disp:'',issueId:'i4',src:'用户反馈'},
+    {id:'s13',q:'发票在哪里下载？',a:'请在「账户 - 发票」里开具。',sid:'s2',d:0,at:'今天 08:52',asker:'陈晨',out:'answered',times:3,people:2,un:0,topic:'财务 · 发票',cites:[{doc:'开票指南.pdf',ver:'v2.0',cur:'',ok:true}],ai:null,disp:'',issueId:'',src:'自动抽检'},
+    {id:'s14',q:'可以货到付款吗？',a:'目前支持部分城市货到付款，下单时选择即可。',sid:'s3',d:2,at:'11/29 11:20',asker:'吴磊',out:'answered',times:2,people:2,un:0,topic:'售前 · 价格',cites:[{doc:'支付方式.pdf',ver:'v1.1',cur:'',ok:true}],ai:mkAI('dismiss','adequate','回答与支付方式 v1.1 一致','未发现口径问题，等待人工确认。',[]),disp:'',issueId:'',src:'自动抽检'},
+    {id:'s15',q:'换货需要什么条件？',a:'换货需在签收后 15 天内申请，商品要完好。',sid:'s5',d:9,at:'11/22 14:00',asker:'周洁',out:'answered',times:3,people:2,un:1,topic:'售后 · 换货',cites:[{doc:'换货政策.pdf',ver:'v2.4',cur:'',ok:true}],ai:mkAI('process','citation','换货政策仍需核对','没有命中现行版本按商品类目区分的条款。',[]),disp:'',issueId:'i2',src:'用户反馈',noMsg:true},
+    {id:'s16',q:'会员等级怎么升级？',a:'累计消费满 1000 元升级到银卡，满 5000 元升级到金卡。',sid:'s4',d:0,at:'今天 10:12',asker:'孙悦',out:'answered',times:2,people:2,un:0,topic:'会员 · 积分',cites:[{doc:'会员等级规则.pdf',ver:'v2.0',cur:'',ok:true}],ai:mkAI('dismiss','adequate','回答与会员等级规则 v2.0 一致','引用现行版本，口径正确。',[]),disp:'seen',issueId:'',src:'自动抽检'},
+    {id:'s17',q:'电子发票在哪里下载？',a:'请在「账户 - 发票」里开具。',sid:'s2',d:0,at:'今天 10:26',asker:'赵敏',out:'answered',times:2,people:1,un:0,topic:'财务 · 发票',cites:[{doc:'开票指南.pdf',ver:'v2.0',cur:'',ok:true}],ai:{st:'queued'},disp:'',issueId:'',src:'自动抽检'},
+    {id:'s18',q:'退款多久到账？',a:'',sid:'s1',d:0,at:'今天 10:48',asker:'林薇',out:'failed',times:2,people:2,un:0,topic:'售后 · 退货',cites:[],ai:{st:'failed',err:'复核模型调用超时（75 秒），已保留证据，可手动重试。'},disp:'',issueId:'',src:'自动抽检'},
+    {id:'s19',q:'企业发票抬头可以修改吗？',a:'抱歉，我暂时没有找到相关资料。',sid:'s2',d:0,at:'今天 11:02',asker:'赵敏',out:'suspected_gap',times:3,people:2,un:3,topic:'财务 · 发票',cites:[],ai:{st:'running'},disp:'',issueId:'',src:'自动抽检'},
+    {id:'s20',q:'价保需要什么凭证？',a:'抱歉，这个问题我还不清楚。',sid:'s3',d:2,at:'11/29 15:40',asker:'吴磊',out:'suspected_gap',times:1,people:1,un:1,topic:'售前 · 价格',cites:[],ai:null,disp:'',issueId:'',src:'自动抽检'}
+  ];
+  const T=(id,at,q,answer,sources,review,scn,cited)=>({id,at,q,answer,model:'Qwen3-Max',sources,state:'done',review:review||null,scenario:scn||'original',cited:cited!==false});
+  const R=(v,note,at)=>({verdict:v,note,by:'运营管理员',at});
+  qa[0].trace=['search_knowledge_base','read_document_chunk'];
+  qa[6].trace=['search_knowledge_base','ocr_fallback_empty'];
+  qa[14].dmIso=true;
+  qa[17].interrupted=true; qa[17].trace=['search_knowledge_base','sandbox_timeout'];
+  const issues=[
+    {id:'i1',kind:'bug',title:'退货期限答复有误',desc:'用户反馈：**签收后几天可申请退货**，机器人答 30 天，与现行政策不一致。\n- 5 人、8 次出现同一问法\n- 原答引用 `退货政策 v3.1`',sid:'s1',reporter:'周洁',asker:'林薇',owner:'c1',coord:'运营管理员',mode:'strict',plan:{cause:'material',acc:'明确答复签收后 7 天内退货，且必须引用 v3.2',para:'收到货多久之内还能退？',anti:'定制刻字商品签收 3 天能无理由退货吗？'},status:'inprogress',archive:'',people:5,asks:8,created:'今天 11:20',ageH:5,hasMsg:true,
+      fix:{file:'退货政策.pdf',from:'v3.1',to:'v3.2',effective:true},qa:['s01','s02'],
+      tests:[
+        T('t1','今天 11:30','签收后几天可申请退货？','签收后 7 天内可申请退货。',['退货政策.pdf v3.2 §2.1'],R('pass','与 v3.2 §2.1 一致。','今天 11:42'),'original',true),
+        T('t1b','今天 11:32','收到货多久之内还能退？','普通商品签收后 7 天内可申请无理由退货。',['退货政策.pdf v3.2 §2.1'],R('pass','同义问法口径一致。','今天 11:43'),'paraphrase',true)
+      ],replies:[],
+      events:[{who:'运营管理员',st:'inprogress',note:'已开启严格三问法门禁并完成原问/同义核验，待补跑条件反例。',at:'今天 11:25'},{who:'系统',st:'open',note:'由问答复核登记，关联 2 条问答。',at:'今天 11:20'}]},
+    {id:'i2',kind:'suggestion',title:'换货政策仍需核对',desc:'私聊反馈：换货期限与客服口径不同，请核对。',sid:'s5',reporter:'周洁',asker:'周洁',owner:'',coord:'运营管理员',mode:'lightweight',status:'inprogress',archive:'',people:2,asks:3,created:'11/28 14:05',ageH:74,hasMsg:false,
+      fix:null,qa:['s15'],tests:[],replies:[],events:[{who:'运营管理员',st:'inprogress',note:'原消息未保留，需核对后再回复。',at:'11/29 10:00'},{who:'系统',st:'open',note:'由私聊样本一键转入问题闭环。',at:'11/28 14:05'}]},
+    {id:'i3',kind:'missing',title:'开票路径不明确',desc:'开票指南 v2.0 没有电子发票入口的说明，实际路径已经变了。',sid:'s2',reporter:'赵敏',asker:'赵敏',owner:'c3',coord:'运营管理员',mode:'strict',plan:{cause:'material',acc:'说明电子发票自助入口与下载方式',para:'电子发票从哪个菜单开？',anti:'跨年历史订单还能在线自助重开发票吗？'},status:'inprogress',archive:'',people:4,asks:6,created:'11/29 16:20',ageH:48,hasMsg:true,
+      fix:{file:'开票指南.pdf',from:'v2.0',to:'v2.1',effective:false},qa:['s05','s04'],tests:[],replies:[],events:[{who:'运营管理员',st:'inprogress',note:'已认领并绑定本地同步文档，等待 v2.1 同步生效。',at:'11/30 09:30'},{who:'系统',st:'open',note:'由问答复核登记。',at:'11/29 16:20'}]},
+    {id:'i4',kind:'missing',title:'发票税率答复过期',desc:'税率表 v2.1 已按纳税人类型拆开税率，原答仍给统一 13%。',sid:'s2',reporter:'陈晨',asker:'陈晨',owner:'',coord:'运营管理员',mode:'lightweight',status:'inprogress',archive:'',people:3,asks:5,created:'11/30 09:10',ageH:31,hasMsg:true,
+      fix:{file:'发票税率表.pdf',from:'v2.0',to:'v2.1',effective:true},qa:['s12'],
+      tests:[T('t2','今天 10:02','办公用品的发票税率是多少？','一般纳税人 13%，小规模纳税人征收率 3%。',['发票税率表.pdf v2.1 §1'],null,'original',true)],replies:[],events:[{who:'运营管理员',st:'inprogress',note:'v2.1 已生效，已发起一键即时复测，待人工核验。',at:'今天 10:02'}]},
+    {id:'i5',kind:'bug',title:'积分到账延迟答非所问',desc:'问的是延迟原因，答的是标准时效。',sid:'s4',reporter:'孙悦',asker:'孙悦',owner:'',coord:'',mode:'lightweight',status:'open',archive:'',people:1,asks:2,created:'11/28 04:10',ageH:60,hasMsg:true,
+      fix:null,qa:['s09'],tests:[],replies:[],events:[{who:'系统',st:'open',note:'由问答复核登记，待协调人认领并补充 Wiki。',at:'11/28 04:10'}]},
+    {id:'i6',kind:'bug',title:'配送范围答复与实际不符',desc:'配送范围 v1.8 已把顺德加进可配送区域，旧答没更新。',sid:'s3',reporter:'吴磊',asker:'吴磊',owner:'c4',coord:'运营管理员',mode:'lightweight',status:'inprogress',archive:'',people:2,asks:2,created:'11/30 15:40',ageH:20,hasMsg:true,
+      fix:{file:'配送范围.pdf',from:'v1.7',to:'v1.8',effective:true},qa:['s10'],
+      tests:[T('t3','11/30 16:30','你们送不送顺德？','顺德可以配送。',['配送范围.pdf v1.8'],R('pass','与 v1.8 附件一致。','11/30 16:40'),'original',true)],
+      replies:[{id:'r1',target:'提问人 吴磊',body:'您好，之前关于顺德配送范围的答复有误，现行政策已支持顺德配送，抱歉造成不便。',status:'sent',receipt:'平台回执 #8841',at:'11/30 17:05'}],
+      events:[{who:'运营管理员',st:'inprogress',note:'已回告提问人，待人工确认办结。',at:'11/30 17:05'}]},
+    {id:'i7',kind:'missing',title:'优惠券叠加规则缺失',desc:'会员规则里没有优惠券叠加条款，机器人回答串到了积分规则。',sid:'s4',reporter:'孙悦',asker:'孙悦',owner:'',coord:'运营管理员',mode:'lightweight',status:'open',archive:'',people:2,asks:2,created:'今天 10:08',ageH:6,hasMsg:true,
+      fix:null,qa:['s08'],tests:[],replies:[],events:[{who:'系统',st:'open',note:'由问答复核一键登记（联系人留空不阻断闭环）。',at:'今天 10:08'}]},
+    {id:'i8',kind:'suggestion',title:'退款到账时间说明不清',desc:'建议在售后政策里补充不同支付方式的到账时间。',sid:'s1',reporter:'林薇',asker:'林薇',owner:'c1',coord:'运营管理员',mode:'lightweight',status:'resolved',archive:'',people:3,asks:3,created:'11/27 10:00',ageH:0,hasMsg:true,
+      fix:{file:'退货政策.pdf',from:'v3.0',to:'v3.1',effective:true},qa:[],tests:[T('t4','11/28 09:00','退款多久到账？','原路退回 1–3 个工作日。',['退货政策.pdf v3.1 §5'],R('pass','口径一致。','11/28 09:10'),'original',true)],
+      replies:[{id:'r2',target:'提问人 林薇',body:'退款已按原路退回，一般 1–3 个工作日到账。',status:'sent',receipt:'平台回执 #8702',at:'11/28 09:30'}],events:[{who:'运营管理员',st:'resolved',note:'资料已更新并复测通过，已回告。',at:'11/28 09:40'}],resolvedD:3},
+    {id:'i9',kind:'missing',title:'发票抬头修改没有说明',desc:'企业发票抬头能否修改，资料中没有说明。',sid:'s2',reporter:'赵敏',asker:'赵敏',owner:'',coord:'',mode:'lightweight',status:'open',archive:'',people:2,asks:3,created:'今天 11:06',ageH:5,hasMsg:true,
+      fix:null,qa:[],tests:[],replies:[],events:[{who:'系统',st:'open',note:'由问答复核登记。',at:'今天 11:06'}]},
+    {id:'i10',kind:'bug',title:'积分过期规则答复冲突',desc:'旧版与新版积分过期规则冲突，已合并至其他问题。',sid:'s4',reporter:'孙悦',asker:'孙悦',owner:'c5',coord:'运营管理员',mode:'lightweight',status:'closed',archive:'archived',people:1,asks:1,created:'11/12 10:00',ageH:0,hasMsg:true,fix:null,qa:[],tests:[],replies:[],events:[{who:'运营管理员',st:'closed',note:'与规则更新合并处理，归档。',at:'11/20 09:00'}]},
+    {id:'i11',kind:'bug',title:'（测试）重复登记',desc:'测试登记，误操作。',sid:'s3',reporter:'吴磊',asker:'吴磊',owner:'',coord:'',mode:'lightweight',status:'open',archive:'trash',people:1,asks:1,created:'11/26 18:00',ageH:0,hasMsg:true,fix:null,qa:[],tests:[],replies:[],events:[{who:'运营管理员',st:'open',note:'误登记，移至回收站。',at:'11/26 18:10'}]},
+    {id:'i12',kind:'bug',title:'价格保护细则解析失败导致未答',desc:'扫描版 PDF 没有文字层，解析结果为空，机器人查不到价保规则。',sid:'s3',reporter:'吴磊',asker:'吴磊',owner:'c4',coord:'运营管理员',mode:'lightweight',status:'inprogress',archive:'',people:2,asks:2,created:'11/30 08:00',ageH:34,hasMsg:true,
+      fix:{file:'价格保护细则（扫描版）.pdf',from:'解析为空',to:'重新解析',effective:false},qa:['s07'],tests:[],replies:[],events:[{who:'运营管理员',st:'inprogress',note:'按 R06 归为解析故障而非知识缺口，已跟进替换可读 PDF。',at:'11/30 09:00'}]},
+    {id:'i13',kind:'suggestion',title:'运费险说明补充',desc:'建议补充运费险理赔条件。',sid:'s3',reporter:'吴磊',asker:'吴磊',owner:'',coord:'运营管理员',mode:'lightweight',status:'resolved',archive:'',people:1,asks:2,created:'11/26 09:00',ageH:0,hasMsg:true,fix:null,qa:[],tests:[],replies:[],events:[{who:'运营管理员',st:'resolved',note:'已补充 Wiki 页面并验证。',at:'11/27 10:00'}],resolvedD:4}
+  ];
+  const subs=[
+    {id:'p1',name:'每周维护待办',tpl:'todo',srcLabel:'全部获授权范围',kb:'',freq:'每周一 09:00',win:'上一自然周',mode:'review',target:'售后支持群 / 退换政策（Octo 小丘）',fmt:'Markdown',enabled:true,next:'12/07 周一 09:00',lastAt:'11/30 09:00',lastSt:'sent',inst:'优先列出等待资料生效超过 48 小时的问题。',skip:true,health:''},
+    {id:'p2',name:'知识质量回顾（月）',tpl:'quality',srcLabel:'全部获授权范围',kb:'',freq:'每月 1 日 10:00',win:'上一自然月',mode:'generate',target:'仅生成，不发送',fmt:'Markdown',enabled:true,next:'01/01 10:00',lastAt:'12/01 10:00',lastSt:'pending',inst:'',skip:false,health:''},
+    {id:'p3',name:'异常提醒 · 反复未答',tpl:'anomaly',srcLabel:'财务咨询群 / 结算',kb:'财务制度',freq:'每日 10:00',win:'滚动 1 天',mode:'auto',target:'财务咨询群（Octo 小丘）',fmt:'文本',enabled:true,next:'12/02 10:00',lastAt:'12/01 10:00',lastSt:'skipped',inst:'',skip:true,th:{n:3,u:2,cool:12,qs:22,qe:8},health:''},
+    {id:'p4',name:'专题报告 · 发票',tpl:'topic',srcLabel:'财务咨询群 / 结算',kb:'财务制度',freq:'手动',win:'滚动 30 天',mode:'review',target:'授权私聊 赵敏',fmt:'Markdown',enabled:false,next:'',lastAt:'',lastSt:'',inst:'',skip:false,topic:'财务 · 发票',health:''},
+    {id:'p5',name:'旧周报（兼容）',tpl:'legacy',srcLabel:'售前咨询群',kb:'售前知识',freq:'每周五 17:00',win:'滚动 7 天',mode:'auto',target:'授权私聊 吴磊（私聊白名单已移除）',fmt:'文本',enabled:true,next:'12/04 周五 17:00',lastAt:'11/28 17:00',lastSt:'failed',inst:'',skip:false,health:'target_revoked'}
+  ];
+  const runs=[
+    {id:'u1',sub:'p2',period:'11/01 – 11/30',due:'12/01 10:00',st:'pending',targets:[],note:'默认只生成，等待审核。'},
+    {id:'u2',sub:'p1',period:'11/24 – 11/30',due:'11/30 09:00',st:'sent',targets:[{n:'售后支持群 / 退换政策',r:'ok',rc:'平台回执 #8830'}]},
+    {id:'u3',sub:'p3',period:'12/01 00:00 – 24:00',due:'12/01 10:00',st:'skipped',targets:[],note:'无新增反复未答，按设置跳过。'},
+    {id:'u4',sub:'p5',period:'11/22 – 11/28',due:'11/28 17:00',st:'failed',targets:[{n:'授权私聊 吴磊',r:'err',rc:'授权已失效（原因：私聊白名单已移除）'}],note:'报告已生成并保留，发送目标授权失效。'},
+    {id:'u5',sub:'p1',period:'11/17 – 11/23',due:'11/23 09:00',st:'partial',targets:[{n:'售后支持群 / 退换政策',r:'ok',rc:'平台回执 #8611'},{n:'授权私聊 林薇',r:'err',rc:'平台拒绝：对方未开启私聊'}]},
+    {id:'u6',sub:'p3',period:'11/30 00:00 – 24:00',due:'11/30 10:00',st:'sent',targets:[{n:'财务咨询群',r:'ok',rc:'平台回执 #8792'}]},
+    {id:'u7',sub:'p1',period:'11/10 – 11/16',due:'11/16 09:00',st:'missed',targets:[],note:'服务重启期间漏跑。可补生成，补发需另行确认。'},
+    {id:'u8',sub:'p5',period:'11/15 – 11/21',due:'11/21 17:00',st:'unknown',targets:[{n:'授权私聊 吴磊',r:'unk',rc:'发送请求已提交，未收到平台确认'}],note:'送达未确认：先到原会话核对，再决定是否补发。'}
+  ];
+  return {qa,issues,subs,runs,review:{enabled:true,model:'Qwen3-Max',perRun:4,daily:50,sample:5,used:48,paused:false}};
+}
+let D=seed();
+
+/* ---------- 全局状态与派生计算 ---------- */
+const KB_HEALTH_BASE={
+  '售后政策':{docs:38,unreadable:0,staleVer:2,syncAt:'今天 06:00',srcNote:'GitHub docs + PDF 手册'},
+  '财务制度':{docs:28,unreadable:0,staleVer:1,syncAt:'今天 06:00',srcNote:'受管目录只读快照'},
+  '售前知识':{docs:23,unreadable:1,staleVer:1,syncAt:'今天 05:12',srcNote:'含 1 份扫描版 PDF 解析为空'},
+  '会员规则':{docs:16,unreadable:0,staleVer:0,syncAt:'昨天 22:10',srcNote:'原生文档管理'}
+};
+let CUSTOM_GROUPS=null;
+function initGroups(){
+  return [
+    {id:'g1',name:'签收后几天可申请退货？',kb:'售后政策',scope:'售后支持群 / 退换政策',qas:['s01','s02'],times:16,people:8,un:4,issueId:'i1',cond:'普通商品统一口径'},
+    {id:'g2',name:'电子发票开具与下载入口',kb:'财务制度',scope:'财务咨询群 / 结算',qas:['s04','s05','s13','s17'],times:22,people:9,un:3,issueId:'i3',cond:'个人抬头与企业抬头共用入口'},
+    {id:'g3',name:'办公用品发票税率（一般 vs 小规模）',kb:'财务制度',scope:'财务咨询群 / 结算',qas:['s12'],times:5,people:3,un:2,issueId:'i4',cond:'纳税人身份影响结论，保留独立条件说明'},
+    {id:'g4',name:'怎么修改收货地址？',kb:'售前知识',scope:'售前咨询群',qas:['s03'],times:4,people:4,un:3,issueId:'',cond:'下单后发货前'}
+  ];
+}
+function initCandidates(){
+  return [
+    {id:'cand1',a:'发票怎么开？',b:'电子发票在哪里下载？',kb:'财务制度',scope:'财务咨询群 / 结算',times:13,people:7,sameCond:true,note:'同属开票指南 v2.0 入口问题，可合并至同一问题组。',done:''},
+    {id:'cand2',a:'普通商品保修期多久？',b:'企业定制机保修几年？',kb:'售后政策',scope:'售后支持群 / 退换政策',times:6,people:5,sameCond:false,note:'适用条件（客户类型与合同条款）不同，建议保留为两个独立组，避免误合并。',done:''}
+  ];
+}
+function initState(){
+  return {
+    tab:'overview', dataState:'ok', lockedKb:'',
+    bot:'', scope:'', kb:'', days:7, kw:'',
+    ovRank:'questions', ovDay:null,
+    qaMode:'samples', qaFilter:'attention', qaTopic:'', qaCur:'s02', qaSel:[], qaExpand:{}, qaPage:1, qaMobileOpen:false, qaBatchMsg:'',
+    qaAct:'new', qaDrafts:{},
+    issVis:'open', issHint:'', issKind:'', issStatus:'', issOwner:'', issSel:[], issBatchMsg:'',
+    drawerId:'', drawerTab:'handle', replyPreview:null,
+    repSub:'subs', repPlanFilter:'', repStFilter:'', wiz:null
+  };
+}
+let S=initState(), GROUPS=initGroups(), CANDIDATES=initCandidates();
+
+const nowHM=()=>{const d=new Date();return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)};
+const effKb=()=>S.lockedKb||S.kb;
+const scopeObj=sid=>SCOPES[sid]||SCOPES.s1;
+const findQA=id=>D.qa.find(x=>x.id===id);
+const findIssue=id=>D.issues.find(x=>x.id===id);
+const findSub=id=>D.subs.find(x=>x.id===id);
+const findRun=id=>D.runs.find(x=>x.id===id);
+
+function matchGlobal(sid,d,text){
+  if(S.dataState==='empty') return false;
+  const sc=scopeObj(sid);
+  if(S.bot && sc.bot!==S.bot) return false;
+  if(S.scope){
+    if(S.scope==='type:group' && sc.type!=='群聊') return false;
+    else if(S.scope==='type:subarea' && sc.type!=='子区') return false;
+    else if(S.scope==='type:dm' && sc.type!=='私聊') return false;
+    else if(S.scope.indexOf('type:')!==0 && sid!==S.scope) return false;
+  }
+  const kb=effKb();
+  if(kb && sc.kb!==kb) return false;
+  if(typeof d==='number' && d>=S.days) return false;
+  const q=S.kw.trim().toLowerCase();
+  if(q && String(text||'').toLowerCase().indexOf(q)<0) return false;
+  return true;
+}
+function scopedQA(){
+  return D.qa.filter(r=>{
+    const sc=scopeObj(r.sid);
+    return matchGlobal(r.sid,r.d,[r.q,r.a,r.asker,r.topic,sc.bot,place(sc),sc.kb,r.ai&&r.ai.title].join(' '));
+  });
+}
+function issueDaysAgo(iss){
+  if(String(iss.created).indexOf('今天')===0) return 0;
+  const m=/^(\d+)\/(\d+)/.exec(iss.created||'');
+  if(!m) return 1;
+  const dt=new Date(2026,Number(m[1])-1,Number(m[2]));
+  return Math.max(0,Math.round((BASE.getTime()-dt.getTime())/864e5));
+}
+function scopedIssues(includeAllDays){
+  return D.issues.filter(iss=>{
+    const sc=scopeObj(iss.sid);
+    const d=includeAllDays?0:issueDaysAgo(iss);
+    return matchGlobal(iss.sid,d,[iss.id,iss.title,iss.desc,iss.reporter,iss.asker,contactName(iss.owner),sc.bot,place(sc),sc.kb].join(' '));
+  });
+}
+/* 问答是否处于待审活跃态：已关联问题、无需处理、已阅、观察中、已归档、回收站均严格互斥，绝不泄漏到其他待审分类 */
+function qaActive(r){
+  return !r.issueId && !r.disp;
+}
+function qaAttention(r){
+  if(!qaActive(r)) return false;
+  if(r.out!=='answered') return true;
+  if(r.cites.some(c=>!c.ok||c.cur)) return true;
+  if(r.ai && (r.ai.st==='failed' || r.ai.sug==='process' || r.ai.sug==='watch' || r.ai.sug==='uncertain')) return true;
+  return !r.ai;
+}
+/* 问题下一步提示（纯派生，绝不自动覆盖 status；适配线上 0 联系人真实分布，不把未设联系人当作前置阻塞） */
+function strictPassedCount(iss){
+  return ['original','paraphrase','counterexample'].filter(scn=>
+    iss.tests.some(t=>t.scenario===scn && t.review && t.review.verdict==='pass' && t.cited!==false)
+  ).length;
+}
+function derivedHint(iss){
+  if(iss.archive==='trash') return {key:'trash',label:'回收站中',cls:''};
+  if(iss.archive==='archived') return {key:'archived',label:'已归档',cls:''};
+  if(iss.status==='resolved'||iss.status==='closed') return {key:'done',label:'已办结',cls:'ok'};
+  if(iss.replies.some(r=>r.status==='unknown')) return {key:'blocked',label:'送达待核对 · 禁重发',cls:'err'};
+  if(iss.fix && !iss.fix.effective) return {key:'blocked',label:'等 '+iss.fix.to+' 生效',cls:'warn'};
+  if(iss.mode==='strict'){
+    const cnt=strictPassedCount(iss);
+    if(cnt<3) return {key:'verify',label:`严格三测 ${cnt}/3 待核验`,cls:'brand'};
+  }
+  const latest=iss.tests[0];
+  if(latest && !latest.review) return {key:'verify',label:'复测待人工核验',cls:'brand'};
+  if(latest && latest.review && latest.review.verdict==='fail') return {key:'blocked',label:'复测仍未修复',cls:'err'};
+  const passed=iss.mode==='strict'?(strictPassedCount(iss)===3):Boolean(latest && latest.review && latest.review.verdict==='pass');
+  const sent=iss.replies.some(r=>r.status==='sent');
+  if(!iss.hasMsg && !sent && iss.kind==='bug') return {key:'blocked',label:'原消息未留存 · 需核对回告',cls:'warn'};
+  if(passed && !sent && iss.kind==='bug') return {key:'reply',label:'复测通过 · 错答待回告',cls:'err'};
+  if((passed && (sent || iss.kind!=='bug')) || sent) return {key:'ready',label:'验证与回告齐备 · 可核对办结',cls:'ok'};
+  if(!iss.coord && !iss.owner) return {key:'unassigned',label:'待认领 · 可一键复测',cls:'warn'};
+  return {key:'verify',label:iss.tests.length?'跟进处理中':'待补资料 / 一键复测',cls:'brand'};
+}
+/* 同范围等长窗口每日问答序列 */
+function dailySeries(){
+  const weights=Object.values(SCOPES).filter(sc=>{
+    if(S.bot && sc.bot!==S.bot) return false;
+    if(S.scope && sc.id!==S.scope) return false;
+    if(effKb() && sc.kb!==effKb()) return false;
+    return true;
+  }).reduce((a,b)=>a+b.w,0) || (S.dataState==='empty'?0:0.2);
+  if(S.dataState==='empty') return {cur:[],prev:[],total:0,prevTotal:0,users:0,truncated:false};
+  const n=S.days, cur=[], prev=[];
+  for(let i=n-1;i>=0;i--){
+    const base=126+((31-i)*11)%38+(i%3===0?14:0);
+    const prevBase=114+((31-i)*9)%34;
+    const c=Math.max(4,Math.round(base*weights));
+    const p=Math.max(4,Math.round(prevBase*weights));
+    const sig=Math.max(1,Math.round(c*(0.065+((i%4)*0.012))));
+    cur.push({off:i,label:dayLabel(i),count:c,sig});
+    prev.push({off:i+n,label:dayLabel(i+n),count:p});
+  }
+  const total=cur.reduce((s,x)=>s+x.count,0), prevTotal=prev.reduce((s,x)=>s+x.count,0);
+  const users=Math.max(1,Math.round(total*0.24));
+  const truncated=S.days>=30 && !S.scope && !effKb();
+  return {cur,prev,total,prevTotal,users,truncated};
+}
+
+/* ---------- 顶栏、页签与全局粘性范围条 ---------- */
+function renderHeader(){
+  const qaAtt=scopedQA().filter(qaAttention).length;
+  const activeIss=scopedIssues(true).filter(i=>!i.archive && i.status!=='resolved' && i.status!=='closed');
+  const runAtt=D.runs.filter(r=>['pending','failed','unknown','missed','partial'].includes(r.st)).length;
+  const badge=$('#nv-badge');
+  if(badge){
+    const tot=qaAtt+activeIss.length;
+    badge.textContent=tot>0?String(tot):'';
+    badge.style.display=tot>0?'':'none';
+  }
+  const ser=dailySeries();
+  const qas=scopedQA();
+  const analyzed=qas.filter(r=>r.ai && r.ai.st==='done').length;
+  const covPct=qas.length?Math.round(analyzed/qas.length*100):100;
+  const hasFilter=Boolean(S.bot||S.scope||(!S.lockedKb&&S.kb)||S.days!==7||S.kw.trim());
+  const scopeOpts=Object.values(SCOPES).filter(sc=>!S.bot||sc.bot===S.bot).map(sc=>
+    `<option value="${sc.id}"${S.scope===sc.id?' selected':''}>[${sc.type}] ${E(place(sc))}（${E(sc.bot)}）</option>`
+  ).join('');
+  const kbControl=S.lockedKb
+    ? `<span class="lockchip" title="从知识库详情进入时固定为当前知识库">${ic('lock')}固定知识库：<b>${E(S.lockedKb)}</b></span>`
+    : `<select class="sel" id="f-kb" aria-label="知识库"><option value="">全部授权知识库</option>${KBS.map(k=>`<option value="${E(k)}"${S.kb===k?' selected':''}>${E(k)}</option>`).join('')}</select>`;
+  return `
+  <header class="hd">
+    <div>
+      <h1>知识运营${S.lockedKb?' · '+E(S.lockedKb):''}</h1>
+      <p>${S.lockedKb?'当前从知识库入口进入，范围固定为「'+E(S.lockedKb)+'」；联系人可在知识库详情内维护。':'统一查看近期文字问答质量、跟进已核实的问题闭环、管理周期与专题运营报告。'}</p>
+    </div>
+    <div class="row">
+      <button type="button" class="btn" data-act="open-review-settings">后台复核设置 · ${D.review.enabled?E(D.review.model)+'（今日 '+D.review.used+'/'+D.review.daily+'）':'已暂停'}</button>
+      <button type="button" class="btn outline" data-act="new-issue">+ 手工登记问题</button>
+    </div>
+  </header>
+  <div class="sticky-head">
+    <nav class="tabs" aria-label="知识运营分区">
+      <a data-act="tab" data-tab="overview"${S.tab==='overview'?' aria-current="page"':''}>总览</a>
+      <a data-act="tab" data-tab="quality"${S.tab==='quality'?' aria-current="page"':''}>问答质量<span class="cb${qaAtt?' hot':''}">${qaAtt}</span></a>
+      <a data-act="tab" data-tab="issues"${S.tab==='issues'?' aria-current="page"':''}>问题列表<span class="cb">${activeIss.length}</span></a>
+      <a data-act="tab" data-tab="reports"${S.tab==='reports'?' aria-current="page"':''}>运营报告<span class="cb${runAtt?' hot':''}">${runAtt}</span></a>
+    </nav>
+    <div class="scope" role="region" aria-label="全局授权范围过滤">
+      <label class="fld"><span>Bot 渠道</span>
+        <select class="sel" id="f-bot"><option value="">全部已接入 Bot</option><option value="Octo 小丘"${S.bot==='Octo 小丘'?' selected':''}>Octo 小丘（公共）</option><option value="Octo 小测"${S.bot==='Octo 小测'?' selected':''}>Octo 小测（联调）</option></select>
+      </label>
+      <label class="fld"><span>已核验来源（类型 / 群 / 子区 / 私聊）</span>
+        <select class="sel" id="f-scope">
+          <option value="">全部获授权来源</option>
+          <optgroup label="按会话类型">
+            <option value="type:group"${S.scope==='type:group'?' selected':''}>全部主群</option>
+            <option value="type:subarea"${S.scope==='type:subarea'?' selected':''}>全部继承子区</option>
+            <option value="type:dm"${S.scope==='type:dm'?' selected':''}>全部私聊（独立隔离）</option>
+          </optgroup>
+          <optgroup label="具体群 / 子区 / 私聊">${scopeOpts}</optgroup>
+        </select>
+      </label>
+      <div class="fld"><span>有效知识库</span>${kbControl}</div>
+      <label class="fld"><span>时间窗口</span>
+        <select class="sel" id="f-days" style="width:118px">
+          <option value="7"${S.days===7?' selected':''}>近 7 天</option>
+          <option value="14"${S.days===14?' selected':''}>近 14 天</option>
+          <option value="30"${S.days===30?' selected':''}>近 30 天</option>
+        </select>
+      </label>
+      <label class="fld"><span>关键词</span>
+        <input class="in q" id="f-kw" placeholder="问法、标题、提问人…" value="${E(S.kw)}" autocomplete="off">
+      </label>
+      ${hasFilter?'<button type="button" class="btn sm text" data-act="reset-scope" style="align-self:flex-end;height:30px">重置筛选</button>':''}
+      <span class="sp"></span>
+      <button type="button" class="cover${ser.truncated||covPct<85?' warn':''}" data-act="open-coverage" style="align-self:flex-end" title="查看样本读取上限、AI 复核覆盖率与历史证据边界">
+        <i></i><span>样本 ${NUM.format(ser.total)} 条 · AI 已析 ${covPct}%${ser.truncated?' · 窗口触及上限':''}</span>
+      </button>
+    </div>
+  </div>`;
+}
+
+/* ---------- 异常数据态（加载中 / 读取失败 / 范围无数据） ---------- */
+function renderAbnormalState(){
+  if(S.dataState==='loading'){
+    return `<div class="body"><div class="kpis">${[1,2,3,4].map(()=>'<div class="panel" style="padding:16px"><div class="sk" style="height:14px;width:45%;margin-bottom:10px"></div><div class="sk" style="height:28px;width:65%;margin-bottom:8px"></div><div class="sk" style="height:12px;width:80%"></div></div>').join('')}</div><div class="panel" style="padding:20px"><div class="sk" style="height:180px"></div></div></div>`;
+  }
+  if(S.dataState==='error'){
+    return `<div class="body">
+      <div class="alert err">${ic('no')}<div class="sp"><b>服务端运营数据读取失败（HTTP 502 · upstream timeout）</b><div>读取失败不能视为「当前没有待处理问题或异常问答」。请检查后端连接后重试，已有订阅与审计记录未受影响。</div></div>
+      <button type="button" class="btn sm" data-act="recover-ok">重新加载</button></div>
+      <div class="panel"><div class="empty"><b>当前无法展示列表与统计</b><span>为避免误判为空积压，页面已停止渲染统计数字。</span></div></div>
+    </div>`;
+  }
+  return '';
+}
+
+/* =====================================================================
+   TAB 1: 总览（发现 → 研判 → 处置 → 复盘，一屏三区全可下钻）
+   ===================================================================== */
+function vOverview(){
+  const ab=renderAbnormalState(); if(ab) return ab;
+  const ser=dailySeries();
+  const qas=scopedQA(), attQAs=qas.filter(qaAttention);
+  const allIss=scopedIssues(true), winIss=scopedIssues(false);
+  const activeIss=allIss.filter(i=>!i.archive && i.status!=='resolved' && i.status!=='closed');
+  const solvedWin=allIss.filter(i=>!i.archive && i.status==='resolved' && (i.resolvedD==null || i.resolvedD<S.days));
+  const repeatedCnt=qas.filter(r=>r.un>=2).length;
+  const unreadableCnt=qas.filter(r=>r.cites.some(c=>!c.ok)||r.out==='failed'||r.out==='retrieval_warning').length;
+  const aiProcessCnt=attQAs.filter(r=>r.ai&&r.ai.sug==='process').length;
+
+  let retestTotal=0, retestVerified=0, retestPending=0;
+  allIss.filter(i=>!i.archive).forEach(i=>i.tests.forEach(t=>{retestTotal++; if(t.review) retestVerified++; else retestPending++;}));
+  const unsentBug=activeIss.filter(i=>derivedHint(i).key==='reply');
+
+  const pct=ser.prevTotal?((ser.total-ser.prevTotal)/ser.prevTotal*100):0;
+  const pctStr=(pct>=0?'+':'')+pct.toFixed(1)+'%';
+
+  /* 闭环分段计数 */
+  const buckets=[
+    {k:'unassigned',name:'待认领初判',cls:'c1',desc:'待协调人认领或补资料（联系人可选）'},
+    {k:'blocked',name:'等生效/门禁',cls:'c2',desc:'待目录同步生效、重解析或送达待核对'},
+    {k:'verify',name:'待复测核验',cls:'c3',desc:'轻量一键复测或严格三问法待核验'},
+    {k:'reply',name:'错答待回告',cls:'c4',desc:'验证已过但原群/私聊未发更正'},
+    {k:'ready',name:'可核对办结',cls:'c5',desc:'验证与回告齐备，待人工标已解决'}
+  ];
+  const bCounts={unassigned:0,blocked:0,verify:0,reply:0,ready:0};
+  activeIss.forEach(i=>{const hk=derivedHint(i).key; if(bCounts[hk]!=null) bCounts[hk]++;});
+  const totalActive=activeIss.length||1;
+
+  /* 管理员待决策队列（按风险排序，不按“我”） */
+  const decisions=[];
+  unsentBug.forEach(iss=>{
+    const sc=scopeObj(iss.sid);
+    decisions.push({sev:'err',icon:'mail',title:`群内错答待更正：「${iss.title}」`,desc:`${sc.bot} · ${place(sc)} · 影响 ${iss.people} 人 / ${iss.asks} 次 · 复测已通过但原会话未回告`,act:'open-issue',id:iss.id,dtab:'reply',btn:'去预览回告'});
+  });
+  const parseQa=qas.find(r=>r.cites.some(c=>!c.ok));
+  if(parseQa){
+    decisions.push({sev:'err',icon:'warn',title:`资料不可读取阻塞问答：${parseQa.cites.find(c=>!c.ok).doc}`,desc:`扫描件解析为空，检索故障不登记为知识缺口；需重新上传可识别版本后再复核`,act:'jump-qa',id:parseQa.id,btn:'核对证据'});
+  }
+  activeIss.filter(i=>i.tests.some(t=>!t.review)).forEach(iss=>{
+    decisions.push({sev:'brand',icon:'ok',title:`复测已完成待人工核验：「${iss.title}」`,desc:`已在 ${iss.fix?iss.fix.to:'当前版本'} 上生成新答复，需核对引用依据并记录结论`,act:'open-issue',id:iss.id,dtab:'retests',btn:'记录结论'});
+  });
+  const unass=activeIss.filter(i=>!i.owner);
+  if(unass.length){
+    decisions.push({sev:'warn',icon:'flag',title:`${unass.length} 件问题尚未分派知识库联系人`,desc:`最早已等待 ${Math.max(...unass.map(x=>x.ageH))} 小时（${unass[0].title}）`,act:'drill-issue',hint:'unassigned',btn:'去分派'});
+  }
+  const badRuns=D.runs.filter(r=>r.st==='unknown'||r.st==='failed'||r.st==='missed');
+  if(badRuns.length && !effKb()){
+    decisions.push({sev:'warn',icon:'info',title:`运营报告有 ${badRuns.length} 条异常运行记录待处理`,desc:`含送达未确认（需先核对原会话）、私聊撤权失败与重启漏跑`,act:'jump-runs',btn:'核对历史'});
+  }
+  if(D.review.enabled && D.review.used/D.review.daily>=0.8){
+    decisions.push({sev:'warn',icon:'info',title:`后台自动复核接近每日预算（${D.review.used} / ${D.review.daily} 条）`,desc:`超出后新样本排队保留，可按需调高预算或手动触发重点样本`,act:'open-review-settings',btn:'调整预算'});
+  }
+
+  return `<div class="body">
+    ${ser.truncated?`<div class="alert warn">${ic('warn')}<div class="sp"><b>统计窗口触及单区候选读取上限（每区最多 250 条）</b><div>近 ${S.days} 天问答量较大，建议按具体群/子区或缩短至近 7/14 天以核对完整明细。</div></div><button type="button" class="btn sm" data-act="set-days" data-days="14">切到近 14 天</button></div>`:''}
+    <section class="kpis" aria-label="核心运营指标">
+      <button type="button" class="kpi" data-act="drill-qa" data-qf="all">
+        <span class="l"><span>文字问答（近 ${S.days} 天）</span><span class="lnk">查看明细 →</span></span>
+        <span class="v">${NUM.format(ser.total)}<small>条 · ${NUM.format(ser.users)} 人</small></span>
+        <span class="d"><span class="delta neu">较前 ${S.days} 天 ${pctStr}</span><span>同范围等长窗口</span></span>
+      </button>
+      <button type="button" class="kpi" data-act="drill-qa" data-qf="attention">
+        <span class="l"><span>待关注问答样本</span><span class="lnk">去研判 →</span></span>
+        <span class="v">${attQAs.length}<small>条待处置</small></span>
+        <span class="d"><span class="delta${aiProcessCnt?' up':' dn'}">AI 建议处理 ${aiProcessCnt}</span><span>反复未答 ${repeatedCnt} · 异常/不可读 ${unreadableCnt}</span></span>
+      </button>
+      <button type="button" class="kpi" data-act="drill-issue" data-hint="">
+        <span class="l"><span>问题新增、解决与积压</span><span class="lnk">问题列表 →</span></span>
+        <span class="tri">
+          <div><span>期内新增</span><b>${winIss.filter(i=>!i.archive).length}</b></div>
+          <div><span>期内解决</span><b style="color:var(--ok)">${solvedWin.length}</b></div>
+          <div><span>期末积压</span><b style="color:${activeIss.length?'var(--warn)':'var(--t1)'}">${activeIss.length}</b></div>
+        </span>
+      </button>
+      <button type="button" class="kpi" data-act="drill-issue" data-hint="verify">
+        <span class="l"><span>复测核验与渠道回告</span><span class="lnk">核对闭环 →</span></span>
+        <span class="v">${retestVerified} / ${retestTotal}<small>次复测已核验</small></span>
+        <span class="d"><span>待人工结论 <b>${retestPending}</b></span><span class="delta${unsentBug.length?' up':' dn'}">错答待回告 ${unsentBug.length}</span></span>
+      </button>
+    </section>
+
+    <div class="grid2">
+      <section class="panel" aria-labelledby="p-flow">
+        <div class="ph">
+          <div><h2 id="p-flow">问答到解决闭环流转</h2><p>点击任一环节可带相同筛选下钻；下方分布为根据证据、复测与回告推导的「下一步提示」，不会自动改动问题四态</p></div>
+        </div>
+        <div class="pbd">
+          <div class="row" style="justify-content:space-between;padding:8px 12px;border-radius:7px;background:var(--sub);margin-bottom:10px">
+            <button type="button" class="lnk" style="font-weight:600;color:var(--t1)" data-act="drill-qa" data-qf="attention">① 待关注问答 <b style="color:var(--brand);font-size:16px">${attQAs.length}</b> 条</button>
+            <span style="color:var(--t4)">→</span>
+            <span class="mini">② 当前未办结问题 <b style="color:var(--t1);font-size:15px">${activeIss.length}</b> 件（按下方下一步提示拆分）</span>
+            <span style="color:var(--t4)">→</span>
+            <button type="button" class="lnk" style="font-weight:600;color:var(--ok)" data-act="drill-issue" data-hint="">③ 期内已解决 <b>${solvedWin.length}</b> 件</button>
+          </div>
+          ${activeIss.length?`<div class="flow" role="group" aria-label="问题下一步分布">${buckets.map(b=>{
+            const cnt=bCounts[b.k]; if(!cnt) return '';
+            return `<button type="button" class="${b.cls}" style="flex:${cnt}" data-act="drill-issue" data-hint="${b.k}" title="${b.name}：${cnt} 件">${cnt}</button>`;
+          }).join('')}</div>`:'<div class="empty" style="padding:14px 0">当前范围无未办结问题</div>'}
+          <div class="flow-legend">
+            ${buckets.map(b=>`<button type="button" data-act="drill-issue" data-hint="${b.k}">
+              <b style="white-space:nowrap"><span class="dot" style="background:${b.cls==='c1'?'#94a3b8':b.cls==='c2'?'#f2995f':b.cls==='c3'?'#2563eb':b.cls==='c4'?'#7c3aed':'#00a870'}"></span>${b.name} (${bCounts[b.k]})</b>
+              <span>${b.desc}</span>
+            </button>`).join('')}
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="p-dec">
+        <div class="ph"><div><h2 id="p-dec">待管理员决策队列</h2><p>需要人工确认、核验、回告或授权恢复的事项</p></div><span class="tag ${decisions.length?'warn':'ok'}">${decisions.length} 项</span></div>
+        <div class="pbd" style="padding-top:4px">
+          ${decisions.length?decisions.slice(0,5).map(d=>`
+            <div class="q-row">
+              <span class="sev ${d.sev}">${ic(d.icon)}</span>
+              <div><div class="tt">${E(d.title)}</div><div class="ds">${E(d.desc)}</div></div>
+              <button type="button" class="btn sm${d.sev==='err'?' primary':''}" data-act="${d.act}"${d.id?` data-id="${d.id}"`:''}${d.dtab?` data-dtab="${d.dtab}"`:''}${d.hint!=null?` data-hint="${d.hint}"`:''}>${E(d.btn)}</button>
+            </div>`).join(''):'<div class="empty"><b>当前范围内没有阻塞决策项</b><span>日常抽检样本可在「问答质量」按需查看。</span></div>'}
+        </div>
+      </section>
+    </div>
+
+    <div class="grid3">
+      ${renderTrendPanel(ser)}
+      ${renderRankingPanel(qas)}
+    </div>
+
+    ${renderKBHealthPanel(qas,activeIss)}
+  </div>`;
+}
+
+function renderTrendPanel(ser){
+  const cur=ser.cur, prev=ser.prev;
+  if(!cur.length) return `<section class="panel"><div class="ph"><h2>每日提问与待关注信号</h2></div><div class="empty"><b>当前范围暂无问答记录</b><span>可放宽时间窗口或切换区域查看。</span></div></section>`;
+  const W=620, H=188, padL=36, padR=12, padT=14, padB=28, plotW=W-padL-padR, plotH=H-padT-padB;
+  const maxV=Math.max(10,...cur.map(x=>x.count),...prev.map(x=>x.count));
+  const topV=Math.ceil(maxV/20)*20;
+  const step=plotW/cur.length, bw=Math.min(26,Math.max(6,step*0.54));
+  const yOf=v=>padT+plotH-(v/topV)*plotH;
+  const grids=[0,0.25,0.5,0.75,1].map(r=>{
+    const val=Math.round(topV*r), y=yOf(val).toFixed(1);
+    return `<line class="gl" x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}"/><text x="${padL-6}" y="${Number(y)+4}" text-anchor="end">${val}</text>`;
+  }).join('');
+  const pts=prev.map((p,idx)=>`${(padL+idx*step+step/2).toFixed(1)},${yOf(p.count).toFixed(1)}`).join(' ');
+  const bars=cur.map((c,idx)=>{
+    const x=padL+idx*step+(step-bw)/2, y=yOf(c.count), h=padT+plotH-y;
+    const sh=Math.max(2,(c.sig/topV)*plotH), sy=padT+plotH-sh;
+    const showLbl=cur.length<=14 || idx%3===0 || idx===cur.length-1;
+    return `<g>
+      <rect class="bar" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2"/>
+      <rect class="bar2" x="${x.toFixed(1)}" y="${sy.toFixed(1)}" width="${bw.toFixed(1)}" height="${sh.toFixed(1)}" rx="1"/>
+      <rect class="hit" x="${(padL+idx*step).toFixed(1)}" y="${padT}" width="${step.toFixed(1)}" height="${plotH}" data-act="chart-day" data-idx="${idx}">
+        <title>${c.label}：问答 ${c.count} 条，待关注信号 ${c.sig} 条（前窗口同日 ${prev[idx].count} 条）</title>
+      </rect>
+      ${showLbl?`<text x="${(padL+idx*step+step/2).toFixed(1)}" y="${H-8}" text-anchor="middle">${c.label}</text>`:''}
+    </g>`;
+  }).join('');
+  const sel=cur[S.ovDay!=null && cur[S.ovDay]?S.ovDay:cur.length-1];
+  const selPrev=prev[S.ovDay!=null && prev[S.ovDay]?S.ovDay:prev.length-1];
+  return `<section class="panel" aria-labelledby="p-trend">
+    <div class="ph">
+      <div><h2 id="p-trend">每日提问与待关注趋势</h2><p>${E(sel.label)}：文字问答 <b>${sel.count}</b> 条 · 待关注 <b>${sel.sig}</b> 条 · 前等长窗口同日 ${selPrev.count} 条（点击柱体可下钻）</p></div>
+      <div class="legend"><span><i style="background:var(--brand3)"></i>本期文字问答</span><span><i style="background:var(--warn)"></i>待关注信号</span><span><i style="background:var(--t4);height:2px;vertical-align:3px"></i>前 ${S.days} 天对比</span></div>
+    </div>
+    <div class="pbd"><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="每日问答趋势图">${grids}<polyline class="prev" points="${pts}"/>${bars}</svg></div>
+  </section>`;
+}
+
+function renderRankingPanel(qas){
+  let body='';
+  if(S.ovRank==='questions'){
+    const list=GROUPS.filter(g=>!effKb()||g.kb===effKb());
+    body=list.length?list.map(g=>{
+      const iss=g.issueId?findIssue(g.issueId):null;
+      return `<button type="button" class="rank" data-act="drill-group" data-kw="${E(g.name.slice(0,6))}">
+        <span class="rt">${E(g.name)}</span>
+        <span class="rs">${E(g.scope)} · ${g.un?`<span class="warn-n">疑似未答 ${g.un} 次</span>`:'均有答复'} · ${iss?'已关联「'+E(iss.title)+'」':'未登记问题'}</span>
+        <span class="rn"><b>${g.times}</b> 次<br>${g.people} 人</span>
+      </button>`;
+    }).join(''):'<div class="empty">当前范围暂无高频问法</div>';
+  } else if(S.ovRank==='topics'){
+    const mp={};
+    qas.forEach(r=>{mp[r.topic]=mp[r.topic]||{n:0,un:0}; mp[r.topic].n+=r.times||1; mp[r.topic].un+=r.un||0;});
+    const arr=Object.entries(mp).sort((a,b)=>b[1].n-a[1].n);
+    body=arr.length?arr.slice(0,6).map(([tp,v])=>`<button type="button" class="rank" data-act="drill-topic" data-topic="${E(tp)}">
+      <span class="rt">${E(tp)}</span>
+      <span class="rs">${v.un?`<span class="warn-n">疑似未答 ${v.un} 次</span>`:'暂无未答异常'} · 点击查看该主题样本</span>
+      <span class="rn"><b>${v.n}</b> 次</span>
+    </button>`).join(''):'<div class="empty">当前范围暂无主题统计</div>';
+  } else {
+    const cands=CANDIDATES.filter(c=>!effKb()||c.kb===effKb());
+    body=cands.length?cands.map(c=>`<button type="button" class="rank" data-act="go-qa-groups">
+      <span class="rt">${E(c.a)} ↔ ${E(c.b)}</span>
+      <span class="rs">${c.sameCond?tag('info','可合并候选'):tag('warn','条件不同 · 建议分列')} ${E(c.note)}</span>
+      <span class="rn"><b>${c.times}</b> 次</span>
+    </button>`).join(''):'<div class="empty">当前范围暂无相似问法候选</div>';
+  }
+  return `<section class="panel" aria-labelledby="p-rank">
+    <div class="ph">
+      <h2 id="p-rank">热点与问法聚合</h2>
+      <div class="seg" role="group" aria-label="排行维度">
+        <button type="button" data-act="ov-rank" data-k="questions" aria-pressed="${S.ovRank==='questions'}">高频问法</button>
+        <button type="button" data-act="ov-rank" data-k="topics" aria-pressed="${S.ovRank==='topics'}">业务主题</button>
+        <button type="button" data-act="ov-rank" data-k="similar" aria-pressed="${S.ovRank==='similar'}">相似候选</button>
+      </div>
+    </div>
+    <div class="pbd" style="padding-top:4px">${body}</div>
+  </section>`;
+}
+
+function renderKBHealthPanel(qas,activeIss){
+  const kbs=KBS.filter(k=>!effKb()||k===effKb()).filter(k=>{
+    if(!S.scope && !S.bot) return true;
+    return Object.values(SCOPES).some(sc=>(!S.bot||sc.bot===S.bot)&&(!S.scope||sc.id===S.scope)&&sc.kb===k);
+  });
+  const rows=kbs.map(kb=>{
+    const meta=KB_HEALTH_BASE[kb];
+    const areas=Object.values(SCOPES).filter(s=>s.kb===kb).length;
+    const unCnt=qas.filter(r=>scopeObj(r.sid).kb===kb && r.un>=2).length;
+    const defC=CONTACTS.find(c=>c.kb===kb && c.def);
+    return `<div class="tr hl">
+      <div class="td"><b>${E(kb)}</b><small>${E(meta.srcNote)} · 最近同步 ${E(meta.syncAt)}</small></div>
+      <div class="td num">${areas} 个区域</div>
+      <div class="td num">${meta.unreadable?`<span class="warn-n">${meta.unreadable} 份不可读</span>`:'<span class="zero-n">0</span>'}</div>
+      <div class="td num">${meta.staleVer?`<span class="warn-n">${meta.staleVer} 份换版待核</span>`:'<span class="zero-n">0</span>'}</div>
+      <div class="td num">${unCnt?`<span class="warn-n">${unCnt} 组</span>`:'<span class="zero-n">0</span>'}</div>
+      <div class="td">${defC?E(defC.name)+`<small>${E(defC.topic)}</small>`:'<span class="zero-n">未配置</span>'}</div>
+      <div class="td"><button type="button" class="btn sm text" data-act="filter-kb" data-kb="${E(kb)}">聚焦</button></div>
+    </div>`;
+  }).join('');
+  return `<section class="panel" aria-labelledby="p-kb">
+    <div class="ph"><div><h2 id="p-kb">有效知识库与资料线索状态</h2><p>不可读来源与换版待复测会直接影响问答质量；联系人归属具体知识库，在「知识库 → 联系人」中维护</p></div></div>
+    <div class="tbl in-panel">
+      <div class="tr th hl"><div class="td">知识库 / 来源摘要</div><div class="td">生效区域</div><div class="td">不可读资料</div><div class="td">换版待核</div><div class="td">反复未答</div><div class="td">默认联系人</div><div class="td">操作</div></div>
+      ${rows||'<div class="empty">当前筛选下无匹配知识库</div>'}
+    </div>
+  </section>`;
+}
+
+/* =====================================================================
+   TAB 2: 问答质量（左列表 + 右常驻复核面板，三栏判断链 + 问题组治理）
+   ===================================================================== */
+const QA_FILTERS_ACTIVE=[
+  ['attention','待关注'],['process','AI 建议处理'],['repeated','反复未答'],
+  ['failed','中断/失败'],['unavailable','资料不可读'],['all','全部活跃']
+];
+const QA_FILTERS_ROUTED=[
+  ['linked','已关联问题'],['watching','观察中'],['dismissed','无需处理'],
+  ['seen','已阅'],['archived','已归档'],['trash','回收站']
+];
+function matchQAFilter(r,f){
+  if(f==='trash') return r.disp==='trash';
+  if(f==='archived') return r.disp==='archived';
+  if(r.disp==='trash'||r.disp==='archived') return false;
+  if(f==='linked') return Boolean(r.issueId);
+  if(f==='dismissed') return !r.issueId && r.disp==='dismiss';
+  if(f==='watching') return !r.issueId && r.disp==='watch';
+  if(f==='seen') return !r.issueId && r.disp==='seen';
+  if(f==='done'||f==='disposed') return Boolean(r.issueId || r.disp==='dismiss' || r.disp==='seen');
+  if(!qaActive(r)) return false;
+  if(f==='all') return true;
+  if(f==='attention') return qaAttention(r);
+  if(f==='repeated') return (r.un||0)>=2;
+  if(f==='failed') return r.out==='failed'||r.out==='retrieval_warning'||(r.ai&&r.ai.st==='failed');
+  if(f==='unavailable') return r.cites.some(c=>!c.ok);
+  if(['process','watch','dismiss','uncertain'].includes(f)) return Boolean(r.ai && r.ai.st==='done' && r.ai.sug===f);
+  return true;
+}
+function filteredQA(){
+  return scopedQA().filter(r=>(!S.qaTopic||r.topic===S.qaTopic) && matchQAFilter(r,S.qaFilter));
+}
+function qaDraftFor(r){
+  if(!S.qaDrafts[r.id]){
+    const sc=scopeObj(r.sid);
+    const hasTech=r.out==='failed'||r.out==='retrieval_warning'||r.cites.some(c=>!c.ok);
+    const defKind=hasTech?'bug':(r.ai&&r.ai.cat==='missing'||r.out==='suspected_gap')?'missing':'bug';
+    const defContact=(CONTACTS.find(c=>c.kb===sc.kb && c.def)||{}).id||'';
+    const defAct=r.similar?'link':(r.ai&&r.ai.sug==='dismiss')?'disp':'new';
+    S.qaDrafts[r.id]={
+      act:defAct, disp:(r.disp||'seen'), kb:sc.kb,
+      title:(r.ai&&r.ai.title)||r.q, kind:defKind, contact:defContact,
+      linkId:r.similar||(D.issues.find(i=>!i.archive && scopeObj(i.sid).kb===sc.kb)||D.issues[0]).id,
+      note:''
+    };
+  }
+  return S.qaDrafts[r.id];
+}
+function aiBadge(ai){
+  if(!ai) return tag('plain','未分析');
+  if(ai.st==='queued') return tag('plain','排队复核');
+  if(ai.st==='running') return tag('info','分析中…');
+  if(ai.st==='failed') return tag('err','复核失败');
+  return tag(SUGC[ai.sug]||'plain',SUG[ai.sug]||ai.sug);
+}
+
+function vQuality(){
+  const ab=renderAbnormalState(); if(ab) return ab;
+  const basePool=scopedQA().filter(r=>!S.qaTopic||r.topic===S.qaTopic);
+  const rows=filteredQA();
+  if(rows.length && !rows.some(r=>r.id===S.qaCur)) S.qaCur=rows[0].id;
+  const pageSize=10, totalPages=Math.max(1,Math.ceil(rows.length/pageSize));
+  if(S.qaPage>totalPages) S.qaPage=totalPages;
+  const pageRows=rows.slice((S.qaPage-1)*pageSize,S.qaPage*pageSize);
+  const visSel=S.qaSel.filter(id=>rows.some(r=>r.id===id));
+
+  const topBar=`<div class="qa-bar">
+    <div class="row">
+      <div class="seg" role="group" aria-label="问答质量模式">
+        <button type="button" data-act="qa-mode" data-m="samples" aria-pressed="${S.qaMode==='samples'}">样本复核<b>${basePool.length}</b></button>
+        <button type="button" data-act="qa-mode" data-m="groups" aria-pressed="${S.qaMode==='groups'}">问题组与相似候选<b>${GROUPS.length}</b></button>
+      </div>
+      ${S.qaMode==='samples'?`<select class="sel" id="qa-topic" style="width:158px" aria-label="业务主题筛选">
+        <option value="">全部业务主题</option>${TOPICS.map(t=>`<option value="${E(t)}"${S.qaTopic===t?' selected':''}>${E(t)}</option>`).join('')}
+      </select>`:''}
+    </div>
+    <div class="row">
+      ${S.qaMode==='samples'?'<span class="mini"><span class="kbd">J</span> / <span class="kbd">K</span> 切条 · <span class="kbd">1</span> 无需处理 · <span class="kbd">2</span> 归并 · <span class="kbd">3</span> 登记问题</span>':''}
+      <button type="button" class="btn sm primary" data-act="qa-agent-triage">⚡ AI Agent 智能分流</button>
+      <button type="button" class="btn sm" data-act="qa-retry-failed">立即 AI 扫描</button>
+      <button type="button" class="btn sm" data-act="open-review-settings">复核模型与预算</button>
+    </div>
+  </div>`;
+
+  if(S.qaMode==='groups') return `<div class="body">${topBar}${renderQAGroups()}</div>`;
+
+  const chips=`<div style="display:grid;gap:6px;margin-bottom:12px">
+    <div class="chips" role="group" aria-label="待审分类（互斥）">
+      <span class="mini" style="align-self:center;margin-right:4px">待审</span>
+      ${QA_FILTERS_ACTIVE.map(([k,lbl])=>{
+        const cnt=basePool.filter(r=>matchQAFilter(r,k)).length;
+        return `<button type="button" class="chip" data-act="qa-filter" data-qf="${k}" aria-pressed="${S.qaFilter===k}">${lbl}<b>${cnt}</b></button>`;
+      }).join('')}
+    </div>
+    <div class="chips" role="group" aria-label="已分流与归档分类（互斥）">
+      <span class="mini" style="align-self:center;margin-right:4px">已分流</span>
+      ${QA_FILTERS_ROUTED.map(([k,lbl])=>{
+        const cnt=basePool.filter(r=>matchQAFilter(r,k)).length;
+        return `<button type="button" class="chip" data-act="qa-filter" data-qf="${k}" aria-pressed="${S.qaFilter===k}">${lbl}<b>${cnt}</b></button>`;
+      }).join('')}
+    </div>
+  </div>`;
+
+  const allPageChecked=pageRows.length>0 && pageRows.every(r=>visSel.includes(r.id));
+  const listHtml=pageRows.length?pageRows.map(r=>{
+    const sc=scopeObj(r.sid), iss=r.issueId?findIssue(r.issueId):null;
+    const checked=visSel.includes(r.id), isCur=r.id===S.qaCur, isDone=Boolean(r.issueId||r.disp);
+    const sameList=D.qa.filter(x=>x.id!==r.id && x.topic===r.topic && x.sid===r.sid);
+    return `<div class="qi${isCur?' cur':''}${isDone?' done':''}" data-act="qa-select" data-id="${r.id}">
+      <div><input type="checkbox" class="chk" data-act="qa-check" data-id="${r.id}"${checked?' checked':''} aria-label="选择 ${E(r.q)}"></div>
+      <div>
+        <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap">
+          <span class="q">${E(r.q)}</span>
+          <span class="mini" style="flex:0 0 auto">${E(r.at)}</span>
+        </div>
+        <div class="a">${r.a?E(r.a):'<span style="color:var(--err)">（未送达答复：处理超时或异常）</span>'}</div>
+        <div class="m">
+          ${tag(OUTC[r.out]||'plain',OUT[r.out]||r.out)}
+          ${aiBadge(r.ai)}
+          ${r.cites.some(c=>!c.ok)?tag('err','资料不可读'):''}
+          ${r.cites.some(c=>c.cur)?tag('warn','引用旧版'):''}
+          ${r.un>=2?tag('warn','疑似未答 '+r.un+' 次'):''}
+          ${r.disp?tag('plain','人工：'+DISP[r.disp]):''}
+          ${iss?tag('info','已关联：'+E(iss.title)):''}
+          ${sameList.length?`<button type="button" class="lnk" style="font-size:12px" data-act="qa-toggle-grp" data-id="${r.id}">${S.qaExpand[r.id]?'收起':'同组 +'+sameList.length}</button>`:''}
+          <span class="mini">${E(place(sc))}</span>
+        </div>
+      </div>
+    </div>
+    ${S.qaExpand[r.id]&&sameList.length?`<div class="qgrp">${sameList.map(x=>`<div><span>↳ ${E(x.q)}（${E(x.asker)} · ${E(x.at)}）</span><button type="button" class="lnk" data-act="qa-select" data-id="${x.id}">查看</button></div>`).join('')}</div>`:''}`;
+  }).join(''):`<div class="empty"><b>当前条件下没有问答样本</b><span>可切换至「全部问答」或调整顶部范围条。</span></div>`;
+
+  const curRow=rows.find(r=>r.id===S.qaCur)||null;
+  return `<div class="body">
+    ${topBar}
+    ${S.qaBatchMsg?`<div class="alert info">${ic('info')}<div class="sp">${E(S.qaBatchMsg)}</div><button type="button" class="btn sm text" data-act="clear-qa-msg">关闭</button></div>`:''}
+    ${chips}
+    <div class="qa-split">
+      <div class="qa-list">
+        <div class="lh">
+          <input type="checkbox" class="chk" data-act="qa-check-page"${allPageChecked?' checked':''} aria-label="全选本页">
+          <span>当前筛选 <b>${rows.length}</b> 条样本（按已接收 Octo 证据去重）</span>
+          <span class="sp"></span>
+          <span>第 ${S.qaPage}/${totalPages} 页</span>
+        </div>
+        ${visSel.length?`<div class="batch" role="region" aria-label="问答批量操作">
+          <b>已选 ${visSel.length} 条</b>
+          ${S.qaFilter==='trash'
+            ? `<button type="button" class="btn sm" data-act="qa-batch" data-op="restore">恢复至待审</button>
+               <button type="button" class="btn sm danger" data-act="qa-batch" data-op="purge">彻底移除</button>`
+            : S.qaFilter==='archived'
+              ? `<button type="button" class="btn sm" data-act="qa-batch" data-op="restore">恢复至待审</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="trash">移入回收站</button>`
+              : `<button type="button" class="btn sm" data-act="qa-batch" data-op="analyze">加入 AI 复核</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="seen">标记已阅</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="watch">标记观察</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="dismiss">无需处理</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="archive">归档</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="trash">回收站</button>
+                 <button type="button" class="btn sm" data-act="qa-batch" data-op="topic">改主题</button>`}
+          <span class="sp"></span>
+          <button type="button" class="btn sm text" data-act="qa-clear-sel">取消选择</button>
+        </div>`:''}
+        ${listHtml}
+        ${totalPages>1?`<div class="pager" style="padding:8px 14px">
+          <span>显示 ${(S.qaPage-1)*pageSize+1}–${Math.min(rows.length,S.qaPage*pageSize)} / ${rows.length}</span>
+          <div class="pg">
+            <button type="button" data-act="qa-page" data-p="${S.qaPage-1}"${S.qaPage<=1?' disabled':''}>‹</button>
+            ${Array.from({length:totalPages},(_,i)=>i+1).map(p=>`<button type="button" data-act="qa-page" data-p="${p}"${p===S.qaPage?' aria-current="true"':''}>${p}</button>`).join('')}
+            <button type="button" data-act="qa-page" data-p="${S.qaPage+1}"${S.qaPage>=totalPages?' disabled':''}>›</button>
+          </div>
+        </div>`:''}
+      </div>
+      ${renderQADetail(curRow,rows)}
+    </div>
+  </div>`;
+}
+
+function renderQADetail(r,rows){
+  if(!r) return `<aside class="qd closed"><div class="empty"><b>在左侧选择一条问答样本进行复核</b><span>支持对照当时答复、当前资料状态、AI 建议与关联问题。</span></div></aside>`;
+  const sc=scopeObj(r.sid), iss=r.issueId?findIssue(r.issueId):null, dr=qaDraftFor(r);
+  const idx=rows.findIndex(x=>x.id===r.id);
+  const prevId=idx>0?rows[idx-1].id:'', nextId=idx>=0&&idx<rows.length-1?rows[idx+1].id:'';
+  const hasParseOrFail=r.out==='failed'||r.out==='retrieval_warning'||r.cites.some(c=>!c.ok);
+  const contactsForKb=CONTACTS.filter(c=>c.kb===dr.kb);
+  const linkCandidates=D.issues.filter(i=>!i.archive && i.status!=='closed');
+
+  /* 三栏判断链：AI 建议、人工处置、问题状态严格分离 */
+  const colAI=(()=>{
+    if(!r.ai) return `<div>${tag('plain','未分析')}</div><div class="mini" style="margin-top:4px">点击下方「用 AI 复核」生成证据草稿</div>`;
+    if(r.ai.st==='queued') return `<div>${tag('plain','排队中')}</div><div class="mini" style="margin-top:4px">后台任务队列等待执行</div>`;
+    if(r.ai.st==='running') return `<div>${tag('info','正在分析')}</div><div class="mini" style="margin-top:4px">模型读取当前资料快照中</div>`;
+    if(r.ai.st==='failed') return `<div>${tag('err','模型失败')}</div><div class="mini" style="margin-top:4px;color:var(--err)">${E(r.ai.err)}</div>`;
+    return `<div class="row" style="gap:4px">${tag(SUGC[r.ai.sug],SUG[r.ai.sug])}${tag('plain',CAT[r.ai.cat]||r.ai.cat)}</div><div class="mini" style="margin-top:4px">${E(r.ai.model)} · ${E(r.ai.at)}</div>`;
+  })();
+  const colHuman=r.issueId
+    ? `<div>${tag('ok','已确认登记/归并')}</div><div class="mini" style="margin-top:4px">重新运行 AI 分析不会覆盖人工决定</div>`
+    : r.disp
+      ? `<div>${tag('info',DISP[r.disp])}</div><div class="mini" style="margin-top:4px">${E(r.dispNote||'人工已审阅')}</div>`
+      : `<div>${tag('warn','待人工处置')}</div><div class="mini" style="margin-top:4px">AI 建议仅作草稿，确认后才生效</div>`;
+  const colIssue=iss
+    ? `<div class="row" style="gap:4px">${tag(STATUSC[iss.status],STATUS[iss.status])}<button type="button" class="lnk" style="font-size:12px" data-act="open-issue" data-id="${iss.id}">打开 #${iss.id}</button></div><div class="mini" style="margin-top:4px">${E(iss.title)}</div>`
+    : `<div>${tag('plain','未关联问题')}</div><div class="mini" style="margin-top:4px">可在下方登记新问题或归并至已有问题</div>`;
+
+  return `<aside class="qd${S.qaMobileOpen?'':' closed'}" aria-label="问答复核面板">
+    <div class="qd-h">
+      <div class="row" style="justify-content:space-between">
+        <span class="mini">${E(sc.bot)} · ${E(place(sc))} · 关联库：<b>${E(sc.kb)}</b> · 来源：${E(r.src)}</span>
+        <div class="row nw">
+          <button type="button" class="btn sm" data-act="qa-select" data-id="${prevId}"${prevId?'':' disabled'}>↑ 上一条</button>
+          <button type="button" class="btn sm" data-act="qa-select" data-id="${nextId}"${nextId?'':' disabled'}>↓ 下一条</button>
+          <button type="button" class="ico-btn only-narrow" data-act="qa-close-mobile" aria-label="关闭面板">${ic('x')}</button>
+        </div>
+      </div>
+      <h3>${E(r.q)}</h3>
+      <div class="row mini">
+        <span>提问人：${E(r.asker)} · ${E(r.at)}</span>
+        <span>· 同问法 ${r.times} 次 / ${r.people} 人${r.un?`（疑似未答 ${r.un} 次）`:''}</span>
+        <span>· 主题：${E(r.topic)}</span>
+        ${r.noMsg?tag('warn','原消息未留存'):''}
+      </div>
+    </div>
+
+    <section class="qd-s">
+      <h4>独立判断链（各自保存，互不覆盖）</h4>
+      <div class="chain">
+        <div><small>1. AI 复核建议</small>${colAI}</div>
+        <div><small>2. 人工处置</small>${colHuman}</div>
+        <div><small>3. 关联问题状态</small>${colIssue}</div>
+      </div>
+    </section>
+
+    <section class="qd-s">
+      <h4>当时答复与当前资料证据对照</h4>
+      ${sc.type==='私聊'?`<div class="alert info">${ic('info')}<div class="sp"><b>私聊样本隔离边界（dm: 独立分组）</b><div>仅工作区管理员可见，不与群聊跨范围混并问题组；支持直接记录「已阅/观察/无需处理」或一键登记问题，回告仅发回原私聊会话。</div></div></div>`:''}
+      ${hasParseOrFail?`<div class="alert warn">${ic('warn')}<div class="sp"><b>故障与缺口边界提示（R06）</b><div>当前样本存在处理失败、<code>is_completed=false</code> 对话中断或不可读取来源，<b>不能直接作为已证实的知识缺口登记</b>；请先恢复解析或按「Bug 反馈」跟进技术问题。</div></div></div>`:''}
+      <blockquote class="qt old"><small>当时的 Bot 答复${r.interrupted?' · <span style="color:var(--err)">is_completed=false 中途中断</span>':''}</small>${r.a?E(r.a):'<span style="color:var(--err)">未送达完整答复（请求超时或通道中断）</span>'}</blockquote>
+      ${r.trace&&r.trace.length?`<details style="margin-top:8px;font-size:12px;color:var(--t2)"><summary style="cursor:pointer;font-weight:500">查看 Agent 工具检索轨迹（${r.trace.length} 步）</summary><div class="pills" style="margin-top:6px">${r.trace.map(tr=>`<code>${E(tr)}</code>`).join(' → ')}</div></details>`:''}
+      <div style="margin-top:10px">
+        <div class="mini" style="margin-bottom:4px;font-weight:600">当时资料线索 vs 当前资料状态</div>
+        ${r.cites.length?r.cites.map(c=>`<div class="cite">
+          <b>${E(c.doc)}</b>
+          ${tag('plain','当时 '+c.ver)}
+          ${c.ok?tag('ok','当前可读取'):tag('err','当前不可读取（解析为空）')}
+          ${c.cur?tag('warn','现行已更新至 '+c.cur):''}
+        </div>`).join(''):'<div class="mini">本次问答未留存结构化引用（无权、完整零命中或闲聊未检索）。</div>'}
+      </div>
+      ${r.ai && r.ai.st==='done'?`<div style="margin-top:10px;padding:10px 12px;border-radius:6px;background:var(--sub)">
+        <div class="row" style="justify-content:space-between"><b>AI 核查摘要：${E(r.ai.title)}</b><span class="mini">指纹覆盖模型+样本+资料快照</span></div>
+        <p class="muted" style="margin-top:4px">${E(r.ai.reason)}</p>
+        ${r.ai.quotes&&r.ai.quotes.length?`<div style="margin-top:8px;display:grid;gap:6px">${r.ai.quotes.map(q=>`<blockquote class="qt"><small>可核对摘录 [${E(q.ref)}]</small>${E(q.t)}</blockquote>`).join('')}</div>`:''}
+      </div>`:''}
+      <div class="row" style="margin-top:10px">
+        <label class="row mini">核查知识库
+          <select class="sel sm" id="qd-kb" style="width:130px">${KBS.map(k=>`<option value="${E(k)}"${dr.kb===k?' selected':''}>${E(k)}</option>`).join('')}</select>
+        </label>
+        <button type="button" class="btn sm outline" data-act="qa-run-ai" data-id="${r.id}">${r.ai&&r.ai.st==='done'?'重新用 AI 分析（保留人工处置）':r.ai&&r.ai.st==='failed'?'重试 AI 复核':'用 AI 复核'}</button>
+      </div>
+    </section>
+
+    <section class="qd-s" style="border-bottom:0">
+      <h4>人工处置与问题登记</h4>
+      <div class="act-seg" role="radiogroup" aria-label="处置方式">
+        <label><input type="radio" name="qd-act" value="disp"${dr.act==='disp'?' checked':''}><b>仅记录人工处置</b><small>已阅 / 观察 / 无需处理</small></label>
+        <label><input type="radio" name="qd-act" value="new"${dr.act==='new'?' checked':''}><b>确认登记新问题</b><small>核实证据后建立并分派</small></label>
+        <label><input type="radio" name="qd-act" value="link"${dr.act==='link'?' checked':''}><b>归并至已有问题</b><small>同一根因，累计影响证据</small></label>
+      </div>
+      ${dr.act==='disp'?`<div class="fgrid">
+        <label class="f">处置结论<select class="sel" id="qd-disp">${Object.entries(DISP).map(([k,v])=>`<option value="${k}"${dr.disp===k?' selected':''}>${v}</option>`).join('')}</select></label>
+        <label class="f">备注（可选）<input class="in" id="qd-note" value="${E(dr.note)}" placeholder="记录判断依据"></label>
+      </div>`:dr.act==='new'?`<div class="fgrid">
+        <label class="f full">问题标题<input class="in" id="qd-title" value="${E(dr.title)}" maxlength="120"></label>
+        <label class="f">问题类型
+          <select class="sel" id="qd-kind">${Object.entries(KIND).map(([k,v])=>`<option value="${k}"${dr.kind===k?' selected':''}>${v}</option>`).join('')}</select>
+          ${hasParseOrFail&&dr.kind==='missing'?'<small style="color:var(--err)">提示：当前为解析/处理故障，建议选「Bug 反馈」而非知识缺口</small>':''}
+        </label>
+        <label class="f">分派给「${E(dr.kb)}」联系人
+          <select class="sel" id="qd-contact">
+            <option value="">暂不分派（留待问题列表指派）</option>
+            ${contactsForKb.map(c=>`<option value="${c.id}"${dr.contact===c.id?' selected':''}>${E(c.name)} · ${E(c.topic)}${c.def?'（默认）':''}</option>`).join('')}
+          </select>
+          <small>仅记录负责人归属，不会自动发送消息通知</small>
+        </label>
+        <label class="f full">核查结论与需要补充的内容（必填）<textarea class="in" id="qd-note" rows="2" placeholder="填写已核实的事实、冲突条款或需补充的口径">${E(dr.note)}</textarea></label>
+      </div>`:`<div class="fgrid">
+        <label class="f full">选择关联的已有问题
+          <select class="sel" id="qd-link">${linkCandidates.map(i=>`<option value="${i.id}"${dr.linkId===i.id?' selected':''}>[${KIND[i.kind]}] ${E(i.title)}（${STATUS[i.status]} · ${E(scopeObj(i.sid).kb)}）</option>`).join('')}</select>
+          ${r.similar?`<small style="color:var(--brand)">AI 识别到与 #${E(r.similar)} 根因一致，已为你预选</small>`:''}
+        </label>
+        <label class="f full">归并说明<input class="in" id="qd-note" value="${E(dr.note)}" placeholder="补充该问法的场景或提问人信息"></label>
+      </div>`}
+    </section>
+
+    <div class="qd-f row" style="justify-content:space-between">
+      <span class="mini">${iss?'当前已关联问题 #'+iss.id+'，仍可更新人工备注':'提交时服务端将复核当前区域与知识库维护权限'}</span>
+      <div class="row">
+        ${nextId?`<button type="button" class="btn" data-act="qa-select" data-id="${nextId}">跳过看下一条</button>`:''}
+        <button type="button" class="btn primary" data-act="qa-submit" data-id="${r.id}">${dr.act==='disp'?'保存人工处置':dr.act==='new'?'确认登记与分派':'确认归并证据'}</button>
+      </div>
+    </div>
+  </aside>`;
+}
+
+function renderQAGroups(){
+  const groups=GROUPS.filter(g=>!effKb()||g.kb===effKb());
+  const cands=CANDIDATES.filter(c=>!effKb()||c.kb===effKb());
+  return `<div class="grid2">
+    <section class="panel">
+      <div class="ph"><div><h2>已汇总问题组（同问法 + 同授权范围）</h2><p>相同问法在相同授权范围内自动归组；支持改名、拆分独立条件组或关联正式问题</p></div></div>
+      <div class="tbl in-panel">
+        <div class="tr th" style="grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) 90px minmax(0,1.2fr) 150px">
+          <div class="td">标准问法组 / 适用条件</div><div class="td">区域 / 知识库</div><div class="td">频次 / 未答</div><div class="td">关联问题</div><div class="td">操作</div>
+        </div>
+        ${groups.map(g=>{
+          const iss=g.issueId?findIssue(g.issueId):null;
+          return `<div class="tr" style="grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) 90px minmax(0,1.2fr) 150px">
+            <div class="td"><b>${E(g.name)}</b><small>条件边界：${E(g.cond)} · 样本 ${g.qas.length} 条</small></div>
+            <div class="td">${E(g.scope)}<small>${E(g.kb)}</small></div>
+            <div class="td num"><b>${g.times}</b> 次 / ${g.people} 人<small>${g.un?`<span class="warn-n">未答 ${g.un} 次</span>`:'无未答'}</small></div>
+            <div class="td">${iss?`<button type="button" class="lnk" data-act="open-issue" data-id="${iss.id}">${E(iss.title)}</button>`:'<span class="mini">未关联</span>'}</div>
+            <div class="td row" style="gap:4px">
+              <button type="button" class="btn sm" data-act="grp-rename" data-id="${g.id}">改名</button>
+              ${g.qas.length>1?`<button type="button" class="btn sm" data-act="grp-split" data-id="${g.id}">拆分</button>`:''}
+              <button type="button" class="btn sm text" data-act="drill-group" data-kw="${E(g.name.slice(0,4))}">样本</button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    </section>
+    <section class="panel">
+      <div class="ph"><div><h2>语义相似候选（不跨隔离范围自动合并）</h2><p>版本、客户类型、地区或适用条件影响结论时，保留为不同组</p></div></div>
+      <div class="pbd" style="display:grid;gap:10px">
+        ${cands.map(c=>`<div class="sec" style="background:${c.done==='merged'?'var(--ok1)':'var(--box)'}">
+          <div class="row" style="justify-content:space-between"><b>「${E(c.a)}」 ↔ 「${E(c.b)}」</b>${c.sameCond?tag('info','同授权范围 · 同条件'):tag('warn','条件不同 · 慎合并')}</div>
+          <div class="mini" style="margin:4px 0">${E(c.scope)} · ${E(c.kb)} · 合计 ${c.times} 次 / ${c.people} 人</div>
+          <p class="muted">${E(c.note)}</p>
+          <div class="row" style="margin-top:8px">
+            ${c.done==='merged'?tag('ok','已合并至同一问题组'):c.done==='kept'?`${tag('plain','已保留为两个独立组')}<button type="button" class="btn sm text" data-act="cand-reset" data-id="${c.id}">撤销</button>`:`
+              <button type="button" class="btn sm${c.sameCond?' primary':''}" data-act="cand-merge" data-id="${c.id}">合并为同组</button>
+              <button type="button" class="btn sm${!c.sameCond?' primary':''}" data-act="cand-keep" data-id="${c.id}">保留不同组</button>
+            `}
+          </div>
+        </div>`).join('')}
+      </div>
+    </section>
+  </div>`;
+}
+
+/* =====================================================================
+   TAB 3: 问题列表与五分页详情抽屉（四态人工维护 + 派生提示 + 归档/回收站/批处理）
+   ===================================================================== */
+const ISS_HINTS=[
+  ['','全部未办结'],['unassigned','待认领初判'],['reply','错答待回告'],
+  ['verify','待复测/核验'],['blocked','等生效/门禁'],['ready','可核对办结']
+];
+function matchIssueVis(iss,vis){
+  if(vis==='mine') return !iss.archive && iss.status!=='resolved' && iss.status!=='closed' && iss.coord==='运营管理员';
+  if(vis==='done') return !iss.archive && (iss.status==='resolved'||iss.status==='closed');
+  if(vis==='archive') return iss.archive==='archived';
+  if(vis==='trash') return iss.archive==='trash';
+  return !iss.archive && iss.status!=='resolved' && iss.status!=='closed';
+}
+function filteredIssues(){
+  return scopedIssues(true).filter(iss=>{
+    if(!matchIssueVis(iss,S.issVis)) return false;
+    if((S.issVis==='open'||S.issVis==='active') && S.issHint){
+      if(iss.status==='resolved'||iss.status==='closed') return false;
+      if(derivedHint(iss).key!==S.issHint) return false;
+    }
+    if(S.issKind && iss.kind!==S.issKind) return false;
+    if(S.issStatus && iss.status!==S.issStatus) return false;
+    if(S.issOwner==='_none' && iss.owner) return false;
+    if(S.issOwner && S.issOwner!=='_none' && iss.owner!==S.issOwner) return false;
+    return true;
+  });
+}
+
+function vIssues(){
+  const ab=renderAbnormalState(); if(ab) return ab;
+  const pool=scopedIssues(true);
+  const cntOpen=pool.filter(i=>!i.archive && i.status!=='resolved' && i.status!=='closed').length;
+  const cntMine=pool.filter(i=>!i.archive && i.status!=='resolved' && i.status!=='closed' && i.coord==='运营管理员').length;
+  const cntDone=pool.filter(i=>!i.archive && (i.status==='resolved'||i.status==='closed')).length;
+  const cntArc=pool.filter(i=>i.archive==='archived').length;
+  const cntTrs=pool.filter(i=>i.archive==='trash').length;
+  const rows=filteredIssues();
+  const visSel=S.issSel.filter(id=>rows.some(i=>i.id===id));
+  const allChecked=rows.length>0 && rows.every(i=>visSel.includes(i.id));
+  const activePool=pool.filter(i=>!i.archive && i.status!=='resolved' && i.status!=='closed');
+
+  const batchBtns=S.issVis==='trash'
+    ? `<button type="button" class="btn sm" data-act="iss-batch" data-op="restore">恢复至列表</button>
+       <button type="button" class="btn sm danger" data-act="iss-batch" data-op="purge">永久删除（仅限回收站）</button>`
+    : S.issVis==='archive'
+      ? `<button type="button" class="btn sm" data-act="iss-batch" data-op="restore">取消归档</button>
+         <button type="button" class="btn sm" data-act="iss-batch" data-op="trash">移至回收站</button>`
+      : `<button type="button" class="btn sm" data-act="iss-batch" data-op="status">批量改状态</button>
+         <button type="button" class="btn sm" data-act="iss-batch" data-op="assign">指定联系人</button>
+         <button type="button" class="btn sm" data-act="iss-batch" data-op="archive">归档</button>
+         <button type="button" class="btn sm" data-act="iss-batch" data-op="trash">移至回收站</button>`;
+
+  return `<div class="body">
+    <div class="qa-bar">
+      <div class="row">
+        <div class="seg" role="group" aria-label="问题队列（互斥）">
+          <button type="button" data-act="iss-vis" data-v="open" aria-pressed="${S.issVis==='open'||S.issVis==='active'}">进行中<b>${cntOpen}</b></button>
+          <button type="button" data-act="iss-vis" data-v="mine" aria-pressed="${S.issVis==='mine'}">我跟进的<b>${cntMine}</b></button>
+          <button type="button" data-act="iss-vis" data-v="done" aria-pressed="${S.issVis==='done'}">已解决<b>${cntDone}</b></button>
+          <button type="button" data-act="iss-vis" data-v="archive" aria-pressed="${S.issVis==='archive'}">已归档<b>${cntArc}</b></button>
+          <button type="button" data-act="iss-vis" data-v="trash" aria-pressed="${S.issVis==='trash'}">回收站<b>${cntTrs}</b></button>
+        </div>
+        <select class="sel" id="iss-kind" style="width:124px" aria-label="问题类型">
+          <option value="">全部类型</option>${Object.entries(KIND).map(([k,v])=>`<option value="${k}"${S.issKind===k?' selected':''}>${v}</option>`).join('')}
+        </select>
+        <select class="sel" id="iss-status" style="width:124px" aria-label="处理状态">
+          <option value="">全部状态</option>${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${S.issStatus===k?' selected':''}>${v}</option>`).join('')}
+        </select>
+        <select class="sel" id="iss-owner" style="width:146px" aria-label="负责人">
+          <option value="">全部负责人</option>
+          <option value="_none"${S.issOwner==='_none'?' selected':''}>未指定负责人</option>
+          ${CONTACTS.filter(c=>!effKb()||c.kb===effKb()).map(c=>`<option value="${c.id}"${S.issOwner===c.id?' selected':''}>${E(c.name)}（${E(c.kb)}）</option>`).join('')}
+        </select>
+      </div>
+      <div class="row">
+        <span class="mini">共 <b>${rows.length}</b> 件 · 关闭问题不自动更新知识</span>
+        <button type="button" class="btn sm text" data-act="iss-refresh">刷新列表</button>
+      </div>
+    </div>
+
+    ${(S.issVis==='open'||S.issVis==='active')?`<div class="chips" style="margin-bottom:12px" role="group" aria-label="下一步提示筛选">
+      ${ISS_HINTS.map(([k,lbl])=>{
+        const cnt=k?activePool.filter(i=>derivedHint(i).key===k).length:activePool.length;
+        return `<button type="button" class="chip" data-act="iss-hint" data-hint="${k}" aria-pressed="${S.issHint===k}">${lbl}<b>${cnt}</b></button>`;
+      }).join('')}
+    </div>`:''}
+
+    ${S.issBatchMsg?`<div class="alert info">${ic('info')}<div class="sp">${E(S.issBatchMsg)}</div><button type="button" class="btn sm text" data-act="clear-iss-msg">关闭</button></div>`:''}
+
+    <div class="tbl">
+      ${visSel.length?`<div class="batch" role="region" aria-label="问题批量操作">
+        <b>已选 ${visSel.length} 件</b>${batchBtns}<span class="sp"></span>
+        <button type="button" class="btn sm text" data-act="iss-clear-sel">取消选择</button>
+      </div>`:''}
+      <div class="tr th il">
+        <div class="td"><input type="checkbox" class="chk" data-act="iss-check-all"${allChecked?' checked':''} aria-label="全选当前列表"></div>
+        <div class="td">问题 / 类型与摘要</div>
+        <div class="td">来源 / 知识库</div>
+        <div class="td">影响与证据</div>
+        <div class="td">状态（人工） / 下一步提示</div>
+        <div class="td">协调人 / 联系人</div>
+        <div class="td">登记时间</div>
+      </div>
+      ${rows.length?rows.map(iss=>{
+        const sc=scopeObj(iss.sid), dh=derivedHint(iss), ownerName=contactName(iss.owner)||iss.manualOwner||'';
+        const summary=iss.desc.replace(/[*`#-]/g,'').split('\n')[0];
+        return `<div class="tr click il" data-act="open-issue" data-id="${iss.id}">
+          <div class="td"><input type="checkbox" class="chk" data-act="iss-check" data-id="${iss.id}"${visSel.includes(iss.id)?' checked':''} aria-label="选择 ${E(iss.title)}"></div>
+          <div class="td">
+            <div class="row" style="gap:6px"><button type="button" class="ttl" data-act="open-issue" data-id="${iss.id}">${E(iss.title)}</button>${tag('light',KIND[iss.kind])}${iss.mode==='strict'?tag('info','严格三测'):''}</div>
+            <div class="sum">${E(summary)}</div>
+          </div>
+          <div class="td">${E(sc.bot)} · ${E(place(sc))}<small>知识库：${E(sc.kb)} · 提问：${E(iss.asker)}</small></div>
+          <div class="td num">${iss.people} 人 · ${iss.asks} 次<small>${iss.tests.length?`复测 ${iss.tests.length} 次`:'尚未复测'}${iss.replies.some(r=>r.status==='sent')?' · 已回告':''}</small></div>
+          <div class="td">
+            <div>${tag(STATUSC[iss.status],STATUS[iss.status])}</div>
+            <div><span class="nxt ${dh.cls}">${E(dh.label)}</span></div>
+          </div>
+          <div class="td">${iss.coord?`<b>${E(iss.coord)}</b>`:'<span class="warn-n">待认领</span>'}<small>联系人：${ownerName?E(ownerName):'未设（可选）'}</small></div>
+          <div class="td mini num">${E(iss.created)}</div>
+        </div>`;
+      }).join(''):`<div class="empty"><b>暂无符合条件的登记问题</b><span>${S.issVis==='active'?'可清除下一步提示筛选，或前往「问答质量」复核待关注样本。':'归档与已解决的历史记录仍保留可核对的统计。'}</span></div>`}
+    </div>
+  </div>`;
+}
+
+/* ---------- 问题详情五分页抽屉 ---------- */
+function renderDrawer(){
+  const mask=$('#drawer-mask');
+  if(!S.drawerId){ mask.hidden=true; mask.innerHTML=''; return; }
+  const iss=findIssue(S.drawerId);
+  if(!iss){ S.drawerId=''; mask.hidden=true; return; }
+  mask.hidden=false;
+  const sc=scopeObj(iss.sid), dh=derivedHint(iss);
+  const list=filteredIssues();
+  const idx=list.findIndex(x=>x.id===iss.id);
+  const prevId=idx>0?list[idx-1].id:'', nextId=idx>=0&&idx<list.length-1?list[idx+1].id:'';
+  const unrevTests=iss.tests.filter(t=>!t.review).length;
+  const needReply=iss.kind==='bug' && !iss.replies.some(r=>r.status==='sent') && iss.status!=='closed';
+  const contactsForKb=CONTACTS.filter(c=>c.kb===sc.kb);
+
+  let tabBody='';
+  if(S.drawerTab==='handle'){
+    const readyBanner=dh.key==='ready' && iss.status!=='resolved'
+      ? `<div class="alert ok">${ic('ok')}<div class="sp"><b>复测已核验通过且已回告提问人</b><div>系统不会自动修改问题状态；请核对资料已正式生效后，在下方将处理状态更新为「已解决」。</div></div></div>`:'';
+    const fixCard=iss.fix
+      ? `<section class="sec">
+          <h4>资料修订与索引生效状态</h4>
+          <dl class="facts">
+            <dt>关联资料</dt><dd><b>${E(iss.fix.file)}</b>（登记时 ${E(iss.fix.from)} → 目标 ${E(iss.fix.to)}）</dd>
+            <dt>当前状态</dt><dd>${iss.fix.effective?tag('ok','新版本已发布并纳入检索'):tag('warn','等待业务维护者发布或重新解析')}</dd>
+          </dl>
+          ${!iss.fix.effective && !iss.archive?`<div class="row" style="margin-top:10px"><button type="button" class="btn sm outline" data-act="sim-effective" data-id="${iss.id}">演示：模拟「${E(iss.fix.to)}」已发布生效</button><span class="mini">资料修订通过原生知识库/数据源流程完成</span></div>`:''}
+        </section>`
+      : `<section class="sec"><h4>资料修订说明</h4><p class="muted">当前问题尚未绑定特定文档换版记录；资料修订由业务维护者通过原生知识库文档或数据源同步完成。</p></section>`;
+
+    const editSec=iss.archive
+      ? `<div class="alert warn">${ic('warn')}<div class="sp"><b>该记录当前位于「${iss.archive==='trash'?'回收站':'归档'}」，处于只读状态</b><div>恢复至当前问题后可继续分派、复测或更新状态。</div></div><button type="button" class="btn sm primary" data-act="iss-restore-one" data-id="${iss.id}">恢复至当前问题</button></div>`
+      : `<section class="sec">
+          <h4>更新内部处理（四态由维护人员显式更新）</h4>
+          <div class="fgrid">
+            <label class="f">处理状态
+              <select class="sel" id="dr-status">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${iss.status===k?' selected':''}>${v}</option>`).join('')}</select>
+            </label>
+            <label class="f">分派给「${E(sc.kb)}」联系人
+              <select class="sel" id="dr-owner">
+                <option value="">手动填写或暂不指定</option>
+                ${contactsForKb.map(c=>`<option value="${c.id}"${iss.owner===c.id?' selected':''}>${E(c.name)} · ${E(c.topic)}${c.def?'（默认）':''}</option>`).join('')}
+              </select>
+            </label>
+            <label class="f full">处理说明 / 关闭原因
+              <textarea class="in" id="dr-note" rows="3" placeholder="记录核实结论、已发布的资料版本或关闭依据"></textarea>
+              <small>保存处理记录不会修改知识库正文，也不会自动向联系人发送通知；关闭问题不等于知识已更新。</small>
+            </label>
+          </div>
+          <div class="row" style="margin-top:10px;justify-content:space-between">
+            <div class="row">
+              <button type="button" class="btn sm" data-act="iss-archive-one" data-id="${iss.id}">归档</button>
+              <button type="button" class="btn sm text" style="color:var(--err)" data-act="iss-trash-one" data-id="${iss.id}">移至回收站</button>
+            </div>
+            <button type="button" class="btn primary" data-act="iss-save" data-id="${iss.id}">保存处理记录</button>
+          </div>
+        </section>`;
+    tabBody=readyBanner+`<section class="sec"><h4>问题描述与摘要</h4>${md(iss.desc)}</section>`+fixCard+editSec;
+  }
+  else if(S.drawerTab==='evidence'){
+    const linkedQAs=(iss.qa||[]).map(findQA).filter(Boolean);
+    const firstQA=linkedQAs[0];
+    tabBody=`<section class="sec">
+      <h4>来源与原生身份排查信息（列表仅展示真实名称，ID 留存此处）</h4>
+      <dl class="facts">
+        <dt>问题编号</dt><dd><code>${E(iss.id)}</code></dd>
+        <dt>来源区域</dt><dd>${E(sc.bot)} · ${E(place(sc))} <code>scope:${E(sc.id)}</code></dd>
+        <dt>关联知识库</dt><dd>${E(sc.kb)}</dd>
+        <dt>原始提问人</dt><dd>${E(iss.asker)} <code>uid:${E(iss.asker)}_octo</code></dd>
+        <dt>反馈提交人</dt><dd>${E(iss.reporter)} <code>uid:${E(iss.reporter)}_octo</code></dd>
+        <dt>原始提问消息</dt><dd>${iss.hasMsg?`${tag('ok','已核验留存')} <code>msg_${E(iss.id)}_q</code>`:`${tag('err','历史记录未留存原消息')} <span class="mini">仅保留反馈文本</span>`}</dd>
+        <dt>累计影响</dt><dd>${iss.people} 人 · ${iss.asks} 次同问法记录</dd>
+      </dl>
+    </section>
+    <section class="sec">
+      <h4>当时的原问与 Bot 答复</h4>
+      ${firstQA?`
+        <blockquote class="qt"><small>原问题（${E(firstQA.asker)} · ${E(firstQA.at)}）</small>${E(firstQA.q)}</blockquote>
+        <blockquote class="qt old" style="margin-top:8px"><small>当时的 Bot 答复</small>${E(firstQA.a||'未送达答复')}</blockquote>
+      `:'<p class="muted">该问题为手工或早期反馈登记，未绑定结构化问答轮次，详见上方问题描述。</p>'}
+    </section>
+    <section class="sec">
+      <h4>归并的同根因问答样本（${linkedQAs.length} 条）</h4>
+      ${linkedQAs.length?linkedQAs.map(q=>`<div class="cite"><b>${E(q.q)}</b><span class="mini">${E(q.asker)} · ${E(q.at)}</span><span class="sp"></span><button type="button" class="btn sm text" data-act="jump-qa" data-id="${q.id}">在问答质量打开</button></div>`).join(''):'<p class="muted">暂无关联问答样本。</p>'}
+    </section>`;
+  }
+  else if(S.drawerTab==='retests'){
+    const canRetest=!iss.archive && (!iss.fix || iss.fix.effective);
+    const firstQA=(iss.qa||[]).map(findQA).filter(Boolean)[0];
+    const latestTest=iss.tests[0];
+    const scnMap={original:'原问题',paraphrase:'同义问法',counterexample:'条件反例'};
+    const modeCard=`<section class="sec">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h4 style="margin:0">双模验证门禁：${iss.mode==='strict'?'严格三问法门禁（已开启）':'轻量即时复测（默认）'}</h4>
+          <p class="mini">${iss.mode==='strict'?'高敏口径保护：须原问、同义问法、条件反例全部核验通过且命中目标文档才允许标「已解决」（「已关闭」不受限）':'日常高效闭环：补充知识库或 Wiki 后一键复测原问即可对照并办结，可双向切换并写审计'}</p>
+        </div>
+        <button type="button" class="btn sm outline" data-act="toggle-strict" data-id="${iss.id}"${iss.archive?' disabled':''}>${iss.mode==='strict'?'切回轻量模式':'开启严格三测门禁'}</button>
+      </div>
+      <div class="cmp2" style="margin-top:10px">
+        <div class="old"><div class="mini" style="font-weight:600;margin-bottom:4px">当时旧答（${E(firstQA?firstQA.at:'登记快照')}）</div><div style="font-size:13px">${E(firstQA?firstQA.a:'未留存原答复正文')}</div></div>
+        <div class="new"><div class="mini" style="font-weight:600;margin-bottom:4px">最新持久化复测（${E(latestTest?latestTest.at:'尚未复测')}）</div><div style="font-size:13px">${latestTest?E(latestTest.answer):'<span class="mini">点击下方按钮执行复测，结果自动持久化留痕</span>'}</div></div>
+      </div>
+      ${iss.mode==='strict'?`<div style="margin-top:10px;padding:10px 12px;border-radius:6px;background:var(--sub);font-size:12px">
+        <div><b>验收口径：</b>${E((iss.plan&&iss.plan.acc)||'与现行发布文档一致且附引用')} · <b>进度：</b>${strictPassedCount(iss)} / 3 项已核验通过</div>
+        <div style="margin-top:4px"><b>同义问法：</b>${E((iss.plan&&iss.plan.para)||'同一业务意图换一种问法')} ｜ <b>条件反例：</b>${E((iss.plan&&iss.plan.anti)||'超出适用范围的例外场景')}</div>
+        <div class="row" style="margin-top:8px">
+          <button type="button" class="btn sm primary" data-act="run-retest" data-scn="original" data-id="${iss.id}"${canRetest?'':' disabled'}>① 跑原问题</button>
+          <button type="button" class="btn sm outline" data-act="run-retest" data-scn="paraphrase" data-id="${iss.id}"${canRetest?'':' disabled'}>② 跑同义问法</button>
+          <button type="button" class="btn sm outline" data-act="run-retest" data-scn="counterexample" data-id="${iss.id}"${canRetest?'':' disabled'}>③ 跑条件反例</button>
+        </div>
+      </div>`:`<div class="row" style="margin-top:10px;justify-content:flex-end"><button type="button" class="btn primary" data-act="run-retest" data-scn="original" data-id="${iss.id}"${canRetest?'':' disabled'}>⚡ 一键复测原问题</button></div>`}
+      ${iss.fix&&!iss.fix.effective?`<div class="alert warn" style="margin-top:10px;margin-bottom:0">${ic('warn')}<div class="sp">当前仍在等待「${E(iss.fix.file)} ${E(iss.fix.to)}」生效，生效前运行复测只会命中旧版资料。</div></div>`:''}
+    </section>`;
+    tabBody=modeCard+`<div>
+      ${iss.tests.length?iss.tests.map(t=>`<div class="rt-card">
+        <div class="row" style="justify-content:space-between">
+          <b>[${E(scnMap[t.scenario]||'原问题')}] 复测 #${E(t.id)} · 执行于 ${E(t.at)}</b>
+          <div class="row">${t.cited?tag('info','已命中目标资料'):''}${tag('plain','模型：'+t.model)}${t.review?tag(t.review.verdict==='pass'?'ok':t.review.verdict==='fail'?'err':'warn',t.review.verdict==='pass'?'人工核验通过':t.review.verdict==='fail'?'仍未修复':'证据不足'):tag('warn','待记录人工结论')}</div>
+        </div>
+        <div class="mini" style="margin:6px 0">复测问法：${E(t.q)} · 查阅资料：${t.sources.map(s=>`<code>${E(s)}</code>`).join(' ')||'无命中'}</div>
+        <blockquote class="qt"><small>本次复测答复</small>${E(t.answer)}</blockquote>
+        ${t.review
+          ? `<div class="mini" style="margin-top:8px">核验结论：<b>${E(t.review.note)}</b>（${E(t.review.by)} · 核验于 ${E(t.review.at)}）</div>`
+          : !iss.archive?`<div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--stroke)">
+              <div class="mini" style="font-weight:600">记录一次人工核验结论（保存后不可覆盖，保留执行与核验双时间戳）：</div>
+              <div class="verd" role="radiogroup" aria-label="复测人工结论">
+                <label><input type="radio" name="rv-${t.id}" value="pass" checked>核验通过</label>
+                <label><input type="radio" name="rv-${t.id}" value="fail">仍未修复</label>
+                <label><input type="radio" name="rv-${t.id}" value="uncertain">证据不足</label>
+              </div>
+              <div class="row nw">
+                <input class="in" id="rv-note-${t.id}" placeholder="填写核验依据，如与 v3.2 §2.1 条款核对一致">
+                <button type="button" class="btn sm primary" data-act="save-retest-review" data-id="${iss.id}" data-tid="${t.id}">保存人工结论</button>
+              </div>
+            </div>`:''}
+      </div>`).join(''):'<div class="sec"><div class="empty" style="padding:20px"><b>尚无复测记录</b><span>资料更新生效后，点击上方复测按钮验证当前回答与引用依据。</span></div></div>'}
+    </div>`;
+  }
+  else if(S.drawerTab==='reply'){
+    const pv=S.replyPreview && S.replyPreview.issueId===iss.id ? S.replyPreview : {target:iss.hasMsg?'asker':'reporter',body:iss.draftReply||`您好，此前关于「${iss.title}」的答复已核实更正：请以最新发布的《${sc.kb}》为准，给您带来不便敬请谅解。`};
+    const hasUnknown=iss.replies.some(r=>r.status==='unknown');
+    const targetBlocked=pv.target==='asker' && !iss.hasMsg;
+    const targetPerson=pv.target==='asker'?iss.asker:iss.reporter;
+    tabBody=`<section class="sec">
+      <h4>原渠道人工回复（服务端核验原记录权限与原生引用）</h4>
+      <p class="mini" style="margin-bottom:10px">并列展示原始提问者与反馈提交者，默认回复原始提问者；正文自动携带「人工回复」标识，由管理员显式确认后发送。</p>
+      ${hasUnknown?`<div class="alert warn">${ic('warn')}<div class="sp"><b>存在「送达待核对」的发送记录</b><div>为防止重复打扰群成员，结果未知时禁止直接重发；请先在下方核对原会话实际是否收到。</div></div></div>`:''}
+      <div class="radios" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px">
+        <label><input type="radio" name="rp-target" value="asker"${pv.target==='asker'?' checked':''}>
+          <div><b>回复原始提问者：${E(iss.asker)}（默认）</b><small>${iss.hasMsg?`原生引用 msg_${E(iss.id)}_q · ${E(place(sc))}`:'原提问消息未留存，无法原生引用'}</small></div>
+        </label>
+        <label><input type="radio" name="rp-target" value="reporter"${pv.target==='reporter'?' checked':''}>
+          <div><b>回复反馈提交者：${E(iss.reporter)}</b><small>原生引用反馈消息 fb_${E(iss.id)} · ${E(place(sc))}</small></div>
+        </label>
+      </div>
+      ${targetBlocked?`<div class="alert err">${ic('no')}<div class="sp"><b>原始提问消息缺失，无法向提问者发起渠道引用回复</b><div>可切换为「回复反馈提交者」，或点击下方「仅保存内部备注」。</div></div></div>`:''}
+      <label class="f">回复正文
+        <textarea class="in" id="rp-body" rows="3">${E(pv.body)}</textarea>
+      </label>
+      <div style="margin-top:10px">
+        <div class="mini" style="margin-bottom:6px;font-weight:600">原生发送预览（将通过 ${E(sc.bot)} 发送至 ${E(place(sc))}）：</div>
+        <div class="bubble">
+          <div class="qv">引用 ${E(targetPerson)} 的原消息：${E((findQA((iss.qa||[])[0])||{}).q || iss.title)}</div>
+          <div><span class="at">@${E(targetPerson)}</span> ${E(pv.body)}</div>
+          <span class="hum">人工回复 · 运营管理员</span>
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px;justify-content:space-between">
+        <button type="button" class="btn sm" data-act="reply-save-note" data-id="${iss.id}">仅存为内部备注</button>
+        <div class="row">
+          <button type="button" class="btn sm" data-act="reply-send" data-id="${iss.id}" data-sim="unknown"${targetBlocked||hasUnknown||iss.archive?' disabled':''}>演示：模拟送达结果未知</button>
+          <button type="button" class="btn primary" data-act="reply-send" data-id="${iss.id}" data-sim="sent"${targetBlocked||hasUnknown||iss.archive?' disabled':''}>确认发送至原会话</button>
+        </div>
+      </div>
+    </section>
+    <section class="sec">
+      <h4>发送记录与平台回执（${iss.replies.length} 条）</h4>
+      ${iss.replies.length?iss.replies.map(r=>`<div class="cite">
+        ${tag(r.status==='sent'?'ok':r.status==='unknown'?'warn':'err',r.status==='sent'?'已送达':r.status==='unknown'?'送达待核对':'发送失败')}
+        <b>${E(r.target)}</b>
+        <span class="mini">${E(r.receipt)} · ${E(r.at)}</span>
+        <span class="sp"></span>
+        ${r.status==='unknown'?`
+          <button type="button" class="btn sm" data-act="reply-resolve-unk" data-id="${iss.id}" data-rid="${r.id}" data-res="delivered">核对已收到</button>
+          <button type="button" class="btn sm outline" data-act="reply-resolve-unk" data-id="${iss.id}" data-rid="${r.id}" data-res="failed">确认未收到（允许重发）</button>
+        `:''}
+      </div>`).join(''):'<p class="muted">尚未向原渠道发送人工回复。</p>'}
+    </section>`;
+  }
+  else {
+    tabBody=`<section class="sec">
+      <h4>审计与处理历史</h4>
+      <ol class="tl">
+        ${iss.events.map((ev,i)=>`<li class="${i===0?'on':''}">
+          <div class="row">${tag(STATUSC[ev.st]||'plain',STATUS[ev.st]||ev.st)}<b title="原生操作身份核验记录">${E(ev.who)}</b><span class="mini num">${E(ev.at)}</span></div>
+          <div style="margin-top:4px">${md(ev.note)}</div>
+        </li>`).join('')}
+      </ol>
+    </section>`;
+  }
+
+  mask.innerHTML=`<div class="drawer" role="dialog" aria-modal="true" aria-label="问题详情">
+    <div class="dr-h">
+      <div class="top">
+        ${tag('light',KIND[iss.kind])}
+        ${tag(STATUSC[iss.status],STATUS[iss.status])}
+        <span class="nxt ${dh.cls}" style="margin-top:0">${E(dh.label)}</span>
+        ${iss.archive?tag('warn',iss.archive==='trash'?'回收站':'已归档'):''}
+        <span class="sp"></span>
+        <button type="button" class="btn sm" data-act="open-issue" data-id="${prevId}"${prevId?'':' disabled'}>上一件</button>
+        <button type="button" class="btn sm" data-act="open-issue" data-id="${nextId}"${nextId?'':' disabled'}>下一件</button>
+        <button type="button" class="ico-btn" data-act="close-drawer" aria-label="关闭抽屉">${ic('x')}</button>
+      </div>
+      <h3>${E(iss.title)}</h3>
+      <div class="mini" style="margin-bottom:6px">${E(sc.bot)} · ${E(place(sc))} · 知识库：<b>${E(sc.kb)}</b> · 协调人：<b>${E(iss.coord||'待认领')}</b> ${!iss.coord&&!iss.archive?`<button type="button" class="lnk" style="font-size:12px" data-act="claim-issue" data-id="${iss.id}">[认领跟进]</button>`:''} · 联系人：<b>${E(contactName(iss.owner)||'未设（可选）')}</b> · 登记：${E(iss.created)}</div>
+      <div class="dr-tabs" role="tablist">
+        <button type="button" role="tab" data-act="dr-tab" data-t="handle" aria-selected="${S.drawerTab==='handle'}">概览与处理</button>
+        <button type="button" role="tab" data-act="dr-tab" data-t="evidence" aria-selected="${S.drawerTab==='evidence'}">原始证据 (${(iss.qa||[]).length})</button>
+        <button type="button" role="tab" data-act="dr-tab" data-t="retests" aria-selected="${S.drawerTab==='retests'}">复测核验 (${iss.tests.length})${unrevTests?` <span class="tag warn" style="height:18px;padding:0 5px">${unrevTests} 待核</span>`:''}</button>
+        <button type="button" role="tab" data-act="dr-tab" data-t="reply" aria-selected="${S.drawerTab==='reply'}">原渠道回复 (${iss.replies.length})${needReply?` <span class="tag err" style="height:18px;padding:0 5px">待回告</span>`:''}</button>
+        <button type="button" role="tab" data-act="dr-tab" data-t="events" aria-selected="${S.drawerTab==='events'}">处理记录 (${iss.events.length})</button>
+      </div>
+    </div>
+    <div class="dr-b">${tabBody}</div>
+  </div>`;
+}
+
+/* =====================================================================
+   TAB 4: 运营报告（报告订阅 + 4步向导 + 报告历史异常恢复 + 当前范围预览导出）
+   ===================================================================== */
+const TPL_META={
+  todo:{name:'维护待办',desc:'汇总未办结问题、等待资料生效超期项、待复测与未分派清单'},
+  quality:{name:'知识质量回顾',desc:'统计提问量、人数、反复未答、不可读来源、AI复核与复测核验率'},
+  topic:{name:'专题报告',desc:'聚焦指定业务主题或单次资料换版前后的问答变化'},
+  anomaly:{name:'异常提醒',desc:'待关注问答达到阈值（次数+人数）时触发，支持静默时段与冷却'},
+  legacy:{name:'旧周报（兼容）',desc:'延续升级前的滚动 7 天周报配置与接收目标'}
+};
+const MODE_META={
+  generate:'仅生成（默认安全）',
+  review:'生成后人工审核发送',
+  auto:'启用后自动发送'
+};
+const RUN_ST={
+  pending:['待审核','warn'],sent:['已送达','ok'],partial:['部分成功','warn'],
+  failed:['发送失败','err'],missed:['漏跑待补','err'],unknown:['送达待核对','warn'],skipped:['无变化跳过','plain']
+};
+
+function buildLiveReportDoc(titleOverride,periodOverride){
+  const ser=dailySeries(), qas=scopedQA(), allIss=scopedIssues(true), winIss=scopedIssues(false);
+  const activeIss=allIss.filter(i=>!i.archive && i.status!=='resolved' && i.status!=='closed');
+  const solvedWin=allIss.filter(i=>!i.archive && i.status==='resolved' && (i.resolvedD==null || i.resolvedD<S.days));
+  const unsent=activeIss.filter(i=>derivedHint(i).key==='reply');
+  const unass=activeIss.filter(i=>!i.owner);
+  const waiting=activeIss.filter(i=>issWaiting(i));
+  const findings=[
+    `本期共接收已留存文字问答 ${NUM.format(ser.total)} 条（${NUM.format(ser.users)} 人），待关注样本 ${qas.filter(qaAttention).length} 条，其中反复疑似未答 ${qas.filter(r=>r.un>=2).length} 组。`,
+    `问题闭环：期内新增 ${winIss.filter(i=>!i.archive).length} 件，期内解决 ${solvedWin.length} 件，期末未办结积压 ${activeIss.length} 件（关闭不计入已更新知识）。`,
+    waiting.length?`有 ${waiting.length} 件问题卡在资料生效或扫描件解析（如「${waiting[0].title}」），需优先恢复可读来源。`:`当前所有关联资料均可正常读取，无解析阻塞。`
+  ].slice(0,3);
+  const actions=[];
+  if(unsent[0]) actions.push(`【渠道回告】「${unsent[0].title}」复测已核验通过，请前往问题 #${unsent[0].id} 向「${place(scopeObj(unsent[0].sid))}」发送更正说明（负责人：${contactName(unsent[0].owner)||'待指定'}）。`);
+  if(unass[0]) actions.push(`【分派联系人】「${unass[0].title}」（#${unass[0].id}）已等待 ${unass[0].ageH} 小时未指定知识库联系人，请核对归属后分派。`);
+  if(waiting[0]) actions.push(`【资料生效与复测】跟进「${waiting[0].fix?waiting[0].fix.file+' '+waiting[0].fix.to:waiting[0].title}」发布状态，生效后执行原问题复测（负责人：${contactName(waiting[0].owner)||'待指定'}）。`);
+  if(!actions.length) actions.push('保持日常抽检比例，关注高频问法变化。');
+  return {
+    title:titleOverride||`知识运营报告（近 ${S.days} 天）`,
+    period:periodOverride||`${dayLabel(S.days-1)} – ${dayLabel(0)}（北京时间）`,
+    scopeText:`${S.bot||'全部 Bot'} · ${S.scope?place(scopeObj(S.scope)):'全部获授权区域'} · ${effKb()||'全部授权知识库'}`,
+    metrics:[
+      ['文字问答',NUM.format(ser.total)+' 条'],['期内新增问题',winIss.filter(i=>!i.archive).length+' 件'],
+      ['期内已解决',solvedWin.length+' 件'],['期末未结积压',activeIss.length+' 件']
+    ],
+    findings, actions:actions.slice(0,3)
+  };
+}
+function issWaiting(i){ return Boolean((i.fix&&!i.fix.effective)||!i.hasMsg); }
+function renderReportDocHtml(doc){
+  return `<div class="rdoc">
+    <div class="row" style="justify-content:space-between">
+      <div><h2>${E(doc.title)}</h2><div class="mini">统计区间：${E(doc.period)} · 范围：${E(doc.scopeText)}</div></div>
+      <div class="pills">${tag('ok','基础统计：服务端核计')}${tag('info','AI 解读：基于当前授权快照')}</div>
+    </div>
+    <div class="rm">${doc.metrics.map(([k,v])=>`<div><small>${E(k)}</small><b class="num">${E(v)}</b></div>`).join('')}</div>
+    <h5>关键发现（最多 3 条，数字由系统锁定）</h5>
+    <ol>${doc.findings.map(f=>`<li>${E(f)}</li>`).join('')}</ol>
+    <h5>优先行动（最多 3 项，含证据位置与负责人）</h5>
+    <ol>${doc.actions.map(a=>`<li>${E(a)}</li>`).join('')}</ol>
+  </div>`;
+}
+
+function vReports(){
+  const ab=renderAbnormalState(); if(ab) return ab;
+  const subs=D.subs.filter(s=>!effKb()||!s.kb||s.kb===effKb());
+  const runs=D.runs.filter(r=>{
+    const sub=findSub(r.sub);
+    if(effKb() && sub && sub.kb && sub.kb!==effKb()) return false;
+    if(S.repPlanFilter && r.sub!==S.repPlanFilter) return false;
+    if(S.repStFilter && r.st!==S.repStFilter) return false;
+    return true;
+  });
+  const revokedSub=subs.find(s=>s.enabled && s.health==='target_revoked');
+  const attRunsCount=D.runs.filter(r=>['pending','failed','unknown','missed','partial'].includes(r.st)).length;
+
+  const bar=`<div class="qa-bar">
+    <div class="seg" role="group" aria-label="运营报告子视图">
+      <button type="button" data-act="rep-sub" data-s="subs" aria-pressed="${S.repSub==='subs'}">报告订阅<b>${subs.length}</b></button>
+      <button type="button" data-act="rep-sub" data-s="runs" aria-pressed="${S.repSub==='runs'}">报告历史<b>${attRunsCount}</b></button>
+      <button type="button" data-act="rep-sub" data-s="preview" aria-pressed="${S.repSub==='preview'}">当前范围预览与导出</button>
+    </div>
+    <div class="row">
+      ${S.repSub==='subs'?`<button type="button" class="btn primary" data-act="sub-new">+ 新建报告订阅</button>`:''}
+      ${S.repSub==='runs'?`<button type="button" class="btn outline" data-act="run-backfill-dlg">指定日期补生成</button>`:''}
+      ${S.repSub==='preview'?`<button type="button" class="btn" data-act="dl-issues-csv">导出问题明细 CSV</button><button type="button" class="btn primary" data-act="dl-report-md">下载报告 Markdown</button>`:''}
+    </div>
+  </div>`;
+
+  if(S.repSub==='subs'){
+    return `<div class="body">
+      ${bar}
+      ${revokedSub?`<div class="alert warn">${ic('warn')}<div class="sp"><b>订阅「${E(revokedSub.name)}」接收人私聊授权已失效</b><div>目标「${E(revokedSub.target)}」已不在当前 Bot 私聊准入名单，最近一期报告已生成保留但未外发。</div></div><button type="button" class="btn sm primary" data-act="sub-edit" data-id="${revokedSub.id}">修复接收目标</button></div>`:''}
+      <div class="tbl">
+        <div class="tr th sl"><div class="td">订阅名称 / 模板</div><div class="td">统计范围 / 窗口</div><div class="td">频率 / 下次运行</div><div class="td">发布方式 / 接收方</div><div class="td">状态 / 上次结果</div><div class="td">操作</div></div>
+        ${subs.map(s=>{
+          const tp=TPL_META[s.tpl]||TPL_META.todo;
+          const stMeta=s.lastSt?RUN_ST[s.lastSt]:null;
+          return `<div class="tr sl">
+            <div class="td"><b>${E(s.name)}</b><small>${tag('light',tp.name)}${s.topic?' · '+E(s.topic):''}</small></div>
+            <div class="td">${E(s.srcLabel)}<small>窗口：${E(s.win)}${s.skip?' · 零变化跳过':''}</small></div>
+            <div class="td num">${E(s.freq)}<small>${s.enabled&&s.next?'下次 '+E(s.next):'未排期'}</small></div>
+            <div class="td">${E(MODE_META[s.mode]||s.mode)}<small>${E(s.target)} · ${E(s.fmt)}</small></div>
+            <div class="td">
+              <div class="row" style="gap:4px">${s.enabled?tag('ok','已启用'):tag('plain','草稿/停用')}${stMeta?tag(stMeta[1],stMeta[0]):''}</div>
+              <small>${s.lastAt?'上次 '+E(s.lastAt):'尚未运行'}</small>
+            </div>
+            <div class="td row" style="gap:4px">
+              <button type="button" class="btn sm" data-act="sub-edit" data-id="${s.id}">编辑</button>
+              <button type="button" class="btn sm" data-act="sub-gen" data-id="${s.id}">生成</button>
+              <button type="button" class="btn sm text" data-act="sub-runs" data-id="${s.id}">历史</button>
+              <button type="button" class="btn sm text" data-act="sub-toggle" data-id="${s.id}">${s.enabled?'停用':'启用'}</button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }
+
+  if(S.repSub==='runs'){
+    const stTabs=[['','全部'],['pending','待审核'],['unknown','送达待核对'],['failed','发送失败'],['partial','部分成功'],['missed','漏跑'],['sent','已送达'],['skipped','无变化跳过']];
+    return `<div class="body">
+      ${bar}
+      <div class="row" style="margin-bottom:12px">
+        <select class="sel" id="rep-plan-f" style="width:190px" aria-label="按订阅筛选">
+          <option value="">全部报告订阅</option>${D.subs.map(s=>`<option value="${s.id}"${S.repPlanFilter===s.id?' selected':''}>${E(s.name)}</option>`).join('')}
+        </select>
+        <div class="chips" role="group" aria-label="报告运行状态">
+          ${stTabs.map(([k,lbl])=>`<button type="button" class="chip" data-act="run-st-filter" data-st="${k}" aria-pressed="${S.repStFilter===k}">${lbl}</button>`).join('')}
+        </div>
+      </div>
+      <div class="tbl">
+        <div class="tr th rl"><div class="td">计划时间 / 统计区间</div><div class="td">所属订阅 / 模板</div><div class="td">运行状态</div><div class="td">各目标发送回执与诊断</div><div class="td">恢复与操作</div></div>
+        ${runs.length?runs.map(u=>{
+          const sub=findSub(u.sub)||{name:'手动报告',tpl:'todo'}, st=RUN_ST[u.st]||['未知','plain'];
+          const tgtHtml=u.targets&&u.targets.length
+            ? u.targets.map((t,ti)=>`<div class="row" style="gap:6px">${tag(t.r==='ok'?'ok':t.r==='unk'?'warn':'err',t.r==='ok'?'送达':t.r==='unk'?'待核对':'失败')} <b>${E(t.n)}</b> <span class="mini">${E(t.rc)}</span>${t.r==='err'&&u.st==='partial'?`<button type="button" class="btn sm outline" data-act="run-retry-target" data-id="${u.id}" data-ti="${ti}">仅重发此目标</button>`:''}</div>`).join('')
+            : `<span class="mini">${E(u.note||'未配置外发目标')}</span>`;
+          let actBtns=`<button type="button" class="btn sm" data-act="run-open" data-id="${u.id}">查看</button>`;
+          if(u.st==='pending') actBtns+=`<button type="button" class="btn sm primary" data-act="run-open" data-id="${u.id}">审核发送</button>`;
+          else if(u.st==='missed') actBtns=`<button type="button" class="btn sm primary" data-act="run-regen-missed" data-id="${u.id}">补生成</button>`;
+          else if(u.st==='unknown') actBtns+=`<button type="button" class="btn sm outline" data-act="run-resolve-unk" data-id="${u.id}">核对原会话</button>`;
+          else if(u.st==='failed') actBtns+=`<button type="button" class="btn sm outline" data-act="sub-edit" data-id="${u.sub}">修复目标</button>`;
+          return `<div class="tr rl">
+            <div class="td num"><b>${E(u.due)}</b><small>区间：${E(u.period)}</small></div>
+            <div class="td"><b>${E(sub.name)}</b><small>${E((TPL_META[sub.tpl]||{}).name||sub.tpl)}</small></div>
+            <div class="td">${tag(st[1],st[0])}</div>
+            <div class="td" style="display:grid;gap:4px">${tgtHtml}</div>
+            <div class="td row" style="gap:4px">${actBtns}</div>
+          </div>`;
+        }).join(''):'<div class="empty"><b>当前条件下暂无报告运行记录</b></div>'}
+      </div>
+    </div>`;
+  }
+
+  const doc=buildLiveReportDoc();
+  return `<div class="body">
+    ${bar}
+    <div class="alert info">${ic('info')}<div class="sp">当前预览严格使用顶部粘性范围条的筛选条件；数字由服务端按授权范围核计，AI 补充说明不可更改统计数字或接收范围。</div></div>
+    <section class="panel"><div class="pbd" style="padding:18px 22px">${renderReportDocHtml(doc)}</div></section>
+  </div>`;
+}
+
+/* ---------- 对话框体系（4步订阅向导 / 报告审阅 / 复核设置 / 覆盖边界 / 批处理 / 设计对比） ---------- */
+function openDlg(title,bodyHtml,footHtml,wide){
+  const m=$('#dlg-mask');
+  m.hidden=false;
+  m.innerHTML=`<div class="dlg${wide?' wide':''}" role="dialog" aria-modal="true" aria-label="${E(title)}">
+    <div class="dlg-h"><span>${E(title)}</span><button type="button" class="ico-btn" data-act="close-dlg" aria-label="关闭">${ic('x')}</button></div>
+    <div class="dlg-b">${bodyHtml}</div>
+    <div class="dlg-f">${footHtml||'<button type="button" class="btn primary" data-act="close-dlg">知道了</button>'}</div>
+  </div>`;
+}
+function closeDlg(){ const m=$('#dlg-mask'); m.hidden=true; m.innerHTML=''; S.wiz=null; }
+
+/* 4 步报告订阅向导 */
+function startSubWizard(id){
+  const s=id?findSub(id):null;
+  S.wiz={
+    step:1, id:s?s.id:'',
+    name:s?s.name:'每周维护待办（新建）',
+    tpl:s&&s.tpl!=='legacy'?s.tpl:'todo',
+    topic:s&&s.topic?s.topic:'',
+    inst:s?s.inst:'',
+    srcLabel:s?s.srcLabel:(S.scope?place(scopeObj(S.scope)):'全部获授权范围'),
+    kb:s?s.kb:(effKb()||''),
+    win:s?s.win:'上一自然周',
+    th:Object.assign({n:3,u:2,cool:12,qs:22,qe:8},s&&s.th||{}),
+    freq:s?s.freq:'每周一 09:00',
+    skip:s?s.skip:true,
+    mode:s?s.mode:'generate',
+    target:s?s.target:'售后支持群 / 退换政策（Octo 小丘）',
+    fmt:s?s.fmt:'Markdown',
+    healthFixed:false
+  };
+  renderSubWizard();
+}
+function syncWizardInputs(){
+  const w=S.wiz; if(!w) return;
+  const v=id=>{const el=$('#'+id); return el?el.value:null;};
+  if(w.step===1){
+    const r=$('input[name="wz-tpl"]:checked'); if(r) w.tpl=r.value;
+    if(v('wz-name')!=null) w.name=v('wz-name').trim()||w.name;
+    if(v('wz-topic')!=null) w.topic=v('wz-topic').trim();
+    if(v('wz-inst')!=null) w.inst=v('wz-inst');
+  } else if(w.step===2){
+    if(v('wz-src')!=null) w.srcLabel=v('wz-src');
+    if(v('wz-kb')!=null) w.kb=v('wz-kb');
+    if(v('wz-win')!=null) w.win=v('wz-win');
+    if(v('wz-th-n')!=null) w.th.n=Number(v('wz-th-n'))||3;
+    if(v('wz-th-u')!=null) w.th.u=Number(v('wz-th-u'))||2;
+    if(v('wz-cool')!=null) w.th.cool=Number(v('wz-cool'))||12;
+  } else if(w.step===3){
+    if(v('wz-freq')!=null) w.freq=v('wz-freq');
+    const sk=$('#wz-skip'); if(sk) w.skip=sk.checked;
+    const m=$('input[name="wz-mode"]:checked'); if(m) w.mode=m.value;
+    if(v('wz-target')!=null){ w.target=v('wz-target'); if(w.target.indexOf('吴磊')<0) w.healthFixed=true; }
+    if(v('wz-fmt')!=null) w.fmt=v('wz-fmt');
+  }
+}
+function renderSubWizard(){
+  const w=S.wiz; if(!w) return;
+  const stNames=['模板与解读','统计范围与窗口','频率与发布方式','逐项核验与启用'];
+  const stepsHtml=`<div class="steps">${stNames.map((n,i)=>{
+    const k=i+1, cls=k===w.step?'on':k<w.step?'ok':'';
+    return `<div class="st ${cls}"><i>${k<w.step?'✓':k}</i><span>${n}</span></div>`;
+  }).join('')}</div>`;
+  let body='';
+  if(w.step===1){
+    body=`<div class="fgrid">
+      <div class="full"><div class="mini" style="margin-bottom:6px;font-weight:600">选择报告模板</div>
+        <div class="tcards">${['todo','quality','topic','anomaly'].map(k=>`<label><input type="radio" name="wz-tpl" value="${k}"${w.tpl===k?' checked':''}><b>${TPL_META[k].name}</b><small>${TPL_META[k].desc}</small></label>`).join('')}</div>
+      </div>
+      <label class="f ${w.tpl==='topic'?'':'full'}">订阅名称<input class="in" id="wz-name" value="${E(w.name)}"></label>
+      ${w.tpl==='topic'?`<label class="f">限定业务主题<select class="sel" id="wz-topic">${TOPICS.map(t=>`<option value="${E(t)}"${w.topic===t?' selected':''}>${E(t)}</option>`).join('')}</select></label>`:''}
+      <label class="f full">补充分析指令（可选）
+        <textarea class="in" id="wz-inst" rows="2" placeholder="如：优先列出等待资料生效超 48 小时的问题">${E(w.inst)}</textarea>
+        <small>仅影响解读措辞与建议排序；AI 不可更改统计数字或派发范围。</small>
+      </label>
+    </div>`;
+  } else if(w.step===2){
+    const srcOpts=['全部获授权范围',...Object.values(SCOPES).map(s=>place(s))];
+    body=`<div class="fgrid">
+      <label class="f">统计来源区域<select class="sel" id="wz-src">${srcOpts.map(o=>`<option value="${E(o)}"${w.srcLabel===o?' selected':''}>${E(o)}</option>`).join('')}</select></label>
+      <label class="f">限定知识库<select class="sel" id="wz-kb"><option value="">区域内全部有效库</option>${KBS.map(k=>`<option value="${E(k)}"${w.kb===k?' selected':''}>${E(k)}</option>`).join('')}</select></label>
+      <label class="f full">统计时间窗口
+        <select class="sel" id="wz-win">${['昨日（00:00–24:00）','上一自然周','上一自然月','滚动 7 天','滚动 30 天','上次运行到本次截止'].map(x=>`<option value="${x}"${w.win===x?' selected':''}>${x}</option>`).join('')}</select>
+      </label>
+      ${w.tpl==='anomaly'?`
+        <label class="f">最少待关注次数<input class="in" type="number" id="wz-th-n" value="${w.th.n}" min="1"></label>
+        <label class="f">最少不同提问人数<input class="in" type="number" id="wz-th-u" value="${w.th.u}" min="1"></label>
+        <label class="f full">提醒冷却小时数（静默默认 22:00–08:00）<input class="in" type="number" id="wz-cool" value="${w.th.cool}" min="0"></label>
+      `:''}
+    </div>`;
+  } else if(w.step===3){
+    const targets=['售后支持群 / 退换政策（Octo 小丘）','财务咨询群（Octo 小丘）','售前咨询群（Octo 小丘）','授权私聊 林薇（已核验好友）','授权私聊 赵敏（已核验白名单）','授权私聊 吴磊（私聊白名单已移除）'];
+    body=`<div class="fgrid">
+      <label class="f">运行频率（北京时间）
+        <select class="sel" id="wz-freq">${['每周一 09:00','每周五 17:00','每日 10:00','工作日 09:30','每月 1 日 10:00','手动'].map(x=>`<option value="${x}"${w.freq===x?' selected':''}>${x}</option>`).join('')}</select>
+      </label>
+      <label class="f">输出格式
+        <select class="sel" id="wz-fmt">${['Markdown','文本','HTML','CSV'].map(x=>`<option value="${x}"${w.fmt===x?' selected':''}>${x}</option>`).join('')}</select>
+      </label>
+      <div class="full"><label class="row" style="cursor:pointer"><input type="checkbox" class="chk" id="wz-skip"${w.skip?' checked':''}>无新增或指标无变化时自动跳过（历史记录保留跳过原因）</label></div>
+      <div class="full">
+        <div class="mini" style="margin-bottom:6px;font-weight:600">发布方式（新订阅默认「仅生成」）</div>
+        <div class="radios">
+          <label><input type="radio" name="wz-mode" value="generate"${w.mode==='generate'?' checked':''}><div><b>仅生成（默认）</b><small>按期生成报告存入历史，不向外发送消息</small></div></label>
+          <label><input type="radio" name="wz-mode" value="review"${w.mode==='review'?' checked':''}><div><b>生成后人工审核发送</b><small>进入「报告历史 → 待审核」，管理员核对正文后一键发送</small></div></label>
+          <label><input type="radio" name="wz-mode" value="auto"${w.mode==='auto'?' checked':''}><div><b>启用后自动发送</b><small>每次发送前服务端仍实时复核渠道在线与接收方权限</small></div></label>
+        </div>
+      </div>
+      <label class="f full">接收目标（仅在审核发送或自动发送时生效）
+        <select class="sel" id="wz-target">${targets.map(t=>`<option value="${E(t)}"${w.target===t?' selected':''}>${E(t)}</option>`).join('')}</select>
+      </label>
+    </div>`;
+  } else {
+    const badTarget=w.mode!=='generate' && w.target.indexOf('已移除')>=0;
+    body=`<div class="sec" style="margin-bottom:12px">
+      <h4>服务端逐项预检结果</h4>
+      <ul class="checks">
+        <li><span class="ok">${ic('ok')}</span><span><b>Bot 渠道连接：</b>Octo 小丘在线（运行时已连接）</span></li>
+        <li><span class="ok">${ic('ok')}</span><span><b>统计范围与知识库绑定：</b>${E(w.srcLabel)} · ${E(w.kb||'全部有效库')} 权限有效</span></li>
+        <li><span class="${badTarget?'no':'ok'}">${ic(badTarget?'no':'ok')}</span><span><b>接收目标准入核验：</b>${w.mode==='generate'?'当前为「仅生成」，无需外发目标':badTarget?`诊断失败：${E(w.target)} 不在当前 Bot 私聊准入名单，请返回上一步更换目标或改为仅生成`:`${E(w.target)} 准入核验通过`}</span></li>
+        <li><span class="ok">${ic('info')}</span><span><b>实际统计区间预览：</b>11/24 00:00 至 12/01 00:00（北京时间，不含结束时刻）· 下次运行：${w.freq==='手动'?'手动触发':'12/07 09:00'}</span></li>
+      </ul>
+    </div>`;
+  }
+  const badTarget=w.step===4 && w.mode!=='generate' && w.target.indexOf('已移除')>=0;
+  const foot=`
+    ${w.step>1?'<button type="button" class="btn" data-act="wiz-prev">上一步</button>':''}
+    <span class="sp"></span>
+    <button type="button" class="btn" data-act="wiz-draft">保存草稿（暂不启用）</button>
+    ${w.step<4
+      ? '<button type="button" class="btn primary" data-act="wiz-next">下一步</button>'
+      : `<button type="button" class="btn outline" data-act="wiz-test-send"${badTarget?' disabled':''}>授权试发</button>
+         <button type="button" class="btn primary" data-act="wiz-save-enable"${badTarget?' disabled':''}>保存并启用</button>`}`;
+  openDlg(w.id?'编辑报告订阅':'新建报告订阅', stepsHtml+body, foot, true);
+}
+
+function saveWizardSub(enable){
+  syncWizardInputs();
+  const w=S.wiz; if(!w) return;
+  const item={
+    id:w.id||('p'+(D.subs.length+1)), name:w.name, tpl:w.tpl, topic:w.topic, inst:w.inst,
+    srcLabel:w.srcLabel, kb:w.kb, win:w.win, th:w.th, freq:w.freq, skip:w.skip,
+    mode:w.mode, target:w.mode==='generate'?'仅生成，不发送':w.target, fmt:w.fmt,
+    enabled:enable, next:enable&&w.freq!=='手动'?'12/07 09:00':'', lastAt:w.id?(findSub(w.id).lastAt):'', lastSt:w.id?(findSub(w.id).lastSt):'',
+    health:(w.mode!=='generate' && w.target.indexOf('已移除')>=0)?'target_revoked':''
+  };
+  const idx=D.subs.findIndex(x=>x.id===item.id);
+  if(idx>=0) D.subs[idx]=item; else D.subs.unshift(item);
+  closeDlg(); render();
+  toast(enable?`已保存并启用「${item.name}」`:`已保存草稿「${item.name}」（未启用定时运行）`);
+}
+
+function openRunDetailDialog(runId){
+  const u=findRun(runId); if(!u) return;
+  const sub=findSub(u.sub)||{name:'运营报告',target:'售后支持群 / 退换政策'};
+  const doc=buildLiveReportDoc(`${sub.name}（${u.period}）`,u.period);
+  const foot=`
+    <button type="button" class="btn" data-act="dl-report-md">下载 Markdown</button>
+    ${u.st==='pending'?`<button type="button" class="btn primary" data-act="run-send-pending" data-id="${u.id}">审核通过并发送至「${E(sub.target)}」</button>`:''}
+    <button type="button" class="btn" data-act="close-dlg">关闭</button>`;
+  openDlg(`报告详情 · ${sub.name}`, renderReportDocHtml(doc), foot, true);
+}
+
+function openReviewSettingsDialog(){
+  const rv=D.review;
+  openDlg('后台复核设置', `
+    <div class="fgrid">
+      <div class="full"><label class="row" style="cursor:pointer"><input type="checkbox" class="chk" id="rs-en"${rv.enabled?' checked':''}>启用后台渐进自动复核（优先反复未答、用户反馈、检索异常与不可读来源）</label></div>
+      <label class="f">独立复核模型<select class="sel" id="rs-model">${MODELS.map(m=>`<option value="${m}"${rv.model===m?' selected':''}>${m}</option>`).join('')}</select></label>
+      <label class="f">普通答复抽查比例 (%)<input class="in" type="number" id="rs-sample" min="0" max="100" value="${rv.sample}"></label>
+      <label class="f">单批并发上限（1–12）<input class="in" type="number" id="rs-batch" min="1" max="12" value="${rv.perRun}"></label>
+      <label class="f">每日预算上限（条，已用 ${rv.used}）<input class="in" type="number" id="rs-daily" min="1" max="500" value="${rv.daily}"></label>
+      <div class="full mini">说明：AI 复核仅生成可核对原文的建议草稿，结果指纹覆盖模型、指令、样本与资料快照；重新分析保留已有的人工处置决定。</div>
+    </div>`,
+    `<button type="button" class="btn" data-act="close-dlg">取消</button><button type="button" class="btn primary" data-act="save-review-settings">保存设置</button>`);
+}
+
+function openCoverageDialog(){
+  const ser=dailySeries(), qas=scopedQA();
+  const done=qas.filter(r=>r.ai&&r.ai.st==='done').length, failed=qas.filter(r=>r.ai&&r.ai.st==='failed').length;
+  openDlg('样本覆盖率与历史证据边界说明', `
+    <dl class="facts">
+      <dt>当前统计窗口</dt><dd>近 ${S.days} 天（${dayLabel(S.days-1)} – ${dayLabel(0)}），同范围等长窗口对比前 ${S.days} 天</dd>
+      <dt>候选样本上限</dt><dd>服务端按已核验的群/子区读取已留存文字问答，每区最多取 250 条候选记录${ser.truncated?'（当前 30 天全范围已触及上限，建议分区域查看）':'（当前未触及截断上限）'}</dd>
+      <dt>AI 复核进度</dt><dd>当前范围内代表性样本 ${qas.length} 条，已完成复核 <b>${done}</b> 条，失败待重试 <b>${failed}</b> 条</dd>
+      <dt>历史证据边界</dt><dd>早期记录若未留存结构化引用或原生消息 ID，界面如实标记「未留存」，不用搜索不到来推断资料不存在</dd>
+    </dl>`);
+}
+
+function openNewIssueDialog(){
+  const defSid=S.scope||'s1', sc=scopeObj(defSid);
+  openDlg('手工登记问题', `
+    <div class="fgrid">
+      <label class="f full">问题标题<input class="in" id="ni-title" placeholder="简明概括知识缺口、错答或改进建议"></label>
+      <label class="f">来源区域<select class="sel" id="ni-sid">${Object.values(SCOPES).filter(s=>!effKb()||s.kb===effKb()).map(s=>`<option value="${s.id}"${s.id===defSid?' selected':''}>${E(place(s))}（${E(s.kb)}）</option>`).join('')}</select></label>
+      <label class="f">问题类型<select class="sel" id="ni-kind">${Object.entries(KIND).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+      <label class="f full">问题描述（支持 Markdown）<textarea class="in" id="ni-desc" rows="3" placeholder="记录原问、期望口径或需要补充的资料范围"></textarea></label>
+    </div>`,
+    `<button type="button" class="btn" data-act="close-dlg">取消</button><button type="button" class="btn primary" data-act="create-new-issue">确认登记</button>`);
+}
+
+function openNotesDialog(){
+  openDlg('终版设计定稿 v3：融合线上 140 迁移能力、真实数据分布与 v2 信息架构', `
+    <div class="md">
+      <p><b>1. 双身份与零联系人兼容（贴合线上 0 联系人真实分布）：</b><br>严格区分<b>协调人（控制台管理员 UserID，对应「我跟进的」）</b>与<b>业务联系人（知识库 SME，Octo UID，完全可选）</b>；不把「未设联系人」当作前置阻塞，确保在 0 预设联系人的真实工作区中闭环流转依然精准可用。</p>
+      <p><b>2. 轻量即时复测 ↔ 严格三问法门禁（双向可切换 + 审计留痕）：</b><br>日常问题默认<b>轻量模式</b>（补文档/Wiki 后一键复测原问、对照旧答并办结）；高敏口径可一键开启<b>严格门禁</b>（本地同步文档版本校验 + 原问/同义问法/条件反例三项核验通过才允许标「已解决」，「已关闭」始终独立可用）。</p>
+      <p><b>3. 主从双栏问答复核 + 私聊隔离全流程打通 + R06 守卫：</b><br>支持 <code>J/K</code> 切条与 <code>1/2/3</code> 快捷处置；修复私聊样本（<code>dm:</code> 独立分组）无法直接人工处置与跨范围批处理问题；支持查看 Agent 工具轨迹、<code>is_completed=false</code> 中断标记与按需深度 AI 取证；严守 R06（中断/解析故障默认按技术 Bug 而非知识缺口）。</p>
+      <p><b>4. 多目标 Bot 投递器 + 四步预检向导 + 单目标失败隔离重试：</b><br>支持选择发送 Bot 混选已入群主群/子区（含未绑库管理群）与实时校验好友 UID；切换 Bot 自动高亮不适用目标；多目标发送按目标记录回执，仅允许重试确定失败目标，严禁自动重发已成功或送达未确认目标。</p>
+    </div>`, null, true);
+}
+
+/* ---------- 渲染与不丢焦点重绘 ---------- */
+let toastTimer=null;
+function toast(msg){
+  const t=$('#toast'); t.textContent=msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('on'),3000);
+}
+function render(){
+  const active=document.activeElement, aid=active&&active.id, ss=active&&active.selectionStart, se=active&&active.selectionEnd;
+  const view=S.tab==='quality'?vQuality():S.tab==='issues'?vIssues():S.tab==='reports'?vReports():vOverview();
+  $('#app').innerHTML=renderHeader()+view;
+  renderDrawer();
+  if(aid){
+    const el=document.getElementById(aid);
+    if(el){ el.focus({preventScroll:true}); if(ss!=null && el.setSelectionRange){ try{el.setSelectionRange(ss,se)}catch(_){} } }
+  }
+}
+
+function downloadBlob(filename,mime,text){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type:mime}));
+  a.download=filename; document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ---------- 事件委托 ---------- */
+let composing=false;
+document.addEventListener('compositionstart',()=>{composing=true});
+document.addEventListener('compositionend',e=>{composing=false; if(e.target&&e.target.id==='f-kw'){S.kw=e.target.value; render();}});
+
+document.addEventListener('input',e=>{
+  const t=e.target; if(!t) return;
+  if(t.id==='f-kw'){ S.kw=t.value; if(!composing) render(); }
+  else if(['qd-title','qd-note'].includes(t.id)){
+    const r=findQA(S.qaCur); if(!r) return;
+    const dr=qaDraftFor(r);
+    if(t.id==='qd-title') dr.title=t.value; else dr.note=t.value;
+  } else if(t.id==='rp-body' && S.drawerId){
+    const iss=findIssue(S.drawerId); if(iss) iss.draftReply=t.value;
+    S.replyPreview={issueId:S.drawerId,target:($('input[name="rp-target"]:checked')||{}).value||'asker',body:t.value};
+  }
+});
+
+document.addEventListener('change',e=>{
+  const t=e.target; if(!t) return;
+  if(t.id==='pb-state'){ S.dataState=t.value; render(); return; }
+  if(t.id==='pb-ctx'){ S.lockedKb=t.value; S.kb=''; S.scope=''; render(); toast(t.value?`已切换为知识库「${t.value}」内嵌运营视角`:'已切换回全局知识运营视角'); return; }
+  if(t.id==='f-bot'){ S.bot=t.value; if(S.scope && scopeObj(S.scope).bot!==S.bot) S.scope=''; render(); return; }
+  if(t.id==='f-scope'){ S.scope=t.value; render(); return; }
+  if(t.id==='f-kb'){ S.kb=t.value; render(); return; }
+  if(t.id==='f-days'){ S.days=Number(t.value)||7; S.ovDay=null; render(); return; }
+  if(t.id==='qa-topic'){ S.qaTopic=t.value; S.qaPage=1; render(); return; }
+  if(t.id==='iss-kind'){ S.issKind=t.value; render(); return; }
+  if(t.id==='iss-status'){ S.issStatus=t.value; render(); return; }
+  if(t.id==='iss-owner'){ S.issOwner=t.value; render(); return; }
+  if(t.id==='rep-plan-f'){ S.repPlanFilter=t.value; render(); return; }
+  if(t.name==='qd-act'){ const r=findQA(S.qaCur); if(r){ qaDraftFor(r).act=t.value; render(); } return; }
+  if(['qd-kb','qd-disp','qd-kind','qd-contact','qd-link'].includes(t.id)){
+    const r=findQA(S.qaCur); if(!r) return;
+    const dr=qaDraftFor(r);
+    if(t.id==='qd-kb'){ dr.kb=t.value; dr.contact=(CONTACTS.find(c=>c.kb===dr.kb&&c.def)||{}).id||''; }
+    if(t.id==='qd-disp') dr.disp=t.value;
+    if(t.id==='qd-kind') dr.kind=t.value;
+    if(t.id==='qd-contact') dr.contact=t.value;
+    if(t.id==='qd-link') dr.linkId=t.value;
+    render(); return;
+  }
+  if(t.name==='rp-target' && S.drawerId){
+    const bodyEl=$('#rp-body');
+    S.replyPreview={issueId:S.drawerId,target:t.value,body:bodyEl?bodyEl.value:''};
+    renderDrawer(); return;
+  }
+  if(t.name==='wz-tpl' && S.wiz){ syncWizardInputs(); renderSubWizard(); return; }
+});
+
+document.addEventListener('click',e=>{
+  if(e.target.id==='drawer-mask'){ S.drawerId=''; renderDrawer(); return; }
+  if(e.target.id==='dlg-mask'){ closeDlg(); return; }
+  const b=e.target.closest('[data-act]'); if(!b) return;
+  const act=b.dataset.act, id=b.dataset.id;
+  if(b.tagName!=='INPUT') e.preventDefault();
+
+  switch(act){
+    case 'theme':{
+      const dark=document.documentElement.dataset.theme==='dark';
+      document.documentElement.dataset.theme=dark?'':'dark';
+      $('#pb-theme').textContent=dark?'深色':'浅色';
+      break;
+    }
+    case 'reset':
+      D=seed(); S=initState(); GROUPS=initGroups(); CANDIDATES=initCandidates();
+      $('#pb-state').value='ok'; $('#pb-ctx').value='';
+      closeDlg(); render(); toast('演示数据与筛选已重置'); break;
+    case 'notes': openNotesDialog(); break;
+    case 'noop': toast('侧栏演示占位：当前聚焦「知识运营」板块'); break;
+    case 'home': S.tab='overview'; render(); break;
+    case 'menu': $('#shell').classList.add('sbopen'); break;
+    case 'menu-close': $('#shell').classList.remove('sbopen'); break;
+    case 'recover-ok': S.dataState='ok'; $('#pb-state').value='ok'; render(); toast('已重新加载运营数据'); break;
+    case 'tab': S.tab=b.dataset.tab; $('#shell').classList.remove('sbopen'); window.scrollTo(0,0); render(); break;
+    case 'reset-scope': S.bot=''; S.scope=''; S.kb=''; S.days=7; S.kw=''; S.ovDay=null; render(); break;
+    case 'set-days': S.days=Number(b.dataset.days)||14; render(); break;
+    case 'filter-kb': if(!S.lockedKb){ S.kb=b.dataset.kb; render(); toast(`已聚焦知识库：${b.dataset.kb}`); } break;
+    case 'open-coverage': openCoverageDialog(); break;
+    case 'open-review-settings': openReviewSettingsDialog(); break;
+    case 'save-review-settings':{
+      D.review.enabled=$('#rs-en').checked;
+      D.review.model=$('#rs-model').value;
+      D.review.sample=Math.min(100,Math.max(0,Number($('#rs-sample').value)||0));
+      D.review.perRun=Math.min(12,Math.max(1,Number($('#rs-batch').value)||4));
+      D.review.daily=Math.min(500,Math.max(1,Number($('#rs-daily').value)||50));
+      closeDlg(); render(); toast('后台复核设置已保存'); break;
+    }
+    case 'new-issue': openNewIssueDialog(); break;
+    case 'create-new-issue':{
+      const title=($('#ni-title').value||'').trim();
+      if(!title){ toast('请填写问题标题'); return; }
+      const sid=$('#ni-sid').value, kind=$('#ni-kind').value, desc=($('#ni-desc').value||'').trim()||title;
+      const nid='i'+(D.issues.length+1);
+      D.issues.unshift({id:nid,kind,title,desc,sid,reporter:'运营管理员',asker:'运营管理员',owner:'',status:'open',archive:'',people:1,asks:1,created:'今天 '+nowHM(),ageH:0,hasMsg:false,fix:null,qa:[],tests:[],replies:[],events:[{who:'运营管理员',st:'open',note:'手工登记问题。',at:'今天 '+nowHM()}]});
+      closeDlg(); S.tab='issues'; S.issVis='active'; S.drawerId=nid; S.drawerTab='handle'; render(); toast(`已登记问题 #${nid}`); break;
+    }
+
+    /* 总览下钻 */
+    case 'drill-qa': S.tab='quality'; S.qaMode='samples'; S.qaFilter=b.dataset.qf||'attention'; S.qaPage=1; window.scrollTo(0,0); render(); break;
+    case 'drill-issue': S.tab='issues'; S.issVis='active'; S.issHint=b.dataset.hint||''; window.scrollTo(0,0); render(); break;
+    case 'jump-qa': S.drawerId=''; S.tab='quality'; S.qaMode='samples'; S.qaFilter='all'; S.qaCur=id; S.qaMobileOpen=true; render(); break;
+    case 'jump-runs': S.tab='reports'; S.repSub='runs'; S.repStFilter=''; render(); break;
+    case 'chart-day': S.ovDay=Number(b.dataset.idx); render(); break;
+    case 'ov-rank': S.ovRank=b.dataset.k; render(); break;
+    case 'drill-group': S.kw=b.dataset.kw||''; S.tab='quality'; S.qaMode='samples'; S.qaFilter='all'; render(); break;
+    case 'drill-topic': S.qaTopic=b.dataset.topic||''; S.tab='quality'; S.qaMode='samples'; S.qaFilter='all'; render(); break;
+    case 'go-qa-groups': S.tab='quality'; S.qaMode='groups'; render(); break;
+
+    /* 问答质量 */
+    case 'qa-mode': S.qaMode=b.dataset.m; render(); break;
+    case 'qa-filter': S.qaFilter=b.dataset.qf; S.qaPage=1; render(); break;
+    case 'qa-select': if(id){ S.qaCur=id; S.qaMobileOpen=true; render(); } break;
+    case 'qa-close-mobile': S.qaMobileOpen=false; render(); break;
+    case 'qa-toggle-grp': e.stopPropagation(); S.qaExpand[id]=!S.qaExpand[id]; render(); break;
+    case 'qa-page': S.qaPage=Number(b.dataset.p)||1; render(); break;
+    case 'qa-check':
+      e.stopPropagation();
+      if(b.checked){ if(!S.qaSel.includes(id)) S.qaSel.push(id); }
+      else S.qaSel=S.qaSel.filter(x=>x!==id);
+      render(); break;
+    case 'qa-check-page':{
+      const rows=filteredQA().slice((S.qaPage-1)*10,S.qaPage*10);
+      if(b.checked) rows.forEach(r=>{ if(!S.qaSel.includes(r.id)) S.qaSel.push(r.id); });
+      else S.qaSel=S.qaSel.filter(x=>!rows.some(r=>r.id===x));
+      render(); break;
+    }
+    case 'qa-clear-sel': S.qaSel=[]; render(); break;
+    case 'clear-qa-msg': S.qaBatchMsg=''; render(); break;
+    case 'qa-retry-failed':{
+      let cnt=0;
+      D.qa.forEach(r=>{ if(r.ai&&r.ai.st==='failed'){ r.ai={st:'queued'}; cnt++; } });
+      render(); toast(cnt?`已将 ${cnt} 条失败的 AI 复核重新加入后台队列`:'当前没有失败的 AI 复核记录'); break;
+    }
+    case 'qa-run-ai':{
+      const r=findQA(id); if(!r) break;
+      r.ai=mkAI(r.out==='suspected_gap'?'process':'watch', r.out==='suspected_gap'?'missing':'outdated',
+        `复核建议：${r.q.slice(0,18)}`, '已对照当前有效知识库资料生成摘录，原有人工处置保持不变。',
+        [{ref:'S1',t:r.a||'当前知识库未检索到直接对应段落'}], {model:D.review.model,at:'今天 '+nowHM()});
+      D.review.used=Math.min(D.review.daily,D.review.used+1);
+      render(); toast('已完成 AI 复核并更新证据草稿（未改动人工处置）'); break;
+    }
+    case 'qa-submit':{
+      const r=findQA(id); if(!r) break;
+      const dr=qaDraftFor(r);
+      if(dr.act==='disp'){
+        r.disp=dr.disp; r.dispNote=dr.note||'人工已核查';
+        toast(`已保存人工处置：${DISP[dr.disp]}`);
+      } else if(dr.act==='new'){
+        if(!dr.title.trim()||!dr.note.trim()){ toast('确认登记新问题需填写标题与核查结论'); return; }
+        const nid='i'+(D.issues.length+1);
+        D.issues.unshift({
+          id:nid,kind:dr.kind,title:dr.title.trim(),desc:dr.note.trim(),sid:r.sid,
+          reporter:'运营管理员',asker:r.asker,owner:dr.contact,status:dr.contact?'inprogress':'open',
+          archive:'',people:r.people||1,asks:r.times||1,created:'今天 '+nowHM(),ageH:0,hasMsg:!r.noMsg,
+          fix:null,qa:[r.id],tests:[],replies:[],
+          events:[{who:'运营管理员',st:dr.contact?'inprogress':'open',note:`由问答样本 #${r.id} 确认登记${dr.contact?'，分派给 '+contactName(dr.contact):''}。`,at:'今天 '+nowHM()}]
+        });
+        r.issueId=nid; r.disp='';
+        toast(`已登记问题「${dr.title.trim()}」`);
+      } else {
+        const iss=findIssue(dr.linkId); if(!iss) break;
+        r.issueId=iss.id; r.disp='';
+        if(!iss.qa.includes(r.id)) iss.qa.push(r.id);
+        iss.events.unshift({who:'运营管理员',st:iss.status,note:`归并同根因问答「${r.q}」${dr.note?'：'+dr.note:''}`,at:'今天 '+nowHM()});
+        toast(`已归并至问题「${iss.title}」`);
+      }
+      render(); break;
+    }
+    case 'qa-agent-triage':{
+      const pool=scopedQA().filter(qaActive);
+      const dis=pool.filter(r=>r.ai&&r.ai.st==='done'&&r.ai.sug==='dismiss');
+      const wat=pool.filter(r=>r.ai&&r.ai.st==='done'&&r.ai.sug==='watch');
+      const lnk=pool.filter(r=>r.similar);
+      const crt=pool.filter(r=>!r.similar && r.ai && r.ai.st==='done' && r.ai.sug==='process');
+      openDlg('⚡ AI Agent 智能分流建议预览',`<div style="display:grid;gap:10px">
+        <p class="muted">基于当前范围内活跃待审样本（已排除无需处理/已阅/已关联/归档/回收站），确认后才会批量落地：</p>
+        <div class="sec"><b>1. 自动标记「无需处理」（${dis.length} 条）</b><div class="mini">${dis.map(r=>E(r.q)).join('；')||'暂无'}</div></div>
+        <div class="sec"><b>2. 自动归并到已有工单（${lnk.length} 条）</b><div class="mini">${lnk.map(r=>E(r.q)+' → #'+E(r.similar)).join('；')||'暂无'}</div></div>
+        <div class="sec"><b>3. 自动标记「观察中」（${wat.length} 条）</b><div class="mini">${wat.map(r=>E(r.q)).join('；')||'暂无'}</div></div>
+        <div class="sec"><b>4. 建议新建工单（${crt.length} 条 · 默认保守，人工勾选开启）</b><div class="mini">${crt.map(r=>E(r.q)).join('；')||'暂无'}</div></div>
+      </div>`,`<button type="button" class="btn" data-act="close-dlg">取消</button><button type="button" class="btn primary" data-act="qa-agent-apply">执行安全分流（无需处理 + 归并 + 观察）</button>`);
+      break;
+    }
+    case 'qa-agent-apply':{
+      const pool=scopedQA().filter(qaActive);
+      let dCnt=0, lCnt=0, wCnt=0;
+      pool.forEach(r=>{
+        if(r.similar){ r.issueId=r.similar; r.disp=''; lCnt++; }
+        else if(r.ai&&r.ai.st==='done'&&r.ai.sug==='dismiss'){ r.disp='dismiss'; r.dispNote='AI Agent 自动分流'; dCnt++; }
+        else if(r.ai&&r.ai.st==='done'&&r.ai.sug==='watch'){ r.disp='watch'; r.dispNote='AI Agent 自动分流'; wCnt++; }
+      });
+      closeDlg();
+      S.qaBatchMsg=`AI Agent 智能分流完成：无需处理 ${dCnt} 条 · 归并工单 ${lCnt} 条 · 观察中 ${wCnt} 条（已自动移出待审队列）。`;
+      render(); break;
+    }
+    case 'qa-batch':{
+      const op=b.dataset.op, ids=filteredQA().map(r=>r.id).filter(x=>S.qaSel.includes(x));
+      if(!ids.length) break;
+      if(op==='topic'){
+        openDlg('批量设置业务主题',`<p class="muted" style="margin-bottom:10px">将对已选 <b>${ids.length}</b> 条样本逐条校验范围权限并更新主题标签：</p>
+          <label class="f">目标主题<select class="sel" id="qb-topic">${TOPICS.map(t=>`<option value="${E(t)}">${E(t)}</option>`).join('')}</select></label>`,
+          `<button type="button" class="btn" data-act="close-dlg">取消</button><button type="button" class="btn primary" data-act="qa-batch-confirm" data-op="topic">确认执行</button>`);
+      } else {
+        const opName={analyze:'加入 AI 复核队列',seen:'标记已阅',watch:'标记观察',dismiss:'标记无需处理',archive:'批量归档',trash:'移入回收站',restore:'恢复至待审',purge:'从回收站彻底移除'}[op];
+        openDlg('确认批量操作',`<p>即将对当前范围内已选的 <b>${ids.length}</b> 条稳定样本执行「<b>${opName}</b>」。已关联正式问题的记录将跳过人工覆盖并返回逐项结果。</p>`,
+          `<button type="button" class="btn" data-act="close-dlg">取消</button><button type="button" class="btn ${op==='purge'?'danger':'primary'}" data-act="qa-batch-confirm" data-op="${op}">确认提交</button>`);
+      }
+      break;
+    }
+    case 'qa-batch-confirm':{
+      const op=b.dataset.op, ids=filteredQA().map(r=>r.id).filter(x=>S.qaSel.includes(x));
+      let ok=0, skipped=0;
+      const tp=$('#qb-topic')?$('#qb-topic').value:'';
+      ids.forEach(x=>{
+        const r=findQA(x); if(!r) return;
+        if(op==='topic'){ r.topic=tp; ok++; }
+        else if(op==='analyze'){ r.ai={st:'queued'}; ok++; }
+        else if(op==='restore'){ r.disp=''; ok++; }
+        else if(op==='purge'){ if(r.disp==='trash'){ D.qa=D.qa.filter(q=>q.id!==x); ok++; } else skipped++; }
+        else if(op==='archive'){ r.disp='archived'; ok++; }
+        else if(op==='trash'){ r.disp='trash'; ok++; }
+        else if(r.issueId){ skipped++; }
+        else { r.disp=op; ok++; }
+      });
+      S.qaSel=[]; closeDlg();
+      S.qaBatchMsg=`批处理逐项结果：成功 ${ok} 条${skipped?`，跳过不符合前置条件的 ${skipped} 条`:''}。`;
+      render(); break;
+    }
+    case 'grp-rename':{
+      const g=GROUPS.find(x=>x.id===id); if(!g) break;
+      openDlg('修改问题组标准名称',`<label class="f">标准问法名称<input class="in" id="gr-name" value="${E(g.name)}"></label><label class="f" style="margin-top:8px">适用条件说明<input class="in" id="gr-cond" value="${E(g.cond)}"></label>`,
+        `<button type="button" class="btn" data-act="close-dlg">取消</button><button type="button" class="btn primary" data-act="grp-rename-ok" data-id="${g.id}">保存</button>`);
+      break;
+    }
+    case 'grp-rename-ok':{
+      const g=GROUPS.find(x=>x.id===id);
+      if(g){ g.name=($('#gr-name').value||'').trim()||g.name; g.cond=($('#gr-cond').value||'').trim()||g.cond; }
+      closeDlg(); render(); toast('问题组已更新'); break;
+    }
+    case 'grp-split':{
+      const g=GROUPS.find(x=>x.id===id); if(!g||g.qas.length<2) break;
+      const moved=g.qas.pop(), q=findQA(moved);
+      GROUPS.push({id:'g'+(GROUPS.length+1),name:q?q.q:'拆分问法组',kb:g.kb,scope:g.scope,qas:[moved],times:3,people:2,un:0,issueId:'',cond:'独立适用条件'});
+      render(); toast('已拆分为两个独立问题组'); break;
+    }
+    case 'cand-merge':{ const c=CANDIDATES.find(x=>x.id===id); if(c){ c.done='merged'; render(); toast('已合并至同一问题组'); } break; }
+    case 'cand-keep':{ const c=CANDIDATES.find(x=>x.id===id); if(c){ c.done='kept'; render(); toast('已标记保留为两个不同条件组'); } break; }
+    case 'cand-reset':{ const c=CANDIDATES.find(x=>x.id===id); if(c){ c.done=''; render(); } break; }
+
+    /* 问题列表与详情抽屉 */
+    case 'iss-vis': S.issVis=b.dataset.v; S.issSel=[]; render(); break;
+    case 'iss-hint': S.issHint=S.issHint===b.dataset.hint?'':b.dataset.hint; render(); break;
+    case 'iss-refresh': render(); toast('问题列表已刷新'); break;
+    case 'clear-iss-msg': S.issBatchMsg=''; render(); break;
+    case 'iss-check':
+      e.stopPropagation();
+      if(b.checked){ if(!S.issSel.includes(id)) S.issSel.push(id); }
+      else S.issSel=S.issSel.filter(x=>x!==id);
+      render(); break;
+    case 'iss-check-all':{
+      const rows=filteredIssues();
+      if(b.checked) rows.forEach(i=>{ if(!S.issSel.includes(i.id)) S.issSel.push(i.id); });
+      else S.issSel=S.issSel.filter(x=>!rows.some(i=>i.id===x));
+      render(); break;
+    }
+    case 'iss-clear-sel': S.issSel=[]; render(); break;
+    case 'iss-batch':{
+      const op=b.dataset.op, ids=filteredIssues().map(i=>i.id).filter(x=>S.issSel.includes(x));
+      if(!ids.length) break;
+      let extra='';
+      if(op==='status') extra=`<label class="f" style="margin-top:10px">目标状态<select class="sel" id="ib-st">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>`;
+      if(op==='assign') extra=`<label class="f" style="margin-top:10px">指定联系人<select class="sel" id="ib-ct">${CONTACTS.map(c=>`<option value="${c.id}">${E(c.name)}（${E(c.kb)} · ${E(c.topic)}）</option>`).join('')}</select></label>`;
+      const titles={status:'批量更新状态',assign:'批量分派联系人',archive:'批量归档',trash:'批量移至回收站',restore:'批量恢复至当前问题',purge:'永久清理回收站记录（独立授权确认）'};
+      openDlg(titles[op], `<p>已选 <b>${ids.length}</b> 件问题。提交时服务端逐条核对记录更新时间与知识库权限，冲突项不会静默覆盖。</p>${extra}`,
+        `<button type="button" class="btn" data-act="close-dlg">取消</button><button type="button" class="btn ${op==='purge'?'danger':'primary'}" data-act="iss-batch-ok" data-op="${op}">确认执行</button>`);
+      break;
+    }
+    case 'iss-batch-ok':{
+      const op=b.dataset.op, ids=filteredIssues().map(i=>i.id).filter(x=>S.issSel.includes(x));
+      let ok=0, conflict=0;
+      const st=$('#ib-st')?$('#ib-st').value:'inprogress', ct=$('#ib-ct')?$('#ib-ct').value:'';
+      ids.forEach(x=>{
+        const iss=findIssue(x); if(!iss) return;
+        if(op==='assign'){
+          const cObj=CONTACTS.find(c=>c.id===ct);
+          if(cObj && cObj.kb!==scopeObj(iss.sid).kb){ conflict++; return; }
+          iss.owner=ct; ok++;
+        } else if(op==='status'){ iss.status=st; ok++; }
+        else if(op==='archive'){ iss.archive='archived'; ok++; }
+        else if(op==='trash'){ iss.archive='trash'; ok++; }
+        else if(op==='restore'){ iss.archive=''; ok++; }
+        else if(op==='purge'){ D.issues=D.issues.filter(item=>item.id!==x); ok++; }
+      });
+      S.issSel=[]; closeDlg();
+      S.issBatchMsg=`批量执行结果：成功 ${ok} 件${conflict?`，跨知识库联系人不匹配跳过 ${conflict} 件`:''}。`;
+      render(); break;
+    }
+    case 'open-issue': if(id){ closeDlg(); S.drawerId=id; S.drawerTab=b.dataset.dtab||S.drawerTab||'handle'; S.replyPreview=null; renderDrawer(); } break;
+    case 'close-drawer': S.drawerId=''; renderDrawer(); break;
+    case 'dr-tab': S.drawerTab=b.dataset.t; renderDrawer(); break;
+    case 'sim-effective':{
+      const iss=findIssue(id); if(!iss||!iss.fix) break;
+      iss.fix.effective=true;
+      iss.events.unshift({who:'数据源同步',st:iss.status,note:`资料「${iss.fix.file} ${iss.fix.to}」已完成解析并纳入检索。`,at:'今天 '+nowHM()});
+      render(); toast('新版本已生效，可切换到「复测核验」运行复测'); break;
+    }
+    case 'claim-issue':{
+      const iss=findIssue(id); if(!iss) break;
+      iss.coord='运营管理员';
+      iss.events.unshift({who:'运营管理员',st:iss.status,note:'认领工单跟进（协调人：运营管理员）。',at:'今天 '+nowHM()});
+      render(); toast('已认领为我跟进的工单'); break;
+    }
+    case 'toggle-strict':{
+      const iss=findIssue(id); if(!iss) break;
+      iss.mode=iss.mode==='strict'?'lightweight':'strict';
+      if(!iss.coord) iss.coord='运营管理员';
+      iss.events.unshift({who:'运营管理员',st:iss.status,note:iss.mode==='strict'?'开启严格三问法门禁（须原问/同义/反例全部核验通过才允许标已解决）。':'切回轻量即时复测模式（已写不可变审计事件）。',at:'今天 '+nowHM()});
+      render(); toast(iss.mode==='strict'?'已开启严格三问法门禁':'已切回轻量模式（已记录审计）'); break;
+    }
+    case 'iss-save':{
+      const iss=findIssue(id); if(!iss) break;
+      const nst=$('#dr-status').value, nown=$('#dr-owner').value, note=($('#dr-note').value||'').trim();
+      if(nst==='resolved' && iss.mode==='strict' && strictPassedCount(iss)<3){
+        toast(`严格门禁拦截：当前仅通过 ${strictPassedCount(iss)}/3 项核验，请先完成原问/同义/反例三测核验，或切回轻量模式（直接关闭不受限）`);
+        return;
+      }
+      iss.status=nst; iss.owner=nown;
+      if(nst==='resolved') iss.resolvedD=0;
+      iss.events.unshift({who:'运营管理员',st:nst,note:note||`更新状态为「${STATUS[nst]}」${nown?'，联系人：'+contactName(nown):''}。`,at:'今天 '+nowHM()});
+      render(); toast('处理记录已保存'); break;
+    }
+    case 'iss-archive-one':{ const iss=findIssue(id); if(iss){ iss.archive='archived'; S.drawerId=''; render(); toast('问题已归档（可在归档视图恢复）'); } break; }
+    case 'iss-trash-one':{ const iss=findIssue(id); if(iss){ iss.archive='trash'; S.drawerId=''; render(); toast('已移至回收站'); } break; }
+    case 'iss-restore-one':{ const iss=findIssue(id); if(iss){ iss.archive=''; render(); toast('已恢复至当前问题'); } break; }
+    case 'run-retest':{
+      const iss=findIssue(id); if(!iss) break;
+      const scn=b.dataset.scn||'original';
+      const sc=scopeObj(iss.sid), baseQ=(findQA((iss.qa||[])[0])||{}).q || iss.title;
+      const qText=scn==='paraphrase'?((iss.plan&&iss.plan.para)||('换一种问法：'+baseQ)):scn==='counterexample'?((iss.plan&&iss.plan.anti)||('边界反例条件：'+baseQ)):baseQ;
+      const ver=iss.fix?`${iss.fix.file} ${iss.fix.to}`:`${sc.kb} 现行快照`;
+      const scnName={original:'原问题',paraphrase:'同义问法',counterexample:'条件反例'}[scn];
+      iss.tests.unshift({
+        id:'t'+(iss.tests.length+10), at:'今天 '+nowHM(), q:qText, scenario:scn, cited:true,
+        answer:scn==='counterexample'?`依据《${ver}》例外条款，该边界场景不适用常规规则，已明确提示限制条件。`:`已依据最新《${ver}》给出准确答复，并附具体章节引用。`,
+        model:'Qwen3-Max', sources:[ver], state:'done', review:null
+      });
+      iss.events.unshift({who:'运营管理员',st:iss.status,note:`执行【${scnName}】复测（命中 ${ver}），待记录人工结论。`,at:'今天 '+nowHM()});
+      render(); toast(`【${scnName}】复测已完成，请核对新答复并记录人工结论`); break;
+    }
+    case 'save-retest-review':{
+      const iss=findIssue(id); if(!iss) break;
+      const t=iss.tests.find(x=>x.id===b.dataset.tid); if(!t||t.review) break;
+      const rv=($(`input[name="rv-${t.id}"]:checked`)||{}).value||'pass';
+      const note=($(`#rv-note-${t.id}`).value||'').trim();
+      if(!note){ toast('请填写人工核验依据'); return; }
+      t.review={verdict:rv,note,by:'运营管理员',at:'今天 '+nowHM()};
+      iss.events.unshift({who:'运营管理员',st:iss.status,note:`记录复测 #${t.id} 人工结论：${rv==='pass'?'核验通过':rv==='fail'?'仍未修复':'证据不足'}（${note}）。问题状态保持「${STATUS[iss.status]}」。`,at:'今天 '+nowHM()});
+      render(); toast('人工核验结论已记录（未自动改动问题状态）'); break;
+    }
+    case 'reply-save-note':{
+      const iss=findIssue(id); if(!iss) break;
+      const txt=($('#rp-body').value||'').trim();
+      if(!txt){ toast('请先输入备注内容'); return; }
+      iss.events.unshift({who:'运营管理员',st:iss.status,note:`保存内部备注（未外发）：${txt}`,at:'今天 '+nowHM()});
+      S.drawerTab='events'; render(); toast('已保存为内部处理备注'); break;
+    }
+    case 'reply-send':{
+      const iss=findIssue(id); if(!iss) break;
+      const txt=($('#rp-body').value||'').trim();
+      if(!txt){ toast('回复正文不能为空'); return; }
+      const tgtVal=($('input[name="rp-target"]:checked')||{}).value||'asker';
+      const person=tgtVal==='asker'?iss.asker:iss.reporter;
+      const sim=b.dataset.sim;
+      iss.replies.unshift({
+        id:'rp'+(iss.replies.length+1), target:`${tgtVal==='asker'?'提问人':'反馈人'} ${person}`, body:txt,
+        status:sim, receipt:sim==='sent'?`平台回执 #${8900+iss.replies.length}`:'请求已发出，通道未返回回执（禁止自动重发）', at:'今天 '+nowHM()
+      });
+      iss.events.unshift({who:'运营管理员',st:iss.status,note:sim==='sent'?`已向原渠道（@${person}）发送人工回复。`:`向 @${person} 发送回复后结果未知，等待核对原会话。`,at:'今天 '+nowHM()});
+      render(); toast(sim==='sent'?'已发送至原会话并记录回执':'已模拟送达结果未知：重发按钮已锁定，请先核对原会话'); break;
+    }
+    case 'reply-resolve-unk':{
+      const iss=findIssue(id); if(!iss) break;
+      const rp=iss.replies.find(x=>x.id===b.dataset.rid); if(!rp) break;
+      if(b.dataset.res==='delivered'){ rp.status='sent'; rp.receipt='人工核对原会话已送达'; toast('已确认为送达，保留原凭据'); }
+      else { rp.status='failed'; rp.receipt='人工核对原会话未收到，允许重新发送'; toast('已标记未送达，现在可重新发起发送'); }
+      render(); break;
+    }
+
+    /* 运营报告 */
+    case 'rep-sub': S.repSub=b.dataset.s; render(); break;
+    case 'sub-new': startSubWizard(''); break;
+    case 'sub-edit': startSubWizard(id); break;
+    case 'sub-toggle':{ const s=findSub(id); if(s){ s.enabled=!s.enabled; render(); toast(s.enabled?`已启用「${s.name}」`:`已停用「${s.name}」`); } break; }
+    case 'sub-gen':{
+      const s=findSub(id); if(!s) break;
+      D.runs.unshift({id:'u'+(D.runs.length+1),sub:s.id,period:`${dayLabel(6)} – ${dayLabel(0)}`,due:'今天 '+nowHM(),st:'pending',targets:[],note:'手动触发生成，等待审阅。'});
+      s.lastAt='今天 '+nowHM(); s.lastSt='pending';
+      S.repSub='runs'; S.repPlanFilter=s.id; S.repStFilter=''; render(); toast(`已生成「${s.name}」本期报告，请审阅`); break;
+    }
+    case 'sub-runs': S.repSub='runs'; S.repPlanFilter=id; S.repStFilter=''; render(); break;
+    case 'wiz-prev': syncWizardInputs(); S.wiz.step=Math.max(1,S.wiz.step-1); renderSubWizard(); break;
+    case 'wiz-next': syncWizardInputs(); S.wiz.step=Math.min(4,S.wiz.step+1); renderSubWizard(); break;
+    case 'wiz-draft': saveWizardSub(false); break;
+    case 'wiz-save-enable': saveWizardSub(true); break;
+    case 'wiz-test-send': toast('已向「Octo 小测」测试会话发送试发预览（不影响正式统计）'); break;
+    case 'run-st-filter': S.repStFilter=b.dataset.st; render(); break;
+    case 'run-retry-target':{
+      const u=findRun(id), ti=Number(b.dataset.ti);
+      if(u && u.targets && u.targets[ti] && u.targets[ti].r==='err'){
+        u.targets[ti].r='ok'; u.targets[ti].rc='单目标重发回执 #8991（未重发已成功目标）';
+        if(u.targets.every(x=>x.r==='ok')) u.st='sent';
+        render(); toast('已仅重发失败目标，已成功与待核对目标未重复发送');
+      }
+      break;
+    }
+    case 'run-open': openRunDetailDialog(id); break;
+    case 'run-send-pending':{
+      const u=findRun(id); if(!u) break;
+      const sub=findSub(u.sub)||{target:'售后支持群 / 退换政策'};
+      u.st='sent'; u.targets=[{n:sub.target,r:'ok',rc:'平台回执 #8955（人工审核放行）'}];
+      closeDlg(); render(); toast('报告已审核通过并发送'); break;
+    }
+    case 'run-regen-missed':{
+      const u=findRun(id); if(!u) break;
+      u.st='pending'; u.note='已按原时间窗口补生成完毕；如需补发请审阅后单独确认。';
+      render(); toast('已按原窗口补生成报告（进入待审核，不会静默补发）'); break;
+    }
+    case 'run-resolve-unk':{
+      const u=findRun(id); if(!u) break;
+      openDlg('核对送达未确认记录', `<p>周期 <b>${E(u.period)}</b> 发送后未收到平台回执。为避免重复投递，请先在 Octo 原会话核对是否已收到：</p>`,
+        `<button type="button" class="btn" data-act="close-dlg">取消</button>
+         <button type="button" class="btn outline" data-act="run-unk-done" data-id="${u.id}" data-r="fail">原会话未收到（转为待审核重发）</button>
+         <button type="button" class="btn primary" data-act="run-unk-done" data-id="${u.id}" data-r="ok">原会话已收到（补录送达）</button>`);
+      break;
+    }
+    case 'run-unk-done':{
+      const u=findRun(id); if(!u) break;
+      if(b.dataset.r==='ok'){ u.st='sent'; u.targets=[{n:(u.targets[0]||{}).n||'目标会话',r:'ok',rc:'人工核对原会话已送达'}]; toast('已补录送达状态'); }
+      else { u.st='pending'; u.targets=[]; u.note='核对未收到，已退回待审核，可确认后补发。'; toast('已退回待审核，可审阅后补发'); }
+      closeDlg(); render(); break;
+    }
+    case 'run-backfill-dlg':{
+      openDlg('指定历史日期补生成报告', `
+        <div class="fgrid">
+          <label class="f full">选择报告订阅<select class="sel" id="bf-sub">${D.subs.map(s=>`<option value="${s.id}">${E(s.name)}</option>`).join('')}</select></label>
+          <label class="f">起始日期<input class="in" type="date" id="bf-from" value="2026-11-17"></label>
+          <label class="f">结束日期（含）<input class="in" type="date" id="bf-to" value="2026-11-23"></label>
+          <div class="full mini">补生成的报告默认进入「待审核」，不会自动外发。</div>
+        </div>`,
+        `<button type="button" class="btn" data-act="close-dlg">取消</button><button type="button" class="btn primary" data-act="run-backfill-ok">生成报告快照</button>`);
+      break;
+    }
+    case 'run-backfill-ok':{
+      const sid=$('#bf-sub').value, f=$('#bf-from').value, t=$('#bf-to').value;
+      D.runs.unshift({id:'u'+(D.runs.length+1),sub:sid,period:`${f} – ${t}`,due:'补生成 '+nowHM(),st:'pending',targets:[],note:'指定历史窗口补生成，待审阅。'});
+      closeDlg(); S.repSub='runs'; S.repStFilter='pending'; render(); toast('历史区间报告已生成，状态为待审核'); break;
+    }
+    case 'dl-report-md':{
+      const doc=buildLiveReportDoc();
+      const text=`# ${doc.title}\n\n- 统计区间：${doc.period}\n- 统计范围：${doc.scopeText}\n\n## 核心指标\n${doc.metrics.map(([k,v])=>`- ${k}：${v}`).join('\n')}\n\n## 关键发现\n${doc.findings.map((x,i)=>`${i+1}. ${x}`).join('\n')}\n\n## 优先行动\n${doc.actions.map((x,i)=>`${i+1}. ${x}`).join('\n')}\n`;
+      downloadBlob('knowledge-operations-report.md','text/markdown;charset=utf-8',text);
+      toast('已下载报告 Markdown'); break;
+    }
+    case 'dl-issues-csv':{
+      const rows=scopedIssues(true).filter(i=>!i.archive);
+      const escCsv=v=>'"'+String(v||'').replace(/"/g,'""')+'"';
+      const lines=['编号,标题,类型,状态,下一步提示,来源区域,知识库,负责人,影响人数,提问次数,登记时间'].concat(rows.map(i=>{
+        const sc=scopeObj(i.sid);
+        return [i.id,i.title,KIND[i.kind],STATUS[i.status],derivedHint(i).label,place(sc),sc.kb,contactName(i.owner)||'未指定',i.people,i.asks,i.created].map(escCsv).join(',');
+      }));
+      downloadBlob('knowledge-issues.csv','text/csv;charset=utf-8','\uFEFF'+lines.join('\r\n'));
+      toast(`已导出 ${rows.length} 条问题明细 CSV`); break;
+    }
+    case 'close-dlg': closeDlg(); break;
+  }
+});
+
+/* 键盘无障碍与高效复核：Esc 依次关闭弹窗/抽屉，问答质量页 J/K 快速上下切换样本 */
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if(!$('#dlg-mask').hidden){ e.preventDefault(); closeDlg(); return; }
+    if(S.drawerId){ e.preventDefault(); S.drawerId=''; renderDrawer(); return; }
+    if($('#shell').classList.contains('sbopen')){ $('#shell').classList.remove('sbopen'); return; }
+  }
+  const tagName=(e.target&&e.target.tagName)||'';
+  if(['INPUT','TEXTAREA','SELECT'].includes(tagName)) return;
+  if(S.tab==='quality' && S.qaMode==='samples' && !S.drawerId && $('#dlg-mask').hidden){
+    if(e.key==='j'||e.key==='k'||e.key==='J'||e.key==='K'){
+      const rows=filteredQA(); if(!rows.length) return;
+      const idx=rows.findIndex(r=>r.id===S.qaCur);
+      const next=e.key.toLowerCase()==='j'?Math.min(rows.length-1,idx+1):Math.max(0,idx-1);
+      if(rows[next] && rows[next].id!==S.qaCur){
+        e.preventDefault(); S.qaCur=rows[next].id; S.qaPage=Math.floor(next/10)+1; render();
+      }
+    } else if(['1','2','3'].includes(e.key)){
+      const r=findQA(S.qaCur); if(!r) return;
+      e.preventDefault();
+      const dr=qaDraftFor(r);
+      if(e.key==='1'){ r.disp='dismiss'; r.dispNote='快捷键 [1] 确认无需处理'; render(); toast('已快捷标记「无需处理」（支持群聊/子区与私聊样本）'); }
+      else if(e.key==='2'){ dr.act='link'; render(); toast('已切换至「归并至已有问题」'); }
+      else if(e.key==='3'){ dr.act='new'; render(); toast('已切换至「确认登记新问题」'); }
+    }
+  }
+});
+
+/* 支持通过 URL 参数直接打开指定视图/抽屉/主题/向导，便于评审与分享 */
+(function applyQuery(){
+  const raw=location.search?location.search.slice(1):(location.hash?location.hash.slice(1):'');
+  const q=new URLSearchParams(raw);
+  if(q.get('theme')==='dark'){ document.documentElement.dataset.theme='dark'; $('#pb-theme').textContent='浅色'; }
+  if(q.get('ctx')){ S.lockedKb=q.get('ctx'); $('#pb-ctx').value=S.lockedKb; }
+  if(q.get('state')){ S.dataState=q.get('state'); $('#pb-state').value=S.dataState; }
+  if(q.get('tab')) S.tab=q.get('tab');
+  if(q.get('qaMode')) S.qaMode=q.get('qaMode');
+  if(q.get('qf')) S.qaFilter=q.get('qf');
+  if(q.get('qaCur')) S.qaCur=q.get('qaCur');
+  if(q.get('repSub')) S.repSub=q.get('repSub');
+  if(q.get('drawer')) S.drawerId=q.get('drawer');
+  if(q.get('dtab')) S.drawerTab=q.get('dtab');
+  render();
+  if(q.get('wiz')){ startSubWizard(q.get('wiz')==='new'?'':q.get('wiz')); if(q.get('wstep')){ S.wiz.step=Number(q.get('wstep'))||1; renderSubWizard(); } }
+})();
+})();
+</script>
+</body>
+</html>

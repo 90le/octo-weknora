@@ -1,0 +1,55 @@
+# 开发流程（维护期）
+
+> 适用范围：octo-weknora fork 的日常开发与发布。向 Tencent/WeKnora 上游贡献不适用本文。
+
+## 1. 分支
+
+- 从最新 `origin/main` 切出。
+- 命名：`feat/<主题>`、`fix/<主题>`、`docs/<主题>`、`perf/<主题>`。一次 PR 只做一个主题。
+- 大范围集成（把一条生产线分支合回 main）走集成分支：`merge/<分支名>-into-main`。
+
+## 2. 提交
+
+- Conventional Commits：`type(scope): subject`。type 取 `feat` / `fix` / `docs` / `style` / `perf` / `refactor` / `test` / `chore`。
+- 过程性记录不再单独提交 `docs(status)`：上线与验收记录写进 [docs/ops/releases.md](../ops/releases.md)。
+
+## 3. 本地检查（提交前）
+
+- Go：`gofmt -l .` 无输出；gofumpt 干净；有条件时 `go build ./...` 与 `go test ./...`。
+- 前端：`npm run type-check`、`npm test`、`npm run build`。
+- 行宽：Go 源码 120 列（tab=4）。确实拆不开的行（JSON schema tag、原始 prompt 字面量、多行 SQL fixture）可用 `//nolint:lll // 原因`，仓库已有此惯例。
+- Git 钩子可选：`./scripts/install-git-hooks.sh`（pre-commit 做格式与清单快查，pre-push 镜像 CI 快查）。
+
+## 4. PR 与 CI
+
+- PR 标题遵循 Conventional Commits（模板见 `.github/pull_request_template.md`）。
+- 检查项（配置均为非 required，但按全绿处理后再合并）：
+  - **Format, vet, test, and build**：许可证打包脚本、gofmt、model-catalog 校验、Git 钩子测试、go vet / test、`go build ./cmd/server`
+  - **Test, type-check, and build**：前端 npm ci / test / type-check / build，以及 Docker 多阶段镜像
+  - **golangci-lint (.)**：lll（120 列）、govet、revive；formatter 为 gofmt + gofumpt
+  - adapter、scopes、detect lint modules
+  - Octo 守卫：draft visibility、IM adapter、scope isolation
+  - 路径过滤的检查（helm/**、cli/**、docreader、anydoc 等）只在对应路径变更时运行
+- golangci-lint 只检查相对合并基线新增的行（`--new-from-merge-base=<base>`）。**注意 CI 输出按每类问题 3 条、每个 linter 50 条截断**：显示 3 条同类问题往往意味着更多。修完显示的条目后，先在本地复查再推：
+  ```bash
+  golangci-lint run --fast-only --enable-only=lll --new-from-merge-base=<base> ./...
+  ```
+- 类型相关的 lint 本地跑不了（见第 7 节），以 CI 结果为准。
+
+## 5. 合并
+
+- 只用 merge commit（与仓库历史一致），不 squash、不 rebase。
+- 集成分支的冲突取舍（例如状态文档两边都新增了小节）在 PR 描述里写明。
+
+## 6. 上线、记录与回滚
+
+- 上线五步：**备份 → 迁移 → 切换 → 回查 → 记录**。细则见 [docs/ops/deploy.md](../ops/deploy.md)，回查清单见 [docs/ops/runbook.md](../ops/runbook.md)。
+- 每次上线在 [docs/ops/releases.md](../ops/releases.md) 追加一条：日期、PR/commit、镜像 tag、迁移状态、验收情况、遗留事项。
+- 回滚按 [docs/ops/rollback.md](../ops/rollback.md)；回滚后同样要在 releases.md 记录。
+
+## 7. 本地环境注意事项（Windows 开发机）
+
+- 本机无 C 编译器：`go build ./...` 会在 `internal/utils`（pg_query，cgo）失败；类型相关的 golangci-lint 规则本地不可用，交给 CI。
+- 前端 `vue-tsc` / `vite build` 在可用内存约 2.5GB 时会 OOM：构建与类型检查依赖 CI。
+- Windows 下 `core.autocrlf=true`：比较内容用 `git diff`，不要逐字节比较工作区文件。
+- `本地运维资料/`（仓库根目录）是本机私有目录，已被 `.git/info/exclude` 排除，不要提交或推送。
