@@ -24,7 +24,8 @@ func (a *Adapter) Run(ctx context.Context, accept func(context.Context, *im.Inco
 	return a.run(ctx, accept, wire.RunConnection, waitReconnect)
 }
 
-type connectionRunner func(context.Context, wire.Credentials, func(context.Context, *wire.Message) error, ...func()) error
+type connectionRunner func(context.Context, wire.Credentials,
+	func(context.Context, *wire.Message) error, ...func()) error
 
 func waitReconnect(ctx context.Context, delay time.Duration) error {
 	timer := time.NewTimer(delay + time.Duration(rand.IntN(2000))*time.Millisecond)
@@ -45,7 +46,12 @@ func (a *Adapter) stableDeviceID() string {
 	return hex.EncodeToString(sum[:16]) + "W"
 }
 
-func (a *Adapter) run(ctx context.Context, accept func(context.Context, *im.IncomingMessage) error, connect connectionRunner, wait func(context.Context, time.Duration) error) (runErr error) {
+func (a *Adapter) run(
+	ctx context.Context,
+	accept func(context.Context, *im.IncomingMessage) error,
+	connect connectionRunner,
+	wait func(context.Context, time.Duration) error,
+) (runErr error) {
 	a.setRuntimeStatus("starting", nil)
 	defer func() { a.setRuntimeStatus("stopped", runErr) }()
 	if accept == nil {
@@ -90,27 +96,38 @@ func (a *Adapter) run(ctx context.Context, accept func(context.Context, *im.Inco
 			}
 		}()
 		started := time.Now()
-		err = connect(connectionCtx, wire.Credentials{UID: reg.UID, Token: reg.Token, URL: reg.WS, DeviceID: deviceID}, func(callCtx context.Context, raw *wire.Message) error {
-			msg, normalizeErr := a.Normalize(raw)
-			if normalizeErr != nil {
-				return normalizeErr
-			}
-			if msg == nil {
-				return nil
-			}
-			return accept(callCtx, msg)
-		}, func() {
-			a.setRuntimeStatus("online", nil)
-			if !outageStartedAt.IsZero() {
-				downtime := int64(math.Round(time.Since(outageStartedAt).Seconds()))
-				if downtime < 1 {
-					downtime = 1
+		err = connect(
+			connectionCtx,
+			wire.Credentials{UID: reg.UID, Token: reg.Token, URL: reg.WS, DeviceID: deviceID},
+			func(callCtx context.Context, raw *wire.Message) error {
+				msg, normalizeErr := a.Normalize(raw)
+				if normalizeErr != nil {
+					return normalizeErr
 				}
-				a.recordRuntimeEvent(ctx, im.RuntimeEventRecovered, lastReasonCode, fmt.Sprintf("连接已自动恢复（中断 %d 秒）", downtime), downtime)
-				outageStartedAt = time.Time{}
-				lastReasonCode = ""
-			}
-		})
+				if msg == nil {
+					return nil
+				}
+				return accept(callCtx, msg)
+			},
+			func() {
+				a.setRuntimeStatus("online", nil)
+				if !outageStartedAt.IsZero() {
+					downtime := int64(math.Round(time.Since(outageStartedAt).Seconds()))
+					if downtime < 1 {
+						downtime = 1
+					}
+					a.recordRuntimeEvent(
+						ctx,
+						im.RuntimeEventRecovered,
+						lastReasonCode,
+						fmt.Sprintf("连接已自动恢复（中断 %d 秒）", downtime),
+						downtime,
+					)
+					outageStartedAt = time.Time{}
+					lastReasonCode = ""
+				}
+			},
+		)
 		cancel()
 		if ctx.Err() != nil {
 			return ctx.Err()

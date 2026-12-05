@@ -117,9 +117,10 @@ func (s *Service) enrichIssuesOps(ctx context.Context, tenant uint64, issues []I
 			}
 			agg.total++
 			if r.State == "completed" {
-				if r.ReviewState == "verified" {
+				switch r.ReviewState {
+				case "verified":
 					agg.verified++
-				} else if r.ReviewState == "" {
+				case "":
 					agg.pending++
 				}
 			}
@@ -260,7 +261,8 @@ func (s *Service) createConsoleIssue(ctx context.Context, in consoleIssueInput) 
 		var ch struct{ ID string }
 		if s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx).
 			Table("im_channels").Select("id").
-			Where("tenant_id = ? AND platform = 'octo' AND deleted_at IS NULL AND credentials->>'account_id' = ?", p.TenantID, sc.AccountID).
+			Where("tenant_id = ? AND platform = 'octo' AND deleted_at IS NULL AND credentials->>'account_id' = ?",
+				p.TenantID, sc.AccountID).
 			Order("enabled DESC, id").Take(&ch).Error == nil && ch.ID != "" {
 			channelID = ch.ID
 		}
@@ -436,11 +438,20 @@ func (h *Handler) ResolveUncertainReply(c *gin.Context) {
 		respond(c, nil, ErrInvalid)
 		return
 	}
-	reply, err := h.service.resolveUncertainReply(ctx, c.Param("id"), c.Param("reply"), in.Resolution, strings.TrimSpace(in.Note))
+	reply, err := h.service.resolveUncertainReply(
+		ctx,
+		c.Param("id"),
+		c.Param("reply"),
+		in.Resolution,
+		strings.TrimSpace(in.Note),
+	)
 	respond(c, reply, err)
 }
 
-func (s *Service) resolveUncertainReply(ctx context.Context, issueID, replyID, resolution, note string) (*manualReply, error) {
+func (s *Service) resolveUncertainReply(
+	ctx context.Context,
+	issueID, replyID, resolution, note string,
+) (*manualReply, error) {
 	p, err := currentPrincipal(ctx)
 	if err != nil || !p.Console {
 		return nil, ErrDenied
@@ -452,7 +463,8 @@ func (s *Service) resolveUncertainReply(ctx context.Context, issueID, replyID, r
 	actorName := s.resolveConsoleUserName(ctx, p.UserID, p.UserName)
 	var reply manualReply
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("tenant_id = ? AND issue_id = ? AND id = ?", p.TenantID, issue.ID, replyID).Take(&reply).Error; err != nil {
+		if err := tx.Where("tenant_id = ? AND issue_id = ? AND id = ?",
+			p.TenantID, issue.ID, replyID).Take(&reply).Error; err != nil {
 			return err
 		}
 		isStuck := reply.Status == "sending" && time.Since(reply.UpdatedAt) > 2*time.Minute
@@ -473,7 +485,10 @@ func (s *Service) resolveUncertainReply(ctx context.Context, issueID, replyID, r
 		reply.Receipt = limitQualityText(receipt, 240)
 		reply.UpdatedAt = time.Now().UTC()
 		if err := tx.Model(&manualReply{}).Where("tenant_id = ? AND id = ?", p.TenantID, reply.ID).
-			Updates(map[string]any{"status": reply.Status, "receipt": reply.Receipt, "updated_at": reply.UpdatedAt}).Error; err != nil {
+			Updates(map[string]any{
+				"status": reply.Status, "receipt": reply.Receipt,
+				"updated_at": reply.UpdatedAt,
+			}).Error; err != nil {
 			return err
 		}
 		ev := IssueEvent{
@@ -511,14 +526,18 @@ func (h *Handler) GetReportRunV3(c *gin.Context) {
 		return
 	}
 	var run ReportRun
-	if err := h.service.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", p.TenantID, runID).Take(&run).Error; err != nil {
+	if err := h.service.db.WithContext(ctx).Where("tenant_id = ? AND id = ?",
+		p.TenantID, runID).Take(&run).Error; err != nil {
 		respond(c, nil, err)
 		return
 	}
 	scheduleName, tpl, sender := "按需汇总报告", "quality", ""
 	if run.ScheduleID != "" && run.ScheduleID != "adhoc" {
 		var sc ReportSchedule
-		if h.service.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", p.TenantID, run.ScheduleID).Take(&sc).Error == nil {
+		if h.service.db.WithContext(ctx).
+			Where("tenant_id = ? AND id = ?", p.TenantID, run.ScheduleID).
+			Take(&sc).
+			Error == nil {
 			hydrateScheduleTargets(&sc)
 			scheduleName = firstNonEmpty(sc.Name, "周期运营报告")
 			tpl = sc.Template
@@ -566,7 +585,14 @@ func (h *Handler) ResolveUncertainReportDelivery(c *gin.Context) {
 		respond(c, nil, ErrInvalid)
 		return
 	}
-	out, err := h.service.resolveUncertainReportDelivery(ctx, p, c.Param("run"), c.Param("deliveryId"), in.Resolution, strings.TrimSpace(in.Note))
+	out, err := h.service.resolveUncertainReportDelivery(
+		ctx,
+		p,
+		c.Param("run"),
+		c.Param("deliveryId"),
+		in.Resolution,
+		strings.TrimSpace(in.Note),
+	)
 	respond(c, out, err)
 }
 
@@ -662,13 +688,19 @@ func (s *Service) resolveUncertainReportDelivery(
 func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBatchInput) ([]operationResult, error) {
 	quiet := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx)
 	var scopes []octointegration.Scope
-	_ = quiet.Where("tenant_id = ? AND sync_status = 'verified' AND verified_at IS NOT NULL", p.TenantID).Find(&scopes).Error
+	_ = quiet.Where("tenant_id = ? AND sync_status = 'verified' AND verified_at IS NOT NULL", p.TenantID).
+		Find(&scopes).
+		Error
 	scopeByID := map[string]*octointegration.Scope{}
 	for i := range scopes {
 		scopeByID[scopes[i].ID] = &scopes[i]
 	}
 	var kbs []struct{ ID, Name string }
-	_ = quiet.Table("knowledge_bases").Select("id, name").Where("tenant_id = ? AND deleted_at IS NULL", p.TenantID).Find(&kbs).Error
+	_ = quiet.Table("knowledge_bases").
+		Select("id, name").
+		Where("tenant_id = ? AND deleted_at IS NULL", p.TenantID).
+		Find(&kbs).
+		Error
 	validKBs := map[string]bool{}
 	for _, kb := range kbs {
 		if !strings.HasPrefix(kb.Name, "__") {
@@ -681,7 +713,8 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 		if !validText(in.Value, 128) {
 			return nil, ErrInvalid
 		}
-		if err := s.issueQuery(ctx, p, IssueFilter{Visibility: "all"}).Where("id = ?", in.Value).Take(&linked).Error; err != nil {
+		if err := s.issueQuery(ctx, p, IssueFilter{Visibility: "all"}).Where("id = ?",
+			in.Value).Take(&linked).Error; err != nil {
 			return nil, ErrDenied
 		}
 	}
@@ -694,11 +727,23 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 		if err := tx.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx).
 			Table("octo_message_inbox").
 			Select("channel_id, message_id, input, authority, reply, state, created_at").
-			Where("tenant_id = ? AND message_id = ? AND state IN ?", p.TenantID, msgID, []string{"delivered", "failed"}).
+			Where("tenant_id = ? AND message_id = ? AND state IN ?",
+				p.TenantID, msgID, []string{"delivered", "failed"}).
 			Take(&entry).Error; err != nil {
 			return qualityRow{}, err
 		}
-		row, ok := parseQualityInboxV3(entry.ChannelID, entry.MessageID, entry.Input, entry.Authority, entry.Reply, entry.State, entry.CreatedAt, scopeByID, validKBs, nil)
+		row, ok := parseQualityInboxV3(
+			entry.ChannelID,
+			entry.MessageID,
+			entry.Input,
+			entry.Authority,
+			entry.Reply,
+			entry.State,
+			entry.CreatedAt,
+			scopeByID,
+			validKBs,
+			nil,
+		)
 		if !ok {
 			return qualityRow{}, ErrDenied
 		}
@@ -707,9 +752,10 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 
 	groupID := ""
 	var canonical qualityRow
-	if in.Action == "split" {
+	switch in.Action {
+	case "split":
 		groupID = uuid.NewString()
-	} else if in.Action == "merge" {
+	case "merge":
 		var err error
 		canonical, err = loadInboxRow(s.db, in.Value)
 		if err != nil {
@@ -720,8 +766,8 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 		}
 		groupID = canonical.GroupKey
 		var saved qualityReview
-		if quiet.Where("tenant_id = ? AND channel_id = ? AND message_id = ?", p.TenantID, canonical.ChannelID, canonical.ID).
-			Take(&saved).Error == nil && saved.GroupID != "" {
+		if quiet.Where("tenant_id = ? AND channel_id = ? AND message_id = ?", p.TenantID,
+			canonical.ChannelID, canonical.ID).Take(&saved).Error == nil && saved.GroupID != "" {
 			groupID = saved.GroupID
 		}
 	}
@@ -770,14 +816,23 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 				change := tx.Model(&qualityReview{}).
 					Where("tenant_id = ? AND channel_id = ? AND scope_id = ? AND message_id = ? AND state <> 'working'",
 						p.TenantID, row.ChannelID, reviewScopeID, id).
-					Updates(map[string]any{"state": "queued", "library_id": lib, "available_at": nil, "attempt_count": 0})
+					Updates(map[string]any{
+						"state": "queued", "library_id": lib,
+						"available_at": nil, "attempt_count": 0,
+					})
 				if change.Error != nil {
 					return change.Error
 				}
 				if change.RowsAffected != 1 {
 					return ErrConflict
 				}
-				return audit(tx, p, types.AuditAction("octo.quality.review"), id, map[string]string{"scope_id": reviewScopeID})
+				return audit(
+					tx,
+					p,
+					types.AuditAction("octo.quality.review"),
+					id,
+					map[string]string{"scope_id": reviewScopeID},
+				)
 			case "topic":
 				review.Topic = strings.TrimSpace(in.Value)
 				columns = append(columns, "topic")
@@ -785,7 +840,8 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 				if in.Value == "deleted" {
 					var existing qualityReview
 					if err := tx.Where("tenant_id = ? AND channel_id = ? AND scope_id = ? AND message_id = ?",
-						p.TenantID, row.ChannelID, reviewScopeID, id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
+						p.TenantID, row.ChannelID, reviewScopeID,
+						id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
 						return ErrConflict
 					}
 				}
@@ -803,7 +859,8 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 			case "delete":
 				var existing qualityReview
 				if err := tx.Where("tenant_id = ? AND channel_id = ? AND scope_id = ? AND message_id = ?",
-					p.TenantID, row.ChannelID, reviewScopeID, id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
+					p.TenantID, row.ChannelID, reviewScopeID,
+					id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
 					return ErrConflict
 				}
 				review.Disposition = "deleted"
@@ -819,7 +876,8 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 				review.IssueID = ""
 				columns = append(columns, "issue_id")
 			case "merge":
-				if row.SourceType == "dm" || row.ScopeID != canonical.ScopeID || !sameQualityLibraries(row.libraries, canonical.libraries) {
+				if row.SourceType == "dm" || row.ScopeID != canonical.ScopeID ||
+					!sameQualityLibraries(row.libraries, canonical.libraries) {
 					return ErrDenied
 				}
 				review.GroupID = groupID
@@ -834,7 +892,13 @@ func (s *Service) qualityBatchV3(ctx context.Context, p Principal, in qualityBat
 			if err := scoped.writeQualityReview(ctx, review, columns); err != nil {
 				return err
 			}
-			return audit(tx, p, types.AuditAction("octo.quality."+in.Action), id, map[string]string{"scope_id": row.ScopeID})
+			return audit(
+				tx,
+				p,
+				types.AuditAction("octo.quality."+in.Action),
+				id,
+				map[string]string{"scope_id": row.ScopeID},
+			)
 		})
 		results = append(results, operationResult{ID: id, State: operationState(err)})
 	}
@@ -860,12 +924,24 @@ func (s *Service) analyzeQualityDM(
 	}
 	if err := quiet.Table("octo_message_inbox").
 		Select("channel_id, message_id, input, authority, reply, state, created_at").
-		Where("tenant_id = ? AND message_id = ? AND state IN ?", p.TenantID, input.Messages[0], []string{"delivered", "failed"}).
+		Where("tenant_id = ? AND message_id = ? AND state IN ?",
+			p.TenantID, input.Messages[0], []string{"delivered", "failed"}).
 		Take(&entry).Error; err != nil {
 		return nil, err
 	}
 	validKBs := map[string]bool{input.LibraryID: true}
-	row, ok := parseQualityInboxV3(entry.ChannelID, entry.MessageID, entry.Input, entry.Authority, entry.Reply, entry.State, entry.CreatedAt, nil, validKBs, nil)
+	row, ok := parseQualityInboxV3(
+		entry.ChannelID,
+		entry.MessageID,
+		entry.Input,
+		entry.Authority,
+		entry.Reply,
+		entry.State,
+		entry.CreatedAt,
+		nil,
+		validKBs,
+		nil,
+	)
 	if !ok || row.SourceType != "dm" {
 		return nil, ErrDenied
 	}
@@ -909,7 +985,13 @@ func (s *Service) analyzeQualityDM(
 
 // buildRichReportMarkdown builds a full executive Markdown operations report
 // combining QA metrics, KB distribution, top asks, issue funnel, and custom note.
-func (s *Service) buildRichReportMarkdown(ctx context.Context, p Principal, report *Report, f IssueFilter, customNote string) string {
+func (s *Service) buildRichReportMarkdown(
+	ctx context.Context,
+	p Principal,
+	report *Report,
+	f IssueFilter,
+	customNote string,
+) string {
 	loc := time.FixedZone("Asia/Shanghai", 8*3600)
 	fromStr, toStr := "不限起始", "不限结束"
 	if report.From != nil {
@@ -920,8 +1002,8 @@ func (s *Service) buildRichReportMarkdown(ctx context.Context, p Principal, repo
 	}
 	var b strings.Builder
 	b.WriteString("# 业问 · Octo 知识运营报告\n\n")
-	b.WriteString(fmt.Sprintf("- **统计区间**：%s 至 %s（北京时间）\n", fromStr, toStr))
-	b.WriteString(fmt.Sprintf("- **统计范围**：%s\n", firstNonEmpty(report.Scope, "全部获授权范围")))
+	_, _ = fmt.Fprintf(&b, "- **统计区间**：%s 至 %s（北京时间）\n", fromStr, toStr)
+	_, _ = fmt.Fprintf(&b, "- **统计范围**：%s\n", firstNonEmpty(report.Scope, "全部获授权范围"))
 	b.WriteString(fmt.Sprintf("- **生成时间**：%s\n\n", report.GeneratedAt.In(loc).Format("2006-01-02 15:04")))
 
 	// Attempt to include QA summary for the same window (best effort).
@@ -939,7 +1021,14 @@ func (s *Service) buildRichReportMarkdown(ctx context.Context, p Principal, repo
 		stats := qualityStats(rows)
 		b.WriteString("## 一、问答质量概览\n")
 		b.WriteString(fmt.Sprintf("- 文字问答总量：**%d** 条（提问人数 **%d** 人）\n", stats.Questions, stats.Users))
-		b.WriteString(fmt.Sprintf("- 待关注样本：**%d** 条 ｜ 异常/失败：**%d** 条 ｜ 资料不可用：**%d** 条\n", stats.NeedsReview, stats.Failed, stats.Unavailable))
+		b.WriteString(
+			fmt.Sprintf(
+				"- 待关注样本：**%d** 条 ｜ 异常/失败：**%d** 条 ｜ 资料不可用：**%d** 条\n",
+				stats.NeedsReview,
+				stats.Failed,
+				stats.Unavailable,
+			),
+		)
 		b.WriteString(fmt.Sprintf("- AI 复核覆盖：**%d / %d** 条\n\n", stats.Reviewed, stats.Questions))
 		if len(stats.Groups) > 0 {
 			b.WriteString("### 高频问法 Top 5\n")
@@ -947,20 +1036,29 @@ func (s *Service) buildRichReportMarkdown(ctx context.Context, p Principal, repo
 				if i >= 5 {
 					break
 				}
-				b.WriteString(fmt.Sprintf("%d. **%s**（%d 次 / %d 人，疑似未答 %d 次）\n", i+1, g.Question, g.Count, g.Users, g.Gaps))
+				b.WriteString(
+					fmt.Sprintf("%d. **%s**（%d 次 / %d 人，疑似未答 %d 次）\n", i+1, g.Question, g.Count, g.Users, g.Gaps),
+				)
 			}
 			b.WriteString("\n")
 		}
 	}
 
 	b.WriteString("## 二、问题闭环统计\n")
-	b.WriteString(fmt.Sprintf("- 登记问题总数：**%d** 件（待处理 %d · 处理中 %d · 已解决 %d · 已关闭 %d）\n",
-		report.Total, report.Counts["open"], report.Counts["inprogress"], report.Counts["resolved"], report.Counts["closed"]))
+	b.WriteString(fmt.Sprintf(
+		"- 登记问题总数：**%d** 件（待处理 %d · 处理中 %d · 已解决 %d · 已关闭 %d）\n",
+		report.Total,
+		report.Counts["open"],
+		report.Counts["inprogress"],
+		report.Counts["resolved"],
+		report.Counts["closed"],
+	))
 	if len(report.Items) > 0 {
 		kbNames := map[string]string{}
 		var kbs []struct{ ID, Name string }
 		_ = s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx).
-			Table("knowledge_bases").Select("id, name").Where("tenant_id = ? AND deleted_at IS NULL", p.TenantID).Find(&kbs).Error
+			Table("knowledge_bases").
+			Select("id, name").Where("tenant_id = ? AND deleted_at IS NULL", p.TenantID).Find(&kbs).Error
 		for _, kb := range kbs {
 			kbNames[kb.ID] = kb.Name
 		}
@@ -970,7 +1068,15 @@ func (s *Service) buildRichReportMarkdown(ctx context.Context, p Principal, repo
 				break
 			}
 			kbLabel := firstNonEmpty(kbNames[item.KnowledgeBaseID], item.KnowledgeBaseID)
-			b.WriteString(fmt.Sprintf("- [%s] **%s**（%s · %s）\n", item.Status, item.Title, kbLabel, firstNonEmpty(item.ScopeName, "工作区")))
+			b.WriteString(
+				fmt.Sprintf(
+					"- [%s] **%s**（%s · %s）\n",
+					item.Status,
+					item.Title,
+					kbLabel,
+					firstNonEmpty(item.ScopeName, "工作区"),
+				),
+			)
 		}
 	}
 	if strings.TrimSpace(customNote) != "" {

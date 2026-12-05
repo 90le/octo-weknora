@@ -22,7 +22,7 @@ func TestKickAutoRecoverUsesConfiguredIntervalStableDeviceAndPersistsEvents(t *t
 		t.Fatal(err)
 	}
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"robot_id":"bot-1","im_token":"tok","ws_url":"wss://im.deepminer.com.cn/ws"}`))
 	}))
 	defer srv.Close()
@@ -44,7 +44,9 @@ func TestKickAutoRecoverUsesConfiguredIntervalStableDeviceAndPersistsEvents(t *t
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	connect := func(_ context.Context, creds wire.Credentials, _ func(context.Context, *wire.Message) error, onReady ...func()) error {
+	connect := func(_ context.Context, creds wire.Credentials,
+		_ func(context.Context, *wire.Message) error, onReady ...func(),
+	) error {
 		calls++
 		seenDeviceIDs = append(seenDeviceIDs, creds.DeviceID)
 		onReady[0]()
@@ -91,7 +93,7 @@ func TestKickAutoRecoverUsesConfiguredIntervalStableDeviceAndPersistsEvents(t *t
 }
 
 func TestKickStopsWhenAutoRecoverDisabled(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"robot_id":"bot-1","im_token":"tok","ws_url":"wss://im.deepminer.com.cn/ws"}`))
 	}))
 	defer srv.Close()
@@ -104,8 +106,12 @@ func TestKickStopsWhenAutoRecoverDisabled(t *testing.T) {
 		},
 	}
 	calls := 0
-	err := a.run(context.Background(), func(context.Context, *im.IncomingMessage) error { return nil },
-		func(_ context.Context, _ wire.Credentials, _ func(context.Context, *wire.Message) error, onReady ...func()) error {
+	err := a.run(
+		context.Background(),
+		func(context.Context, *im.IncomingMessage) error { return nil },
+		func(_ context.Context, _ wire.Credentials,
+			_ func(context.Context, *wire.Message) error, onReady ...func(),
+		) error {
 			calls++
 			onReady[0]()
 			return &wire.DisconnectError{Reason: 12}

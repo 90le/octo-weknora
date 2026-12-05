@@ -301,7 +301,8 @@ func (a *Adapter) SendSessionBridgeFile(
 			"contentType": []string{ct},
 		}
 		var signed filePresign
-		if err := a.api.request(ctx, http.MethodGet, "/v1/bot/upload/presigned?"+query.Encode(), nil, &signed); err != nil {
+		if err := a.api.request(ctx, http.MethodGet,
+			"/v1/bot/upload/presigned?"+query.Encode(), nil, &signed); err != nil {
 			return nil, err
 		}
 		return &signed, nil
@@ -324,7 +325,8 @@ func (a *Adapter) SendSessionBridgeFile(
 		}
 	}
 
-	if signed.Method != http.MethodPut || !validFileURL(signed.UploadURL, true) || !validFileURL(signed.DownloadURL, false) {
+	if signed.Method != http.MethodPut || !validFileURL(signed.UploadURL, true) ||
+		!validFileURL(signed.DownloadURL, false) {
 		return "", "", errors.New("invalid Octo presigned upload URL")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, signed.UploadURL, bytes.NewReader(sendBytes))
@@ -344,7 +346,7 @@ func (a *Adapter) SendSessionBridgeFile(
 	if err != nil {
 		return "", "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", "", errors.New("octo file upload failed with HTTP " + strconv.Itoa(resp.StatusCode))
@@ -358,7 +360,8 @@ func (a *Adapter) SendSessionBridgeFile(
 	}
 	if strings.TrimSpace(quoteInboxInput) != "" {
 		var in im.IncomingMessage
-		if json.Unmarshal([]byte(quoteInboxInput), &in) == nil && wire.DecimalID(in.Extra["octo_message_id"]) && in.UserID != "" {
+		if json.Unmarshal([]byte(quoteInboxInput), &in) == nil && wire.DecimalID(in.Extra["octo_message_id"]) &&
+			in.UserID != "" {
 			var original map[string]json.RawMessage
 			if json.Unmarshal([]byte(in.Extra["octo_original_payload"]), &original) == nil && len(original) > 0 {
 				payload["reply"] = map[string]any{

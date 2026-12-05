@@ -98,7 +98,8 @@ func (s *Service) convertQualityToIssue(ctx context.Context, messageID string, i
 	if err != nil || !p.Console {
 		return nil, ErrDenied
 	}
-	if !validText(messageID, 255) || !validText(in.Title, 300) || !validText(in.KnowledgeBaseID, 128) || len(in.Note) > 4000 {
+	if !validText(messageID, 255) || !validText(in.Title, 300) || !validText(in.KnowledgeBaseID, 128) ||
+		len(in.Note) > 4000 {
 		return nil, ErrInvalid
 	}
 	if _, err := s.checkKB(ctx, p, in.KnowledgeBaseID, false); err != nil {
@@ -132,7 +133,8 @@ func (s *Service) convertQualityToIssue(ctx context.Context, messageID string, i
 		AccountID, ScopeID string
 		KnowledgeBaseIDs   []string
 	}
-	if json.Unmarshal([]byte(entry.Input), &input) != nil || json.Unmarshal([]byte(entry.Authority), &authority) != nil {
+	if json.Unmarshal([]byte(entry.Input), &input) != nil ||
+		json.Unmarshal([]byte(entry.Authority), &authority) != nil {
 		return nil, ErrInvalid
 	}
 	question := strings.TrimSpace(input.Content)
@@ -157,7 +159,8 @@ func (s *Service) convertQualityToIssue(ctx context.Context, messageID string, i
 	}
 	reporterName := strings.TrimSpace(input.UserName)
 	if input.UserID != "" && (reporterName == "" || reporterName == input.UserID) {
-		if resolved := s.resolveOctoNicknames(ctx, p.TenantID, entry.ChannelID, []string{input.UserID}); resolved[input.UserID] != "" {
+		if resolved := s.resolveOctoNicknames(ctx, p.TenantID, entry.ChannelID,
+			[]string{input.UserID}); resolved[input.UserID] != "" {
 			reporterName = resolved[input.UserID]
 		}
 	}
@@ -167,8 +170,11 @@ func (s *Service) convertQualityToIssue(ctx context.Context, messageID string, i
 
 	desc := strings.TrimSpace(in.Note)
 	var existingReview qualityReview
-	hasReview := quiet.Where("tenant_id = ? AND channel_id = ? AND message_id = ?", p.TenantID, entry.ChannelID, messageID).
-		Limit(1).Find(&existingReview).RowsAffected > 0
+	hasReview := quiet.Where("tenant_id = ? AND channel_id = ? AND message_id = ?",
+		p.TenantID, entry.ChannelID, messageID).
+		Limit(1).
+		Find(&existingReview).
+		RowsAffected > 0
 	if hasReview && existingReview.Finding != "" {
 		var finding qualityFinding
 		if json.Unmarshal([]byte(existingReview.Finding), &finding) == nil {
@@ -256,7 +262,8 @@ func (s *Service) convertQualityToIssue(ctx context.Context, messageID string, i
 			Disposition: "",
 			UpdatedAt:   time.Now().UTC(),
 		}
-		if err := scoped.writeQualityReview(ctx, review, []string{"issue_id", "disposition", "updated_at"}); err != nil {
+		if err := scoped.writeQualityReview(ctx, review,
+			[]string{"issue_id", "disposition", "updated_at"}); err != nil {
 			return err
 		}
 		return audit(tx, p, "octo.quality.convert_issue", issue.ID, map[string]string{
@@ -287,14 +294,21 @@ func (s *Service) loadQualityRowsV3(
 	// Load all verified scopes and tenant KBs for authorization & display.
 	quiet := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx)
 	var scopes []octointegration.Scope
-	_ = quiet.Where("tenant_id = ? AND sync_status = 'verified' AND verified_at IS NOT NULL", p.TenantID).Find(&scopes).Error
+	_ = quiet.Where("tenant_id = ? AND sync_status = 'verified' AND verified_at IS NOT NULL", p.TenantID).
+		Find(&scopes).
+		Error
 	scopeByID := map[string]*octointegration.Scope{}
 	for i := range scopes {
 		scopeByID[scopes[i].ID] = &scopes[i]
 	}
 
 	var kbs []struct{ ID, Name string }
-	_ = quiet.Table("knowledge_bases").Select("id, name").Where("tenant_id = ? AND deleted_at IS NULL", p.TenantID).Order("name, id").Find(&kbs).Error
+	_ = quiet.Table("knowledge_bases").
+		Select("id, name").
+		Where("tenant_id = ? AND deleted_at IS NULL", p.TenantID).
+		Order("name, id").
+		Find(&kbs).
+		Error
 	libraries := make([]qualityLibrary, 0, len(kbs))
 	validKBs := map[string]bool{}
 	for _, kb := range kbs {
@@ -307,7 +321,11 @@ func (s *Service) loadQualityRowsV3(
 
 	botNames := map[string]string{}
 	var channels []struct{ ID, Name string }
-	if quiet.Table("im_channels").Select("id, name").Where("tenant_id = ? AND platform = 'octo' AND deleted_at IS NULL", p.TenantID).Find(&channels).Error == nil {
+	if quiet.Table("im_channels").
+		Select("id, name").
+		Where("tenant_id = ? AND platform = 'octo' AND deleted_at IS NULL", p.TenantID).
+		Find(&channels).
+		Error == nil {
 		for _, ch := range channels {
 			botNames[ch.ID] = ch.Name
 		}
@@ -344,7 +362,18 @@ func (s *Service) loadQualityRowsV3(
 		if err := s.db.ScanRows(cursor, &entry); err != nil {
 			return nil, nil, false, time.Time{}, time.Time{}, err
 		}
-		row, ok := parseQualityInboxV3(entry.ChannelID, entry.MessageID, entry.Input, entry.Authority, entry.Reply, entry.State, entry.CreatedAt, scopeByID, validKBs, botNames)
+		row, ok := parseQualityInboxV3(
+			entry.ChannelID,
+			entry.MessageID,
+			entry.Input,
+			entry.Authority,
+			entry.Reply,
+			entry.State,
+			entry.CreatedAt,
+			scopeByID,
+			validKBs,
+			botNames,
+		)
 		if !ok {
 			continue
 		}
@@ -450,7 +479,9 @@ func (s *Service) queryQualityV3(
 	for _, row := range rows {
 		if (f.Group != "" && f.Group != row.GroupKey) ||
 			(f.Topic != "" && (row.Review == nil || row.Review.Topic != f.Topic)) ||
-			(keyword != "" && !strings.Contains(strings.ToLower(row.Question+"\n"+row.Answer+"\n"+row.ScopeName+"\n"+row.AskerName+"\n"+row.userID), keyword)) {
+			(keyword != "" && !strings.Contains(
+				strings.ToLower(row.Question+"\n"+row.Answer+"\n"+row.ScopeName+"\n"+row.AskerName+"\n"+row.userID),
+				keyword)) {
 			continue
 		}
 		scopedRows = append(scopedRows, row)
@@ -560,7 +591,14 @@ func parseQualityInboxV3(
 	}
 	evidence := QualityTurn{}
 	_ = json.Unmarshal([]byte(input.Extra[QualityTurnKey]), &evidence)
-	inbox := qualityInbox{MessageID: messageID, Input: rawInput, Authority: rawAuthority, Reply: reply, State: state, CreatedAt: createdAt}
+	inbox := qualityInbox{
+		MessageID: messageID,
+		Input:     rawInput,
+		Authority: rawAuthority,
+		Reply:     reply,
+		State:     state,
+		CreatedAt: createdAt,
+	}
 	row := qualityRow{
 		ID:          messageID,
 		Question:    limitQualityText(question, 4000),
@@ -582,7 +620,8 @@ func parseQualityInboxV3(
 		row.Answer = ""
 	}
 	for _, src := range evidence.Sources {
-		if (len(libs) == 0 || contains(libs, src.Library)) && (src.WikiSlug != "" || src.ChunkID != "") && len(row.Sources) < 12 {
+		if (len(libs) == 0 || contains(libs, src.Library)) && (src.WikiSlug != "" || src.ChunkID != "") &&
+			len(row.Sources) < 12 {
 			row.Sources = append(row.Sources, src)
 		}
 	}
@@ -590,9 +629,16 @@ func parseQualityInboxV3(
 	sort.Strings(sortedLibs)
 	if isDirect {
 		// Isolate private DM question groups strictly from group scopes.
-		row.GroupKey = "dm:" + digest("dm", channelID, input.UserID, qualityQuestionKey(row.Question), strings.Join(sortedLibs, ","))
+		row.GroupKey = "dm:" + digest(
+			"dm",
+			channelID,
+			input.UserID,
+			qualityQuestionKey(row.Question),
+			strings.Join(sortedLibs, ","),
+		)
 	} else {
-		row.GroupKey = digest(authority.ScopeID, channelID, qualityQuestionKey(row.Question), strings.Join(sortedLibs, ","))
+		row.GroupKey = digest(authority.ScopeID, channelID,
+			qualityQuestionKey(row.Question), strings.Join(sortedLibs, ","))
 	}
 	return row, true
 }
@@ -609,7 +655,10 @@ func (s *Service) enrichQualityV3(ctx context.Context, tenant uint64, rows []qua
 			ids = append(ids, r.ID)
 		}
 		var reviews []qualityReview
-		if quiet.Model(&qualityReview{}).Where("tenant_id = ? AND message_id IN ?", tenant, ids).Find(&reviews).Error == nil {
+		if quiet.Model(&qualityReview{}).
+			Where("tenant_id = ? AND message_id IN ?", tenant, ids).
+			Find(&reviews).
+			Error == nil {
 			byMsg := map[string]qualityReview{}
 			for _, rv := range reviews {
 				if prev, exists := byMsg[rv.MessageID]; !exists {

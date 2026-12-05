@@ -58,7 +58,13 @@ func publishedSource(doc *types.Knowledge) *repairSource {
 			return nil
 		}
 	}
-	return &repairSource{doc.ID, meta["source_version"], meta["source_path"], meta["datasource_id"], meta["external_id"]}
+	return &repairSource{
+		doc.ID,
+		meta["source_version"],
+		meta["source_path"],
+		meta["datasource_id"],
+		meta["external_id"],
+	}
 }
 
 type remediationView struct {
@@ -87,8 +93,11 @@ func (s *Service) remediation(ctx context.Context, issue *Issue) (*remediationVi
 		return view, nil
 	}
 	var doc types.Knowledge
-	result := db.Where("tenant_id = ? AND knowledge_base_id = ? AND channel = ?", issue.TenantID, issue.KnowledgeBaseID, "local_folder").
-		Where("metadata->>'datasource_id' = ? AND metadata->>'external_id' = ?", base.DataSource, base.ExternalID).Limit(1).Find(&doc)
+	result := db.Where("tenant_id = ? AND knowledge_base_id = ? AND channel = ?",
+		issue.TenantID, issue.KnowledgeBaseID, "local_folder").
+		Where("metadata->>'datasource_id' = ? AND metadata->>'external_id' = ?", base.DataSource, base.ExternalID).
+		Limit(1).
+		Find(&doc)
 	if result.Error != nil {
 		return nil, result.Error
 	}
@@ -125,7 +134,11 @@ func (s *Service) saveRemediation(ctx context.Context, p Principal, issue *Issue
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var active Issue
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("tenant_id = ? AND id = ? AND archive_state = '' AND status IN ?", p.TenantID, issue.ID, []string{"open", "inprogress"}).First(&active).Error
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("tenant_id = ? AND id = ? AND archive_state = '' AND status IN ?",
+				p.TenantID, issue.ID, []string{"open", "inprogress"}).
+			First(&active).
+			Error
 		if err != nil {
 			return err
 		}
@@ -137,15 +150,18 @@ func (s *Service) saveRemediation(ctx context.Context, p Principal, issue *Issue
 		if in.Revision != current.Revision {
 			return ErrConflict
 		}
-		plan := remediationPlan{Cause: in.Cause, Acceptance: strings.TrimSpace(in.Acceptance), Paraphrase: strings.TrimSpace(in.Paraphrase),
-			Counterexample: strings.TrimSpace(in.Counterexample), WaitForUpdate: in.WaitForUpdate}
+		plan := remediationPlan{
+			Cause: in.Cause, Acceptance: strings.TrimSpace(in.Acceptance), Paraphrase: strings.TrimSpace(in.Paraphrase),
+			Counterexample: strings.TrimSpace(in.Counterexample), WaitForUpdate: in.WaitForUpdate,
+		}
 		if in.DocumentID != "" {
 			// Editing the wording must not replace the baseline with a newer publication.
 			if current.Plan.Source != nil && in.DocumentID == current.Plan.Source.DocumentID {
 				plan.Source = current.Plan.Source
 			} else {
 				var doc types.Knowledge
-				if err := tx.Where("tenant_id = ? AND knowledge_base_id = ? AND id = ?", p.TenantID, issue.KnowledgeBaseID, in.DocumentID).First(&doc).Error; err != nil {
+				if err := tx.Where("tenant_id = ? AND knowledge_base_id = ? AND id = ?", p.TenantID,
+					issue.KnowledgeBaseID, in.DocumentID).First(&doc).Error; err != nil {
 					return err
 				}
 				plan.Source = publishedSource(&doc)
@@ -154,14 +170,23 @@ func (s *Service) saveRemediation(ctx context.Context, p Principal, issue *Issue
 				}
 			}
 		}
-		record := remediationRecord{IssueID: issue.ID, TenantID: p.TenantID, Coordinator: p.UserID, Revision: in.Revision + 1, VerificationMode: "strict", Plan: plan, UpdatedAt: time.Now().UTC()}
+		record := remediationRecord{
+			IssueID:          issue.ID,
+			TenantID:         p.TenantID,
+			Coordinator:      p.UserID,
+			Revision:         in.Revision + 1,
+			VerificationMode: "strict",
+			Plan:             plan,
+			UpdatedAt:        time.Now().UTC(),
+		}
 		if current.Revision == 0 {
 			if err := tx.Create(&record).Error; err != nil {
 				return err
 			}
 		} else {
 			record.Coordinator = current.Coordinator
-			res := tx.Model(&record).Where("tenant_id = ? AND revision = ?", p.TenantID, in.Revision).Select("plan", "revision", "verification_mode", "updated_at").Updates(&record)
+			res := tx.Model(&record).Where("tenant_id = ? AND revision = ?", p.TenantID,
+				in.Revision).Select("plan", "revision", "verification_mode", "updated_at").Updates(&record)
 			if res.Error != nil {
 				return res.Error
 			}
@@ -270,6 +295,8 @@ func (s *Service) setRemediationMode(ctx context.Context, p Principal, issue *Is
 	})
 }
 
+// IssueRemediation returns an issue's remediation plan and, for PUT requests,
+// saves the submitted plan before returning the refreshed view.
 func (h *Handler) IssueRemediation(c *gin.Context) {
 	ctx, err := ConsoleContext(c)
 	if err != nil {
@@ -315,8 +342,12 @@ func (s *Service) requireVerifiedRepair(ctx context.Context, issue *Issue) error
 	}
 	for _, scenario := range []string{"original", "paraphrase", "counterexample"} {
 		var last retestRecord
-		result := s.retestRows(ctx, issue).Where("plan_revision = ? AND scenario = ? AND document_id = ? AND source_version = ?", v.Revision, scenario, docID, version).
-			Order("created_at DESC, id DESC").Limit(1).Find(&last)
+		result := s.retestRows(ctx, issue).
+			Where("plan_revision = ? AND scenario = ? AND document_id = ? AND source_version = ?",
+				v.Revision, scenario, docID, version).
+			Order("created_at DESC, id DESC").
+			Limit(1).
+			Find(&last)
 		if result.Error != nil {
 			return result.Error
 		}
@@ -327,7 +358,12 @@ func (s *Service) requireVerifiedRepair(ctx context.Context, issue *Issue) error
 	return nil
 }
 
-func (s *Service) prepareRun(ctx context.Context, issue *Issue, original, scenario string, revision int) (*retestRecord, error) {
+func (s *Service) prepareRun(
+	ctx context.Context,
+	issue *Issue,
+	original, scenario string,
+	revision int,
+) (*retestRecord, error) {
 	if scenario == "" {
 		scenario = "original"
 	}

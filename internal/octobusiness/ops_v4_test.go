@@ -14,9 +14,15 @@ func TestWorkbenchSummaryEqualWindowDaysBucketsAndR06Guard(t *testing.T) {
 
 	// Seed a previous-window inbox turn so equal-window comparison is non-zero.
 	prevTime := time.Now().UTC().AddDate(0, 0, -20)
-	require.NoError(t, s.db.Exec(`INSERT INTO octo_message_inbox (tenant_id,channel_id,message_id,authority,input,reply,state,created_at,updated_at) VALUES
+	require.NoError(
+		t,
+		s.db.Exec(
+			`INSERT INTO octo_message_inbox (tenant_id,channel_id,message_id,authority,input,reply,state,created_at,updated_at) VALUES
 		(1,'ch-1','msg-prev-1','{"AccountID":"bot","ScopeID":"scope-g1","KnowledgeBaseIDs":["kb-a"]}','{"MessageType":"text","ChatType":"group","UserID":"u9","UserName":"旧提问人","Content":"历史问题？","Extra":{"octo_group_id":"g1","octo_message_id":"99"}}','已有答案。','delivered',?,?)`,
-		prevTime, prevTime).Error)
+			prevTime,
+			prevTime,
+		).Error,
+	)
 
 	sum, err := s.workbenchSummary(ctx, "", qualityFilterV3{IncludeDM: true})
 	require.NoError(t, err)
@@ -188,7 +194,16 @@ func TestResolveUncertainIssueReplyAndReportDelivery(t *testing.T) {
 	require.ErrorIs(t, err, ErrConflict)
 
 	// Report delivery uncertain resolution recomputes aggregate run status.
-	run := ReportRun{ID: "run-unc-1", TenantID: p.TenantID, ScheduleID: "adhoc", DueAt: now, Status: "uncertain", Snapshot: `{"total":1,"counts":{"open":1},"items":[]}`, CreatedAt: now, UpdatedAt: now}
+	run := ReportRun{
+		ID:         "run-unc-1",
+		TenantID:   p.TenantID,
+		ScheduleID: "adhoc",
+		DueAt:      now,
+		Status:     "uncertain",
+		Snapshot:   `{"total":1,"counts":{"open":1},"items":[]}`,
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}
 	require.NoError(t, s.db.Create(&run).Error)
 	deliv := ReportRunDelivery{
 		ID: "d-unc-1", TenantID: p.TenantID, RunID: run.ID, SenderChannel: "ch-1",

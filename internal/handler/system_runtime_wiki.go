@@ -69,8 +69,10 @@ func (h *SystemHandler) runtimeWikiBacklog(ctx context.Context) *RuntimeWikiBack
 		Select(`p.tenant_id, p.scope_id, COALESCE(kb.name, '') AS kb_name,
 			COUNT(*) AS total,
 			SUM(CASE WHEN p.claimed_at IS NOT NULL THEN 1 ELSE 0 END) AS claimed`).
-		Joins("LEFT JOIN knowledge_bases kb ON kb.id = p.scope_id AND kb.tenant_id = p.tenant_id AND kb.deleted_at IS NULL").
-		Where("p.scope = ? AND p.task_type IN ?", types.TaskScopeKnowledgeBase, []string{types.TypeWikiIngest, types.TypeWikiFinalize}).
+		Joins("LEFT JOIN knowledge_bases kb ON kb.id = p.scope_id AND kb.tenant_id = p.tenant_id "+
+			"AND kb.deleted_at IS NULL").
+		Where("p.scope = ? AND p.task_type IN ?", types.TaskScopeKnowledgeBase,
+			[]string{types.TypeWikiIngest, types.TypeWikiFinalize}).
 		Group("p.tenant_id, p.scope_id, kb.name").
 		Order("total DESC, p.scope_id ASC").
 		Limit(50).
@@ -132,7 +134,8 @@ func (h *SystemHandler) RecoverRuntimeWikiStalled(c *gin.Context) {
 	if err := h.runtimeDB.WithContext(ctx).
 		Model(&types.TaskPendingOp{}).
 		Distinct("tenant_id", "task_type", "scope_id").
-		Where("scope = ? AND task_type IN ?", types.TaskScopeKnowledgeBase, []string{types.TypeWikiIngest, types.TypeWikiFinalize}).
+		Where("scope = ? AND task_type IN ?", types.TaskScopeKnowledgeBase,
+			[]string{types.TypeWikiIngest, types.TypeWikiFinalize}).
 		Find(&lanes).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to inspect pending wiki queues"})
 		return

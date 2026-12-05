@@ -25,8 +25,11 @@ const (
 // Web replies & files back along the session's original Octo return path.
 type OctoSessionBridge interface {
 	ResolveSessionOrigins(ctx context.Context, tenantID uint64, sessionIDs []string) map[string]*types.SessionIMOrigin
-	SendToSessionOrigin(ctx context.Context, tenantID uint64, sessionID, content string, quoteLatest bool) (receipt string, origin *types.SessionIMOrigin, err error)
-	SendFileToSessionOrigin(ctx context.Context, tenantID uint64, sessionID, fileName string, data []byte, contentType string, quoteLatest bool) (receipt string, sentFileName string, origin *types.SessionIMOrigin, err error)
+	SendToSessionOrigin(ctx context.Context, tenantID uint64, sessionID, content string,
+		quoteLatest bool) (receipt string, origin *types.SessionIMOrigin, err error)
+	SendFileToSessionOrigin(ctx context.Context, tenantID uint64, sessionID, fileName string, data []byte,
+		contentType string, quoteLatest bool) (receipt string, sentFileName string,
+		origin *types.SessionIMOrigin, err error)
 }
 
 type sentOctoFile struct {
@@ -66,7 +69,7 @@ func (h *Handler) SendOctoManualReply(c *gin.Context) {
 		sessionID = strings.TrimSpace(c.Param("id"))
 	}
 	if sessionID == "" {
-		c.Error(errors.NewBadRequestError("session_id is required"))
+		_ = c.Error(errors.NewBadRequestError("session_id is required"))
 		return
 	}
 	if h.octoBridge == nil {
@@ -112,12 +115,18 @@ func (h *Handler) SendOctoManualReply(c *gin.Context) {
 				fileHeaders = c.Request.MultipartForm.File["file"]
 			}
 			if len(fileHeaders) > maxOctoBridgeFilesPerSend {
-				c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": fmt.Sprintf("单次最多上传 %d 个附件", maxOctoBridgeFilesPerSend)})
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"error":   fmt.Sprintf("单次最多上传 %d 个附件", maxOctoBridgeFilesPerSend),
+				})
 				return
 			}
 			for _, fh := range fileHeaders {
 				if fh.Size <= 0 || fh.Size > maxOctoBridgeFileBytes {
-					c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": fmt.Sprintf("附件「%s」为空或超过 20MB 限制", fh.Filename)})
+					c.JSON(http.StatusBadRequest, gin.H{
+						"success": false,
+						"error":   fmt.Sprintf("附件「%s」为空或超过 20MB 限制", fh.Filename),
+					})
 					return
 				}
 				f, openErr := fh.Open()
@@ -128,7 +137,10 @@ func (h *Handler) SendOctoManualReply(c *gin.Context) {
 				data, readErr := io.ReadAll(io.LimitReader(f, maxOctoBridgeFileBytes+1))
 				_ = f.Close()
 				if readErr != nil || len(data) == 0 || len(data) > maxOctoBridgeFileBytes {
-					c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": fmt.Sprintf("附件「%s」读取失败或超过 20MB", fh.Filename)})
+					c.JSON(http.StatusBadRequest, gin.H{
+						"success": false,
+						"error":   fmt.Sprintf("附件「%s」读取失败或超过 20MB", fh.Filename),
+					})
 					return
 				}
 				uploads = append(uploads, uploadPayload{
@@ -248,7 +260,7 @@ func (h *Handler) RelayMessageToOcto(c *gin.Context) {
 	}
 	messageID := strings.TrimSpace(c.Param("message_id"))
 	if sessionID == "" || messageID == "" {
-		c.Error(errors.NewBadRequestError("session_id and message_id are required"))
+		_ = c.Error(errors.NewBadRequestError("session_id and message_id are required"))
 		return
 	}
 	if h.octoBridge == nil {
@@ -326,7 +338,8 @@ func (h *Handler) RelayMessageToOcto(c *gin.Context) {
 				fileErrors = append(fileErrors, fmt.Sprintf("%s: 无权访问产物", art.FileName))
 				continue
 			}
-			fSvc, fCtx, ok := h.resolveArtifactFileService(ctx, resolved.OwnerTenantID, resolved.Path, resolved.StorageBackendID, "octo relay")
+			fSvc, fCtx, ok := h.resolveArtifactFileService(ctx, resolved.OwnerTenantID, resolved.Path,
+				resolved.StorageBackendID, "octo relay")
 			if !ok {
 				fileErrors = append(fileErrors, fmt.Sprintf("%s: 存储不可用", art.FileName))
 				continue

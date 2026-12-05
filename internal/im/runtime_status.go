@@ -33,7 +33,11 @@ func (s *Service) channelRuntimeStatus(id string, enabled bool) *ChannelRuntimeS
 	return &ChannelRuntimeStatus{State: "initialized", Message: "渠道已初始化，尚无实时连接状态"}
 }
 
-func (s *Service) attachRuntimeEventCounts(ctx context.Context, tenantID uint64, statuses map[string]*ChannelRuntimeStatus) {
+func (s *Service) attachRuntimeEventCounts(
+	ctx context.Context,
+	tenantID uint64,
+	statuses map[string]*ChannelRuntimeStatus,
+) {
 	if s.db == nil || tenantID == 0 || len(statuses) == 0 {
 		return
 	}
@@ -57,7 +61,12 @@ func (s *Service) attachRuntimeEventCounts(ctx context.Context, tenantID uint64,
 
 // ListChannelRuntimeEvents returns persisted connection anomaly and recovery
 // events for a channel owned by the given tenant.
-func (s *Service) ListChannelRuntimeEvents(ctx context.Context, tenantID uint64, channelID string, limit int) ([]ChannelRuntimeEvent, error) {
+func (s *Service) ListChannelRuntimeEvents(
+	ctx context.Context,
+	tenantID uint64,
+	channelID string,
+	limit int,
+) ([]ChannelRuntimeEvent, error) {
 	if _, err := s.GetChannelByIDAndTenant(channelID, tenantID); err != nil {
 		return nil, err
 	}

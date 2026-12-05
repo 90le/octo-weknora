@@ -8,6 +8,8 @@ import (
 	"gorm.io/gorm"
 )
 
+// IM channel runtime lifecycle event types persisted in ChannelRuntimeEvent,
+// followed by the per-channel retention and listing limits.
 const (
 	RuntimeEventKicked       = "kicked"
 	RuntimeEventDisconnected = "disconnected"
@@ -34,6 +36,7 @@ type ChannelRuntimeEvent struct {
 	CreatedAt       time.Time `json:"created_at" gorm:"not null"`
 }
 
+// TableName returns the table that stores channel runtime events.
 func (ChannelRuntimeEvent) TableName() string { return "im_channel_runtime_events" }
 
 // RecordChannelRuntimeEvent appends a runtime lifecycle event and trims older
@@ -66,7 +69,13 @@ func RecordChannelRuntimeEvent(ctx context.Context, db *gorm.DB, ev ChannelRunti
 
 // ListChannelRuntimeEvents returns recent runtime events for a channel in
 // reverse chronological order.
-func ListChannelRuntimeEvents(ctx context.Context, db *gorm.DB, tenantID uint64, channelID string, limit int) ([]ChannelRuntimeEvent, error) {
+func ListChannelRuntimeEvents(
+	ctx context.Context,
+	db *gorm.DB,
+	tenantID uint64,
+	channelID string,
+	limit int,
+) ([]ChannelRuntimeEvent, error) {
 	if db == nil || tenantID == 0 || channelID == "" {
 		return nil, nil
 	}
@@ -93,7 +102,12 @@ type channelRuntimeEventCounts struct {
 // summarizeChannelRuntimeEventCounts computes 24h recovery and 10m kick counts
 // for a batch of channels in a single query. Missing tables or DB hiccups are
 // ignored so status reads never fail.
-func summarizeChannelRuntimeEventCounts(ctx context.Context, db *gorm.DB, tenantID uint64, channelIDs []string) map[string]channelRuntimeEventCounts {
+func summarizeChannelRuntimeEventCounts(
+	ctx context.Context,
+	db *gorm.DB,
+	tenantID uint64,
+	channelIDs []string,
+) map[string]channelRuntimeEventCounts {
 	out := make(map[string]channelRuntimeEventCounts)
 	if db == nil || tenantID == 0 || len(channelIDs) == 0 {
 		return out

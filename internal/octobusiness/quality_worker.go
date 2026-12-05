@@ -291,7 +291,9 @@ func (s *Service) scheduleQualityCandidates(ctx context.Context, setting quality
 			continue
 		}
 		for _, row := range rows {
-			if len(row.libraries) == 0 || (row.Review != nil && (row.Review.State != "" || row.Review.Disposition != "" || row.Review.IssueID != "")) {
+			if len(row.libraries) == 0 ||
+				(row.Review != nil && (row.Review.State != "" || row.Review.Disposition != "" ||
+					row.Review.IssueID != "")) {
 				continue
 			}
 			risk := 0
@@ -325,7 +327,9 @@ func (s *Service) scheduleQualityCandidates(ctx context.Context, setting quality
 	})
 	if dmErr == nil {
 		for _, row := range dmRows {
-			if len(row.libraries) == 0 || (row.Review != nil && (row.Review.State != "" || row.Review.Disposition != "" || row.Review.IssueID != "")) {
+			if len(row.libraries) == 0 ||
+				(row.Review != nil && (row.Review.State != "" || row.Review.Disposition != "" ||
+					row.Review.IssueID != "")) {
 				continue
 			}
 			risk := 0
@@ -368,7 +372,10 @@ func (s *Service) executeQualityReview(
 	if isDirectQualityScope(item.ScopeID) {
 		fields, err = s.runQualityFindingInbox(ctx, models, item, setting, true)
 	} else {
-		input := qualityAnalysisInput{ScopeID: item.ScopeID, LibraryID: item.LibraryID, Messages: []string{item.MessageID}}
+		input := qualityAnalysisInput{
+			ScopeID:   item.ScopeID,
+			LibraryID: item.LibraryID, Messages: []string{item.MessageID},
+		}
 		var scope *qualityScope
 		scope, err = s.qualityScope(ctx, item.ScopeID)
 		if err == nil && scope.ChannelID == item.ChannelID && scope.permits(item.LibraryID) {
@@ -433,7 +440,18 @@ func (s *Service) runQualityFindingInbox(
 	if item.LibraryID != "" && len(validKBs) == 0 {
 		validKBs[item.LibraryID] = true
 	}
-	row, ok := parseQualityInboxV3(entry.ChannelID, entry.MessageID, entry.Input, entry.Authority, entry.Reply, entry.State, entry.CreatedAt, scopeByID, validKBs, nil)
+	row, ok := parseQualityInboxV3(
+		entry.ChannelID,
+		entry.MessageID,
+		entry.Input,
+		entry.Authority,
+		entry.Reply,
+		entry.State,
+		entry.CreatedAt,
+		scopeByID,
+		validKBs,
+		nil,
+	)
 	if !ok {
 		return nil, ErrDenied
 	}

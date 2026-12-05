@@ -225,7 +225,8 @@ func (s *Service) retestAgent(ctx context.Context, issue *Issue) (*types.CustomA
 		var agent types.CustomAgent
 		q := s.db.WithContext(ctx).Table("custom_agents AS a").Select("a.*").
 			Joins("JOIN im_channels AS c ON c.tenant_id = a.tenant_id AND c.agent_id = a.id").
-			Where("a.tenant_id = ? AND a.deleted_at IS NULL AND c.enabled = ? AND c.platform = 'octo' AND c.deleted_at IS NULL",
+			Where("a.tenant_id = ? AND a.deleted_at IS NULL AND c.enabled = ? AND c.platform = 'octo' "+
+				"AND c.deleted_at IS NULL",
 				issue.TenantID, true)
 		if issue.ChannelID != "" && issue.ChannelID != "console" {
 			q = q.Where("c.id = ?", issue.ChannelID)
@@ -360,7 +361,8 @@ func (s *Service) executeIssueRetest(
 			result.Answer, result.ModelID = data.FinalAnswer, data.ModelID
 			for _, raw := range data.KnowledgeRefs {
 				ref, ok := raw.(*types.SearchResult)
-				if ok && ref != nil && ref.KnowledgeBaseID == issue.KnowledgeBaseID && ref.KnowledgeID != "" && !contains(result.citedDocuments, ref.KnowledgeID) {
+				if ok && ref != nil && ref.KnowledgeBaseID == issue.KnowledgeBaseID && ref.KnowledgeID != "" &&
+					!contains(result.citedDocuments, ref.KnowledgeID) {
 					result.citedDocuments = append(result.citedDocuments, ref.KnowledgeID)
 				}
 				if ok && ref != nil && ref.KnowledgeBaseID == issue.KnowledgeBaseID &&

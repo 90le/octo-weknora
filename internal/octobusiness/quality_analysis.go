@@ -145,9 +145,11 @@ func (s *Service) qualitySource(ctx context.Context, tenant uint64, src QualityS
 	}
 	item := qualityExcerpt{Label: "文档分块 " + src.ChunkID, Status: "unavailable"}
 	var chunk struct{ Content, Title, Path, Version string }
-	err := s.readableQualityChunks(ctx, tenant).Select("c.content, k.title, k.metadata->>'source_path' AS path, k.metadata->>'source_version' AS version").
+	err := s.readableQualityChunks(ctx, tenant).
+		Select("c.content, k.title, k.metadata->>'source_path' AS path, k.metadata->>'source_version' AS version").
 		Where("c.id = ? AND c.knowledge_base_id = ?", src.ChunkID, src.Library).
-		Take(&chunk).Error
+		Take(&chunk).
+		Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return item, nil
 	}
@@ -164,7 +166,8 @@ func (s *Service) readableQualityChunks(ctx context.Context, tenant uint64) *gor
 		Where("c.tenant_id = ? AND k.knowledge_base_id = c.knowledge_base_id", tenant).
 		Where("k.deleted_at IS NULL AND c.deleted_at IS NULL").
 		Where("COALESCE(k.metadata->>'sync_target_external_id','') = ''").
-		Where("k.type <> ? OR k.metadata->>'status' = ?", types.KnowledgeTypeManual, types.ManualKnowledgeStatusPublish).
+		Where("k.type <> ? OR k.metadata->>'status' = ?",
+			types.KnowledgeTypeManual, types.ManualKnowledgeStatusPublish).
 		Where("c.is_enabled = ? AND k.enable_status = ? AND k.parse_status = ?",
 			true, "enabled", types.ParseStatusCompleted)
 }
@@ -256,7 +259,8 @@ func (s *Service) analyzeQuality(
 			return nil, ErrConflict
 		}
 	} else {
-		finding, err = assessQualityWithTopics(ctx, models, modelID, excerpts, s.loadTenantTopTopics(ctx, scope.TenantID))
+		finding,
+			err = assessQualityWithTopics(ctx, models, modelID, excerpts, s.loadTenantTopTopics(ctx, scope.TenantID))
 		if err != nil {
 			return nil, err
 		}
@@ -311,7 +315,11 @@ func assessQuality(
 }
 
 func assessQualityWithTopics(
-	ctx context.Context, models qualityModelResolver, modelID string, excerpts []qualityExcerpt, existingTopics []string,
+	ctx context.Context,
+	models qualityModelResolver,
+	modelID string,
+	excerpts []qualityExcerpt,
+	existingTopics []string,
 ) (qualityFinding, error) {
 	var finding qualityFinding
 	if modelID == "" || models == nil {
@@ -434,7 +442,8 @@ func sanitizeQualityEvidence(f *qualityFinding, excerpts []qualityExcerpt) {
 	}
 	// Only attach fallback verbatim excerpt when core finding fields are structurally valid.
 	categories := []string{"missing", "citation", "outdated", "technical", "adequate", "watch", "uncertain"}
-	if !contains(categories, f.Category) || !validText(f.Title, 300) || !validText(f.Reason, 4000) || !validText(f.Suggestion, 4000) {
+	if !contains(categories, f.Category) || !validText(f.Title, 300) || !validText(f.Reason, 4000) ||
+		!validText(f.Suggestion, 4000) {
 		return
 	}
 	for _, pref := range []string{"A1", "Q1", "S1"} {
@@ -473,7 +482,8 @@ func normalizeQualityFinding(f *qualityFinding, excerpts []qualityExcerpt) {
 	// R06: technical/citation/interrupted/unreadable findings must never default to "missing".
 	hasTechnicalSignal := f.Category == "technical" || f.Category == "citation"
 	for _, ex := range excerpts {
-		if ex.Status == "failed" || ex.Status == "retrieval_warning" || ex.Status == "unavailable" || (strings.HasPrefix(ex.ID, "A") && strings.TrimSpace(ex.Text) == "") {
+		if ex.Status == "failed" || ex.Status == "retrieval_warning" || ex.Status == "unavailable" ||
+			(strings.HasPrefix(ex.ID, "A") && strings.TrimSpace(ex.Text) == "") {
 			hasTechnicalSignal = true
 		}
 	}

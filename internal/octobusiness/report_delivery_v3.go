@@ -50,8 +50,10 @@ type ReportRunDelivery struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
+// TableName returns the table that stores report run deliveries.
 func (ReportRunDelivery) TableName() string { return "octo_report_run_deliveries" }
 
+// BotDeliveryGroup is one group or subarea that the Bot can deliver reports to.
 type BotDeliveryGroup struct {
 	Key          string `json:"key"`
 	GroupID      string `json:"group_id"`
@@ -62,12 +64,15 @@ type BotDeliveryGroup struct {
 	Inherited    bool   `json:"inherited"`
 }
 
+// BotDMCandidate is a user the Bot can address through a direct message.
 type BotDMCandidate struct {
 	UID    string `json:"uid"`
 	Name   string `json:"name"`
 	Source string `json:"source"` // recent_dm | contact | creator
 }
 
+// BotDeliveryTargetsResponse lists the delivery targets available to a Bot: the
+// groups it belongs to and the users it can message directly.
 type BotDeliveryTargetsResponse struct {
 	ChannelID    string             `json:"channel_id"`
 	AccountID    string             `json:"account_id"`
@@ -76,6 +81,8 @@ type BotDeliveryTargetsResponse struct {
 	DMCandidates []BotDMCandidate   `json:"dm_candidates"`
 }
 
+// BotFriendVerifyResult reports whether the Bot may message a user directly,
+// and the reason when it may not.
 type BotFriendVerifyResult struct {
 	OK            bool     `json:"ok"`
 	UID           string   `json:"uid"`
@@ -86,6 +93,7 @@ type BotFriendVerifyResult struct {
 	SuggestedBots []string `json:"suggested_bots,omitempty"`
 }
 
+// ReportRunViewV3 is the detailed view of a report run shown in the operations console.
 type ReportRunViewV3 struct {
 	ReportRun
 	SenderChannelID string              `json:"sender_channel_id"`
@@ -222,7 +230,11 @@ func (h *Handler) VerifyBotFriend(c *gin.Context) {
 	respond(c, res, err)
 }
 
-func (s *Service) fallbackBotDeliveryTargets(ctx context.Context, tenant uint64, channelID string) (*BotDeliveryTargetsResponse, error) {
+func (s *Service) fallbackBotDeliveryTargets(
+	ctx context.Context,
+	tenant uint64,
+	channelID string,
+) (*BotDeliveryTargetsResponse, error) {
 	quiet := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx)
 	var ch struct {
 		ID, Name, Credentials string
@@ -237,7 +249,10 @@ func (s *Service) fallbackBotDeliveryTargets(ctx context.Context, tenant uint64,
 	accountID, _ := creds["account_id"].(string)
 
 	var scopes []octointegration.Scope
-	_ = quiet.Where("tenant_id = ? AND account_id = ?", tenant, accountID).Order("group_id, subarea_id").Find(&scopes).Error
+	_ = quiet.Where("tenant_id = ? AND account_id = ?", tenant, accountID).
+		Order("group_id, subarea_id").
+		Find(&scopes).
+		Error
 	groups := make([]BotDeliveryGroup, 0, len(scopes))
 	store := octointegration.NewStore(s.db)
 	for _, sc := range scopes {
@@ -267,7 +282,12 @@ func (s *Service) fallbackBotDeliveryTargets(ctx context.Context, tenant uint64,
 	}, nil
 }
 
-func (s *Service) collectDMCandidates(ctx context.Context, tenant uint64, channelID string, existing []BotDMCandidate) []BotDMCandidate {
+func (s *Service) collectDMCandidates(
+	ctx context.Context,
+	tenant uint64,
+	channelID string,
+	existing []BotDMCandidate,
+) []BotDMCandidate {
 	quiet := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx)
 	seen := map[string]bool{}
 	out := make([]BotDMCandidate, 0, len(existing)+12)
@@ -287,7 +307,8 @@ func (s *Service) collectDMCandidates(ctx context.Context, tenant uint64, channe
 			var in struct {
 				UserID, UserName, ChatType string
 			}
-			if json.Unmarshal([]byte(row.Input), &in) == nil && in.ChatType == "direct" && in.UserID != "" && !seen[in.UserID] {
+			if json.Unmarshal([]byte(row.Input), &in) == nil && in.ChatType == "direct" && in.UserID != "" &&
+				!seen[in.UserID] {
 				seen[in.UserID] = true
 				out = append(out, BotDMCandidate{
 					UID:    in.UserID,
@@ -309,7 +330,8 @@ func (s *Service) collectDMCandidates(ctx context.Context, tenant uint64, channe
 				if seen[c.UID] {
 					// Upgrade existing raw-UID name with configured contact name when available.
 					for i := range out {
-						if out[i].UID == c.UID && (out[i].Name == "" || out[i].Name == out[i].UID) && strings.TrimSpace(c.Name) != "" {
+						if out[i].UID == c.UID && (out[i].Name == "" || out[i].Name == out[i].UID) &&
+							strings.TrimSpace(c.Name) != "" {
 							out[i].Name = strings.TrimSpace(c.Name)
 						}
 					}
@@ -337,7 +359,8 @@ func (s *Service) collectDMCandidates(ctx context.Context, tenant uint64, channe
 	if len(missing) > 0 {
 		resolved := s.resolveOctoNicknames(ctx, tenant, channelID, missing)
 		for i := range out {
-			if nick := resolved[out[i].UID]; nick != "" && (strings.TrimSpace(out[i].Name) == "" || out[i].Name == out[i].UID) {
+			if nick := resolved[out[i].UID]; nick != "" &&
+				(strings.TrimSpace(out[i].Name) == "" || out[i].Name == out[i].UID) {
 				out[i].Name = nick
 			}
 		}
@@ -365,7 +388,8 @@ func (h *Handler) CreateAdhocReportRun(c *gin.Context) {
 		From            *time.Time       `json:"from"`
 		To              *time.Time       `json:"to"`
 	}
-	if c.ShouldBindJSON(&in) != nil || !validText(in.SenderChannelID, 128) || len(in.DeliveryTargets) == 0 || len(in.CustomNote) > 2000 {
+	if c.ShouldBindJSON(&in) != nil || !validText(in.SenderChannelID, 128) || len(in.DeliveryTargets) == 0 ||
+		len(in.CustomNote) > 2000 {
 		respond(c, nil, ErrInvalid)
 		return
 	}
@@ -568,7 +592,11 @@ func (h *Handler) RetryReportDelivery(c *gin.Context) {
 	respond(c, out, err)
 }
 
-func (s *Service) deliverMultiTargetRun(ctx context.Context, p Principal, runID, onlyDeliveryID string) (*ReportRunViewV3, error) {
+func (s *Service) deliverMultiTargetRun(
+	ctx context.Context,
+	p Principal,
+	runID, onlyDeliveryID string,
+) (*ReportRunViewV3, error) {
 	var run ReportRun
 	if err := s.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", p.TenantID, runID).Take(&run).Error; err != nil {
 		return nil, err

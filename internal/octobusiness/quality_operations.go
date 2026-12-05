@@ -43,11 +43,17 @@ func (s *Service) qualityBatch(
 	if err != nil || !p.Console {
 		return nil, ErrDenied
 	}
-	if !contains([]string{"review", "topic", "disposition", "link", "unlink", "merge", "split", "archive", "trash", "restore", "delete"}, in.Action) ||
-		len(in.Messages) == 0 || len(in.Messages) > 100 || len(in.Value) > 160 {
+	if !contains([]string{
+		"review", "topic", "disposition", "link", "unlink",
+		"merge", "split", "archive", "trash", "restore", "delete",
+	}, in.Action) ||
+		len(in.Messages) == 0 ||
+		len(in.Messages) > 100 ||
+		len(in.Value) > 160 {
 		return nil, ErrInvalid
 	}
-	if in.Action == "disposition" && !contains([]string{"", "seen", "watch", "dismiss", "archived", "trash", "deleted"}, in.Value) {
+	if in.Action == "disposition" &&
+		!contains([]string{"", "seen", "watch", "dismiss", "archived", "trash", "deleted"}, in.Value) {
 		return nil, ErrInvalid
 	}
 	if strings.TrimSpace(in.ScopeID) == "" {
@@ -118,7 +124,9 @@ func (s *Service) qualityBatch(
 			case "disposition":
 				if in.Value == "deleted" {
 					var existing qualityReview
-					if err := scoped.qualityReviewQuery(ctx, scope).Where("message_id = ?", id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
+					if err := scoped.qualityReviewQuery(ctx, scope).Where("message_id = ?",
+						id).Take(&existing).Error; err != nil ||
+						existing.Disposition != "trash" {
 						return ErrConflict
 					}
 				}
@@ -135,7 +143,9 @@ func (s *Service) qualityBatch(
 				columns = append(columns, "disposition")
 			case "delete":
 				var existing qualityReview
-				if err := scoped.qualityReviewQuery(ctx, scope).Where("message_id = ?", id).Take(&existing).Error; err != nil || existing.Disposition != "trash" {
+				if err := scoped.qualityReviewQuery(ctx, scope).Where("message_id = ?",
+					id).Take(&existing).Error; err != nil ||
+					existing.Disposition != "trash" {
 					return ErrConflict
 				}
 				review.Disposition = "deleted"

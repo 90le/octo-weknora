@@ -8,7 +8,12 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
-func (s *Service) resolveOctoNicknames(ctx context.Context, tenant uint64, channelID string, uids []string) map[string]string {
+func (s *Service) resolveOctoNicknames(
+	ctx context.Context,
+	tenant uint64,
+	channelID string,
+	uids []string,
+) map[string]string {
 	if s.ResolveOctoUserNames == nil || len(uids) == 0 {
 		return nil
 	}
@@ -37,7 +42,10 @@ func (s *Service) findUIDsByNickname(ctx context.Context, tenant uint64, keyword
 	if s.db != nil {
 		var contacts []Contact
 		quiet := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx)
-		if quiet.Where("tenant_id = ? AND (LOWER(name) LIKE ? OR LOWER(topic) LIKE ?)", tenant, "%"+kw+"%", "%"+kw+"%").Limit(50).Find(&contacts).Error == nil {
+		if quiet.Where("tenant_id = ? AND (LOWER(name) LIKE ? OR LOWER(topic) LIKE ?)", tenant, "%"+kw+"%", "%"+kw+"%").
+			Limit(50).
+			Find(&contacts).
+			Error == nil {
 			for _, c := range contacts {
 				add(c.UID)
 			}
@@ -122,7 +130,8 @@ func (s *Service) enrichIssuesNames(ctx context.Context, tenant uint64, issues [
 		return
 	}
 	for i := range issues {
-		if nick := resolved[issues[i].ReporterUID]; nick != "" && (issues[i].ReporterName == "" || issues[i].ReporterName == issues[i].ReporterUID) {
+		if nick := resolved[issues[i].ReporterUID]; nick != "" &&
+			(issues[i].ReporterName == "" || issues[i].ReporterName == issues[i].ReporterUID) {
 			issues[i].ReporterName = nick
 		}
 	}

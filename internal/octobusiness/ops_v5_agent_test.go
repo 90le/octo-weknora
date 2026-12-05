@@ -18,7 +18,12 @@ type stubQualityChat struct {
 func (c stubQualityChat) Chat(_ context.Context, _ []chat.Message, _ *chat.ChatOptions) (*types.ChatResponse, error) {
 	return &types.ChatResponse{Content: c.reply}, nil
 }
-func (c stubQualityChat) ChatStream(_ context.Context, _ []chat.Message, _ *chat.ChatOptions) (<-chan types.StreamResponse, error) {
+
+func (c stubQualityChat) ChatStream(
+	_ context.Context,
+	_ []chat.Message,
+	_ *chat.ChatOptions,
+) (<-chan types.StreamResponse, error) {
 	return nil, nil
 }
 func (c stubQualityChat) GetModelName() string { return "stub-model" }
@@ -64,7 +69,11 @@ func TestQualityMutualExclusionAndLifecycle(t *testing.T) {
 
 	// Once human marks "无需处理" (dismiss), it MUST NOT leak into ANY other active or AI bucket!
 	row.Review.Disposition = "dismiss"
-	for _, excluded := range []string{"attention", "all", "process", "repeated", "abnormal", "unavailable", "watch", "dismiss", "uncertain", "watching", "linked", "archived", "trash"} {
+	for _, excluded := range []string{
+		"attention", "all", "process",
+		"repeated", "abnormal", "unavailable", "watch", "dismiss",
+		"uncertain", "watching", "linked", "archived", "trash",
+	} {
 		require.Falsef(t, qualityMatches(row, excluded), "dismissed row must not appear in %s", excluded)
 	}
 	require.True(t, qualityMatches(row, "dismissed"))
@@ -126,7 +135,10 @@ func TestQualityBatchArchiveTrashDeleteAndLinkClearsDismiss(t *testing.T) {
 	).Error)
 
 	// Mark dismiss first.
-	res, err := s.qualityBatch(ctx, qualityBatchInput{Messages: []string{"dm-msg-lifecycle"}, Action: "disposition", Value: "dismiss"})
+	res, err := s.qualityBatch(
+		ctx,
+		qualityBatchInput{Messages: []string{"dm-msg-lifecycle"}, Action: "disposition", Value: "dismiss"},
+	)
 	require.NoError(t, err)
 	require.Equal(t, "updated", res[0].State)
 
@@ -140,7 +152,10 @@ func TestQualityBatchArchiveTrashDeleteAndLinkClearsDismiss(t *testing.T) {
 		Kind: "missing", KnowledgeBaseID: "kb-a", Title: "报价口径缺失",
 	})
 	require.NoError(t, err)
-	res, err = s.qualityBatch(ctx, qualityBatchInput{Messages: []string{"dm-msg-lifecycle"}, Action: "link", Value: iss.ID})
+	res, err = s.qualityBatch(
+		ctx,
+		qualityBatchInput{Messages: []string{"dm-msg-lifecycle"}, Action: "link", Value: iss.ID},
+	)
 	require.NoError(t, err)
 	require.Equal(t, "updated", res[0].State)
 	var saved qualityReview
@@ -164,7 +179,11 @@ func TestQualityBatchArchiveTrashDeleteAndLinkClearsDismiss(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "updated", res[0].State)
 
-	trashPage, err := s.queryQualityV3(ctx, "", qualityFilterV3{qualityFilter: qualityFilter{Outcome: "trash"}, IncludeDM: true})
+	trashPage, err := s.queryQualityV3(
+		ctx,
+		"",
+		qualityFilterV3{qualityFilter: qualityFilter{Outcome: "trash"}, IncludeDM: true},
+	)
 	require.NoError(t, err)
 	require.Equal(t, 1, trashPage.Total)
 
@@ -172,7 +191,11 @@ func TestQualityBatchArchiveTrashDeleteAndLinkClearsDismiss(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "updated", res[0].State)
 
-	trashAfter, err := s.queryQualityV3(ctx, "", qualityFilterV3{qualityFilter: qualityFilter{Outcome: "trash"}, IncludeDM: true})
+	trashAfter, err := s.queryQualityV3(
+		ctx,
+		"",
+		qualityFilterV3{qualityFilter: qualityFilter{Outcome: "trash"}, IncludeDM: true},
+	)
 	require.NoError(t, err)
 	require.Equal(t, 0, trashAfter.Total)
 }
@@ -258,7 +281,12 @@ func TestBackgroundWorkerReviewsPrivateDMAndAgentTriageEndToEnd(t *testing.T) {
 		require.NoError(t, s.db.Exec(
 			`INSERT INTO octo_message_inbox (tenant_id, channel_id, message_id, input, authority, reply, state, created_at)
 			 VALUES (1, 'ch-1', ?, ?, ?, ?, ?, ?)`,
-			msgID, string(inJSON), string(authJSON), a, state, time.Now().UTC(),
+			msgID,
+			string(inJSON),
+			string(authJSON),
+			a,
+			state,
+			time.Now().UTC(),
 		).Error)
 	}
 
@@ -370,7 +398,11 @@ func TestBackgroundWorkerReviewsPrivateDMAndAgentTriageEndToEnd(t *testing.T) {
 	require.Equal(t, 1, applied.CreatedIssues)
 
 	// After applying, ZERO items remain in active "attention" bucket!
-	attPage, err := s.queryQualityV3(ctx, "", qualityFilterV3{qualityFilter: qualityFilter{Outcome: "attention"}, IncludeDM: true})
+	attPage, err := s.queryQualityV3(
+		ctx,
+		"",
+		qualityFilterV3{qualityFilter: qualityFilter{Outcome: "attention"}, IncludeDM: true},
+	)
 	require.NoError(t, err)
 	require.Equal(t, 0, attPage.Total)
 	require.Equal(t, 2, attPage.Stats.Counts["dismissed"]) // dm-dismissed-skip + triage-ok
@@ -382,8 +414,23 @@ func TestQualityReviewFixesAndHighQuotaLimits(t *testing.T) {
 	s := testService(t)
 	ctx := consoleTestContext()
 	now := time.Now().UTC()
-	require.NoError(t, s.db.Exec(`CREATE TABLE IF NOT EXISTS octo_scopes (id text primary key, tenant_id integer, account_id text, group_id text, subarea_id text, display_name text, sync_status text, name_source text, verified_at datetime)`).Error)
-	require.NoError(t, s.db.Exec(`INSERT OR IGNORE INTO octo_scopes (id, tenant_id, account_id, group_id, subarea_id, display_name, sync_status, name_source, verified_at) VALUES ('sc-nobind', 1, 'acc-1', 'g-1', 'sub-1', '测试专区', 'verified', 'octo', ?)`, now).Error)
+	require.NoError(
+		t,
+		s.db.Exec(
+			"CREATE TABLE IF NOT EXISTS octo_scopes (id text primary key, tenant_id integer, account_id text, "+
+				"group_id text, subarea_id text, display_name text, sync_status text, name_source text, "+
+				"verified_at datetime)",
+		).Error,
+	)
+	require.NoError(
+		t,
+		s.db.Exec(
+			"INSERT OR IGNORE INTO octo_scopes (id, tenant_id, account_id, group_id, subarea_id, display_name, "+
+				"sync_status, name_source, verified_at) VALUES ('sc-nobind', 1, 'acc-1', 'g-1', 'sub-1', "+
+				"'测试专区', 'verified', 'octo', ?)",
+			now,
+		).Error,
+	)
 
 	// 1. High quota caps (per_run up to 100, daily_limit up to 10000).
 	models := stubQualityModelResolver{model: stubQualityChat{reply: `{
@@ -413,8 +460,28 @@ func TestQualityReviewFixesAndHighQuotaLimits(t *testing.T) {
 	//    (b) pre-existing legacy row with scope_id = "dm:u-legacy" ALSO executes to state='done'
 	dmInput := `{"MessageType":"text","UserID":"u-legacy","UserName":"王五","Content":"阶梯报价是多少","ChatType":"direct"}`
 	dmAuth := `{"AccountID":"acc-1","ScopeID":"dm:u-legacy","KnowledgeBaseIDs":["kb-a"]}`
-	require.NoError(t, s.db.Exec(`INSERT INTO octo_message_inbox (tenant_id, channel_id, message_id, input, authority, reply, state, created_at) VALUES (1,'ch-1','dm-batch-1',?,?,?,'delivered',?)`, dmInput, dmAuth, "目前资料里没有阶梯报价明细。", now).Error)
-	require.NoError(t, s.db.Exec(`INSERT INTO octo_message_inbox (tenant_id, channel_id, message_id, input, authority, reply, state, created_at) VALUES (1,'ch-1','dm-legacy-1',?,?,?,'delivered',?)`, dmInput, dmAuth, "暂未找到该报价文档。", now).Error)
+	require.NoError(
+		t,
+		s.db.Exec(
+			"INSERT INTO octo_message_inbox (tenant_id, channel_id, message_id, input, authority, reply, state, "+
+				"created_at) VALUES (1,'ch-1','dm-batch-1',?,?,?,'delivered',?)",
+			dmInput,
+			dmAuth,
+			"目前资料里没有阶梯报价明细。",
+			now,
+		).Error,
+	)
+	require.NoError(
+		t,
+		s.db.Exec(
+			"INSERT INTO octo_message_inbox (tenant_id, channel_id, message_id, input, authority, reply, state, "+
+				"created_at) VALUES (1,'ch-1','dm-legacy-1',?,?,?,'delivered',?)",
+			dmInput,
+			dmAuth,
+			"暂未找到该报价文档。",
+			now,
+		).Error,
+	)
 
 	// Enqueue dm-batch-1 via qualityBatch -> must canonicalize scope_id to ""!
 	batchRes, err := s.qualityBatch(ctx, qualityBatchInput{Action: "review", Messages: []string{"dm-batch-1"}})
@@ -432,9 +499,20 @@ func TestQualityReviewFixesAndHighQuotaLimits(t *testing.T) {
 	}).Error)
 
 	// 3. Group turn in a scope that has NO octo_scope_bindings (reproducing ce36431b failures).
-	grpInput := `{"MessageType":"text","UserID":"u-2","UserName":"李四","Content":"Media Studio 支持导出吗","ChatType":"group"}`
+	grpInput := `{"MessageType":"text","UserID":"u-2","UserName":"李四","Content":"Media Studio 支持导出吗",` +
+		`"ChatType":"group"}`
 	grpAuth := `{"AccountID":"acc-1","ScopeID":"sc-nobind","KnowledgeBaseIDs":["kb-a"]}`
-	require.NoError(t, s.db.Exec(`INSERT INTO octo_message_inbox (tenant_id, channel_id, message_id, input, authority, reply, state, created_at) VALUES (1,'ch-1','grp-nobind-1',?,?,?,'delivered',?)`, grpInput, grpAuth, "当前文档未说明导出上限。", now).Error)
+	require.NoError(
+		t,
+		s.db.Exec(
+			"INSERT INTO octo_message_inbox (tenant_id, channel_id, message_id, input, authority, reply, state, "+
+				"created_at) VALUES (1,'ch-1','grp-nobind-1',?,?,?,'delivered',?)",
+			grpInput,
+			grpAuth,
+			"当前文档未说明导出上限。",
+			now,
+		).Error,
+	)
 	require.NoError(t, s.db.Create(&qualityReview{
 		TenantID: 1, ChannelID: "ch-1", ScopeID: "sc-nobind", MessageID: "grp-nobind-1",
 		LibraryID: "kb-a", State: "queued", UpdatedAt: now,

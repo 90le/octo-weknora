@@ -14,22 +14,45 @@ import (
 
 func seedV3ScopesAndInbox(t *testing.T, s *Service) {
 	t.Helper()
-	for _, name := range []string{"000037_octo_scopes", "000043_octo_knowledge_grants", "000056_octo_member_questions"} {
+	for _, name := range []string{
+		"000037_octo_scopes", "000043_octo_knowledge_grants", "000056_octo_member_questions",
+	} {
 		sql, err := os.ReadFile("../../migrations/sqlite/" + name + ".up.sql")
 		require.NoError(t, err)
 		require.NoError(t, s.db.Exec(string(sql)).Error)
 	}
-	require.NoError(t, s.db.Exec(`INSERT INTO octo_scopes (id,tenant_id,account_id,group_id,subarea_id,display_name,name_source,sync_status,verified_at,created_at,updated_at)
-		VALUES ('scope-g1',1,'bot','g1','','AN-业问小灶版内测','octo','verified',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`).Error)
-	require.NoError(t, s.db.Exec(`INSERT INTO octo_scope_bindings (tenant_id,scope_id,knowledge_base_id,created_at) VALUES (1,'scope-g1','kb-a',CURRENT_TIMESTAMP)`).Error)
+	require.NoError(
+		t,
+		s.db.Exec(
+			`INSERT INTO octo_scopes (id,tenant_id,account_id,group_id,subarea_id,display_name,name_source,sync_status,verified_at,created_at,updated_at)
+		VALUES ('scope-g1',1,'bot','g1','','AN-业问小灶版内测','octo','verified',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+		).Error,
+	)
+	require.NoError(
+		t,
+		s.db.Exec(
+			"INSERT INTO octo_scope_bindings (tenant_id,scope_id,knowledge_base_id,created_at) "+
+				"VALUES (1,'scope-g1','kb-a',CURRENT_TIMESTAMP)",
+		).Error,
+	)
 	// Group question + Private DM question (same wording, must stay isolated!) + Failed/Interrupted turn
-	require.NoError(t, s.db.Exec(`INSERT INTO octo_message_inbox (tenant_id,channel_id,message_id,authority,input,reply,state,created_at,updated_at) VALUES
+	require.NoError(
+		t,
+		s.db.Exec(
+			`INSERT INTO octo_message_inbox (tenant_id,channel_id,message_id,authority,input,reply,state,created_at,updated_at) VALUES
 		(1,'ch-1','msg-group-1','{"AccountID":"bot","ScopeID":"scope-g1","KnowledgeBaseIDs":["kb-a"]}','{"MessageType":"text","ChatType":"group","UserID":"u1","UserName":"周凯","Content":"支持小红书聚光吗？","Extra":{"octo_group_id":"g1","octo_message_id":"101"}}','未找到相关说明。','delivered',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
 		(1,'ch-1','msg-dm-1','{"AccountID":"bot","ScopeID":"","KnowledgeBaseIDs":["kb-a"]}','{"MessageType":"text","ChatType":"direct","UserID":"u2","UserName":"林敏","Content":"支持小红书聚光吗？","Extra":{"octo_message_id":"102"}}','未找到相关说明。','delivered',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
-		(1,'ch-1','msg-fail-1','{"AccountID":"bot","ScopeID":"scope-g1","KnowledgeBaseIDs":["kb-a"]}','{"MessageType":"text","ChatType":"group","UserID":"u3","UserName":"陈宇","Content":"CBP 标签明细？","Extra":{"octo_group_id":"g1","octo_message_id":"103"}}','','failed',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`).Error)
-	require.NoError(t, s.db.Exec(`INSERT INTO octo_quality_reviews (tenant_id,channel_id,scope_id,message_id,library_id,state,suggestion,finding,updated_at) VALUES
+		(1,'ch-1','msg-fail-1','{"AccountID":"bot","ScopeID":"scope-g1","KnowledgeBaseIDs":["kb-a"]}','{"MessageType":"text","ChatType":"group","UserID":"u3","UserName":"陈宇","Content":"CBP 标签明细？","Extra":{"octo_group_id":"g1","octo_message_id":"103"}}','','failed',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+		).Error,
+	)
+	require.NoError(
+		t,
+		s.db.Exec(
+			`INSERT INTO octo_quality_reviews (tenant_id,channel_id,scope_id,message_id,library_id,state,suggestion,finding,updated_at) VALUES
 		(1,'ch-1','scope-g1','msg-group-1','kb-a','done','process','{"category":"missing","title":"缺少聚光说明","reason":"现有文档未覆盖","suggestion":"补充聚光能力页"}',CURRENT_TIMESTAMP),
-		(1,'ch-1','scope-g1','msg-fail-1','kb-a','failed','','{}',CURRENT_TIMESTAMP)`).Error)
+		(1,'ch-1','scope-g1','msg-fail-1','kb-a','failed','','{}',CURRENT_TIMESTAMP)`,
+		).Error,
+	)
 }
 
 func TestQualityV3CrossScopeAndPrivateDMIsolation(t *testing.T) {
@@ -113,7 +136,12 @@ func TestRemediationBiDirectionalStrictLightweightMode(t *testing.T) {
 	require.Equal(t, "lightweight", view.VerificationMode)
 
 	// Save strict plan -> blocks resolve
-	in := remediationInput{Cause: "answer", Acceptance: "clear answer", Paraphrase: "same meaning?", Counterexample: "boundary case?"}
+	in := remediationInput{
+		Cause:          "answer",
+		Acceptance:     "clear answer",
+		Paraphrase:     "same meaning?",
+		Counterexample: "boundary case?",
+	}
 	require.NoError(t, s.saveRemediation(ctx, operator, issue, in))
 	_, err = s.UpdateIssue(ctx, issue.ID, IssueUpdate{Status: "resolved"})
 	require.ErrorIs(t, err, errRemediationChanged)
@@ -135,19 +163,66 @@ func TestMultiTargetDeliveryIsolationAndSingleRetryGuard(t *testing.T) {
 
 	// Seed a multi-target pending run with 3 destinations
 	now := time.Now().UTC()
-	run := ReportRun{ID: "run-mt-1", TenantID: 1, ScheduleID: "adhoc", DueAt: now, Status: "pending", Snapshot: `{"total":1,"counts":{"open":1},"items":[]}`, CreatedAt: now, UpdatedAt: now}
+	run := ReportRun{
+		ID:         "run-mt-1",
+		TenantID:   1,
+		ScheduleID: "adhoc",
+		DueAt:      now,
+		Status:     "pending",
+		Snapshot:   `{"total":1,"counts":{"open":1},"items":[]}`,
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}
 	require.NoError(t, s.db.Create(&run).Error)
 	rows := []ReportRunDelivery{
-		{ID: "d-ok", TenantID: 1, RunID: run.ID, SenderChannel: "ch-1", TargetKey: "group:g-mgmt", TargetKind: "group", TargetLabel: "管理层群", Status: "pending", IdempotencyKey: "k1", CreatedAt: now, UpdatedAt: now},
-		{ID: "d-fail", TenantID: 1, RunID: run.ID, SenderChannel: "ch-1", TargetKey: "dm:uid-qbb", TargetKind: "dm", TargetLabel: "邱彬彬", Status: "pending", IdempotencyKey: "k2", CreatedAt: now, UpdatedAt: now},
-		{ID: "d-unc", TenantID: 1, RunID: run.ID, SenderChannel: "ch-1", TargetKey: "dm:uid-zk", TargetKind: "dm", TargetLabel: "周凯", Status: "pending", IdempotencyKey: "k3", CreatedAt: now, UpdatedAt: now},
+		{
+			ID:             "d-ok",
+			TenantID:       1,
+			RunID:          run.ID,
+			SenderChannel:  "ch-1",
+			TargetKey:      "group:g-mgmt",
+			TargetKind:     "group",
+			TargetLabel:    "管理层群",
+			Status:         "pending",
+			IdempotencyKey: "k1",
+			CreatedAt:      now,
+			UpdatedAt:      now,
+		},
+		{
+			ID:             "d-fail",
+			TenantID:       1,
+			RunID:          run.ID,
+			SenderChannel:  "ch-1",
+			TargetKey:      "dm:uid-qbb",
+			TargetKind:     "dm",
+			TargetLabel:    "邱彬彬",
+			Status:         "pending",
+			IdempotencyKey: "k2",
+			CreatedAt:      now,
+			UpdatedAt:      now,
+		},
+		{
+			ID:             "d-unc",
+			TenantID:       1,
+			RunID:          run.ID,
+			SenderChannel:  "ch-1",
+			TargetKey:      "dm:uid-zk",
+			TargetKind:     "dm",
+			TargetLabel:    "周凯",
+			Status:         "pending",
+			IdempotencyKey: "k3",
+			CreatedAt:      now,
+			UpdatedAt:      now,
+		},
 	}
 	for _, r := range rows {
 		require.NoError(t, s.db.Create(&r).Error)
 	}
 
 	calls := map[string]int{}
-	s.MultiTargetDelivery = func(_ context.Context, _ uint64, _ string, target DeliveryTarget, _ string, _ *Report, _ *ReportArtifact) (string, error) {
+	s.MultiTargetDelivery = func(_ context.Context, _ uint64, _ string,
+		target DeliveryTarget, _ string, _ *Report, _ *ReportArtifact,
+	) (string, error) {
 		calls[target.Key]++
 		if target.Key == "group:g-mgmt" {
 			return "rcpt-ok-1", nil
@@ -191,7 +266,8 @@ func TestStrictModeToggleOnFreshIssueAndNicknameBackfill(t *testing.T) {
 	iss := &Issue{
 		ID: "iss-fresh-1", TenantID: 1, ChannelID: "ch-1", ScopeID: "sc-1", ScopeName: "业务区",
 		KnowledgeBaseID: "kb-1", Kind: "missing", Title: "缺少新版本说明", Status: "open",
-		ReporterUID: "u-octo-42", ReporterName: "u-octo-42", Attachments: types.JSON("[]"), IdempotencyKey: "idem-fresh-1",
+		ReporterUID: "u-octo-42", ReporterName: "u-octo-42",
+		Attachments: types.JSON("[]"), IdempotencyKey: "idem-fresh-1",
 	}
 	require.NoError(t, s.db.Create(iss).Error)
 

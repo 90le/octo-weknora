@@ -215,12 +215,15 @@ func (s *Service) addReportRetests(
 	for _, review := range reviews {
 		metrics["retest_"+review.Key] = review.Count
 	}
-	tested := base.Session(&gorm.Session{}).Where("plan_revision > 0 AND state = 'completed' AND finished_at >= ? AND finished_at < ?", from, to)
+	tested := base.Session(&gorm.Session{}).
+		Where("plan_revision > 0 AND state = 'completed' AND finished_at >= ? AND finished_at < ?", from, to)
 	var issuesTested, issuesNeedingWork int64
 	if err := tested.Distinct("issue_id").Count(&issuesTested).Error; err != nil {
 		return err
 	}
-	reviewed := base.Session(&gorm.Session{}).Where("plan_revision > 0 AND review_state IN ? AND reviewed_at >= ? AND reviewed_at < ?", []string{"unresolved", "insufficient"}, from, to)
+	reviewed := base.Session(&gorm.Session{}).
+		Where("plan_revision > 0 AND review_state IN ? AND reviewed_at >= ? AND reviewed_at < ?",
+			[]string{"unresolved", "insufficient"}, from, to)
 	if err := reviewed.Distinct("issue_id").Count(&issuesNeedingWork).Error; err != nil {
 		return err
 	}

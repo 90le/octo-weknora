@@ -20,7 +20,11 @@ type fakeOctoBridge struct {
 	lastQuote bool
 }
 
-func (f *fakeOctoBridge) ResolveSessionOrigins(_ context.Context, _ uint64, ids []string) map[string]*types.SessionIMOrigin {
+func (f *fakeOctoBridge) ResolveSessionOrigins(
+	_ context.Context,
+	_ uint64,
+	ids []string,
+) map[string]*types.SessionIMOrigin {
 	out := map[string]*types.SessionIMOrigin{}
 	for _, id := range ids {
 		out[id] = &types.SessionIMOrigin{
@@ -36,16 +40,33 @@ func (f *fakeOctoBridge) ResolveSessionOrigins(_ context.Context, _ uint64, ids 
 	return out
 }
 
-func (f *fakeOctoBridge) SendToSessionOrigin(_ context.Context, _ uint64, _ string, content string, quoteLatest bool) (string, *types.SessionIMOrigin, error) {
+func (f *fakeOctoBridge) SendToSessionOrigin(
+	_ context.Context,
+	_ uint64,
+	_ string,
+	content string,
+	quoteLatest bool,
+) (string, *types.SessionIMOrigin, error) {
 	f.sentCount++
 	f.lastBody = content
 	f.lastQuote = quoteLatest
 	return "rcpt-999", &types.SessionIMOrigin{Platform: "octo", ChatType: "subarea", SourceName: "bot对话测试专区"}, nil
 }
 
-func (f *fakeOctoBridge) SendFileToSessionOrigin(_ context.Context, _ uint64, _, fileName string, _ []byte, _ string, _ bool) (string, string, *types.SessionIMOrigin, error) {
+func (f *fakeOctoBridge) SendFileToSessionOrigin(
+	_ context.Context,
+	_ uint64,
+	_, fileName string,
+	_ []byte,
+	_ string,
+	_ bool,
+) (string, string, *types.SessionIMOrigin, error) {
 	f.sentCount++
-	return "rcpt-file-1", fileName, &types.SessionIMOrigin{Platform: "octo", ChatType: "subarea", SourceName: "bot对话测试专区"}, nil
+	return "rcpt-file-1", fileName, &types.SessionIMOrigin{
+		Platform:   "octo",
+		ChatType:   "subarea",
+		SourceName: "bot对话测试专区",
+	}, nil
 }
 
 type bridgeSessionStub struct {
@@ -56,6 +77,7 @@ type bridgeSessionStub struct {
 func (s bridgeSessionStub) GetSession(_ context.Context, _ string) (*types.Session, error) {
 	return s.sess, nil
 }
+
 func (s bridgeSessionStub) GetOwnedSession(_ context.Context, _ string) (*types.Session, error) {
 	return nil, http.ErrNoLocation
 }
@@ -71,9 +93,11 @@ func (m *bridgeMessageStub) CreateMessage(_ context.Context, msg *types.Message)
 	m.created = msg
 	return msg, nil
 }
+
 func (m *bridgeMessageStub) GetMessage(_ context.Context, _, _ string) (*types.Message, error) {
 	return m.msg, nil
 }
+
 func (m *bridgeMessageStub) UpdateMessage(_ context.Context, msg *types.Message) error {
 	m.updated = msg
 	return nil
@@ -83,7 +107,14 @@ func TestOctoManualReplyAndRelayPermissionsAndIdempotency(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	bridge := &fakeOctoBridge{}
 	msgStub := &bridgeMessageStub{
-		msg: &types.Message{ID: "m-1", SessionID: "s-1", Role: "assistant", Content: "AI 回答内容", IsCompleted: true, Channel: "web"},
+		msg: &types.Message{
+			ID:          "m-1",
+			SessionID:   "s-1",
+			Role:        "assistant",
+			Content:     "AI 回答内容",
+			IsCompleted: true,
+			Channel:     "web",
+		},
 	}
 	h := &Handler{
 		sessionService: bridgeSessionStub{sess: &types.Session{ID: "s-1", TenantID: 1, IMPlatform: "octo"}},
@@ -102,7 +133,10 @@ func TestOctoManualReplyAndRelayPermissionsAndIdempotency(t *testing.T) {
 	})
 	rViewer.POST("/sessions/:session_id/octo-reply", h.SendOctoManualReply)
 	w := httptest.NewRecorder()
-	rViewer.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/sessions/s-1/octo-reply", bytes.NewBufferString(`{"content":"hello"}`)))
+	rViewer.ServeHTTP(
+		w,
+		httptest.NewRequest(http.MethodPost, "/sessions/s-1/octo-reply", bytes.NewBufferString(`{"content":"hello"}`)),
+	)
 	require.Equal(t, http.StatusForbidden, w.Code)
 
 	// Admin manual reply succeeds & creates octo_manual message
@@ -118,7 +152,10 @@ func TestOctoManualReplyAndRelayPermissionsAndIdempotency(t *testing.T) {
 	rAdmin.POST("/sessions/:session_id/messages/:message_id/relay-octo", h.RelayMessageToOcto)
 
 	w2 := httptest.NewRecorder()
-	rAdmin.ServeHTTP(w2, httptest.NewRequest(http.MethodPost, "/sessions/s-1/octo-reply", bytes.NewBufferString(`{"content":"人工回复正文"}`)))
+	rAdmin.ServeHTTP(
+		w2,
+		httptest.NewRequest(http.MethodPost, "/sessions/s-1/octo-reply", bytes.NewBufferString(`{"content":"人工回复正文"}`)),
+	)
 	require.Equal(t, http.StatusOK, w2.Code)
 	require.Equal(t, 1, bridge.sentCount)
 	require.Equal(t, "人工回复正文", bridge.lastBody)

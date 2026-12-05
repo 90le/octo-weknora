@@ -23,12 +23,14 @@ func retryRegistration(err error) bool {
 	var status *apiStatusError
 	return errors.As(err, &status) && (status.Status == 408 || status.Status == 429 || status.Status >= 500)
 }
+
 func terminalTransport(err error) bool {
 	var disconnect *wire.DisconnectError
 	if errors.As(err, &disconnect) {
 		return !disconnect.Retryable()
 	}
-	return errors.Is(err, wire.ErrAuthentication) || errors.Is(err, wire.ErrDisconnected) || errors.Is(err, wire.ErrProtocol)
+	return errors.Is(err, wire.ErrAuthentication) || errors.Is(err, wire.ErrDisconnected) ||
+		errors.Is(err, wire.ErrProtocol)
 }
 
 func isKickDisconnect(err error) bool {
@@ -43,7 +45,11 @@ func (a *Adapter) currentRecoveryPolicy(ctx context.Context) im.OctoRecoveryPoli
 	return im.DefaultOctoRecoveryPolicy()
 }
 
-func (a *Adapter) recordRuntimeEvent(ctx context.Context, eventType, reasonCode, message string, downtimeSeconds int64) {
+func (a *Adapter) recordRuntimeEvent(
+	ctx context.Context,
+	eventType, reasonCode, message string,
+	downtimeSeconds int64,
+) {
 	if a.db == nil || a.tenantID == 0 || a.channelID == "" {
 		return
 	}
@@ -86,6 +92,7 @@ func (a *Adapter) RuntimeStatus() im.ChannelRuntimeStatus {
 	}
 	return a.status
 }
+
 func (a *Adapter) setRuntimeStatus(state string, err error) {
 	status := im.ChannelRuntimeStatus{State: state, UpdatedAt: time.Now()}
 	if err != nil {

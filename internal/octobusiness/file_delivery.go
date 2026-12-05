@@ -316,7 +316,10 @@ func MatchesRequestedArtifactType(text, name string) bool {
 		{[]string{"word", "docx", "doc"}, []string{".doc", ".docx", ".rtf"}},
 		{[]string{"excel", "xlsx", "xls", "表格", "电子表格", "数据表"}, []string{".xls", ".xlsx", ".csv"}},
 		{[]string{"pdf"}, []string{".pdf"}},
-		{[]string{"ppt", "pptx", "powerpoint", "演示文稿", "幻灯片", "slide", "slides", "deck"}, []string{".ppt", ".pptx", ".pdf"}},
+		{
+			[]string{"ppt", "pptx", "powerpoint", "演示文稿", "幻灯片", "slide", "slides", "deck"},
+			[]string{".ppt", ".pptx", ".pdf"},
+		},
 		{[]string{"html", "htm", "网页", "页面", "h5"}, []string{".html", ".htm"}},
 		{[]string{"markdown", ".md", "md文件", "md文档"}, []string{".md", ".markdown"}},
 		{[]string{"txt", "纯文本", "文本文件"}, []string{".txt", ".md"}},
@@ -326,10 +329,32 @@ func MatchesRequestedArtifactType(text, name string) bool {
 		{[]string{"xml"}, []string{".xml"}},
 		{[]string{"svg", "矢量图"}, []string{".svg"}},
 		{[]string{"压缩包", "打包", "归档", "zip", "tar", "archive"}, []string{".zip", ".tar", ".gz", ".tgz", ".7z", ".rar"}},
-		{[]string{"图片", "图表", "流程图", "脑图", "思维导图", "png", "jpeg", "jpg", "webp", "gif", "image", "chart", "diagram"}, []string{".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}},
+		{
+			[]string{"图片", "图表", "流程图", "脑图", "思维导图", "png", "jpeg", "jpg", "webp", "gif", "image", "chart", "diagram"},
+			[]string{".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"},
+		},
 		{[]string{"音频", "mp3", "wav", "audio"}, []string{".mp3", ".wav", ".m4a", ".ogg", ".flac"}},
 		{[]string{"视频", "mp4", "video"}, []string{".mp4", ".mov", ".webm", ".mkv"}},
-		{[]string{"代码", "脚本", "sql", "python", "script", "code"}, []string{".py", ".js", ".ts", ".go", ".sh", ".sql", ".java", ".cpp", ".c", ".h", ".css", ".html", ".json", ".yaml", ".yml"}},
+		{
+			[]string{"代码", "脚本", "sql", "python", "script", "code"},
+			[]string{
+				".py",
+				".js",
+				".ts",
+				".go",
+				".sh",
+				".sql",
+				".java",
+				".cpp",
+				".c",
+				".h",
+				".css",
+				".html",
+				".json",
+				".yaml",
+				".yml",
+			},
+		},
 	}
 	found, match := false, false
 	for _, category := range categories {
@@ -357,7 +382,7 @@ func isASCIIAlnum(s string) bool {
 	}
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') {
 			return false
 		}
 	}
@@ -548,7 +573,8 @@ func explicitlyRequestsFile(text string) bool {
 		"发给", "发送", "发我", "发文件", "发附件", "发 markdown", "发md", "发 .md", "发群", "放群", "请发", "传给", "传我", "给我",
 		"生成", "导出", "下载", "保存", "输出", "整理成", "整理一份", "做成", "做一份", "做份", "做一个", "做个",
 		"写一份", "写份", "写个", "出一份", "出份", "转成", "制作", "打包", "归档", "投递",
-		"send", "attach", "export", "download", "generate", "create", "save", "write", "make", "build", "produce", "render",
+		"send", "attach", "export", "download", "generate", "create",
+		"save", "write", "make", "build", "produce", "render",
 	}
 	requested := false
 	for _, clause := range strings.FieldsFunc(text, func(r rune) bool {

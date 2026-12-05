@@ -46,7 +46,8 @@ func (s ReportSchedule) validationSource() ReportSchedule {
 
 func normalizeReportSchedule(s *ReportSchedule, now time.Time) (time.Time, error) {
 	periods := []string{"", "last_days", "yesterday", "previous_week", "previous_month", "since_last", "custom"}
-	hasMulti := len(s.DeliveryTargets) > 0 || (strings.TrimSpace(s.DeliveryTargetsJSON) != "" && s.DeliveryTargetsJSON != "[]")
+	hasMulti := len(s.DeliveryTargets) > 0 ||
+		(strings.TrimSpace(s.DeliveryTargetsJSON) != "" && s.DeliveryTargetsJSON != "[]")
 	if hasMulti && s.RecipientType == "" {
 		s.RecipientType = "source"
 	}
@@ -501,13 +502,16 @@ func (r *operationalReport) markdown(report *Report) string {
 	order := map[string][]string{
 		"maintenance": {
 			"backlog", "unassigned", "opened", "resolved", "repeated", "unavailable", "retest_completed",
-			"retest_failed", "retest_verified", "retest_unresolved", "retest_insufficient", "repair_tested_issues", "repair_needing_work",
+			"retest_failed",
+			"retest_verified", "retest_unresolved", "retest_insufficient",
+			"repair_tested_issues", "repair_needing_work",
 		},
 		"anomaly": {"attention", "attention_people", "repeated", "failed", "unavailable"},
 		"topic":   {"questions", "people", "attention", "repeated", "reviewed"},
 	}
 	for _, metric := range reportMetricNames {
-		if _, ok := r.Metrics[metric.key]; !ok && (strings.HasPrefix(metric.key, "retest_") || strings.HasPrefix(metric.key, "repair_")) {
+		if _, ok := r.Metrics[metric.key]; !ok &&
+			(strings.HasPrefix(metric.key, "retest_") || strings.HasPrefix(metric.key, "repair_")) {
 			continue
 		}
 		if keys := order[r.Template]; len(keys) != 0 && !contains(keys, metric.key) {

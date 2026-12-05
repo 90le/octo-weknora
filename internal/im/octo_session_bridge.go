@@ -14,8 +14,26 @@ import (
 
 type octoSessionBridgeAdapter interface {
 	ResolveUserNames(context.Context, uint64, []string) map[string]string
-	SendSessionBridgeReply(ctx context.Context, tenant uint64, targetChannelID string, channelType int, body string, quoteInboxInput string, mentionUID string, mentionName string) (string, error)
-	SendSessionBridgeFile(ctx context.Context, tenant uint64, targetChannelID string, channelType int, fileName string, data []byte, contentType string, quoteInboxInput string) (string, string, error)
+	SendSessionBridgeReply(
+		ctx context.Context,
+		tenant uint64,
+		targetChannelID string,
+		channelType int,
+		body string,
+		quoteInboxInput string,
+		mentionUID string,
+		mentionName string,
+	) (string, error)
+	SendSessionBridgeFile(
+		ctx context.Context,
+		tenant uint64,
+		targetChannelID string,
+		channelType int,
+		fileName string,
+		data []byte,
+		contentType string,
+		quoteInboxInput string,
+	) (string, string, error)
 }
 
 // OctoSessionBridgeService bridges Web sessions with their originating Octo
@@ -25,11 +43,15 @@ type OctoSessionBridgeService struct {
 	im *Service
 }
 
+// OctoSessionBridge returns the Web-to-Octo reply bridge served by this IM service.
 func (s *Service) OctoSessionBridge() *OctoSessionBridgeService {
 	return &OctoSessionBridgeService{im: s}
 }
 
-func (b *OctoSessionBridgeService) lookupAdapter(tenant uint64, channelID string) (octoSessionBridgeAdapter, *IMChannel, error) {
+func (b *OctoSessionBridgeService) lookupAdapter(
+	tenant uint64,
+	channelID string,
+) (octoSessionBridgeAdapter, *IMChannel, error) {
 	if b == nil || b.im == nil {
 		return nil, nil, errors.New("im service unavailable")
 	}
@@ -51,7 +73,11 @@ type sessionRoute struct {
 	quoteInboxInput string
 }
 
-func (b *OctoSessionBridgeService) resolveRoutes(ctx context.Context, tenant uint64, sessionIDs []string) map[string]*sessionRoute {
+func (b *OctoSessionBridgeService) resolveRoutes(
+	ctx context.Context,
+	tenant uint64,
+	sessionIDs []string,
+) map[string]*sessionRoute {
 	out := map[string]*sessionRoute{}
 	if b == nil || b.im == nil || b.im.db == nil || len(sessionIDs) == 0 {
 		return out
@@ -273,7 +299,11 @@ func (b *OctoSessionBridgeService) resolveRoutes(ctx context.Context, tenant uin
 }
 
 // ResolveSessionOrigins implements session.OctoSessionBridge.
-func (b *OctoSessionBridgeService) ResolveSessionOrigins(ctx context.Context, tenantID uint64, sessionIDs []string) map[string]*types.SessionIMOrigin {
+func (b *OctoSessionBridgeService) ResolveSessionOrigins(
+	ctx context.Context,
+	tenantID uint64,
+	sessionIDs []string,
+) map[string]*types.SessionIMOrigin {
 	routes := b.resolveRoutes(ctx, tenantID, sessionIDs)
 	out := make(map[string]*types.SessionIMOrigin, len(routes))
 	for sid, rt := range routes {

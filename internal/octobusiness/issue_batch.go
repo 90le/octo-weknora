@@ -85,7 +85,8 @@ func (s *Service) applyIssueBatch(
 		return err
 	}
 	if _, err := s.checkKB(ctx, p, row.KnowledgeBaseID, false); err != nil {
-		changesVisibility := in.Action == "archive" || in.Action == "trash" || in.Action == "restore" || in.Action == "delete"
+		changesVisibility := in.Action == "archive" || in.Action == "trash" || in.Action == "restore" ||
+			in.Action == "delete"
 		if !changesVisibility || !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}

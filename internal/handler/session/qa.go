@@ -233,7 +233,8 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 	session, err := h.sessionService.GetOwnedSession(ctx, sessionID)
 	if err != nil {
 		if caller := types.CallerFromContext(ctx); caller.Role.HasPermission(types.TenantRoleAdmin) {
-			if adminSess, adminErr := h.sessionService.GetSession(ctx, sessionID); adminErr == nil && adminSess != nil && adminSess.IMPlatform == "octo" {
+			if adminSess, adminErr := h.sessionService.GetSession(ctx, sessionID); adminErr == nil &&
+				adminSess != nil && adminSess.IMPlatform == "octo" {
 				session, err = adminSess, nil
 			}
 		}

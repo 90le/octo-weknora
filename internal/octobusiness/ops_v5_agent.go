@@ -140,7 +140,10 @@ func (s *Service) readQualityStatus(ctx context.Context, tenant uint64) (*qualit
 	now := time.Now().UTC()
 	day := now.In(time.FixedZone("Asia/Shanghai", 8*3600))
 	dayStart := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location()).UTC()
-	_ = quiet.Model(&qualityAttempt{}).Where("tenant_id = ? AND started_at >= ?", tenant, dayStart).Count(&out.TodayUsed).Error
+	_ = quiet.Model(&qualityAttempt{}).
+		Where("tenant_id = ? AND started_at >= ?", tenant, dayStart).
+		Count(&out.TodayUsed).
+		Error
 
 	var stateCounts []struct {
 		State string
@@ -164,7 +167,8 @@ func (s *Service) readQualityStatus(ctx context.Context, tenant uint64) (*qualit
 		}
 	}
 	_ = quiet.Model(&qualityReview{}).
-		Where("tenant_id = ? AND (scope_id = '' OR scope_id LIKE 'dm:%') AND state = 'done' AND disposition NOT IN ?", tenant, []string{"trash", "deleted"}).
+		Where("tenant_id = ? AND (scope_id = '' OR scope_id LIKE 'dm:%') AND state = 'done' AND disposition NOT IN ?",
+			tenant, []string{"trash", "deleted"}).
 		Count(&out.DMReviewed).Error
 	return out, nil
 }
@@ -450,7 +454,11 @@ func (s *Service) previewAgentTriage(ctx context.Context, in agentTriageFilterIn
 		if !isQualityActive(row) {
 			continue
 		}
-		if keyword != "" && !strings.Contains(strings.ToLower(row.Question+"\n"+row.Answer+"\n"+row.ScopeName+"\n"+row.AskerName), keyword) {
+		if keyword != "" &&
+			!strings.Contains(
+				strings.ToLower(row.Question+"\n"+row.Answer+"\n"+row.ScopeName+"\n"+row.AskerName),
+				keyword,
+			) {
 			continue
 		}
 		out.ActiveTotal++
@@ -463,7 +471,8 @@ func (s *Service) previewAgentTriage(ctx context.Context, in agentTriageFilterIn
 		}
 		kbName := firstNonEmpty(kbNames[kbID], kbID)
 
-		isRisky := row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" || row.UnavailableSources > 0
+		isRisky := row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" ||
+			row.UnavailableSources > 0
 		base := agentTriageItem{
 			MessageID:         row.ID,
 			Question:          limitQualityText(row.Question, 120),
@@ -569,7 +578,10 @@ func (s *Service) previewAgentTriage(ctx context.Context, in agentTriageFilterIn
 		}
 	}
 
-	sort.SliceStable(out.AutoLink, func(i, j int) bool { return out.AutoLink[i].Similarity > out.AutoLink[j].Similarity })
+	sort.SliceStable(
+		out.AutoLink,
+		func(i, j int) bool { return out.AutoLink[i].Similarity > out.AutoLink[j].Similarity },
+	)
 	return out, nil
 }
 

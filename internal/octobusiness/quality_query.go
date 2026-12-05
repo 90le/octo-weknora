@@ -208,18 +208,22 @@ func isQualityArchived(row qualityRow) bool { return qualityDisposition(row) == 
 func isQualityDismissed(row qualityRow) bool {
 	return qualityDisposition(row) == "dismiss" && (row.Review == nil || row.Review.IssueID == "")
 }
+
 func isQualityWatching(row qualityRow) bool {
 	return qualityDisposition(row) == "watch" && (row.Review == nil || row.Review.IssueID == "")
 }
+
 func isQualitySeen(row qualityRow) bool {
 	return qualityDisposition(row) == "seen" && (row.Review == nil || row.Review.IssueID == "")
 }
+
 func isQualityLinked(row qualityRow) bool {
 	if isQualityDeleted(row) || isQualityTrashed(row) || isQualityArchived(row) {
 		return false
 	}
 	return row.Review != nil && row.Review.IssueID != ""
 }
+
 func isQualityDone(row qualityRow) bool {
 	if isQualityDeleted(row) || isQualityTrashed(row) || isQualityArchived(row) {
 		return false

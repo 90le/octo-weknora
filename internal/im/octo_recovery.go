@@ -6,6 +6,7 @@ import (
 	"time"
 )
 
+// Built-in Octo kick-recovery defaults and the allowed interval range, in seconds.
 const (
 	DefaultOctoAutoRecoverOnKick   = true
 	DefaultOctoKickRecoverInterval = 15
@@ -20,6 +21,8 @@ type OctoRecoveryPolicy struct {
 	KickRecoverInterval time.Duration
 }
 
+// DefaultOctoRecoveryPolicy returns the built-in Octo kick-recovery policy used
+// when a channel has no saved recovery settings.
 func DefaultOctoRecoveryPolicy() OctoRecoveryPolicy {
 	return OctoRecoveryPolicy{
 		AutoRecoverOnKick:   DefaultOctoAutoRecoverOnKick,
@@ -58,7 +61,11 @@ func ReadOctoRecoveryPolicy(config map[string]interface{}) (OctoRecoveryPolicy, 
 			return policy, fmt.Errorf("invalid Octo kick_recover_interval_sec")
 		}
 		if secs < MinOctoKickRecoverInterval || secs > MaxOctoKickRecoverInterval {
-			return policy, fmt.Errorf("Octo kick_recover_interval_sec must be between %d and %d", MinOctoKickRecoverInterval, MaxOctoKickRecoverInterval)
+			return policy, fmt.Errorf(
+				"Octo kick_recover_interval_sec must be between %d and %d",
+				MinOctoKickRecoverInterval,
+				MaxOctoKickRecoverInterval,
+			)
 		}
 		policy.KickRecoverInterval = time.Duration(secs) * time.Second
 	}

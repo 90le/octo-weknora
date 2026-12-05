@@ -37,16 +37,23 @@ func TestOctoRecoveryPolicyValidationAndSanitization(t *testing.T) {
 	}
 
 	sanitized := SummarizeIMChannelsForRole([]IMChannel{{
-		Platform:    "octo",
-		Credentials: types.JSON(`{"account_id":"acc","bot_uid":"bot","auto_recover_on_kick":true,"kick_recover_interval_sec":20}`),
+		Platform: "octo",
+		Credentials: types.JSON(
+			`{"account_id":"acc","bot_uid":"bot","auto_recover_on_kick":true,"kick_recover_interval_sec":20}`,
+		),
 	}}, types.TenantRoleAdmin)
-	if sanitized[0].PublicConfig["auto_recover_on_kick"] != true || sanitized[0].PublicConfig["kick_recover_interval_sec"] != 20 {
+	if sanitized[0].PublicConfig["auto_recover_on_kick"] != true ||
+		sanitized[0].PublicConfig["kick_recover_interval_sec"] != 20 {
 		t.Fatalf("recovery settings missing from PublicConfig: %+v", sanitized[0].PublicConfig)
 	}
 
 	// Changing only kick recovery settings must not force a WebSocket reconnect.
-	left := types.JSON(`{"account_id":"acc","bot_uid":"bot","auto_recover_on_kick":true,"kick_recover_interval_sec":15}`)
-	right := types.JSON(`{"account_id":"acc","bot_uid":"bot","auto_recover_on_kick":false,"kick_recover_interval_sec":60}`)
+	left := types.JSON(
+		`{"account_id":"acc","bot_uid":"bot","auto_recover_on_kick":true,"kick_recover_interval_sec":15}`,
+	)
+	right := types.JSON(
+		`{"account_id":"acc","bot_uid":"bot","auto_recover_on_kick":false,"kick_recover_interval_sec":60}`,
+	)
 	if !equalChannelRuntimeCredentials("octo", left, right) {
 		t.Fatal("expected kick recovery edits to preserve runtime credential equality")
 	}
@@ -64,13 +71,16 @@ func TestChannelRuntimeEventsPersistenceAndSummary(t *testing.T) {
 	now := time.Now()
 	if err := RecordChannelRuntimeEvent(ctx, db, ChannelRuntimeEvent{
 		TenantID: 1, ChannelID: "ch-1", Platform: "octo",
-		EventType: RuntimeEventKicked, ReasonCode: "server_disconnect_12", Message: "kicked", CreatedAt: now.Add(-2 * time.Minute),
+		EventType: RuntimeEventKicked, ReasonCode: "server_disconnect_12",
+		Message: "kicked", CreatedAt: now.Add(-2 * time.Minute),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := RecordChannelRuntimeEvent(ctx, db, ChannelRuntimeEvent{
 		TenantID: 1, ChannelID: "ch-1", Platform: "octo",
-		EventType: RuntimeEventRecovered, ReasonCode: "server_disconnect_12", Message: "recovered", DowntimeSeconds: 16, CreatedAt: now.Add(-1 * time.Minute),
+		EventType:  RuntimeEventRecovered,
+		ReasonCode: "server_disconnect_12", Message: "recovered",
+		DowntimeSeconds: 16, CreatedAt: now.Add(-1 * time.Minute),
 	}); err != nil {
 		t.Fatal(err)
 	}

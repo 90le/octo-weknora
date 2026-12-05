@@ -8,13 +8,25 @@ import (
 
 type reportSender interface {
 	ReportContext(context.Context, octobusiness.ReportSchedule) (context.Context, error)
-	DeliverReport(context.Context, octobusiness.ReportSchedule, *octobusiness.Report, *octobusiness.ReportArtifact) error
+	DeliverReport(
+		context.Context,
+		octobusiness.ReportSchedule,
+		*octobusiness.Report,
+		*octobusiness.ReportArtifact,
+	) error
 }
 
 type multiTargetReportSender interface {
 	ListBotDeliveryTargets(context.Context, uint64) (*octobusiness.BotDeliveryTargetsResponse, error)
 	VerifyBotFriend(context.Context, uint64, string) (*octobusiness.BotFriendVerifyResult, error)
-	DeliverReportToTarget(context.Context, uint64, octobusiness.DeliveryTarget, string, *octobusiness.Report, *octobusiness.ReportArtifact) (string, error)
+	DeliverReportToTarget(
+		context.Context,
+		uint64,
+		octobusiness.DeliveryTarget,
+		string,
+		*octobusiness.Report,
+		*octobusiness.ReportArtifact,
+	) (string, error)
 	ResolveUserNames(context.Context, uint64, []string) map[string]string
 	FindCachedUIDsByNickname(uint64, string) []string
 }
@@ -36,14 +48,18 @@ func (s *Service) ConfigureOctoReports(business *octobusiness.Service) {
 		}
 		return r, nil
 	}
-	business.ReportPrincipal = func(ctx context.Context, schedule octobusiness.ReportSchedule) (context.Context, error) {
+	business.ReportPrincipal = func(ctx context.Context,
+		schedule octobusiness.ReportSchedule,
+	) (context.Context, error) {
 		r, err := lookup(schedule)
 		if err != nil {
 			return nil, err
 		}
 		return r.ReportContext(ctx, schedule)
 	}
-	business.ReportDelivery = func(ctx context.Context, schedule octobusiness.ReportSchedule, report *octobusiness.Report, file *octobusiness.ReportArtifact) error {
+	business.ReportDelivery = func(ctx context.Context, schedule octobusiness.ReportSchedule,
+		report *octobusiness.Report, file *octobusiness.ReportArtifact,
+	) error {
 		r, err := lookup(schedule)
 		if err != nil {
 			return err
@@ -61,28 +77,38 @@ func (s *Service) ConfigureOctoReports(business *octobusiness.Service) {
 		}
 		return m, nil
 	}
-	business.BotDeliveryTargets = func(ctx context.Context, tenant uint64, channelID string) (*octobusiness.BotDeliveryTargetsResponse, error) {
+	business.BotDeliveryTargets = func(ctx context.Context, tenant uint64,
+		channelID string,
+	) (*octobusiness.BotDeliveryTargetsResponse, error) {
 		m, err := lookupMulti(tenant, channelID)
 		if err != nil {
 			return nil, err
 		}
 		return m.ListBotDeliveryTargets(ctx, tenant)
 	}
-	business.BotVerifyFriend = func(ctx context.Context, tenant uint64, channelID, uid string) (*octobusiness.BotFriendVerifyResult, error) {
+	business.BotVerifyFriend = func(ctx context.Context, tenant uint64,
+		channelID, uid string,
+	) (*octobusiness.BotFriendVerifyResult, error) {
 		m, err := lookupMulti(tenant, channelID)
 		if err != nil {
 			return nil, err
 		}
 		return m.VerifyBotFriend(ctx, tenant, uid)
 	}
-	business.MultiTargetDelivery = func(ctx context.Context, tenant uint64, channelID string, target octobusiness.DeliveryTarget, runKey string, report *octobusiness.Report, file *octobusiness.ReportArtifact) (string, error) {
+	business.MultiTargetDelivery = func(ctx context.Context,
+		tenant uint64, channelID string,
+		target octobusiness.DeliveryTarget, runKey string, report *octobusiness.Report,
+		file *octobusiness.ReportArtifact,
+	) (string, error) {
 		m, err := lookupMulti(tenant, channelID)
 		if err != nil {
 			return "", err
 		}
 		return m.DeliverReportToTarget(ctx, tenant, target, runKey, report, file)
 	}
-	business.ResolveOctoUserNames = func(ctx context.Context, tenant uint64, channelID string, uids []string) map[string]string {
+	business.ResolveOctoUserNames = func(ctx context.Context,
+		tenant uint64, channelID string, uids []string,
+	) map[string]string {
 		if len(uids) == 0 {
 			return nil
 		}

@@ -371,7 +371,8 @@ func (s *Service) finishIMArtifactTurn(ctx context.Context, msg *types.Message, 
 			bundled = true
 			deliveredName, deliveryErr := sendOne("outputs-bundle.zip", zipData, "application/zip")
 			if deliveryErr != nil {
-				if outcome, ok := deliveryErr.(interface{ DeliveryOutcome() string }); ok && outcome.DeliveryOutcome() == "failed" {
+				if outcome, ok := deliveryErr.(interface{ DeliveryOutcome() string }); ok &&
+					outcome.DeliveryOutcome() == "failed" {
 					failed = append(failed, "outputs-bundle.zip")
 				} else {
 					unknown = append(unknown, "outputs-bundle.zip")
@@ -384,7 +385,9 @@ func (s *Service) finishIMArtifactTurn(ctx context.Context, msg *types.Message, 
 				sentDisplay = append(sentDisplay, deliveredName+"（包含 "+strings.Join(memberNames, "、")+"）")
 			}
 		} else {
-			logger.Warnf(ctx, "[IM] multi-file bundle zip skipped (%v); delivering first %d files individually", bundleErr, maxDirectIMArtifactFiles)
+			logger.Warnf(ctx,
+				"[IM] multi-file bundle zip skipped (%v); delivering first %d files individually",
+				bundleErr, maxDirectIMArtifactFiles)
 		}
 	}
 	if !bundled {
@@ -408,7 +411,8 @@ func (s *Service) finishIMArtifactTurn(ctx context.Context, msg *types.Message, 
 			}
 			deliveredName, deliveryErr := sendOne(artifact.FileName, data, contentType)
 			if err := deliveryErr; err != nil {
-				if outcome, ok := err.(interface{ DeliveryOutcome() string }); ok && outcome.DeliveryOutcome() == "failed" {
+				if outcome, ok := err.(interface{ DeliveryOutcome() string }); ok &&
+					outcome.DeliveryOutcome() == "failed" {
 					failed = append(failed, artifact.FileName)
 				} else {
 					unknown = append(unknown, artifact.FileName)

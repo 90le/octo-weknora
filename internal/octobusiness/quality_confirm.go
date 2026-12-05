@@ -99,7 +99,8 @@ func (s *Service) confirmQuality(
 				TenantID: p.TenantID, ChannelID: scope.ChannelID, ScopeID: scope.ID,
 				MessageID: evidence.ID, IssueID: row.ID, Disposition: "", UpdatedAt: time.Now().UTC(),
 			}
-			if err := snapshot.writeQualityReview(ctx, review, []string{"issue_id", "disposition", "updated_at"}); err != nil {
+			if err := snapshot.writeQualityReview(ctx, review,
+				[]string{"issue_id", "disposition", "updated_at"}); err != nil {
 				return err
 			}
 		}

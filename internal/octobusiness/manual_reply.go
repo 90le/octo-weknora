@@ -70,7 +70,8 @@ func (s *Service) manualReplyTarget(
 	if msg == nil {
 		return result, nil, errReplySource
 	}
-	if target == "question" && issue.IdempotencyKey != qualityIssueKey(issue) && !(issue.IsDirect && msg.Quote == nil) {
+	if target == "question" && issue.IdempotencyKey != qualityIssueKey(issue) &&
+		(!issue.IsDirect || msg.Quote != nil) {
 		originalID, originalUser := msg.originalQuestionAnchor()
 		if originalID == "" || originalUser == "" || msg.Quote == nil || !msg.Quote.IsBotMessage ||
 			!strings.HasPrefix(inboxID, "octo:"+msg.Quote.SenderID+":") {

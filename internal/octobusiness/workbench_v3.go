@@ -184,7 +184,10 @@ func (s *Service) workbenchSummary(
 	if keyword != "" {
 		rows = make([]qualityRow, 0, len(allRows))
 		for _, r := range allRows {
-			if strings.Contains(strings.ToLower(r.Question+"\n"+r.Answer+"\n"+r.ScopeName+"\n"+r.AskerName+"\n"+r.userID), keyword) {
+			if strings.Contains(
+				strings.ToLower(r.Question+"\n"+r.Answer+"\n"+r.ScopeName+"\n"+r.AskerName+"\n"+r.userID),
+				keyword,
+			) {
 				rows = append(rows, r)
 			}
 		}
@@ -200,7 +203,10 @@ func (s *Service) workbenchSummary(
 	if keyword != "" && len(prevRows) > 0 {
 		matched := make([]qualityRow, 0, len(prevRows))
 		for _, r := range prevRows {
-			if strings.Contains(strings.ToLower(r.Question+"\n"+r.Answer+"\n"+r.ScopeName+"\n"+r.AskerName+"\n"+r.userID), keyword) {
+			if strings.Contains(
+				strings.ToLower(r.Question+"\n"+r.Answer+"\n"+r.ScopeName+"\n"+r.AskerName+"\n"+r.userID),
+				keyword,
+			) {
 				matched = append(matched, r)
 			}
 		}
@@ -315,12 +321,14 @@ func (s *Service) workbenchSummary(
 		if qualityMatches(row, "attention") {
 			pendingQA++
 		}
-		if row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" || (row.Review != nil && row.Review.Suggestion == "process") {
+		if row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" ||
+			(row.Review != nil && row.Review.Suggestion == "process") {
 			aiProc++
 			badge, tone, prio := "AI·建议处理", "warn", 2
 			// R06: technical/parse/retrieval failures must default to "bug", never "missing".
 			suggestedKind := "missing"
-			if row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" || row.UnavailableSources > 0 {
+			if row.Interrupted || row.Outcome == "failed" || row.Outcome == "retrieval_warning" ||
+				row.UnavailableSources > 0 {
 				suggestedKind = "bug"
 				badge, tone, prio = "故障/不可读", "err", 1
 				if row.Interrupted || row.Outcome == "failed" {
@@ -576,7 +584,12 @@ func buildWorkbenchDays(from, to time.Time, curRows, prevRows []qualityRow, loc 
 	return buckets
 }
 
-func (s *Service) collectKBHealth(ctx context.Context, tenant uint64, filterKB string, unreadableByKB map[string]int) []kbHealthSummary {
+func (s *Service) collectKBHealth(
+	ctx context.Context,
+	tenant uint64,
+	filterKB string,
+	unreadableByKB map[string]int,
+) []kbHealthSummary {
 	quiet := s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx)
 	var kbs []struct {
 		ID, Name string
@@ -604,9 +617,10 @@ func (s *Service) collectKBHealth(ctx context.Context, tenant uint64, filterKB s
 				st.ready++
 			}
 			ft := strings.ToLower(strings.TrimSpace(d.FileType))
-			if ft == "pptx" || ft == "ppt" {
+			switch ft {
+			case "pptx", "ppt":
 				st.pptx++
-			} else if ft == "xlsx" || ft == "xls" || ft == "csv" {
+			case "xlsx", "xls", "csv":
 				st.xlsx++
 			}
 			docStats[d.KnowledgeBaseID] = st
