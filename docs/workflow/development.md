@@ -14,12 +14,13 @@
 ## 1. 分支
 
 - 从最新 `origin/main` 切出。
-- 命名：`feat/<主题>`、`fix/<主题>`、`docs/<主题>`、`perf/<主题>`。一次 PR 只做一个主题。
+- 命名：`<type>/<主题>`，type 与提交类型取同一组词（见第 2 节），例如 `ci/compose-smoke`、`chore/dependabot-groups`。一次 PR 只做一个主题。
 - 大范围集成（把一条生产线分支合回 main）走集成分支：`merge/<分支名>-into-main`。
+- Dependabot 自己建的 `dependabot/*` 分支不改名，照常走 PR。
 
 ## 2. 提交
 
-- Conventional Commits：`type(scope): subject`。type 取 `feat` / `fix` / `docs` / `style` / `perf` / `refactor` / `test` / `chore`。
+- Conventional Commits：`type(scope): subject`。type 取 `feat` / `fix` / `docs` / `style` / `perf` / `refactor` / `test` / `ci` / `chore`。
 - 过程性记录不再单独提交 `docs(status)`：上线与验收记录写进 [docs/ops/releases.md](../ops/releases.md)。
 
 ## 3. 本地检查（提交前）
@@ -33,7 +34,7 @@
 ## 4. PR 与 CI
 
 - PR 标题遵循 Conventional Commits（模板见 `.github/pull_request_template.md`）。
-- 检查项（`main` 受保护：必须走 PR，`Docs check` 和 `Octo identity guard` 是必需检查；其余检查也按全绿处理后再合并）：
+- 检查项（`main` 受保护：必须走 PR，`Docs check` 和 `Octo identity guard` 是必需检查；其余检查要通过才合并，因路径过滤而没有触发的检查除外）：
   - **Format, vet, test, and build**：许可证打包脚本、gofmt、model-catalog 校验、Git 钩子测试、go vet / test、`go build ./cmd/server`
   - **Test, type-check, and build**：前端 npm ci / test / type-check / build，以及 Docker 多阶段镜像
   - **golangci-lint (.)**：lll（120 列）、govet、revive；formatter 为 gofmt + gofumpt
@@ -43,15 +44,21 @@
   - **Octo identity guard**：每个 PR 都运行 `python3 scripts/check_octo_identity.py`，检查产品名、标志、界面文案和 fork 专属的配置没有被改回上游的样子
   - **Octo compose config / smoke**：改动 Compose 模板或迁移的 PR 上运行。前者解析模板，后者拉起使用公共镜像的服务，并在空库上把迁移应用到最新版本
   - 路径过滤的检查（helm/**、cli/**、docreader、anydoc 等）只在对应路径变更时运行；docreader 的改动还会构建并启动解析器镜像
-- golangci-lint 只检查相对合并基线新增的行（`--new-from-merge-base=<base>`）。**注意 CI 输出按每类问题 3 条、每个 linter 50 条截断**：显示 3 条同类问题往往意味着更多。修完显示的条目后，先在本地复查再推：
+- golangci-lint 只检查相对合并基线新增的行（`--new-from-merge-base=<base>`）。**注意 CI 输出按每类问题 3 条、每个 linter 50 条截断**：显示 3 条同类问题往往意味着更多。修完显示的条目后，先在本地复查再推送，命令与 CI 相同：
   ```bash
-  golangci-lint run --fast-only --enable-only=lll --new-from-merge-base=<base> ./...
+  golangci-lint run --new-from-merge-base=<base> ./...
   ```
-- 类型相关的 lint 本地跑不了（见第 8 节），以 CI 结果为准。
+- 类型相关的 lint 本地跑不了（见第 8 节），以 CI 结果为准；这时本地只能加 `--fast-only --enable-only=lll` 查行宽。
+
+### 检查失败、冲突和撤销
+
+- **必需检查失败**：打开失败作业的日志，在分支上修好再推，等检查重新跑完。确认是运行环境或网络抖动时，用 `gh run rerun <run-id> -R 90le/octo-weknora` 重跑。不要为了变绿去削弱检查，也不要绕过 PR 直接推 `main`。
+- **与 `main` 冲突**：在分支上 `git merge origin/main`，解决冲突后推送。用合并，不用 rebase：仓库只用 merge commit，rebase 会改写已经推送的历史。Dependabot 的 PR 不自己改，评论 `@dependabot rebase`。
+- **撤销已合并的 PR**：从 `origin/main` 切 `fix/*` 分支，`git revert -m 1 <合并提交>`，照常开 PR。改动已经上线的，先按 [回滚流程](../ops/rollback.md) 处理生产，并在 [发布记录](../ops/releases.md) 记录。
 
 ### 依赖安全更新
 
-- Dependabot 开的安全更新 PR 和普通 PR 一样处理：看清改了什么，等检查，用 merge commit 合并。它按包逐个开 PR，改同一个锁文件的几个 PR 要一个一个合，其余的等它重新对齐主线（评论 `@dependabot rebase`）。
+- Dependabot 开的安全更新 PR 和普通 PR 一样处理：看清改了什么，等检查，用 merge commit 合并。安全更新按依赖清单分组，一个清单的修复合成一个 PR（见 `.github/dependabot.yml` 的 `groups`）；同一个锁文件还是有几个 PR 时一个一个合，其余的等它重新对齐主线（评论 `@dependabot rebase`）。
 - CI 不覆盖的目录（`website-docs/`、`scripts/wemm-transformers/`）里，检查通过只说明没碰坏别的东西，不说明那个目录自己还能用。合并前自己判断要不要在本机验证。
 - `website-docs/` 里 vite、esbuild 和 minimatch 的告警只影响开发服务器的本机运行和代码检查工具，不影响构建出来的静态站点。它们被 vitepress 等依赖的版本范围锁住，在这些依赖发布允许修复版本的发行版之前修不了。不要把文档站的开发服务器（`npm run dev`）暴露给不可信网络。
 - `scripts/wemm-transformers/requirements.txt` 的版本与模型卡和验证过的服务环境对应。升级它要在目标环境用真实模型跑一遍 `smoke_test.py`，然后自己开 PR；它的 Dependabot PR 不要直接合。
@@ -71,10 +78,12 @@
 
 ## 7. 版本号
 
-- Octo 使用独立的 SemVer 版本线，不再跟随上游 WeKnora。根 `VERSION` 是唯一事实来源；`website-docs/VERSION`、前端/文档站 `package.json`、Helm `appVersion` 必须同步更新。`scripts/check_docs.py` 会核对这几处是否一致。
+- Octo 使用独立的 SemVer 版本线，不再跟随上游 WeKnora。根 `VERSION` 是唯一事实来源；`website-docs/VERSION`、前端/文档站 `package.json`、Helm 的 `appVersion` 和 chart `version` 必须同步更新。`scripts/check_docs.py` 会核对这几处是否一致。
 - 只在准备发布时改版本号；日常合并和上线记录不靠改 `VERSION` 表示。
 - `CHANGELOG.md` 只记录 Octo 的变化；上游历史在 [docs/history/CHANGELOG-upstream.md](../history/CHANGELOG-upstream.md)。
-- 发布顺序：更新 `VERSION` 与 `CHANGELOG.md` → CI 全绿 → 打 `v<版本号>` tag → 构建镜像 → 按 [docs/ops/releases.md](../ops/releases.md) 记录。版本号变更本身不等于已发布。
+- 发布顺序：更新 `VERSION` 与 `CHANGELOG.md` → CI 全绿 → 打 `v<版本号>` tag → 构建镜像 → 按 [发布记录](../ops/releases.md) 记录。版本号变更本身不等于已发布。
+- 打 tag 由维护者执行，或由维护者明确同意的代理代为执行，打在合入版本号改动的那个提交上：`git tag -a v<版本号> -m "<版本号>" <合并提交>`，然后 `git push origin v<版本号>`。`CHANGELOG.md` 里这一版的代码基线写的就是这个提交。
+- 在这个仓库里推 tag 不触发任何构建：上游的发布流水线只在上游仓库运行（见 [构建与部署](../ops/deploy.md) 的“不属于 Octo 交付路径的部分”）。镜像按构建与部署文档在部署网络里手动构建。
 
 ## 8. 本地环境注意事项（没有 C 编译器的 Windows 开发机）
 

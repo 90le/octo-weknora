@@ -20,7 +20,7 @@
 - 真实环境验收：
 
 ## 检查清单
-- [ ] 分支从最新的 `origin/main` 切出，命名为 `feat/*`、`fix/*`、`docs/*`、`perf/*` 或 `merge/*`
+- [ ] 分支从最新的 `origin/main` 切出，命名为 `<type>/<主题>`（type 的取值见 `docs/workflow/development.md` 第 1 节；Dependabot 自己建的分支除外）
 - [ ] `git diff --check origin/main...HEAD` 通过
 - [ ] 改动的源文件已格式化（Go：gofmt、gofumpt）
 - [ ] 改动涉及的包或组件的测试通过；本机跑不了的写明原因，以 CI 为准

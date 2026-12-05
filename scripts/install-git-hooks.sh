@@ -26,7 +26,8 @@ chmod +x "$HOOKS_DIR"/common.sh "$HOOKS_DIR"/pre-commit "$HOOKS_DIR"/pre-push
 git -C "$ROOT" config core.hooksPath scripts/git-hooks
 
 echo "Installed git hooks -> scripts/git-hooks"
-echo "  pre-commit: whitespace, gofmt (auto-fix), golangci-lint (if installed)"
-echo "  pre-push:   PR gofmt + full app go vet/test/build (like CI)"
+echo "  pre-commit: whitespace, docs and identity guards, gofmt (auto-fix), golangci-lint (if installed)"
+echo "  pre-push:   whitespace + PR gofmt, golangci-lint (if installed), app vet/test/build;"
+echo "              cli/ and frontend/ checks when those directories change (like CI)"
 echo ""
 echo "Optional: SKIP_HOOKS=1 or HOOK_SKIP_TEST=1 — see script header."

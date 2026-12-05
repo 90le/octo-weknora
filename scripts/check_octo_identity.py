@@ -81,11 +81,13 @@ class Rule:
     """One thing that must stay true. `value` depends on `kind`:
 
     contains     every string in the list is in the file
-    count        (plain string, minimum number of occurrences)
+    count        (plain string or regular expression, minimum number of occurrences)
     first-line   the first non-empty line equals the string
     line         the file has a line matching the regular expression
     exists       the path is a file, or a directory with at least one file
     major-at-least  the root VERSION has at least this major number
+    job-if       the named job in the workflow file has an `if` condition that
+                 contains the upstream-repository guard
     """
 
     def __init__(self, group, label, path, kind, value):
