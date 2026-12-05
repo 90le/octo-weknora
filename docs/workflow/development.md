@@ -47,7 +47,14 @@
 - 每次上线在 [docs/ops/releases.md](../ops/releases.md) 追加一条：日期、PR/commit、镜像 tag、迁移状态、验收情况、遗留事项。
 - 回滚按 [docs/ops/rollback.md](../ops/rollback.md)；回滚后同样要在 releases.md 记录。
 
-## 7. 本地环境注意事项（Windows 开发机）
+## 7. 版本号
+
+- Octo 使用独立的 SemVer 版本线，不再跟随上游 WeKnora。根 `VERSION` 是唯一事实来源；`website-docs/VERSION`、前端/文档站 `package.json`、Helm `appVersion` 必须同步更新。
+- 只在准备发布时改版本号；日常合并和上线记录不靠改 `VERSION` 表示。
+- `CHANGELOG.md` 只记录 Octo 的变化；上游历史在 [docs/history/CHANGELOG-upstream.md](../history/CHANGELOG-upstream.md)。
+- 发布顺序：更新 `VERSION` 与 `CHANGELOG.md` → CI 全绿 → 打 `v1.0.0` tag → 构建镜像 → 按 [docs/ops/releases.md](../ops/releases.md) 记录。版本号变更本身不等于已发布。
+
+## 8. 本地环境注意事项（Windows 开发机）
 
 - 本机无 C 编译器：`go build ./...` 会在 `internal/utils`（pg_query，cgo）失败；类型相关的 golangci-lint 规则本地不可用，交给 CI。
 - 前端 `vue-tsc` / `vite build` 在可用内存约 2.5GB 时会 OOM：构建与类型检查依赖 CI。

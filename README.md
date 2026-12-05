@@ -10,6 +10,8 @@
 
 上游 WeKnora 的功能说明见 [website-docs/](website-docs/README.md) 与 [上游仓库](https://github.com/Tencent/WeKnora)。
 
+当前版本：**1.0.0**（`main` 已合并，未发布、未部署；版本号已切换为 Octo 独立版本线）。变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## 文档
 
 | 主题 | 文档 |
@@ -22,6 +24,7 @@
 | 运维手册 / 回滚 / 日常维护 | [docs/ops/runbook.md](docs/ops/runbook.md) · [docs/ops/rollback.md](docs/ops/rollback.md) · [docs/ops/maintenance.md](docs/ops/maintenance.md) |
 | 开发流程（分支/提交/PR/CI/合并） | [docs/workflow/development.md](docs/workflow/development.md) |
 | 发布与上线记录 | [docs/ops/releases.md](docs/ops/releases.md) |
+| 版本记录 | [CHANGELOG.md](CHANGELOG.md) |
 | 历史归档 | docs/history/（含已冻结的 OCTO-STATUS） |
 
 ## 本地开发
