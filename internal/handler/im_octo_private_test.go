@@ -39,7 +39,7 @@ func TestOctoPrivateSaveRepairsKnowledgeWhenLegacyBindingWasDeleted(t *testing.T
 	channel := &im.IMChannel{
 		ID: "channel", TenantID: 1, AgentID: "agent", Platform: "octo", Name: "fixture",
 		Mode: "websocket", SessionMode: "user", KnowledgeBaseID: "removed",
-		Credentials: types.JSON(`{"account_id":"acct","bot_uid":"bot","allowed_dm_uids":["owner"],
+		Credentials: im.Credentials(`{"account_id":"acct","bot_uid":"bot","allowed_dm_uids":["owner"],
 			"dm_knowledge_base_ids":["removed"],"allowed_bot_uids":["for-group"]}`),
 	}
 	require.NoError(t, db.Create(channel).Error)

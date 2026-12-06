@@ -1823,7 +1823,7 @@ func sameChannelRuntimeConfig(cached, fresh *IMChannel) bool {
 		equalChannelRuntimeCredentials(cached.Platform, cached.Credentials, fresh.Credentials)
 }
 
-func equalChannelCredentials(left, right types.JSON) bool {
+func equalChannelCredentials(left, right Credentials) bool {
 	var leftValue, rightValue any
 	if err := json.Unmarshal(left, &leftValue); err != nil {
 		return string(left) == string(right)
@@ -3704,13 +3704,12 @@ func (s *Service) ListChannelsByAgent(agentID string, tenantID uint64) ([]IMChan
 }
 
 // ChannelWithAgent augments an IMChannel summary with its owning agent's display name.
-// Credentials are intentionally omitted so this type is safe to return from a
-// tenant-scoped list endpoint; callers that need credentials must use the
-// per-agent endpoint which enforces the same tenant scope anyway.
+// Credentials are intentionally omitted so this type is safe to return from the
+// tenant-scoped list endpoint.
 type ChannelWithAgent struct {
 	RuntimeStatus *ChannelRuntimeStatus `json:"runtime_status,omitempty" gorm:"-"`
 	PrivateAccess *OctoPrivateSummary   `json:"private_access,omitempty" gorm:"-"`
-	Credentials   types.JSON            `json:"-"`
+	Credentials   Credentials           `json:"-"`
 	KnowledgeID   string                `json:"-" gorm:"column:knowledge_base_id"`
 	ID            string                `json:"id"`
 	TenantID      uint64                `json:"tenant_id"`
@@ -3773,6 +3772,7 @@ func (s *Service) ListChannelsByTenant(ctx context.Context, tenantID uint64) ([]
 			}
 		}
 		rows[i].Credentials = nil
+		rows[i].BotIdentity = sanitizeBotIdentityForResponse(rows[i].BotIdentity)
 	}
 	s.attachRuntimeEventCounts(ctx, tenantID, statuses)
 	return rows, nil
@@ -3864,6 +3864,9 @@ func (s *Service) UpdateChannel(channel *IMChannel) error {
 	if err := s.checkDuplicateBot(channel, channel.ID); err != nil {
 		return err
 	}
+	if err := channel.BeforeSave(s.db); err != nil {
+		return err
+	}
 	var before *IMChannel
 	if channel.Platform == "octo" {
 		var err error
@@ -3874,9 +3877,16 @@ func (s *Service) UpdateChannel(channel *IMChannel) error {
 		if !before.UpdatedAt.Equal(channel.UpdatedAt) {
 			return ErrOctoPrivatePreview
 		}
+		cols := []string{"name", "agent_id", "enabled", "mode", "output_mode", "locale", "knowledge_base_id",
+			"bot_identity", "session_mode", "updated_at"}
+		// Credentials are written only by a save that changes them. A row this
+		// request could not decrypt (rotated key), or one rotated concurrently,
+		// must not be replaced with whatever the request happened to load.
+		if !bytes.Equal(before.Credentials, channel.Credentials) {
+			cols = append(cols, "credentials")
+		}
 		write := s.db.Model(channel).Where("tenant_id = ? AND updated_at = ?", channel.TenantID, before.UpdatedAt).
-			Select("name", "agent_id", "enabled", "mode", "output_mode", "locale", "knowledge_base_id",
-				"bot_identity", "session_mode", "credentials", "updated_at").Updates(channel)
+			Select(cols).Updates(channel)
 		if write.Error != nil {
 			return write.Error
 		}
@@ -3891,10 +3901,95 @@ func (s *Service) UpdateChannel(channel *IMChannel) error {
 				return nil
 			}
 		}
-	} else if err := s.db.Save(channel).Error; err != nil {
-		return err
+	} else {
+		now := time.Now()
+		// Use a tenant- and soft-delete-scoped UPDATE rather than gorm.Save so a
+		// concurrent DELETE cannot be resurrected by gorm.Save's upsert fallback.
+		res := s.db.Model(&IMChannel{}).
+			Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", channel.ID, channel.TenantID).
+			UpdateColumns(map[string]any{
+				"name":              channel.Name,
+				"mode":              channel.Mode,
+				"output_mode":       channel.OutputMode,
+				"locale":            channel.Locale,
+				"session_mode":      channel.SessionMode,
+				"knowledge_base_id": channel.KnowledgeBaseID,
+				"enabled":           channel.Enabled,
+				"agent_id":          channel.AgentID,
+				"bot_identity":      channel.BotIdentity,
+				"credentials":       channel.Credentials,
+				"updated_at":        now,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		channel.UpdatedAt = now
 	}
 	// Restart channel: stop old, start new if enabled
+	s.StopChannel(channel.ID)
+	if channel.Enabled {
+		if err := s.StartChannel(channel); err != nil {
+			logger.Warnf(context.Background(), "[IM] Updated channel %s but failed to restart: %v", channel.ID, err)
+		}
+	}
+	s.publishChannelConfigChange(channel.ID)
+	return nil
+}
+
+// UpdateChannelMetadata updates non-credential fields on an existing channel
+// without touching credentials in the database. This prevents metadata-only
+// edits from clobbering encrypted credentials (or concurrent credential
+// rotations) when SYSTEM_AES_KEY is temporarily unavailable or rotated.
+// When modeChanged is true and credentials are readable, bot_identity is also
+// recomputed and checked for duplicates.
+func (s *Service) UpdateChannelMetadata(channel *IMChannel, modeChanged bool) error {
+	if err := validateChannelTransport(channel); err != nil {
+		return err
+	}
+	if channel.SessionMode == "" {
+		channel.SessionMode = string(SessionModeUser)
+	}
+	if err := channel.validateSessionMode(); err != nil {
+		return err
+	}
+	if err := channel.normalizeAndValidateLocale(); err != nil {
+		return err
+	}
+
+	now := time.Now()
+	cols := map[string]any{
+		"name":              channel.Name,
+		"mode":              channel.Mode,
+		"output_mode":       channel.OutputMode,
+		"locale":            channel.Locale,
+		"session_mode":      channel.SessionMode,
+		"knowledge_base_id": channel.KnowledgeBaseID,
+		"enabled":           channel.Enabled,
+		"agent_id":          channel.AgentID,
+		"updated_at":        now,
+	}
+	if modeChanged && imCredentialsConfigured(channel.Credentials) {
+		if err := s.checkDuplicateBot(channel, channel.ID); err != nil {
+			return err
+		}
+		channel.BotIdentity = channel.computeBotIdentity()
+		cols["bot_identity"] = channel.BotIdentity
+	}
+
+	res := s.db.Model(&IMChannel{}).
+		Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", channel.ID, channel.TenantID).
+		UpdateColumns(cols)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	channel.UpdatedAt = now
+
 	s.StopChannel(channel.ID)
 	if channel.Enabled {
 		if err := s.StartChannel(channel); err != nil {
@@ -3949,9 +4044,22 @@ func (s *Service) ToggleChannel(channelID string, tenantID uint64) (*IMChannel, 
 		return nil, err
 	}
 	ch.Enabled = !ch.Enabled
-	if err := s.db.Save(&ch).Error; err != nil {
-		return nil, err
+	now := time.Now()
+	// Update only enabled/updated_at so toggling never rewrites or blanks
+	// encrypted credentials (even if SYSTEM_AES_KEY was temporarily rotated).
+	res := s.db.Model(&IMChannel{}).
+		Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", channelID, tenantID).
+		UpdateColumns(map[string]any{
+			"enabled":    ch.Enabled,
+			"updated_at": now,
+		})
+	if res.Error != nil {
+		return nil, res.Error
 	}
+	if res.RowsAffected == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	ch.UpdatedAt = now
 	if ch.Enabled {
 		if err := s.StartChannel(&ch); err != nil {
 			logger.Warnf(context.Background(), "[IM] Failed to start channel %s after enable: %v", ch.ID, err)
@@ -3968,14 +4076,14 @@ func (s *Service) ToggleChannel(channelID string, tenantID uint64) (*IMChannel, 
 // The DB unique index on bot_identity serves as an additional safety net.
 // excludeID is the channel's own ID (for updates); pass "" for new channels.
 func (s *Service) checkDuplicateBot(channel *IMChannel, excludeID string) error {
-	// Compute bot_identity the same way the BeforeSave hook will
-	botKey := channel.computeBotIdentity()
-	if botKey == "" {
+	// Match both canonical and any legacy bot_identity representations.
+	botKeys := channel.candidateBotIdentities()
+	if len(botKeys) == 0 {
 		return nil
 	}
 
 	var existing IMChannel
-	query := s.db.Where("bot_identity = ? AND deleted_at IS NULL", botKey)
+	query := s.db.Where("bot_identity IN ? AND deleted_at IS NULL", botKeys)
 	if excludeID != "" {
 		query = query.Where("id != ?", excludeID)
 	}
@@ -3985,7 +4093,17 @@ func (s *Service) checkDuplicateBot(channel *IMChannel, excludeID string) error 
 		}
 		return fmt.Errorf("check duplicate bot: %w", err)
 	}
-	return fmt.Errorf("duplicate_bot: this bot is already bound to channel %q (%s); each bot can only be connected to one channel", existing.Name, existing.ID)
+	if existing.TenantID != channel.TenantID {
+		return fmt.Errorf(
+			"duplicate_bot: this bot is already bound to another channel; " +
+				"each bot can only be connected to one channel",
+		)
+	}
+	return fmt.Errorf(
+		"duplicate_bot: this bot is already bound to channel %q (%s); "+
+			"each bot can only be connected to one channel",
+		existing.Name, existing.ID,
+	)
 }
 
 // ── File message handling ──────────────────────────────────────────────

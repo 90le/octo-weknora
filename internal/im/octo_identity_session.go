@@ -30,7 +30,7 @@ func (s *Service) resolveOctoIdentitySession(
 	selectOrCreate := func(created *types.Session) error {
 		return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			var channel struct {
-				Credentials             string
+				Credentials             Credentials
 				OwnerIdentityGeneration string
 			}
 			err := tx.Table("im_channels").Select("credentials, owner_identity_generation").

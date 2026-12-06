@@ -39,7 +39,7 @@ func (h *IMHandler) PreviewOctoPrivatePolicy(c *gin.Context) {
 		current = row
 	}
 	next := &im.IMChannel{
-		TenantID: tenant, KnowledgeBaseID: req.KnowledgeID, Credentials: req.Credentials, Platform: "octo",
+		TenantID: tenant, KnowledgeBaseID: req.KnowledgeID, Credentials: im.Credentials(req.Credentials), Platform: "octo",
 	}
 	out, err := h.imService.OctoPrivatePolicyPreview(ctx, current, next, req.TestUID)
 	if err != nil {

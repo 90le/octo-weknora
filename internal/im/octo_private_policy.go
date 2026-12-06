@@ -371,7 +371,7 @@ func (s *Service) PrepareOctoPrivateSave(ctx context.Context, current, next *IMC
 	cfg["dm_knowledge_base_ids"] = nextPolicy.KnowledgeIDs
 	cfg["dm_tools"] = nextPolicy.Tools
 	raw, err := json.Marshal(cfg)
-	next.Credentials = types.JSON(raw)
+	next.Credentials = Credentials(raw)
 	return err
 }
 
@@ -393,14 +393,14 @@ func changesPrivateStorage(a, b map[string]any) bool {
 
 // Octo compares transport settings separately because its permission gates
 // read the durable row at admission and again before deferred outputs.
-func equalChannelRuntimeCredentials(platform string, left, right types.JSON) bool {
+func equalChannelRuntimeCredentials(platform string, left, right []byte) bool {
 	if platform != "octo" {
-		return equalChannelCredentials(left, right)
+		return equalChannelCredentials(Credentials(left), Credentials(right))
 	}
 	a, ea := ParseCredentials(left)
 	b, eb := ParseCredentials(right)
 	if ea != nil || eb != nil {
-		return equalChannelCredentials(left, right)
+		return equalChannelCredentials(Credentials(left), Credentials(right))
 	}
 	for _, key := range octoPrivateKeys {
 		delete(a, key)

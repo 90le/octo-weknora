@@ -44,7 +44,7 @@ func TestIMSandboxGrantRechecksIdentitySessionAndAgent(t *testing.T) {
 		Enabled:     true,
 		Mode:        "websocket",
 		SessionMode: "user",
-		Credentials: types.JSON(`{"account_id":"account","bot_uid":"bot"}`),
+		Credentials: Credentials(`{"account_id":"account","bot_uid":"bot"}`),
 	}
 	msg := &IncomingMessage{Platform: "octo", UserID: "user", ChatID: "group"}
 	session := &types.Session{ID: "session", TenantID: 7}
