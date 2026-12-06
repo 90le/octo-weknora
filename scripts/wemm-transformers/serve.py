@@ -193,6 +193,10 @@ class Engine:
         self.lock = threading.Lock()
         torch.set_num_threads(settings.cpu_threads)
         options = {"trust_remote_code": True, "local_files_only": settings.local_files_only}
+        # Pin the revision explicitly. transformers 5.10 defaults it to "main",
+        # which would let a moving branch decide which custom code
+        # trust_remote_code executes; this service must load one fixed tree.
+        # With local_files_only the value selects the cached snapshot.
         if settings.revision:
             options["revision"] = settings.revision
         config = AutoConfig.from_pretrained(settings.model, **options)
