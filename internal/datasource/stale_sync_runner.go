@@ -10,6 +10,14 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
+// GitHubPlanRecoverer retires GitHub document plans that no worker owns any
+// more. It is a separate, narrow interface: the main data source repository
+// interface has many test doubles across the codebase, and widening it would
+// break every one of them for a capability only the sweeper needs.
+type GitHubPlanRecoverer interface {
+	FailOrphanedGitHubDocumentRuns(ctx context.Context, before time.Time) (int, error)
+}
+
 // Stale sync sweep cadence. The sweep is one indexed query that usually finds
 // nothing; a five-minute tick bounds recovery latency to one interval past the
 // activity window without adding noticeable database load. It matches the
@@ -20,9 +28,15 @@ const staleSyncSweepInterval = 5 * time.Minute
 // belong to a live attempt. Without it, a row orphaned by a crash, a panic or a
 // lost queue task keeps its data source out of every scheduled sync (the
 // scheduler skips sources with HasRunningSync) until the next restart.
+//
+// It also retires orphaned GitHub document plans. Those live in a second table
+// whose rows the planner only supersedes when the plan's selection changes, so
+// an interrupted plan would otherwise stay "running" indefinitely and every
+// release drain query would keep counting it.
 type StaleSyncSweeper struct {
-	repo  interfaces.SyncLogRepository
-	probe interfaces.SyncTaskProbe
+	repo      interfaces.SyncLogRepository
+	probe     interfaces.SyncTaskProbe
+	githubRun GitHubPlanRecoverer
 
 	mu     sync.Mutex
 	cancel context.CancelFunc
@@ -32,8 +46,12 @@ type StaleSyncSweeper struct {
 // NewStaleSyncSweeper builds the sweeper. probe may be nil in deployments where
 // the queue backend cannot be inspected; recovery then relies on the activity
 // window alone.
-func NewStaleSyncSweeper(repo interfaces.SyncLogRepository, probe interfaces.SyncTaskProbe) *StaleSyncSweeper {
-	return &StaleSyncSweeper{repo: repo, probe: probe}
+func NewStaleSyncSweeper(
+	repo interfaces.SyncLogRepository,
+	probe interfaces.SyncTaskProbe,
+	githubRun GitHubPlanRecoverer,
+) *StaleSyncSweeper {
+	return &StaleSyncSweeper{repo: repo, probe: probe, githubRun: githubRun}
 }
 
 // Start begins the periodic sweep. Idempotent: a second call is a no-op.
@@ -96,6 +114,14 @@ func (s *StaleSyncSweeper) SweepOnce(ctx context.Context) int {
 	if recovered > 0 {
 		logger.Infof(ctx, "[SyncSweep] recovered %d stale running sync log(s) (window=%s)",
 			recovered, types.DataSourceSyncStaleWindow)
+	}
+	if s.githubRun != nil {
+		retired, err := s.githubRun.FailOrphanedGitHubDocumentRuns(ctx, cutoff)
+		if err != nil {
+			logger.Warnf(ctx, "[SyncSweep] retiring orphaned GitHub document plans failed: %v", err)
+		} else if retired > 0 {
+			logger.Infof(ctx, "[SyncSweep] retired %d orphaned GitHub document plan(s)", retired)
+		}
 	}
 	return recovered
 }

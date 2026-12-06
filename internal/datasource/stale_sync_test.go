@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/stretchr/testify/require"
 )
 
 // sweeperLogRepo is an in-memory SyncLogRepository for the sweep tests. It
@@ -335,7 +337,7 @@ func TestStaleSyncSweeperSweepOnceUsesSharedWindow(t *testing.T) {
 	repo.add("log-inside", "ds-inside", types.SyncLogStatusRunning,
 		time.Now().Add(-types.DataSourceSyncStaleWindow+time.Minute))
 
-	sweeper := NewStaleSyncSweeper(repo, newSweeperProbe())
+	sweeper := NewStaleSyncSweeper(repo, newSweeperProbe(), nil)
 	if recovered := sweeper.SweepOnce(context.Background()); recovered != 1 {
 		t.Fatalf("SweepOnce recovered %d, want 1", recovered)
 	}
@@ -349,9 +351,53 @@ func TestStaleSyncSweeperSweepOnceUsesSharedWindow(t *testing.T) {
 
 func TestStaleSyncSweeperStartStopIsIdempotent(_ *testing.T) {
 	repo := newSweeperLogRepo()
-	sweeper := NewStaleSyncSweeper(repo, newSweeperProbe())
+	sweeper := NewStaleSyncSweeper(repo, newSweeperProbe(), nil)
 	sweeper.Start(context.Background())
 	sweeper.Start(context.Background()) // second call is a no-op
 	sweeper.Stop()
 	sweeper.Stop() // stop after stop must not deadlock
+}
+
+// githubRunSweeper stands in for the data source repository: the sweep under
+// test only needs its GitHub-plan recovery.
+type githubRunSweeper struct {
+	interfaces.DataSourceRepository
+	calls  int
+	before time.Time
+	retire int
+	err    error
+}
+
+func (g *githubRunSweeper) FailOrphanedGitHubDocumentRuns(
+	_ context.Context, before time.Time,
+) (int, error) {
+	g.calls++
+	g.before = before
+	return g.retire, g.err
+}
+
+// The periodic pass must retire orphaned GitHub plans with the same window it
+// uses for sync logs, and must not be skipped when that store is wired.
+func TestSweepOnceRetiresOrphanedGitHubPlans(t *testing.T) {
+	logs := newSweeperLogRepo()
+	github := &githubRunSweeper{retire: 2}
+	sweeper := NewStaleSyncSweeper(logs, newSweeperProbe(), github)
+
+	require.Equal(t, 0, sweeper.SweepOnce(context.Background()))
+	require.Equal(t, 1, github.calls)
+	require.WithinDuration(t,
+		time.Now().Add(-types.DataSourceSyncStaleWindow), github.before, 2*time.Minute)
+	// The cutoff must be at least one full window back, never nearer to now.
+	require.False(t, github.before.After(time.Now().Add(-types.DataSourceSyncStaleWindow)))
+}
+
+// A failure in the GitHub sweep must not stop the sync-log sweep.
+func TestSweepOnceKeepsSyncLogRecoveryWhenGitHubSweepFails(t *testing.T) {
+	logs := newSweeperLogRepo()
+	logs.add("log-orphan", "ds-1", types.SyncLogStatusRunning, staleActivity())
+	github := &githubRunSweeper{err: errors.New("store unavailable")}
+	sweeper := NewStaleSyncSweeper(logs, newSweeperProbe(), github)
+
+	require.Equal(t, 1, sweeper.SweepOnce(context.Background()))
+	require.Equal(t, types.SyncLogStatusFailed, logs.status("log-orphan"))
 }
