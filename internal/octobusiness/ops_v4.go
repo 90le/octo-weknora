@@ -258,13 +258,9 @@ func (s *Service) createConsoleIssue(ctx context.Context, in consoleIssueInput) 
 		accountID = sc.AccountID
 		groupID = sc.GroupID
 		subareaID = sc.SubareaID
-		var ch struct{ ID string }
-		if s.db.Session(&gorm.Session{Logger: gormlogger.Discard}).WithContext(ctx).
-			Table("im_channels").Select("id").
-			Where("tenant_id = ? AND platform = 'octo' AND deleted_at IS NULL AND credentials->>'account_id' = ?",
-				p.TenantID, sc.AccountID).
-			Order("enabled DESC, id").Take(&ch).Error == nil && ch.ID != "" {
-			channelID = ch.ID
+		if ids := octoChannelIDsByAccount(ctx,
+			s.db.Session(&gorm.Session{Logger: gormlogger.Discard}), p.TenantID, sc.AccountID); len(ids) > 0 {
+			channelID = ids[0]
 		}
 	}
 	desc := strings.TrimSpace(in.Description)
