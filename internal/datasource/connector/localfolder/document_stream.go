@@ -422,7 +422,9 @@ func (c *Connector) streamDocuments(
 				// The second sample after the settle pause differed: a writer was
 				// still active, so this pass skips the file instead of uploading a
 				// partial copy. It stays eligible for the next pass.
-				if err := failed(p, "local_changed", "source document was still being written; it will be retried"); err != nil {
+				if err := failed(
+					p, "local_changed", "source document was still being written; it will be retried",
+				); err != nil {
 					return err
 				}
 				continue
