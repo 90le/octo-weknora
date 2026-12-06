@@ -28,7 +28,24 @@ var recentWriteClock = time.Now
 // bytes. Size and modification time are the same signals the read itself
 // validates against; a difference means the writer was still active.
 func sameFileVersion(a, b recentlyWrittenSample) bool {
-	return a.size == b.size && a.modTime.Equal(b.modTime)
+	return a.size == b.size && sameModTime(a.modTime, b.modTime)
+}
+
+// sameModTime compares modification times at the precision the store keeps.
+//
+// PostgreSQL timestamptz and SQLite both hold microseconds, while the file
+// systems a watched folder may live on are finer or coarser: a WSL v9fs mount
+// of a Windows drive reports nanosecond values. Comparing the raw time would
+// never match what was read back, so the fast path would look at every file in
+// every round. Truncating both sides to microseconds makes the comparison
+// equal exactly when the stored observation still describes the file.
+func sameModTime(a, b time.Time) bool {
+	return storedModTime(a).Equal(storedModTime(b))
+}
+
+// storedModTime truncates a file time to what the database will keep.
+func storedModTime(t time.Time) time.Time {
+	return t.Truncate(time.Microsecond)
 }
 
 // recentlyWrittenCandidates walks the same tree the document pass will walk and

@@ -314,3 +314,28 @@ func requireNoIngestedItem(t *testing.T, items []types.FetchedItem, title string
 		}
 	}
 }
+
+// A watched folder may live on a filesystem with finer time resolution than the
+// database keeps (a WSL v9fs mount reports nanoseconds). Comparing the raw
+// times would never match the value read back, so the fast path would read and
+// hash every file in every round.
+func TestSameModTimeComparesAtStoredPrecision(t *testing.T) {
+	base := time.Date(2026, 12, 6, 15, 30, 12, 123456000, time.UTC)
+	nanos := base.Add(789 * time.Nanosecond)
+	require.True(t, sameModTime(base, nanos), "sub-microsecond digits must not count as a change")
+	require.Equal(t, base, storedModTime(nanos), "storage keeps microseconds")
+
+	later := base.Add(2 * time.Microsecond)
+	require.False(t, sameModTime(base, later), "a real microsecond change must still count")
+	require.False(t, sameModTime(base, base.Add(time.Second)), "a second apart must differ")
+}
+
+// The unchanged path must round-trip the stored value: what the sweep writes
+// has to compare equal to the same file on the next pass.
+func TestUnchangedObservationRoundTripsThroughStoragePrecision(t *testing.T) {
+	now := time.Now()
+	fileTime := now.Add(999 * time.Nanosecond)
+	stored := storedModTime(fileTime)
+	require.True(t, sameModTime(stored, fileTime),
+		"a stored observation must match the same file on the next pass")
+}
