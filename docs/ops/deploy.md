@@ -138,7 +138,7 @@ docker build --network=host \
 
 模板不覆盖：沙箱虚拟机（`deploy/octo/sandbox-limit.py` 所在的独立 VM）、独立的 Nginx 入口容器（用户入口不是 frontend 容器，见 [运维手册](runbook.md)）、TLS 终止、数据源本地空间的私有挂载和任何真实取值。这个模板是按同一服务集新写的编排定义，不是现有生产环境配置的复制品。
 
-启动前必须设置的变量：三个镜像 `OCTO_APP_IMAGE`、`OCTO_UI_IMAGE`、`OCTO_DOCREADER_IMAGE`；数据库 `DB_USER`、`DB_PASSWORD`、`DB_NAME`；`REDIS_PASSWORD`、`NEO4J_PASSWORD`；加密主密钥 `SYSTEM_AES_KEY`（恰好 32 字节）；Embedding 适配器上游 `OCTO_EMBEDDING_UPSTREAM`（HTTPS、不带凭据）。带 `:?` 校验的变量缺失时模板拒绝启动。
+启动前必须设置的变量：三个镜像 `OCTO_APP_IMAGE`、`OCTO_UI_IMAGE`、`OCTO_DOCREADER_IMAGE`；数据库 `DB_USER`、`DB_PASSWORD`、`DB_NAME`；`REDIS_PASSWORD`、`NEO4J_PASSWORD`；加密主密钥 `SYSTEM_AES_KEY`（恰好 32 字节；已存的密文靠它解密，丢失或更换后只能重新录入，例如模型密钥和 IM 渠道凭据）；Embedding 适配器上游 `OCTO_EMBEDDING_UPSTREAM`（HTTPS、不带凭据）。带 `:?` 校验的变量缺失时模板拒绝启动。
 
 `AUTO_MIGRATE=false` 是模板的默认值，不要改掉：应用启动时的迁移守卫在 `AUTO_MIGRATE=false` 和独立工具两条路径上都不生效（见上文切换前检查），schema 只能由显式迁移应用，迁移前后按 [上线流程](release-procedure.md) 备份、预检并回读 `schema_migrations`。迁移用模板内的 `migrate` 一次性服务执行：app 镜像自带 golang-migrate 二进制和完整的 `migrations/versioned` 目录（`docker/Dockerfile.app` 构建时复制），DSN 构造与 `scripts/migrate.sh` 相同（密码 URL 编码、sslmode=disable）。全新安装先只启动 PostgreSQL、执行迁移、回读版本，再启动整套服务；升级时同样先跑 migrate，再替换 app 和 frontend 容器。
 
