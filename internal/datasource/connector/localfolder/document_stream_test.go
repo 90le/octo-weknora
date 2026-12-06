@@ -479,3 +479,39 @@ func TestDocumentStreamReadsSameSizeFileAfterRewrite(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, h.emittedDocuments(), "a rewritten file must be read again")
 }
+
+// The unchanged path must persist the file's own modification time, or the
+// next pass has nothing to compare against and every round keeps hashing the
+// whole file. This is the regression that made the fast path inert.
+func TestDocumentStreamUnchangedPassRecordsTheModificationTime(t *testing.T) {
+	ctx, root, cfg, connector := localFixture(t)
+	cfg.Settings["mode"] = "documents"
+	path := filepath.Join(root, "steady.txt")
+	require.NoError(t, os.WriteFile(path, []byte("steady body"), 0o600))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+
+	// First pass: nothing known yet, so the file is read and indexed.
+	first := &localStreamRecorder{}
+	_, err = connector.FetchStream(ctx, cfg, nil, first)
+	require.NoError(t, err)
+	var indexed types.LocalSourceFileState
+	for _, state := range first.states {
+		if state.Path == "steady.txt" && state.Status == "indexed" {
+			indexed = state
+		}
+	}
+	require.Equal(t, info.ModTime(), indexed.SourceModTime, "the first pass must store the file's mtime")
+
+	// Second pass: the stored observation matches, so the file is skipped.
+	second := &localStreamRecorder{known: []types.LocalSourceFileState{indexed}}
+	_, err = connector.FetchStream(ctx, cfg, nil, second)
+	require.NoError(t, err)
+	require.Empty(t, second.emittedDocuments(), "the unchanged file must not be read again")
+	for _, state := range second.states {
+		if state.Path == "steady.txt" {
+			require.Equal(t, info.ModTime(), state.SourceModTime,
+				"the unchanged pass must keep the mtime, or the fast path goes inert")
+		}
+	}
+}
