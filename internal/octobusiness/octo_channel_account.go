@@ -42,8 +42,14 @@ func octoChannelAccountID(credentials string) string {
 		return ""
 	}
 	accountID, _ := creds["account_id"].(string)
-	if plain, ok := utils.DecryptStoredSecretLenient(accountID); ok {
-		accountID = plain
+	if accountID == "" {
+		return ""
 	}
-	return accountID
+	// A value this deployment cannot decrypt reads as unconfigured, the same
+	// way the channel reader treats it, so ciphertext is never matched.
+	plain, ok := utils.DecryptStoredSecretLenient(accountID)
+	if !ok {
+		return ""
+	}
+	return plain
 }

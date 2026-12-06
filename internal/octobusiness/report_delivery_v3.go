@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/octointegration"
-	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -245,14 +244,10 @@ func (s *Service) fallbackBotDeliveryTargets(
 		Take(&ch).Error; err != nil {
 		return nil, err
 	}
-	var creds map[string]any
-	_ = json.Unmarshal([]byte(ch.Credentials), &creds)
-	accountID, _ := creds["account_id"].(string)
-	// This read bypasses the channel model, so a stored value is still
-	// ciphertext when the deployment encrypts channel credentials.
-	if plain, ok := utils.DecryptStoredSecretLenient(accountID); ok {
-		accountID = plain
-	}
+	// This read bypasses the read-side decryption, so the stored value is
+	// ciphertext when the deployment encrypts channel credentials. Reuse the
+	// one reader that handles both forms.
+	accountID := octoChannelAccountID(ch.Credentials)
 
 	var scopes []octointegration.Scope
 	_ = quiet.Where("tenant_id = ? AND account_id = ?", tenant, accountID).
