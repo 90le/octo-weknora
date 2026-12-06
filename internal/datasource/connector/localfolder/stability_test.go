@@ -248,7 +248,9 @@ func TestDocumentStreamStabilityUsesTheSamePathsAsTheWalkInSubdirectory(t *testi
 	h := &localStreamRecorder{}
 	cursor, err := connector.FetchStream(ctx, cfg, nil, h)
 	require.NoError(t, err)
-	require.Empty(t, h.items, "the still-growing file must be skipped in a subdirectory too")
+	requireNoIngestedItem(t, h.items, "docs/guide.docx")
+	require.True(t, containsState(h.states, "docs/guide.docx", "failed", "local_changed"),
+		"the skipped subdirectory file must be recorded with its reason")
 	require.NotContains(t, cursor.ConnectorCursor["files"].(map[string]string), "docs/guide.docx")
 }
 
@@ -260,7 +262,14 @@ func TestDocumentStreamSkipsFileUnstableAcrossThePause(t *testing.T) {
 	target := filepath.Join(root, "copying.docx")
 	require.NoError(t, os.WriteFile(target, []byte("partial"), 0o600))
 
+	// Only the first pass sees a live writer; the retry pass must find the file
+	// stable, otherwise the pause itself would keep it out forever.
+	writes := 0
 	swapSettlePause(t, func() {
+		if writes > 0 {
+			return
+		}
+		writes++
 		file, openErr := os.OpenFile(target, os.O_APPEND|os.O_WRONLY, 0o600)
 		require.NoError(t, openErr)
 		_, writeErr := file.WriteString("-still-copying")
@@ -271,7 +280,7 @@ func TestDocumentStreamSkipsFileUnstableAcrossThePause(t *testing.T) {
 	cursor, err := connector.FetchStream(ctx, cfg, nil, h)
 	require.NoError(t, err)
 
-	require.Empty(t, h.items, "the partial file must not be ingested")
+	requireNoIngestedItem(t, h.items, "copying.docx")
 	require.True(t, containsState(h.states, "copying.docx", "failed", "local_changed"),
 		"the skipped file must be recorded with its reason")
 	require.NotContains(t, cursor.ConnectorCursor["files"].(map[string]string), "copying.docx")
@@ -282,6 +291,7 @@ func TestDocumentStreamSkipsFileUnstableAcrossThePause(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, second.items, 1)
 	require.Equal(t, "copying.docx", second.items[0].Title)
+	require.Empty(t, second.items[0].Metadata["error"], "the finished file must ingest cleanly")
 }
 
 func containsState(states []types.LocalSourceFileState, p, status, reason string) bool {
@@ -291,4 +301,16 @@ func containsState(states []types.LocalSourceFileState, p, status, reason string
 		}
 	}
 	return false
+}
+
+// requireNoIngestedItem asserts the path never reached the knowledge pipeline
+// as content. A skipped file still emits a recorded failure item (so the user
+// sees why it was skipped); an ingested item carries no error metadata.
+func requireNoIngestedItem(t *testing.T, items []types.FetchedItem, title string) {
+	t.Helper()
+	for _, item := range items {
+		if item.Title == title && item.Metadata["error"] == "" {
+			t.Fatalf("%s was ingested instead of skipped: %+v", title, item)
+		}
+	}
 }
