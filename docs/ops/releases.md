@@ -45,3 +45,13 @@
 - 验收（维护者，2026-12-06 19:24 CST）：维护者确认本批上线验收通过，界面回归与日常使用未见异常。
 - 遗留：那条 local_folder 同步反复运行 3–12 小时、每轮处理数百项，仍会挡住后续定时同步；它“有活动”所以清理器不会处理，需要单独修（记为下一项工作）。超大的 Wiki 页面仍需另立项。真实环境的 IM 渠道与群控制面逐项验收仍在验收台账里。
 - 上线后一小时复查（19:24 CST）：应用与解析器日志 0 条 panic/fatal；切换后没有新增 `chunk:extract` 死信；除那个 1017 篇的大源外，其余 6 个本地目录源都按时完成（11:01 与 06:00）；小源 10:30 与 11:00 两次定时同步各 58 项、0 失败。大源仍在同一轮里推进（264 分钟、513 项），符合“有活动就不清”的预期。
+
+- 2026-12-06 第三批：PR [#274](https://github.com/90le/octo-weknora/pull/274)、[#275](https://github.com/90le/octo-weknora/pull/275)、[#277](https://github.com/90le/octo-weknora/pull/277)（merge commit `d6c91e6c6`）。内容包括本地目录同步跳过未变化文件（#274，含迁移 `000142`）、GitHub 文档同步孤儿计划清理（#277），以及不在生产部署里的 wemm-transformers 依赖升级（#275）。
+- 镜像：app `local/octo-weknora-app:rel-d6c91e6c6-anydoc`（`sha256:cd94b3e701b0`，二进制 SHA-256 `5ef1ca6c1b48`）。ui 与 docreader 未变，仍是 `rel-f856a0bbb`。
+- 迁移：`000142_local_source_file_mod_time`，纯新增列（`ADD COLUMN IF NOT EXISTS`，带默认值），执行后 `142|f`。回滚按“纯新增”处理：切回上一版镜像即可，旧镜像不认这一列也不受影响。
+- 排空：切换前四条查询全为 0（消息、`sync_logs` 运行中、GitHub 文档同步运行中、待处理文档）。为此先清掉了两条中断留下的僵死行，规则与本次上线的清理器一致，证据留在 `facts-*` 里：一条 `github_document_sync_runs`（`lease_id`/`lease_until` 均为空、`updated_at` 停在 12:14）和一条 `octo_message_inbox`（`processing`、队列 `depth=0`、19 分钟无更新，它随后自行完成）。
+- 迁移的执行方式：正在运行的旧镜像里没有 142 文件，所以第一次按“跑镜像自带 `migrate`”的脚本按设计中止、生产未切换。改为用新镜像起一个一次性容器执行 `migrate up`，看到 `142/u local_source_file_mod_time`、版本变为 `142|false`、列存在，再切换容器。
+- 切换：15:09:36–15:09:45 UTC（23:09 CST）。app 9 秒就绪，入口重载后 200，注册 403，未登录 401。app 的 8 个挂载与切换前一致。
+- 验收（必查项，切换后 34 秒）：`/health` 200，首页与 JS 200，注册 403，未登录 401；`DISABLE_REGISTRATION=true`、`AUTO_MIGRATE=false`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=true`；`schema_migrations` `142|f`；知识库 11 个、文档 1265 份，与切换前一致；应用日志 0 条 panic/fatal；3 个渠道（Octo 2、企业微信 1）全部加载，企业微信 WebSocket 连上；新列存在；`github_document_sync_runs` 没有 running 行。
+- 切换后的观察（到 15:14 UTC）：那个 1017 篇的大源在**切换前就已经恢复到单轮 82–85 秒**（521/523 项跳过），并不是本次改动的效果——之前记录的 3–12 小时是那条卡住的同步造成的。新列的 `source_mod_time` 目前全是零值，因为写入它们的还是旧镜像；快路径要等新镜像跑过一轮之后才能验证。
+- 遗留：快路径的实际效果要等新镜像至少跑完一轮再确认（旧行第一轮走慢路径填充时间，第二轮起才跳过）；确认后更新验收台账。
