@@ -522,14 +522,19 @@ type SyncResult struct {
 // LocalSourceFileState is an observation from the last scan that touched this
 // path. It describes indexed data, never authority to modify source files.
 type LocalSourceFileState struct {
-	TenantID      uint64    `json:"-" gorm:"primaryKey"`
-	DataSourceID  string    `json:"-" gorm:"primaryKey"`
-	Selection     string    `json:"-" gorm:"primaryKey"`
-	PathHash      string    `json:"-" gorm:"primaryKey"`
-	Path          string    `json:"path"`
-	Status        string    `json:"status"`
-	Reason        string    `json:"reason,omitempty"`
-	SourceSize    int64     `json:"source_size"`
+	TenantID     uint64 `json:"-" gorm:"primaryKey"`
+	DataSourceID string `json:"-" gorm:"primaryKey"`
+	Selection    string `json:"-" gorm:"primaryKey"`
+	PathHash     string `json:"-" gorm:"primaryKey"`
+	Path         string `json:"path"`
+	Status       string `json:"status"`
+	Reason       string `json:"reason,omitempty"`
+	SourceSize   int64  `json:"source_size"`
+	// SourceModTime is the file's own modification time as observed. The local
+	// walk compares size and this value to skip a file without reading it; rows
+	// written before the column existed carry the zero time and take the slow
+	// path once, then fill it in.
+	SourceModTime time.Time `json:"-"`
 	SourceVersion string    `json:"-"`
 	SyncedVersion string    `json:"-"`
 	HasPrevious   bool      `json:"has_previous"`

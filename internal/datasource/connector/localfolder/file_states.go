@@ -43,6 +43,7 @@ func (c *Connector) RecordFileState(
 				"status",
 				"reason",
 				"source_size",
+				"source_mod_time",
 				"source_version",
 				"synced_version",
 				"has_previous",

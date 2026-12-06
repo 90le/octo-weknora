@@ -24,7 +24,7 @@
 - 生产环境变量：`AUTO_MIGRATE=false`、`DISABLE_REGISTRATION=true`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=true`。
 - Wiki 整页重写的输入上限：`WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES`，生产已设置，取值见 [发布记录](releases.md)；`0` 表示不启用。超限的重写不调用模型、直接报错，现有页面保持不变。
 - 迁移由独立的 `migrate` 命令行工具执行。应用启动时的迁移守卫会被独立工具和 `AUTO_MIGRATE=false` 绕过，不要依赖它兜底，详见 [构建与部署](deploy.md)。
-- SQLite（桌面版和测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 59。
+- SQLite（桌面版和测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 60。
 
 ## 备份与归档位置
 
