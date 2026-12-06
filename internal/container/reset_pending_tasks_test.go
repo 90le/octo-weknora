@@ -274,6 +274,13 @@ func TestResetPendingTasks_LiteWikiDoesNotHideOtherLostSubtasks(t *testing.T) {
 		"a durable wiki op cannot recover another lost in-memory subtask")
 }
 
+// Startup recovery and the periodic sweep must share one window: if they drift,
+// a row can be failed at boot but kept forever at runtime (or the reverse).
+func TestResetPendingTasks_SharesSyncLeaseWindowWithPeriodicSweep(t *testing.T) {
+	assert.Equal(t, types.DataSourceSyncStaleWindow, resetPendingStaleWindow)
+	assert.Equal(t, types.DataSourceSyncTaskTimeout+5*time.Minute, types.DataSourceSyncStaleWindow)
+}
+
 func TestResetPendingTasks_SyncLogStaleRunning(t *testing.T) {
 	db := setupResetPendingDB(t)
 	stale := time.Now().Add(-resetPendingStaleWindow - time.Minute)

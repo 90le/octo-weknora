@@ -227,6 +227,102 @@ func TestSyncLogRepositoryUpdateResultIfRunningDoesNotOverwriteTerminalState(t *
 	assert.Equal(t, "operator cancelled this run", stored.ErrorMessage)
 }
 
+func TestSyncLogRepositoryFindRunningSyncLogsHonoursActivityLease(t *testing.T) {
+	db := setupDataSourceRepoTestDB(t)
+	repo := NewSyncLogRepository(db)
+	ctx := context.Background()
+	window := types.DataSourceSyncStaleWindow
+	now := time.Now().UTC()
+
+	// started_at is old for every row; only updated_at tells activity apart.
+	rows := []*types.SyncLog{
+		{
+			ID: "log-stale", DataSourceID: "ds-stale", Status: types.SyncLogStatusRunning,
+			StartedAt: now.Add(-4 * time.Hour), UpdatedAt: now.Add(-window - time.Minute),
+		},
+		{
+			ID: "log-active", DataSourceID: "ds-active", Status: types.SyncLogStatusRunning,
+			StartedAt: now.Add(-4 * time.Hour), UpdatedAt: now.Add(-time.Minute),
+		},
+		{
+			ID: "log-done", DataSourceID: "ds-done", Status: types.SyncLogStatusSuccess,
+			StartedAt: now.Add(-4 * time.Hour), UpdatedAt: now.Add(-window - time.Minute),
+		},
+	}
+	for _, row := range rows {
+		require.NoError(t, repo.Create(ctx, row))
+	}
+	cutoff := now.Add(-window)
+
+	found, err := repo.FindRunningSyncLogs(ctx, &cutoff)
+	require.NoError(t, err)
+	require.Len(t, found, 1)
+	assert.Equal(t, "log-stale", found[0].ID)
+
+	all, err := repo.FindRunningSyncLogs(ctx, nil)
+	require.NoError(t, err)
+	assert.Len(t, all, 2, "nil cutoff lists every running row, not terminal ones")
+}
+
+func TestSyncLogRepositoryFailRunningSyncLogIfStaleIsCompareAndSet(t *testing.T) {
+	db := setupDataSourceRepoTestDB(t)
+	repo := NewSyncLogRepository(db)
+	ctx := context.Background()
+	window := types.DataSourceSyncStaleWindow
+	now := time.Now().UTC()
+	cutoff := now.Add(-window)
+
+	log := &types.SyncLog{
+		ID: "log-cas", DataSourceID: "ds-1", Status: types.SyncLogStatusRunning,
+		StartedAt: now.Add(-window - time.Minute), UpdatedAt: now.Add(-window - time.Minute),
+	}
+	require.NoError(t, repo.Create(ctx, log))
+
+	// A worker checkpoints after the row was selected: updated_at moves inside
+	// the window, so the stale write must not apply.
+	require.NoError(t, db.Model(&types.SyncLog{}).Where("id = ?", log.ID).
+		Update("updated_at", now).Error)
+	applied, err := repo.FailRunningSyncLogIfStale(ctx, log.ID, &cutoff, "stale", now)
+	require.NoError(t, err)
+	assert.False(t, applied)
+
+	// Once the lease really is stale the write lands and records the outcome.
+	require.NoError(t, db.Model(&types.SyncLog{}).Where("id = ?", log.ID).
+		Update("updated_at", now.Add(-window-time.Minute)).Error)
+	applied, err = repo.FailRunningSyncLogIfStale(ctx, log.ID, &cutoff, "stale reason", now)
+	require.NoError(t, err)
+	assert.True(t, applied)
+
+	var stored types.SyncLog
+	require.NoError(t, db.First(&stored, "id = ?", log.ID).Error)
+	assert.Equal(t, types.SyncLogStatusFailed, stored.Status)
+	assert.Equal(t, "stale reason", stored.ErrorMessage)
+	require.NotNil(t, stored.FinishedAt)
+}
+
+func TestSyncLogRepositoryFailRunningSyncLogIfStaleLeavesTerminalRows(t *testing.T) {
+	db := setupDataSourceRepoTestDB(t)
+	repo := NewSyncLogRepository(db)
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	log := &types.SyncLog{
+		ID: "log-terminal", DataSourceID: "ds-1", Status: types.SyncLogStatusCanceled,
+		StartedAt: now.Add(-4 * time.Hour), UpdatedAt: now.Add(-4 * time.Hour),
+	}
+	require.NoError(t, repo.Create(ctx, log))
+
+	cutoff := now.Add(-types.DataSourceSyncStaleWindow)
+	applied, err := repo.FailRunningSyncLogIfStale(ctx, log.ID, &cutoff, "stale", now)
+	require.NoError(t, err)
+	assert.False(t, applied)
+
+	var stored types.SyncLog
+	require.NoError(t, db.First(&stored, "id = ?", log.ID).Error)
+	assert.Equal(t, types.SyncLogStatusCanceled, stored.Status,
+		"a terminal row keeps its own outcome")
+}
+
 func TestSyncRunOutcomeTransactionRollsBackLogWhenDataSourceStateFails(t *testing.T) {
 	db := setupDataSourceRepoTestDB(t)
 	repo := NewSyncLogRepository(db)

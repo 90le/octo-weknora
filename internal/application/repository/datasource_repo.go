@@ -359,6 +359,60 @@ func (r *SyncLogRepository) HasRunningSync(ctx context.Context, dsID string) (bo
 	return count > 0, nil
 }
 
+// runningSyncLogQuery is the single definition of "a running sync log that may
+// be recovered". One sync_logs row spans every Asynq retry attempt: the payload
+// keeps the same SyncLogID and a retryable failure deliberately leaves the row
+// running while refreshing updated_at. updated_at is therefore the durable
+// activity lease, and started_at is only its fallback for rows that predate the
+// column. A nil before means "any running row" (startup recovery of a process
+// whose in-memory workers are gone); a value means the lease must have expired.
+func runningSyncLogQuery(db *gorm.DB, before *time.Time) *gorm.DB {
+	q := db.Model(&types.SyncLog{}).Where("status = ?", types.SyncLogStatusRunning)
+	if before != nil {
+		q = q.Where("COALESCE(updated_at, started_at) < ?", *before)
+	}
+	return q
+}
+
+// FindRunningSyncLogs lists running sync logs whose activity lease expired
+// before the cutoff (nil lists them all). Callers that recover rows must still
+// prove no live attempt exists when the queue backend can hold one; a row
+// inside its lease is either a healthy worker, a backlogged task, or a queued
+// retry, and must not be failed.
+func (r *SyncLogRepository) FindRunningSyncLogs(
+	ctx context.Context, before *time.Time,
+) ([]*types.SyncLog, error) {
+	var logs []*types.SyncLog
+	if err := runningSyncLogQuery(r.db.WithContext(ctx), before).Find(&logs).Error; err != nil {
+		return nil, err
+	}
+	return logs, nil
+}
+
+// FailRunningSyncLogIfStale is the compare-and-set recovery write for one
+// running row. The same lease condition as FindRunningSyncLogs is re-checked
+// inside the UPDATE, so a worker that recorded progress after the scan keeps
+// its run. Returns false when the row is already terminal or active again.
+func (r *SyncLogRepository) FailRunningSyncLogIfStale(
+	ctx context.Context, id string, before *time.Time, message string, finishedAt time.Time,
+) (bool, error) {
+	if id == "" {
+		return false, errors.New("sync log id is empty")
+	}
+	result := runningSyncLogQuery(r.db.WithContext(ctx), before).
+		Where("id = ?", id).
+		Updates(map[string]interface{}{
+			"status":        types.SyncLogStatusFailed,
+			"error_message": message,
+			"finished_at":   &finishedAt,
+			"updated_at":    finishedAt,
+		})
+	if result.Error != nil {
+		return false, result.Error
+	}
+	return result.RowsAffected > 0, nil
+}
+
 // Update updates an existing sync log entry
 func (r *SyncLogRepository) Update(ctx context.Context, log *types.SyncLog) error {
 	if log == nil {

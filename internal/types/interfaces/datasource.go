@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	"context"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/hibiken/asynq"
@@ -152,6 +153,24 @@ type DataSourceRepository interface {
 	FindActive(ctx context.Context) ([]*types.DataSource, error)
 }
 
+// SyncTaskProbe reports whether the task backend still holds a live task for a
+// data source's sync run. One sync_logs row spans every queue retry attempt, so
+// a running row is only safe to fail when its activity lease has expired AND
+// no task remains pending, scheduled, waiting to retry, or executing.
+//
+// Implementations differ by deployment: the Redis/Asynq backend inspects the
+// queues, while Lite mode (in-process goroutines) has no durable queue and
+// reports false because its retry backoff and attempt timeout are both shorter
+// than the stale activity window.
+type SyncTaskProbe interface {
+	// HasLiveSyncTask reports whether a pending / scheduled / retry / active
+	// task (of any type that carries a data_source_id) still references the
+	// given data source. It returns an error when the backend cannot be read
+	// authoritatively; callers must treat that as "cannot prove orphaned" and
+	// defer recovery.
+	HasLiveSyncTask(ctx context.Context, dataSourceID string) (bool, error)
+}
+
 // SyncLogRepository defines database access patterns for sync logs
 type SyncLogRepository interface {
 	// Create inserts a new sync log entry
@@ -169,6 +188,20 @@ type SyncLogRepository interface {
 	// HasRunningSync checks if a data source has any sync currently in "running" status.
 	// Used to prevent overlapping sync executions.
 	HasRunningSync(ctx context.Context, dsID string) (bool, error)
+
+	// FindRunningSyncLogs lists running sync logs whose activity lease expired
+	// before the given time (nil lists every running row). updated_at is the
+	// lease because one row spans every Asynq retry attempt; started_at is only
+	// its fallback. A row inside its lease must not be failed.
+	FindRunningSyncLogs(ctx context.Context, before *time.Time) ([]*types.SyncLog, error)
+
+	// FailRunningSyncLogIfStale is the compare-and-set recovery write for one
+	// row. It re-checks the same lease condition in the UPDATE, so a worker
+	// that recorded progress after the scan keeps its run. It returns false
+	// when the row is already terminal or active again.
+	FailRunningSyncLogIfStale(
+		ctx context.Context, id string, before *time.Time, message string, finishedAt time.Time,
+	) (bool, error)
 
 	// Update updates an existing sync log entry
 	Update(ctx context.Context, log *types.SyncLog) error

@@ -169,10 +169,61 @@ func (r *fakeSyncLogRepo) HasRunningSync(_ context.Context, dsID string) (bool, 
 	return false, nil
 }
 
+func (r *fakeSyncLogRepo) FindRunningSyncLogs(
+	_ context.Context, before *time.Time,
+) ([]*types.SyncLog, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var rows []*types.SyncLog
+	for _, log := range r.logs {
+		if log.Status != types.SyncLogStatusRunning {
+			continue
+		}
+		if before != nil {
+			last := log.UpdatedAt
+			if last.IsZero() {
+				last = log.StartedAt
+			}
+			if !last.Before(*before) {
+				continue
+			}
+		}
+		rows = append(rows, log)
+	}
+	return rows, nil
+}
+
+func (r *fakeSyncLogRepo) FailRunningSyncLogIfStale(
+	_ context.Context, id string, before *time.Time, message string, finishedAt time.Time,
+) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	log, ok := r.logs[id]
+	if !ok || log.Status != types.SyncLogStatusRunning {
+		return false, nil
+	}
+	if before != nil {
+		last := log.UpdatedAt
+		if last.IsZero() {
+			last = log.StartedAt
+		}
+		if !last.Before(*before) {
+			return false, nil
+		}
+	}
+	log.Status = types.SyncLogStatusFailed
+	log.ErrorMessage = message
+	log.FinishedAt = &finishedAt
+	log.UpdatedAt = finishedAt
+	return true, nil
+}
+
 func TestSchedulerRunningStateReadFailureDoesNotEnqueueDuplicate(t *testing.T) {
 	repo := newFakeDataSourceRepo()
-	ds := &types.DataSource{ID: "ds-read-failed", TenantID: 1, Status: types.DataSourceStatusActive,
-		SyncSchedule: "0 0 */6 * * *"}
+	ds := &types.DataSource{
+		ID: "ds-read-failed", TenantID: 1, Status: types.DataSourceStatusActive,
+		SyncSchedule: "0 0 */6 * * *",
+	}
 	_ = repo.Create(context.Background(), ds)
 	logs := newFakeSyncLogRepo()
 	logs.runningErr = errors.New("database temporarily unavailable")
@@ -195,8 +246,10 @@ func TestSchedulerLongGitHubCooldownSurvivesRestartAndExpires(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ds := &types.DataSource{ID: "ds-cooldown", TenantID: 1, Type: types.ConnectorTypeGitHub,
-		Status: types.DataSourceStatusActive, SyncSchedule: "0 0 */6 * * *", LastSyncResult: resultJSON}
+	ds := &types.DataSource{
+		ID: "ds-cooldown", TenantID: 1, Type: types.ConnectorTypeGitHub,
+		Status: types.DataSourceStatusActive, SyncSchedule: "0 0 */6 * * *", LastSyncResult: resultJSON,
+	}
 	_ = repo.Create(context.Background(), ds)
 	logs := newFakeSyncLogRepo()
 	enqueuer := &fakeTaskEnqueuer{}
