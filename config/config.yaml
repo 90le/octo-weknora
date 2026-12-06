@@ -63,6 +63,12 @@ extract:
       2. **Extract valid relationships**: Based on the extracted entities and attributes, identify relationships that genuinely exist in the text, ensuring relationships are factually accurate with no false associations.
       3. **Clarify relationship subjects**: For each extracted relationship, clearly annotate the two associated entities to avoid subject confusion.
       4. **Supplement related attributes**: If the text contains supplementary information directly related to a relationship, include it as a related attribute of the relationship.
+
+      ## Output format
+      Return only one JSON array inside a ```json code block, with no explanation before or after it. Every item of the array must be a JSON object in one of these two shapes:
+      - An entity: {"entity": "<entity name>", "entity_attributes": ["<attribute mentioned in the text>", ...]}
+      - A relationship: {"entity1": "<source entity>", "entity2": "<target entity>", "relation": "<one of the allowed relationship types>"}
+      Never put a plain string, a number or null in the array. If the text contains no entity or relationship to extract, return an empty array: []
     tags:
       - "Author"
       - "Alias"

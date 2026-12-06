@@ -366,6 +366,15 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 		graphOut["skipped"] = "model_declined"
 		return nil
 	}
+	if errors.Is(err, chatpipeline.ErrNoObjectItems) {
+		// The model answered with a JSON array in which no item is an object
+		// (a bare list of names, a one-word note for a chunk with nothing to
+		// extract). The answer is complete, so a retry reproduces it: finish
+		// the task instead of letting asynq retry it into a dead letter.
+		logger.Warnf(ctx, "graph extraction skipped for chunk %s: %v", p.ChunkID, err)
+		graphOut["skipped"] = "no_object_items"
+		return nil
+	}
 	if err != nil {
 		handleErr = err
 		return err
