@@ -77,6 +77,8 @@ func (p *GRPCDocumentReader) dial(addr string) (*grpc.ClientConn, error) {
 	return conn, nil
 }
 
+// Reconnect switches the client to the docreader at addr once that server has
+// answered a probe, then closes the previous connection.
 func (p *GRPCDocumentReader) Reconnect(addr string) error {
 	addr = strings.TrimSpace(addr)
 	if addr == "" {
