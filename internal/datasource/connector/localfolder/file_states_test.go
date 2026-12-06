@@ -25,9 +25,16 @@ func createOCRWarningTables(t *testing.T, db *gorm.DB) {
 func TestFileStatesTrackUpdatesAndAreScopedToSourceAndSelection(t *testing.T) {
 	r := registryWithSpace(t, t.TempDir())
 	createOCRWarningTables(t, r.db)
-	migration, err := os.ReadFile("../../../../migrations/sqlite/000049_local_source_file_states.up.sql")
-	require.NoError(t, err)
-	require.NoError(t, r.db.Exec(string(migration)).Error)
+	// Apply the table and every later migration that touches it, so the fixture
+	// matches what an upgraded database looks like.
+	for _, name := range []string{
+		"000049_local_source_file_states.up.sql",
+		"000060_local_source_file_mod_time.up.sql",
+	} {
+		migration, err := os.ReadFile("../../../../migrations/sqlite/" + name)
+		require.NoError(t, err)
+		require.NoError(t, r.db.Exec(string(migration)).Error)
+	}
 	c := NewConnector(r)
 	ctx := context.Background()
 	selection := strings.Repeat("a", 64)
@@ -58,9 +65,16 @@ func TestFileStatesTrackUpdatesAndAreScopedToSourceAndSelection(t *testing.T) {
 func TestFileStateOCRWarningsUseLatestCanonicalScopedDocument(t *testing.T) {
 	r := registryWithSpace(t, t.TempDir())
 	createOCRWarningTables(t, r.db)
-	migration, err := os.ReadFile("../../../../migrations/sqlite/000049_local_source_file_states.up.sql")
-	require.NoError(t, err)
-	require.NoError(t, r.db.Exec(string(migration)).Error)
+	// Apply the table and every later migration that touches it, so the fixture
+	// matches what an upgraded database looks like.
+	for _, name := range []string{
+		"000049_local_source_file_states.up.sql",
+		"000060_local_source_file_mod_time.up.sql",
+	} {
+		migration, err := os.ReadFile("../../../../migrations/sqlite/" + name)
+		require.NoError(t, err)
+		require.NoError(t, r.db.Exec(string(migration)).Error)
+	}
 	sourceUsingRoot(t, r, "source", 7, "root")
 	c := NewConnector(r)
 	selection := strings.Repeat("a", 64)
