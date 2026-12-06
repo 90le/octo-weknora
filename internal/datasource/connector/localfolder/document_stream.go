@@ -627,7 +627,11 @@ func (c *Connector) streamDocuments(
 				}); err != nil {
 					return err
 				}
-				if err := record(p, "indexed", "", before.Size(), version, true); err != nil {
+				// Record the observation through the variant that also stores the
+				// file's own modification time. Without it the next pass has nothing
+				// to compare against, so every round keeps reading and hashing the
+				// whole file -- the cost this fast path exists to avoid.
+				if err := recordObserved(p, before.ModTime(), before.Size(), version); err != nil {
 					return err
 				}
 				continue
