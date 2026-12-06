@@ -329,7 +329,7 @@ func (c *Connector) streamDocuments(
 			return emitErr
 		}
 		if accepted {
-			if err := recordObserved(p, modTime, size, version); err != nil {
+			if err := recordObserved(p, storedModTime(modTime), size, version); err != nil {
 				return err
 			}
 			stateMu.Lock()
@@ -476,7 +476,7 @@ func (c *Connector) streamDocuments(
 			// mismatch always re-reads.
 			if !full {
 				if prev, ok := observations[p]; ok &&
-					prev.size == before.Size() && prev.modTime.Equal(before.ModTime()) &&
+					prev.size == before.Size() && sameModTime(prev.modTime, before.ModTime()) &&
 					files[p] != "" {
 					if err := h.Emit(ctx, types.FetchedItem{
 						Title: p, Metadata: map[string]string{"local_unchanged": "true"},
@@ -485,7 +485,7 @@ func (c *Connector) streamDocuments(
 					}
 					// Keep the stored version and the observation timestamp: the
 					// file did not change, so the fast path stays valid next pass.
-					if err := recordObserved(p, before.ModTime(), before.Size(), files[p]); err != nil {
+					if err := recordObserved(p, storedModTime(before.ModTime()), before.Size(), files[p]); err != nil {
 						return err
 					}
 					continue
@@ -631,7 +631,7 @@ func (c *Connector) streamDocuments(
 				// file's own modification time. Without it the next pass has nothing
 				// to compare against, so every round keeps reading and hashing the
 				// whole file -- the cost this fast path exists to avoid.
-				if err := recordObserved(p, before.ModTime(), before.Size(), version); err != nil {
+				if err := recordObserved(p, storedModTime(before.ModTime()), before.Size(), version); err != nil {
 					return err
 				}
 				continue
