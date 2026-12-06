@@ -92,7 +92,7 @@ The first successful release used these network-only overrides:
 
 These are optional deployment-network choices, not changes to the host VPN or global proxy. Do not disable anydoc to work around a slow Rust download.
 
-From a complete, clean Linux checkout with Docker Buildx:
+From a complete, clean Linux checkout with Docker Buildx. 源码从 Windows 检出里打包时，用 `git -c core.autocrlf=false -c core.eol=lf archive` 生成归档：默认的换行转换会把配置、迁移脚本和编译时内嵌的文本文件变成 CRLF，构建出的镜像与 Linux 检出的不一致。上传前确认归档里的这些文本文件没有回车符。
 
 ```sh
 branch=<分支主题>            # 分支名去掉类型前缀：fix/octo-quoted-attachment 取 octo-quoted-attachment
