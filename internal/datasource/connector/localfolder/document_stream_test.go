@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/datasource/snapshot"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 )
@@ -66,6 +67,21 @@ func (h *localStreamRecorder) RecordState(_ context.Context, state types.LocalSo
 
 func (h *localStreamRecorder) KnownStates(context.Context, string) ([]types.LocalSourceFileState, error) {
 	return h.known, nil
+}
+
+// emittedDocuments returns the items that represented a document, excluding the
+// skip marker and unsupported-file notices.
+func (h *localStreamRecorder) emittedDocuments() []types.FetchedItem {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []types.FetchedItem
+	for _, item := range h.items {
+		if item.Metadata["local_unchanged"] == "true" || item.Metadata["local_unsupported"] == "true" {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 func TestDocumentStreamReportsUnsupportedAndRepairsMissingIndexedEntry(t *testing.T) {
@@ -370,4 +386,96 @@ func TestDocumentStreamConcurrentIngestBoundedAndRaceFree(t *testing.T) {
 	}
 	require.GreaterOrEqual(t, maxInFlight.Load(), int32(2), "expected concurrent document ingestion")
 	require.LessOrEqual(t, maxInFlight.Load(), int32(3), "concurrency must respect LOCAL_FOLDER_SYNC_CONCURRENCY")
+}
+
+// The walk must not read a file whose size and modification time still match
+// the last indexed observation. Hashing every unchanged file is what made a
+// multi-gigabyte folder take hours per round.
+func TestDocumentStreamSkipsUnchangedFileWithoutReadingIt(t *testing.T) {
+	ctx, root, cfg, connector := localFixture(t)
+	cfg.Settings["mode"] = "documents"
+	path := filepath.Join(root, "unchanged.txt")
+	require.NoError(t, os.WriteFile(path, []byte("stable body"), 0o600))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	selection := snapshot.Selection(cfg)
+
+	// A stored observation that matches the file exactly, as the previous pass
+	// would have written it.
+	known := []types.LocalSourceFileState{{
+		Selection: selection, Path: "unchanged.txt", Status: "indexed",
+		SourceSize: info.Size(), SourceModTime: info.ModTime(), SyncedVersion: "stored-version",
+	}}
+	h := &localStreamRecorder{known: known}
+	cursor, err := connector.FetchStream(ctx, cfg, nil, h)
+	require.NoError(t, err)
+
+	require.Empty(t, h.emittedDocuments(), "an unchanged file must not be re-emitted")
+	for _, item := range h.items {
+		require.Equal(t, "true", item.Metadata["local_unchanged"], "only the skip marker may appear")
+	}
+	versions := cursor.ConnectorCursor["files"].(map[string]string)
+	require.Equal(t, "stored-version", versions["unchanged.txt"],
+		"the stored version must survive the skip")
+	last := h.states[len(h.states)-1]
+	require.Equal(t, "indexed", last.Status)
+	require.Equal(t, info.ModTime(), last.SourceModTime, "the observation keeps the file's own time")
+}
+
+// A size or modification time that no longer matches must take the reading
+// path, so a real edit is never missed.
+func TestDocumentStreamReadsFileWhoseObservationIsStale(t *testing.T) {
+	ctx, root, cfg, connector := localFixture(t)
+	cfg.Settings["mode"] = "documents"
+	path := filepath.Join(root, "edited.txt")
+	require.NoError(t, os.WriteFile(path, []byte("new body"), 0o600))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	selection := snapshot.Selection(cfg)
+
+	cases := map[string]types.LocalSourceFileState{
+		"older modification time": {
+			Selection: selection, Path: "edited.txt", Status: "indexed",
+			SourceSize: info.Size(), SourceModTime: info.ModTime().Add(-time.Hour), SyncedVersion: "stored-version",
+		},
+		"different size": {
+			Selection: selection, Path: "edited.txt", Status: "indexed",
+			SourceSize: info.Size() + 1, SourceModTime: info.ModTime(), SyncedVersion: "stored-version",
+		},
+		"no observation yet": {
+			Selection: selection, Path: "edited.txt", Status: "indexed",
+			SourceSize: info.Size(), SyncedVersion: "stored-version",
+		},
+	}
+	for name, state := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := &localStreamRecorder{known: []types.LocalSourceFileState{state}}
+			_, err := connector.FetchStream(ctx, cfg, nil, h)
+			require.NoError(t, err)
+			require.NotEmpty(t, h.emittedDocuments(), "a stale observation must not skip the file")
+		})
+	}
+}
+
+// A rewrite that keeps the size but moves the modification time must be read
+// again, because the stored observation no longer describes the file.
+func TestDocumentStreamReadsSameSizeFileAfterRewrite(t *testing.T) {
+	ctx, root, cfg, connector := localFixture(t)
+	cfg.Settings["mode"] = "documents"
+	path := filepath.Join(root, "same-size.txt")
+	require.NoError(t, os.WriteFile(path, []byte("first body"), 0o600))
+	first, err := os.Stat(path)
+	require.NoError(t, err)
+
+	require.NoError(t, os.WriteFile(path, []byte("other body"), 0o600))
+	later := first.ModTime().Add(2 * time.Second)
+	require.NoError(t, os.Chtimes(path, later, later))
+
+	h := &localStreamRecorder{known: []types.LocalSourceFileState{{
+		Selection: snapshot.Selection(cfg), Path: "same-size.txt", Status: "indexed",
+		SourceSize: first.Size(), SourceModTime: first.ModTime(), SyncedVersion: "old",
+	}}}
+	_, err = connector.FetchStream(ctx, cfg, nil, h)
+	require.NoError(t, err)
+	require.NotEmpty(t, h.emittedDocuments(), "a rewritten file must be read again")
 }

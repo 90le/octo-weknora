@@ -167,6 +167,14 @@ func (c *Connector) streamDocuments(
 	// File observations are written after successful publication but before a
 	// batched cursor checkpoint. Recover those committed versions if a worker
 	// stopped in that interval, so a subsequent source deletion is not lost.
+	// observations maps a path to the size and modification time the last
+	// successful observation recorded from the file itself. A file whose size
+	// and mtime still match is skipped without reading its bytes: hashing every
+	// unchanged file on every pass is what made a multi-gigabyte folder take
+	// hours per round. A mismatch only means "maybe changed" — the walk still
+	// hashes it. Rows written before source_mod_time existed carry a zero time
+	// and never match, so they take the slow path once and then fill it in.
+	observations := map[string]recentlyWrittenSample{}
 	known, err := outcomes.KnownStates(ctx, selection)
 	if err != nil {
 		return nil, err
@@ -174,6 +182,11 @@ func (c *Connector) streamDocuments(
 	for _, state := range known {
 		if state.SyncedVersion != "" {
 			files[state.Path] = state.SyncedVersion
+			if state.SourceSize > 0 && !state.SourceModTime.IsZero() && state.Status == "indexed" {
+				observations[state.Path] = recentlyWrittenSample{
+					size: state.SourceSize, modTime: state.SourceModTime,
+				}
+			}
 		}
 		if state.Status == "processing" && state.SourceVersion != "" {
 			current, err := outcomes.IsCurrent(ctx, "local:"+s.RootID+":"+state.Path, state.SourceVersion)
@@ -210,6 +223,27 @@ func (c *Connector) streamDocuments(
 				SourceVersion: version,
 				SyncedVersion: synced,
 				HasPrevious:   previous,
+			},
+		)
+	}
+	// recordObserved is the variant that also stores the file's own modification
+	// time. Only the indexed path needs it: that is what the next pass compares
+	// against to skip a file without reading it.
+	recordObserved := func(p string, modTime time.Time, size int64, version string) error {
+		stateMu.Lock()
+		synced := files[p]
+		stateMu.Unlock()
+		return outcomes.RecordState(
+			ctx,
+			types.LocalSourceFileState{
+				Selection:     selection,
+				Path:          p,
+				Status:        "indexed",
+				SourceSize:    size,
+				SourceVersion: version,
+				SourceModTime: modTime,
+				SyncedVersion: version,
+				HasPrevious:   true,
 			},
 		)
 	}
@@ -281,7 +315,7 @@ func (c *Connector) streamDocuments(
 		return firstErr
 	}
 	processStaged := func(
-		p string, size int64, version string, tmp *os.File, stageName string, item types.FetchedItem,
+		p string, size int64, modTime time.Time, version string, tmp *os.File, stageName string, item types.FetchedItem,
 	) error {
 		defer func() {
 			_ = tmp.Close()
@@ -298,7 +332,7 @@ func (c *Connector) streamDocuments(
 			return emitErr
 		}
 		if accepted {
-			if err := record(p, "indexed", "", size, version, hasPrev); err != nil {
+			if err := recordObserved(p, modTime, size, version); err != nil {
 				return err
 			}
 			stateMu.Lock()
@@ -428,6 +462,37 @@ func (c *Connector) streamDocuments(
 					return err
 				}
 				continue
+			}
+			// Fast path: size and modification time still match what the last
+			// successful observation recorded, so the bytes cannot have changed
+			// without a touch. Skipping here avoids hashing every unchanged file
+			// on every pass, which is what made a five-gigabyte folder take hours
+			// per round. Anything that does not match is hashed as before, so a
+			// modified file is still detected; the settlement sample above has
+			// already ruled out a write in progress.
+			//
+			// A same-size rewrite would only slip through if the filesystem also
+			// kept the modification time unchanged. Every filesystem this runs on
+			// updates mtime to at least the second, and the settle sample above
+			// compares the same values, so that case is already outside what this
+			// walk can observe. The stored size and mtime stay the authority: a
+			// mismatch always re-reads.
+			if !full {
+				if prev, ok := observations[p]; ok &&
+					prev.size == before.Size() && prev.modTime.Equal(before.ModTime()) &&
+					files[p] != "" {
+					if err := h.Emit(ctx, types.FetchedItem{
+						Title: p, Metadata: map[string]string{"local_unchanged": "true"},
+					}); err != nil {
+						return err
+					}
+					// Keep the stored version and the observation timestamp: the
+					// file did not change, so the fast path stays valid next pass.
+					if err := recordObserved(p, before.ModTime(), before.Size(), files[p]); err != nil {
+						return err
+					}
+					continue
+				}
 			}
 			if before.Size() <= 0 || before.Size() > utils.GetMaxFileSize() {
 				message := fmt.Sprintf(
@@ -587,7 +652,7 @@ func (c *Connector) streamDocuments(
 				},
 			}
 			if concurrency <= 1 {
-				if err := processStaged(p, before.Size(), version, tmp, stageName, item); err != nil {
+				if err := processStaged(p, before.Size(), before.ModTime(), version, tmp, stageName, item); err != nil {
 					return err
 				}
 				continue
@@ -605,14 +670,14 @@ func (c *Connector) streamDocuments(
 				_ = os.Remove(stageName)
 				return err
 			}
-			filePath, fileSize, fileVersion := p, before.Size(), version
+			filePath, fileSize, fileModTime, fileVersion := p, before.Size(), before.ModTime(), version
 			stagedFile, stagedName, stagedItem := tmp, stageName, item
 			ingestWG.Add(1)
 			go func() {
 				defer ingestWG.Done()
 				defer func() { <-ingestSem }()
 				if err := processStaged(
-					filePath, fileSize, fileVersion, stagedFile, stagedName, stagedItem,
+					filePath, fileSize, fileModTime, fileVersion, stagedFile, stagedName, stagedItem,
 				); err != nil {
 					setFirstErr(err)
 				}
