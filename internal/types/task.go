@@ -15,6 +15,24 @@ const DataSourceSyncTaskTimeout = 2 * time.Hour
 // checkpoints and retryable attempt results refresh it.
 const DataSourceSyncStaleWindow = DataSourceSyncTaskTimeout + 5*time.Minute
 
+// GitHubDocumentPlanLease is how long a GitHub document plan's worker lease
+// lasts before it must be renewed. A live worker renews it continuously, so an
+// expired or absent lease means no worker owns the plan.
+const GitHubDocumentPlanLease = 90 * time.Second
+
+// githubDocumentChunkWallTime is the longest one plan chunk may run. The
+// service applies the same value to its own chunking, and the sweep window is
+// derived from it.
+const githubDocumentChunkWallTime = 45 * time.Minute
+
+// GitHubDocumentPlanStaleWindow is how long a GitHub document plan must sit
+// without activity before recovery may retire it. One chunk may run for up to
+// 45 minutes, and the plan row is refreshed as items progress, so two chunk
+// windows keep a healthy plan safe while clearing an interrupted one on the
+// next sweep instead of waiting out the sync-log window. It must stay below
+// DataSourceSyncStaleWindow; a longer plan window would only delay recovery.
+const GitHubDocumentPlanStaleWindow = 2 * githubDocumentChunkWallTime
+
 // A queued GitHub retry may wait up to this long within the existing
 // datasource running-log recovery window. Longer upstream hints are persisted
 // as a source cooldown instead of keeping the same SyncLog running for hours.
