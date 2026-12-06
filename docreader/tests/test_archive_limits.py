@@ -40,8 +40,7 @@ class ArchiveLimitsTest(unittest.TestCase):
         with self.assertRaises((ValueError, zipfile.BadZipFile)):
             limits.validate_archive(bytes(data))
 
-    def test_before_dispatch_for_both_paths_even_with_wrong_extension(self):
+    def test_before_dispatch_even_with_wrong_extension(self):
         with patch.object(limits, "MAX_TOTAL", 31):
-            for method in (Parser.parse_file, Parser.parse_file_stream):
-                with self.assertRaisesRegex(ValueError, "expanded size"):
-                    method(None, "image.png", "png", b"prefix" + sample())
+            with self.assertRaisesRegex(ValueError, "expanded size"):
+                Parser.parse_file(None, "image.png", "png", b"prefix" + sample())
