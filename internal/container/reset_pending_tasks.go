@@ -7,16 +7,16 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/config"
+	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 )
 
-// Distributed workers may legally run for the datasource task timeout. Startup
-// recovery must wait beyond that lease; otherwise a restart on another replica
-// can mark a still-running, valid long sync as failed. Lite mode remains
-// immediate because its in-memory worker is gone with the process.
-const resetPendingStaleWindow = types.DataSourceSyncTaskTimeout + 5*time.Minute
+// resetPendingStaleWindow is the knowledge-row window at startup. It matches the
+// shared sync-log lease (types.DataSourceSyncStaleWindow) so the two recovery
+// paths cannot drift.
+const resetPendingStaleWindow = types.DataSourceSyncStaleWindow
 
 const restartInterruptedMessage = types.RestartInterruptedKnowledgeError
 
@@ -125,19 +125,26 @@ func resetPendingTasks(db *gorm.DB) {
 		}
 	}
 
-	// 3. Reset data source sync tasks
-	now := time.Now()
-	resultSync := stuckSyncLogQuery(db, distributed, staleCutoff).Updates(map[string]interface{}{
-		"status":        types.SyncLogStatusFailed,
-		"error_message": "Sync interrupted due to application restart",
-		"finished_at":   &now,
-	})
-	if resultSync.Error != nil {
-		logger.Warnf(context.Background(), "Failed to reset pending data source sync tasks: %v", resultSync.Error)
-	} else if resultSync.RowsAffected > 0 {
+	// 3. Reset data source sync tasks. The shared recovery keeps the same lease
+	// definition the periodic sweep uses (see datasource.RecoverStaleRunningSyncLogs).
+	// In Lite mode the in-memory workers died with this process, so every
+	// running row is orphaned; distributed mode waits one full activity lease
+	// because another replica may still own the run.
+	var syncCutoff *time.Time
+	if distributed {
+		cutoff := time.Now().Add(-types.DataSourceSyncStaleWindow)
+		syncCutoff = &cutoff
+	}
+	recoveredSync := datasource.RecoverStaleRunningSyncLogs(
+		context.Background(),
+		repository.NewSyncLogRepository(db),
+		nil, // startup cannot ask a queue: the previous owner is gone either way
+		syncCutoff,
+		"Sync interrupted due to application restart",
+	)
+	if recoveredSync > 0 {
 		logger.Infof(context.Background(),
-			"Reset %d stuck data source sync tasks to failed state (distributed=%v)",
-			resultSync.RowsAffected, distributed)
+			"Reset %d stuck data source sync tasks to failed state (distributed=%v)", recoveredSync, distributed)
 	}
 }
 
@@ -162,19 +169,6 @@ func stuckKnowledgeParseQuery(db *gorm.DB) *gorm.DB {
 func stuckKnowledgeSummaryQuery(db *gorm.DB) *gorm.DB {
 	return db.Model(&types.Knowledge{}).
 		Where("summary_status IN ?", []string{types.SummaryStatusPending, types.SummaryStatusProcessing})
-}
-
-func stuckSyncLogQuery(db *gorm.DB, distributed bool, staleCutoff time.Time) *gorm.DB {
-	q := db.Model(&types.SyncLog{}).
-		Where("status = ?", types.SyncLogStatusRunning)
-	if distributed {
-		// updated_at is the durable activity lease: stream checkpoints and
-		// retryable attempt results refresh it. started_at alone describes the
-		// beginning of the logical run, which can legitimately outlive one
-		// worker timeout across resumable pages.
-		q = q.Where("COALESCE(updated_at, started_at) < ?", staleCutoff)
-	}
-	return q
 }
 
 func resettableParseStatuses() []string {

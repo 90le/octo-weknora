@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -89,6 +90,14 @@ func (r *kbDeleteSyncLogRepo) FindLatest(_ context.Context, _ string) (*types.Sy
 	return nil, nil
 }
 func (r *kbDeleteSyncLogRepo) HasRunningSync(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}
+func (r *kbDeleteSyncLogRepo) FindRunningSyncLogs(_ context.Context, _ *time.Time) ([]*types.SyncLog, error) {
+	return nil, nil
+}
+func (r *kbDeleteSyncLogRepo) FailRunningSyncLogIfStale(
+	_ context.Context, _ string, _ *time.Time, _ string, _ time.Time,
+) (bool, error) {
 	return false, nil
 }
 func (r *kbDeleteSyncLogRepo) Update(_ context.Context, _ *types.SyncLog) error { return nil }

@@ -7,6 +7,14 @@ import "time"
 // running log stale before its worker timeout can race a valid long sync.
 const DataSourceSyncTaskTimeout = 2 * time.Hour
 
+// DataSourceSyncStaleWindow is how long a running sync log must sit without
+// any activity before recovery may fail it. One row spans every Asynq retry
+// attempt (the payload keeps the same SyncLogID and a retryable failure leaves
+// the row running), so the window covers a maximum-duration attempt plus a
+// retry delay and still leaves the log untouched. Activity is updated_at: live
+// checkpoints and retryable attempt results refresh it.
+const DataSourceSyncStaleWindow = DataSourceSyncTaskTimeout + 5*time.Minute
+
 // A queued GitHub retry may wait up to this long within the existing
 // datasource running-log recovery window. Longer upstream hints are persisted
 // as a source cooldown instead of keeping the same SyncLog running for hours.

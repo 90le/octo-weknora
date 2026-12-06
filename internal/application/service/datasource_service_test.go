@@ -176,6 +176,18 @@ func (r *processSyncSyncLogRepo) HasRunningSync(context.Context, string) (bool, 
 	return false, nil
 }
 
+func (r *processSyncSyncLogRepo) FindRunningSyncLogs(
+	context.Context, *time.Time,
+) ([]*types.SyncLog, error) {
+	return nil, nil
+}
+
+func (r *processSyncSyncLogRepo) FailRunningSyncLogIfStale(
+	context.Context, string, *time.Time, string, time.Time,
+) (bool, error) {
+	return false, nil
+}
+
 func (r *processSyncSyncLogRepo) Update(_ context.Context, log *types.SyncLog) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

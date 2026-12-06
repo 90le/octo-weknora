@@ -42,6 +42,20 @@ func NewAsynqTaskInspector(inspector *asynq.Inspector, redisClient *redis.Client
 	return &asynqTaskInspector{inspector: inspector, redis: redisClient}
 }
 
+// NewAsynqSyncTaskProbe returns the queue liveness probe for the stale-sync
+// sweep. A nil inspector degrades to "no live task": the sweep then relies on
+// the activity lease alone, the same rule Lite mode uses.
+func NewAsynqSyncTaskProbe(inspector *asynq.Inspector) interfaces.SyncTaskProbe {
+	if inspector == nil {
+		return noopTaskInspector{}
+	}
+	return &asynqTaskInspector{inspector: inspector}
+}
+
+// NewLiteSyncTaskProbe returns the SyncTaskProbe for Lite mode, where tasks run
+// in process and no durable queue exists.
+func NewLiteSyncTaskProbe() interfaces.SyncTaskProbe { return noopTaskInspector{} }
+
 // knowledgeIDProbe is the minimal payload shape we need to filter
 // tasks. All pipeline payload types embed a json:"knowledge_id" field,
 // so a single struct covers Document / ImageMultimodal / PostProcess /
@@ -203,6 +217,73 @@ func (a *asynqTaskInspector) HasQueuedTasksForKnowledge(
 		}
 	}
 	return false, nil
+}
+
+// HasLiveSyncTask reports whether the sync queue still holds a live task for
+// the data source. Unlike HasQueuedTasksForKnowledge, list errors are returned
+// instead of read as "no match": the stale-sync sweep may only fail a running
+// row when queue absence is proven, and a Redis read failure proves nothing.
+func (a *asynqTaskInspector) HasLiveSyncTask(
+	ctx context.Context, dataSourceID string,
+) (bool, error) {
+	if a == nil || a.inspector == nil || dataSourceID == "" {
+		return false, nil
+	}
+	queue, ok := types.QueueForTaskType(types.TypeDataSourceSync)
+	if !ok {
+		queue = types.QueueSync
+	}
+	// Only TypeDataSourceSync owns a sync_logs row; its payload is the only
+	// place a data source ID identifies a sync attempt. A task of any other
+	// type carrying the same source ID (for example KB cleanup) cannot keep
+	// the run alive.
+	matcher := func(taskType string, payload []byte) bool {
+		if taskType != types.TypeDataSourceSync {
+			return false
+		}
+		var probe runtimeTaskPayloadProbe
+		return json.Unmarshal(payload, &probe) == nil && probe.DataSourceID == dataSourceID
+	}
+	for _, state := range a.cancellableTaskStates() {
+		matched, err := a.queueStateHasMatchErr(queue, state.name, state.list, matcher)
+		if err != nil {
+			return false, err
+		}
+		if matched {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// queueStateHasMatchErr is queueStateHasMatch with backend errors surfaced.
+// Asynq reports a queue that has never received a task as not found; that is
+// an empty queue, not a read failure.
+func (a *asynqTaskInspector) queueStateHasMatchErr(
+	queue string,
+	state string,
+	list func(string, ...asynq.ListOption) ([]*asynq.TaskInfo, error),
+	matcher taskMatcher,
+) (bool, error) {
+	page := 1
+	for {
+		tasks, err := list(queue, asynq.PageSize(listPageSize), asynq.Page(page))
+		if err != nil {
+			if isAsynqQueueNotFound(err) {
+				return false, nil
+			}
+			return false, fmt.Errorf("list %s tasks in queue %s: %w", state, queue, err)
+		}
+		for _, task := range tasks {
+			if matcher(task.Type, task.Payload) {
+				return true, nil
+			}
+		}
+		if len(tasks) < listPageSize {
+			return false, nil
+		}
+		page++
+	}
 }
 
 // QueuedKnowledgeIDs scans every cancellable state of every queue once and
@@ -1145,6 +1226,17 @@ type noopTaskInspector struct{}
 
 // NewNoopTaskInspector returns a no-op TaskInspector for Lite mode.
 func NewNoopTaskInspector() interfaces.TaskInspector { return noopTaskInspector{} }
+
+// HasLiveSyncTask is the Lite-mode SyncTaskProbe. There is no durable queue:
+// SyncTaskExecutor retries in-process after 5–30 second sleeps and bounds each
+// attempt by the task timeout, while its only long wait (a GitHub provider
+// cooldown above 90 minutes) ends the sync log instead of keeping it running.
+// Both are shorter than types.DataSourceSyncStaleWindow, so an activity lease
+// that old cannot belong to a live Lite attempt. backend=false still signals
+// that queue absence was not verified from a queue.
+func (noopTaskInspector) HasLiveSyncTask(context.Context, string) (bool, error) {
+	return false, nil
+}
 
 func (noopTaskInspector) CancelTasksForKnowledge(
 	ctx context.Context, knowledgeID string,

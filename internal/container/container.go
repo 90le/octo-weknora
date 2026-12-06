@@ -25,6 +25,7 @@ import (
 	esv7 "github.com/elastic/go-elasticsearch/v7"
 	"github.com/elastic/go-elasticsearch/v8"
 	_ "github.com/go-sql-driver/mysql" // 给 Doris (database/sql) 注册 MySQL 协议驱动
+	"github.com/hibiken/asynq"
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 	"github.com/neo4j/neo4j-go-driver/v6/neo4j"
 	"github.com/panjf2000/ants/v2"
@@ -463,6 +464,12 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		// dequeue of pending/scheduled/retry tasks + active-task cancel).
 		must(container.Provide(router.NewAsynqInspector))
 		must(container.Provide(router.NewAsynqTaskInspector))
+		// Queue liveness for the stale-sync sweep: a running sync log may only be
+		// failed when no pending/scheduled/retry/active sync task is left for its
+		// source, because one log row spans every retry attempt.
+		must(container.Provide(func(inspector *asynq.Inspector) interfaces.SyncTaskProbe {
+			return router.NewAsynqSyncTaskProbe(inspector)
+		}))
 		// Install the distributed per-model chat concurrency governor. Only
 		// available with Redis (the shared semaphore backend); Lite mode is
 		// single-process and low-volume, so it runs ungated.
@@ -475,6 +482,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		// dispatches inline goroutines that the checkpoint-based abort
 		// already handles.
 		must(container.Provide(router.NewNoopTaskInspector))
+		// Lite has no durable queue either. Its in-process executor retries within
+		// the activity window, so the sweep reports no live task and relies on the
+		// lease alone — the same rule as a nil probe.
+		must(container.Provide(func() interfaces.SyncTaskProbe { return router.NewLiteSyncTaskProbe() }))
 		// Even without Redis, background ingestion/enrichment can burst the
 		// worker pool against one provider, so install an in-process governor.
 		must(container.Invoke(registerLiteModelConcurrencyLimiter))
@@ -493,6 +504,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(datasource.NewScheduler))
 	must(container.Provide(service.NewDataSourceService))
 	must(container.Invoke(startDataSourceScheduler))
+	must(container.Provide(datasource.NewStaleSyncSweeper))
+	must(container.Invoke(startStaleSyncSweeper))
 	logger.Debugf(ctx, "[Container] Data source sync framework registered")
 	must(container.Invoke(startAuditLogRetention))
 	logger.Debugf(ctx, "[Container] Audit log retention runner registered")
@@ -1964,6 +1977,22 @@ func startDataSourceScheduler(scheduler *datasource.Scheduler, cleaner interface
 
 	cleaner.RegisterWithName("DataSourceScheduler", func() error {
 		scheduler.StopWithin(cleanupStepTimeout)
+		return nil
+	})
+}
+
+// startStaleSyncSweeper starts the periodic recovery of running sync logs that
+// can no longer belong to a live attempt. The scheduler tick skips any source
+// that still has a running row, so without this sweep one orphaned row (crash,
+// panic, lost queue task) hides the source from every scheduled sync until the
+// next restart. Best-effort: a nil sweeper is a wiring gap, not a startup error.
+func startStaleSyncSweeper(sweeper *datasource.StaleSyncSweeper, cleaner interfaces.ResourceCleaner) {
+	if sweeper == nil {
+		return
+	}
+	sweeper.Start(context.Background())
+	cleaner.RegisterWithName("StaleSyncSweeper", func() error {
+		sweeper.Stop()
 		return nil
 	})
 }
