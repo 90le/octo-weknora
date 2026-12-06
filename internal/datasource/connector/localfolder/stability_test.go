@@ -277,11 +277,11 @@ func TestDocumentStreamSkipsFileUnstableAcrossThePause(t *testing.T) {
 	require.NotContains(t, cursor.ConnectorCursor["files"].(map[string]string), "copying.docx")
 
 	// Next pass, with the copy finished and stable, ingests it.
-	h.items, h.states = nil, nil
-	_, err = connector.FetchStream(ctx, cfg, cursor, h)
+	second := &localStreamRecorder{}
+	_, err = connector.FetchStream(ctx, cfg, cursor, second)
 	require.NoError(t, err)
-	require.Len(t, h.items, 1)
-	require.Equal(t, "copying.docx", h.items[0].Title)
+	require.Len(t, second.items, 1)
+	require.Equal(t, "copying.docx", second.items[0].Title)
 }
 
 func containsState(states []types.LocalSourceFileState, p, status, reason string) bool {
