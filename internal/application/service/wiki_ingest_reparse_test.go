@@ -25,6 +25,14 @@ func (s wikiReparsePages) ListSlugsBySourceRef(context.Context, string, string) 
 	return s.slugs, nil
 }
 
+// Octo's mapping path asks for the knowledge's text chunks; this fixture keeps
+// its single chunk reachable through both views.
+func (c wikiReparseChunks) ListChunksByKnowledgeID(
+	ctx context.Context, tenantID uint64, knowledgeID string,
+) ([]*types.Chunk, error) {
+	return c.ListChunksByKnowledgeIDAndTypes(ctx, tenantID, knowledgeID, []types.ChunkType{types.ChunkTypeText})
+}
+
 func (wikiReparseChunks) ListChunksByKnowledgeIDAndTypes(
 	context.Context, uint64, string, []types.ChunkType,
 ) ([]*types.Chunk, error) {
