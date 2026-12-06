@@ -255,12 +255,18 @@ func (s *Service) retestAgent(ctx context.Context, issue *Issue) (*types.CustomA
 		return nil, errRetestUnavailable
 	}
 	var agent types.CustomAgent
+	matched := false
+	for _, id := range octoChannelIDsByAccount(ctx, s.db, issue.TenantID, issue.AccountID) {
+		matched = matched || id == issue.ChannelID
+	}
+	if !matched {
+		return nil, errRetestUnavailable
+	}
 	if err := s.db.WithContext(ctx).Table("custom_agents AS a").Select("a.*").
 		Joins("JOIN im_channels AS c ON c.tenant_id = a.tenant_id AND c.agent_id = a.id").
 		Where("a.tenant_id = ? AND a.deleted_at IS NULL AND c.id = ? AND c.enabled = ?",
 			issue.TenantID, issue.ChannelID, true).
 		Where("c.platform = 'octo' AND c.deleted_at IS NULL").
-		Where("c.credentials->>'account_id' = ?", issue.AccountID).
 		Take(&agent).Error; err != nil {
 		return nil, errRetestUnavailable
 	}

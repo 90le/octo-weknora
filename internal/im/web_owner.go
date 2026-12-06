@@ -162,11 +162,12 @@ func (s *Service) SetWebOwner(
 		if err != nil {
 			return err
 		}
-		// Read credentials as raw text so malformed SQLite JSON fails as a
-		// forbidden identity rather than failing the model's JSON scanner.
+		// The Credentials scanner decrypts the stored row and turns malformed
+		// JSON into an empty object, so an unreadable identity ends as a
+		// forbidden one instead of a failed row load.
 		var channel struct {
 			ID          string
-			Credentials string
+			Credentials Credentials
 		}
 		err = tx.Table("im_channels").Select("id, credentials").Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("id = ? AND tenant_id = ? AND platform = ? AND deleted_at IS NULL",

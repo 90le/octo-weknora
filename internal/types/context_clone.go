@@ -35,6 +35,10 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	UserIDContextKey:           true,
 	PrincipalContextKey:        true,
 	SystemAdminContextKey:      true,
+	// Set when a system administrator passed a guard above their workspace
+	// role: they may then touch builtin models only. Background work that
+	// mutates a model must keep that restriction.
+	SystemAdminBuiltinOnlyContextKey: true,
 	// TenantRoleContextKey: the caller's resolved role in the active tenant
 	// (PR 2 #1303). Must survive for the same reason as TenantIDContextKey —
 	// any handler that does `ctx := logger.CloneContext(c.Request.Context())`

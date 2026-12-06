@@ -139,6 +139,10 @@ type DataSourceRepository interface {
 	// Update updates an existing data source
 	Update(ctx context.Context, ds *types.DataSource) error
 
+	// UpdateStatus changes only the lifecycle status, leaving sync progress
+	// written by an in-flight worker intact.
+	UpdateStatus(ctx context.Context, id, status string) error
+
 	// UpdateSyncState updates only fields produced by a sync run.
 	UpdateSyncState(ctx context.Context, ds *types.DataSource) error
 

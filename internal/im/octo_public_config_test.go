@@ -12,7 +12,7 @@ func TestOctoEditableSettingsNeverExposeCredentialFields(t *testing.T) {
 	credentials := `{"account_id":"knowledge","bot_uid":"bot","allowed_dm_uids":["owner"],` +
 		`"allowed_bot_uids":[],"allow_generated_files":true,"bot_token":"bf_never_return_this",` +
 		`"api_key":"private-key"}`
-	channels := []IMChannel{{Platform: "octo", Credentials: types.JSON(credentials)}}
+	channels := []IMChannel{{Platform: "octo", Credentials: Credentials(credentials)}}
 	for _, role := range []types.TenantRole{types.TenantRoleViewer, types.TenantRoleContributor} {
 		if SummarizeIMChannelsForRole(channels, role)[0].PublicConfig != nil {
 			t.Fatal("access settings exposed to non-admin")
@@ -50,7 +50,7 @@ func TestOctoGeneratedFileSettingMustBeBoolean(t *testing.T) {
 		credentials := `{"account_id":"account","bot_uid":"bot","allow_generated_files":` + tc.value + `}`
 		ch := &IMChannel{
 			Platform: "octo", Mode: "websocket", SessionMode: "user",
-			Credentials: types.JSON(credentials),
+			Credentials: Credentials(credentials),
 		}
 		if (ch.validateSessionMode() == nil) != tc.valid {
 			t.Fatalf("invalid validation result for %s", tc.value)
@@ -71,7 +71,7 @@ func TestOctoSandboxRequestsAreStrictBooleansAndIndependent(t *testing.T) {
 				Platform:    "octo",
 				Mode:        "websocket",
 				SessionMode: "user",
-				Credentials: types.JSON(credentials),
+				Credentials: Credentials(credentials),
 			}
 			if (ch.validateSessionMode() == nil) != tc.valid {
 				t.Fatalf("%s=%s valid=%v", key, tc.raw, tc.valid)
@@ -83,7 +83,7 @@ func TestOctoSandboxRequestsAreStrictBooleansAndIndependent(t *testing.T) {
 	}
 	ch := IMChannel{
 		Platform:    "octo",
-		Credentials: types.JSON(`{"account_id":"a","bot_uid":"b","allow_generated_files":true}`),
+		Credentials: Credentials(`{"account_id":"a","bot_uid":"b","allow_generated_files":true}`),
 	}
 	public := SummarizeIMChannelsForRole([]IMChannel{ch}, types.TenantRoleAdmin)[0].PublicConfig
 	if public["allow_file_delivery"] != false || public["allow_sandbox_shell"] != false ||
@@ -95,7 +95,7 @@ func TestOctoSandboxRequestsAreStrictBooleansAndIndependent(t *testing.T) {
 func TestOctoGenericDeliveryDoesNotDependOnMarkdown(t *testing.T) {
 	ch := IMChannel{
 		Platform: "octo",
-		Credentials: types.JSON(
+		Credentials: Credentials(
 			`{"account_id":"a","bot_uid":"b","allow_generated_files":false,"allow_file_delivery":true}`,
 		),
 	}

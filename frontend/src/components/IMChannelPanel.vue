@@ -343,6 +343,9 @@
       <div v-else class="im-step-body">
         <section class="setting-drawer__section im-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('agentEditor.im.sectionCredentials') }}</h4>
+          <p v-if="editingChannel && formData.platform !== 'octo' && editingChannel.credentials_configured" class="form-desc">
+            凭据已保存，出于安全不再回显。留空的字段保持不变，填写后覆盖原值。
+          </p>
           <div class="drawer-form">
             <!-- WeCom credentials -->
             <template v-if="formData.platform === 'octo'">

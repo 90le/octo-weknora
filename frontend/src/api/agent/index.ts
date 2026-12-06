@@ -378,7 +378,10 @@ export interface IMChannel {
   locale?: '' | 'zh-CN' | 'zh-TW' | 'en-US' | 'ko-KR' | 'ja-JP' | 'ru-RU';
   session_mode?: 'user' | 'thread';
   knowledge_base_id?: string;
+  // Never filled from a response: the server does not return stored credentials.
   credentials: Record<string, any>;
+  // True when the channel has stored credentials.
+  credentials_configured?: boolean;
   public_config?: Record<string, any>;
   runtime_status?: IMChannelRuntimeStatus;
   created_at?: string;
@@ -389,8 +392,9 @@ export function listIMChannels(agentId: string) {
   return get<{ data: IMChannel[] }>(`/api/v1/agents/${agentId}/im-channels`);
 }
 
-// Tenant-wide overview row. Credentials are intentionally omitted — use
-// listIMChannels(agentId) when you need to edit a specific channel.
+// Tenant-wide overview row. Credentials are never returned by either shape;
+// the editor sends only what the administrator types and the server keeps the
+// stored value for every field left empty.
 export interface IMChannelOverview {
   id: string;
   tenant_id: number;
