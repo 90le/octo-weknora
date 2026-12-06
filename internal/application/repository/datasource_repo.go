@@ -413,6 +413,52 @@ func (r *SyncLogRepository) FailRunningSyncLogIfStale(
 	return result.RowsAffected > 0, nil
 }
 
+// FailOrphanedGitHubDocumentRuns retires running GitHub document plans that no
+// worker owns any more and returns how many rows it changed.
+//
+// A live sync renews its 90-second lease continuously, so lease_until is the
+// authority here: NULL or already expired means no worker holds the plan. The
+// age condition guards the one case the lease cannot see, a worker that died
+// before ever acquiring it. Both are re-checked inside the UPDATE, so a worker
+// that takes the lease between the scan and the write keeps its run.
+//
+// Without this sweep an interrupted plan keeps status "running" forever: the
+// half-hourly planner only supersedes a plan whose selection or scope changed,
+// and the release drain counts every running row.
+func (r *DataSourceRepository) FailOrphanedGitHubDocumentRuns(
+	ctx context.Context, before time.Time,
+) (int, error) {
+	now := time.Now().UTC()
+	query := func() *gorm.DB {
+		return r.db.WithContext(ctx).Model(&types.GitHubDocumentRun{}).
+			Where("status = ?", types.GitHubDocumentRunRunning).
+			Where("(lease_until IS NULL OR lease_until <= ?)", now).
+			Where("updated_at <= ?", before)
+	}
+	var rows []types.GitHubDocumentRun
+	if err := query().Select("id").Find(&rows).Error; err != nil {
+		return 0, err
+	}
+	changed := 0
+	for _, row := range rows {
+		if row.ID == "" {
+			continue
+		}
+		result := query().Where("id = ?", row.ID).
+			Updates(map[string]interface{}{
+				"status":      types.GitHubDocumentRunSuperseded,
+				"lease_id":    "",
+				"lease_until": nil,
+				"updated_at":  now,
+			})
+		if result.Error != nil {
+			return changed, result.Error
+		}
+		changed += int(result.RowsAffected)
+	}
+	return changed, nil
+}
+
 // Update updates an existing sync log entry
 func (r *SyncLogRepository) Update(ctx context.Context, log *types.SyncLog) error {
 	if log == nil {
