@@ -32,6 +32,29 @@ var localChangeRetryDelays = []time.Duration{
 	1500 * time.Millisecond,
 }
 
+// recentWriteWindow is how recently a file must have been modified for the scan
+// to treat it as possibly still being written. Files copied into the watched
+// folder while the walk runs are the production case: a file whose bytes are
+// still arriving can pass a same-instant size/mtime comparison, get uploaded
+// half-finished, and fail parsing (for Office documents: "File is not a zip
+// file").
+//
+// Ten minutes covers a slow copy of a multi-gigabyte file while leaving every
+// file that has been sitting in the folder untouched — a walk over thousands of
+// old files adds no wait at all.
+const recentWriteWindow = 10 * time.Minute
+
+// recentWriteSettleDelay is the pause between the two samples of a recently
+// written file. It is short enough to keep one pass cheap and long enough that
+// an in-progress copy of a typical document changes size or mtime across it.
+const recentWriteSettleDelay = 3 * time.Second
+
+// Wait between the two stability samples. A variable so tests can run without
+// sleeping; production always uses recentWriteSettleDelay.
+var stabilitySettleDelay = func(ctx context.Context) error {
+	return sleepWithContext(ctx, recentWriteSettleDelay)
+}
+
 func localFolderSyncConcurrency() int {
 	raw := strings.TrimSpace(os.Getenv("LOCAL_FOLDER_SYNC_CONCURRENCY"))
 	if raw == "" {
@@ -291,6 +314,30 @@ func (c *Connector) streamDocuments(
 		stateMu.Unlock()
 		return record(p, "failed", reason, size, version, hasPrev)
 	}
+	// Files copied into the watched folder while the walk runs can be read
+	// half-written: the in-read size/mtime comparison below only proves the
+	// bytes did not change while they were being read, not that the writer had
+	// finished. Take one observation of every recently modified file first, pause
+	// once, and read only the files whose size and mtime stayed put.
+	//
+	// The pre-pass walks the same (already-descended) directory handle with the
+	// same prefix the document walk uses, so its paths match the reported paths.
+	// Re-sampling goes through top, the undescended root, because candidate keys
+	// are relative to it (the same rule sourcePathMissing follows).
+	recent, err := recentlyWrittenCandidates(ctx, root, s.Directory, cfg, recentWriteClock())
+	if err != nil {
+		return nil, err
+	}
+	unstable := map[string]bool{}
+	if len(recent) > 0 {
+		// One settle window per pass, not per file: a folder of old files does not
+		// wait at all, and thousands of recent files still cost one pause. A file
+		// that changed here is recorded as failed and retried next pass.
+		unstable, err = unstableRecentlyWrittenFiles(ctx, top, recent, stabilitySettleDelay)
+		if err != nil {
+			return nil, err
+		}
+	}
 	var walk func(*os.Root, string) error
 	walk = func(dir *os.Root, prefix string) error {
 		if err := ctx.Err(); err != nil {
@@ -367,6 +414,15 @@ func (c *Connector) streamDocuments(
 					return err
 				}
 				if err := record(p, "ignored", "unsupported_file_type", before.Size(), "", files[p] != ""); err != nil {
+					return err
+				}
+				continue
+			}
+			if unstable[p] {
+				// The second sample after the settle pause differed: a writer was
+				// still active, so this pass skips the file instead of uploading a
+				// partial copy. It stays eligible for the next pass.
+				if err := failed(p, "local_changed", "source document was still being written; it will be retried"); err != nil {
 					return err
 				}
 				continue
