@@ -1736,11 +1736,10 @@ func (s *wikiIngestService) mapOneDocument(
 	//
 	// Three cases:
 	//
-	//  (a) oldSlug ∉ new  → "retractStale": the doc no longer mentions this
-	//      page's subject, so strip its ref (and possibly delete the page
-	//      if this was the only source). Passes the NEW content as the
-	//      retract context — if the LLM finds matching facts it trims
-	//      them, otherwise the retract is a near no-op, which is fine.
+	//  (a) oldSlug ∉ new → preserve the page and its source refs. Extraction
+	//      can omit previously produced slugs even when the document still
+	//      supports them. Only actual document deletion should remove their
+	//      source refs; cleanupWikiOnKnowledgeDelete handles that path.
 	//
 	//  (b) oldSlug ∈ new AND slug is an entity/concept page  → reparse
 	//      swap: emit BOTH a "retract" (carrying the doc's PRIOR summary
@@ -1768,7 +1767,7 @@ func (s *wikiIngestService) mapOneDocument(
 		newSlugSet[ns.Slug] = true
 	}
 
-	var reparseOverlap, staleCount int
+	var reparseOverlap, preservedCount int
 	for oldSlug := range oldPageSlugs {
 		if newSlugSet[oldSlug] {
 			// Skip summary slugs — they're overwritten wholesale by the
@@ -1787,22 +1786,16 @@ func (s *wikiIngestService) mapOneDocument(
 			})
 			continue
 		}
-		staleCount++
-		updates = append(updates, SlugUpdate{
-			Slug:              oldSlug,
-			Type:              "retractStale",
-			RetractDocContent: content,
-			DocTitle:          docTitle,
-			KnowledgeID:       knowledgeID,
-			Language:          lang,
-		})
+		preservedCount++
 	}
 
 	logger.Infof(ctx,
-		"wiki ingest: mapped knowledge %s title=%q candidates=%d chunks=%d batches=%d cited_chunks=%d uncited_slugs=%d new_slugs=%d updates=%d reparse_slugs=%d stale_slugs=%d pass0_fallback=%v elapsed=%s",
+		"wiki ingest: mapped knowledge %s title=%q candidates=%d chunks=%d batches=%d "+
+			"cited_chunks=%d uncited_slugs=%d new_slugs=%d updates=%d reparse_slugs=%d "+
+			"preserved_slugs=%d pass0_fallback=%v elapsed=%s",
 		knowledgeID, previewText(docTitle, 80),
 		len(slugItems), len(chunks), batchCount, len(citedChunkSet), uncited, len(newSlugs),
-		len(updates), reparseOverlap, staleCount, pass0Failed,
+		len(updates), reparseOverlap, preservedCount, pass0Failed,
 		time.Since(docStartedAt).Round(time.Millisecond),
 	)
 
@@ -1822,7 +1815,7 @@ func (s *wikiIngestService) mapOneDocument(
 		"new_slugs":        len(newSlugs),
 		"updates":          len(updates),
 		"reparse_slugs":    reparseOverlap,
-		"stale_slugs":      staleCount,
+		"preserved_slugs":  preservedCount,
 		"extracted_pages":  len(extractedPages),
 		"summary_chars":    utf8.RuneCountInString(docSummary),
 		"pass0_fallback":   pass0Failed,
@@ -2114,6 +2107,12 @@ func (s *wikiIngestService) reduceSlugUpdates(
 	}
 
 	var remainingSourcesContent strings.Builder
+	// remainingSourceCount separates "the page lost every source" (the only
+	// case where collapsing to the empty-page notice is correct) from "its
+	// source is still attached but shrank". The builder cannot answer that:
+	// inside the retract branch it receives a sentinel line when nothing
+	// remains, so Len() is always non-zero there.
+	var remainingSourceCount int
 	var deletedContent strings.Builder
 	var relatedSlugs strings.Builder
 	var newContentBuilder strings.Builder
@@ -2152,6 +2151,7 @@ func (s *wikiIngestService) reduceSlugUpdates(
 			} else {
 				fmt.Fprintf(&remainingSourcesContent, "<document>\n<title>%s</title>\n<content>\n(summary not available)\n</content>\n</document>\n\n", refTitle)
 			}
+			remainingSourceCount++
 		}
 		if remainingSourcesContent.Len() == 0 {
 			remainingSourcesContent.WriteString("(no remaining sources)")
@@ -2277,6 +2277,10 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		if len(retracts) > 0 {
 			hasRetractionsStr = "1"
 		}
+		hasRemainingSourcesStr := ""
+		if remainingSourceCount > 0 {
+			hasRemainingSourcesStr = "1"
+		}
 
 		// Fall back gracefully if title/type are still unset (shouldn't happen
 		// for well-formed updates — both get populated from `additions` above,
@@ -2296,6 +2300,7 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		updatedContent, err = s.generateWithTemplate(ctx, chatModel, agent.WikiPageModifyUserPrompt, map[string]string{
 			"HasAdditions":            hasAdditionsStr,
 			"HasRetractions":          hasRetractionsStr,
+			"HasRemainingSources":     hasRemainingSourcesStr,
 			"PageSlug":                slug,
 			"PageTitle":               pageTitle,
 			"PageType":                pageType,
