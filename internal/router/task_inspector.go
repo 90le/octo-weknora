@@ -219,24 +219,24 @@ func (a *asynqTaskInspector) HasQueuedTasksForKnowledge(
 	return false, nil
 }
 
-// HasLiveSyncTask reports whether the sync queue still holds a live task for
-// the data source. Unlike HasQueuedTasksForKnowledge, list errors are returned
+// HasLiveSyncTask reports whether any queue still holds a live task for the
+// data source. Unlike HasQueuedTasksForKnowledge, list errors are returned
 // instead of read as "no match": the stale-sync sweep may only fail a running
 // row when queue absence is proven, and a Redis read failure proves nothing.
+//
+// Every configured queue is scanned rather than only the sync queue. Today
+// producers send TypeDataSourceSync to QueueSync, but the sweep must not turn a
+// future producer (a continuation, a manual path, a new queue) into a false
+// "no task" — that would fail a healthy run. The matcher keeps the probe narrow
+// in the other direction: only TypeDataSourceSync owns a sync_logs row, so a
+// task of any other type carrying the same source ID (for example KB cleanup)
+// cannot keep the run alive.
 func (a *asynqTaskInspector) HasLiveSyncTask(
 	_ context.Context, dataSourceID string,
 ) (bool, error) {
 	if a == nil || a.inspector == nil || dataSourceID == "" {
 		return false, nil
 	}
-	queue, ok := types.QueueForTaskType(types.TypeDataSourceSync)
-	if !ok {
-		queue = types.QueueSync
-	}
-	// Only TypeDataSourceSync owns a sync_logs row; its payload is the only
-	// place a data source ID identifies a sync attempt. A task of any other
-	// type carrying the same source ID (for example KB cleanup) cannot keep
-	// the run alive.
 	matcher := func(taskType string, payload []byte) bool {
 		if taskType != types.TypeDataSourceSync {
 			return false
@@ -244,13 +244,15 @@ func (a *asynqTaskInspector) HasLiveSyncTask(
 		var probe runtimeTaskPayloadProbe
 		return json.Unmarshal(payload, &probe) == nil && probe.DataSourceID == dataSourceID
 	}
-	for _, state := range a.cancellableTaskStates() {
-		matched, err := a.queueStateHasMatchErr(queue, state.name, state.list, matcher)
-		if err != nil {
-			return false, err
-		}
-		if matched {
-			return true, nil
+	for _, queue := range queuesScanned {
+		for _, state := range a.cancellableTaskStates() {
+			matched, err := a.queueStateHasMatchErr(queue, state.name, state.list, matcher)
+			if err != nil {
+				return false, err
+			}
+			if matched {
+				return true, nil
+			}
 		}
 	}
 	return false, nil
