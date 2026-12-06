@@ -86,3 +86,35 @@ func TestChunkExtractHandle_ModelDeclinedIsSkipNotRetry(t *testing.T) {
 		})
 	}
 }
+
+// A complete answer in the wrong shape (a JSON array in which no item is an
+// object) finishes the per-chunk task as well: the answer parsed, so it is
+// not truncation, and a retry reproduces it.
+func TestChunkExtractHandle_NoObjectItemsIsSkipNotRetry(t *testing.T) {
+	payload, err := json.Marshal(types.ExtractChunkPayload{TenantID: 1, ChunkID: "c1", ModelID: "m1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answers := []string{
+		"```json\n[\"无\"]\n```",
+		"```json\n[\"罗密欧\", \"朱丽叶\"]\n```",
+	}
+	for _, answer := range answers {
+		svc := &ChunkExtractService{
+			template: &types.PromptTemplateStructured{Description: "extract"},
+			modelService: &stubModelService{chatModel: graphReplyChat{
+				resp: &types.ChatResponse{Content: answer, FinishReason: "stop"},
+			}},
+			knowledgeBaseRepo: graphKBRepo{kb: &types.KnowledgeBase{
+				ID:            "kb1",
+				ExtractConfig: &types.ExtractConfig{Enabled: true},
+			}},
+			chunkRepo: graphChunkRepo{chunk: &types.Chunk{
+				ID: "c1", KnowledgeBaseID: "kb1", Content: "罗密欧与朱丽叶 ……",
+			}},
+		}
+		if err := svc.Handle(context.Background(), asynq.NewTask(types.TypeChunkExtract, payload)); err != nil {
+			t.Fatalf("Handle err = %v, want nil for answer %q", err, answer)
+		}
+	}
+}

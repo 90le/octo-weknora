@@ -2,6 +2,7 @@ package chatpipeline
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -360,14 +361,17 @@ func TestExtractor_Extract_TruncatedProseIsNotDeclined(t *testing.T) {
 
 // A JSON array that mixes valid extraction objects with non-object items
 // (null, strings) must keep the valid items instead of failing the whole
-// chunk; an array with no object at all keeps failing.
+// chunk. An array with no object at all (a bare list of names, a one-word
+// note for a chunk with nothing to extract) is reported as ErrNoObjectItems
+// so the chunk task can skip it instead of retrying; an empty array is a
+// valid, empty extraction.
 func TestFormater_ParseGraph_NonObjectItems(t *testing.T) {
 	cases := []struct {
-		name      string
-		input     string
-		wantNodes int
-		wantRels  int
-		wantErr   bool
+		name          string
+		input         string
+		wantNodes     int
+		wantRels      int
+		wantNoObjects bool
 	}{
 		{
 			name: "null among valid items",
@@ -382,9 +386,24 @@ func TestFormater_ParseGraph_NonObjectItems(t *testing.T) {
 			wantNodes: 2,
 		},
 		{
-			name:    "no object at all still fails",
-			input:   `[null, "x", 3]`,
-			wantErr: true,
+			name:          "mixed kinds, no object",
+			input:         `[null, "x", 3]`,
+			wantNoObjects: true,
+		},
+		{
+			name:          "fenced bare list of names",
+			input:         "```json\n[\"A\", \"B\"]\n```",
+			wantNoObjects: true,
+		},
+		{
+			name:          "fenced one-word note for nothing to extract",
+			input:         "```json\n[\"无\"]\n```",
+			wantNoObjects: true,
+		},
+		{
+			name:          "objects wrapped in an inner array",
+			input:         `[[{"entity":"A"}]]`,
+			wantNoObjects: true,
 		},
 		{
 			name:  "empty array is still no relations",
@@ -394,9 +413,9 @@ func TestFormater_ParseGraph_NonObjectItems(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := NewFormater().ParseGraph(context.Background(), tc.input)
-			if tc.wantErr {
-				if err == nil {
-					t.Fatalf("expected error, got %+v", got)
+			if tc.wantNoObjects {
+				if !errors.Is(err, ErrNoObjectItems) {
+					t.Fatalf("errors.Is(err, ErrNoObjectItems) = false, want true (err=%v)", err)
 				}
 				return
 			}
@@ -408,5 +427,21 @@ func TestFormater_ParseGraph_NonObjectItems(t *testing.T) {
 					len(got.Node), len(got.Relation), tc.wantNodes, tc.wantRels)
 			}
 		})
+	}
+}
+
+// The diagnostic that accompanies ErrNoObjectItems names only the JSON kinds
+// of the items, sorted, never their values.
+func TestSummarizeItemTypes(t *testing.T) {
+	var items []interface{}
+	if err := json.Unmarshal([]byte(`["无", null, ["a"], 1, true, {"entity": "A"}]`), &items); err != nil {
+		t.Fatal(err)
+	}
+	want := "array=1,bool=1,null=1,number=1,object=1,string=1"
+	if got := summarizeItemTypes(items); got != want {
+		t.Fatalf("summarizeItemTypes = %q, want %q", got, want)
+	}
+	if got := summarizeItemTypes(nil); got != "" {
+		t.Fatalf("summarizeItemTypes(nil) = %q, want empty", got)
 	}
 }

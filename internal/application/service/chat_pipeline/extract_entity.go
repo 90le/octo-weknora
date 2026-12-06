@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/config"
@@ -175,6 +176,52 @@ const entityExtractionMaxTokens = 8192
 // keep reporting it as a failure.
 var ErrModelDeclined = errors.New("model output is prose, not extractable structured content")
 
+// ErrNoObjectItems marks an LLM response that parsed as a JSON array in which
+// no item is an object, such as a bare list of names or a one-element note
+// for a chunk with nothing to extract. The answer is complete (it parsed), so
+// it is not truncation, and replaying the same input reproduces it: like a
+// prose refusal, the async chunk-extraction task treats it as a skip.
+var ErrNoObjectItems = errors.New("graph extraction answer is an array with no object items")
+
+// summarizeItemTypes describes the JSON kinds of a parsed array's items as
+// "kind=count" pairs without echoing any value, so the log stays free of
+// business content.
+func summarizeItemTypes(items []interface{}) string {
+	counts := map[string]int{}
+	for _, item := range items {
+		counts[jsonKind(item)]++
+	}
+	kinds := make([]string, 0, len(counts))
+	for kind := range counts {
+		kinds = append(kinds, kind)
+	}
+	sort.Strings(kinds)
+	parts := make([]string, 0, len(kinds))
+	for _, kind := range kinds {
+		parts = append(parts, fmt.Sprintf("%s=%d", kind, counts[kind]))
+	}
+	return strings.Join(parts, ",")
+}
+
+func jsonKind(v interface{}) string {
+	switch v.(type) {
+	case nil:
+		return "null"
+	case map[string]interface{}:
+		return "object"
+	case []interface{}:
+		return "array"
+	case string:
+		return "string"
+	case float64, json.Number:
+		return "number"
+	case bool:
+		return "bool"
+	default:
+		return "other"
+	}
+}
+
 // previewDeclinedText truncates the model's prose for compact error logs.
 func previewDeclinedText(s string) string {
 	runes := []rune(strings.TrimSpace(s))
@@ -236,6 +283,12 @@ func (e *Extractor) Extract(ctx context.Context, content string) (*types.GraphDa
 
 	graph, err := e.formater.ParseGraph(ctx, chatResponse.Content)
 	if err != nil {
+		if errors.Is(err, ErrNoObjectItems) {
+			// Not a failure of the call: the model answered in the wrong
+			// shape and a retry would answer the same way.
+			logger.Warnf(ctx, "skipping graph extraction: %v", err)
+			return nil, err
+		}
 		if errors.Is(err, ErrModelDeclined) && !modelStoppedOnItsOwn(chatResponse.FinishReason) {
 			// The output budget ran out (or the stream broke) before any JSON
 			// was written, e.g. the model spent it on prose "Step 1/Step 2"
@@ -478,9 +531,11 @@ func (f *Formater) parseOutput(ctx context.Context, text string) ([]map[string]i
 		}
 	}
 	// A stray null/string among valid objects must not discard the valid
-	// ones; only an array with no object at all is an error.
+	// ones; only an array with no object at all has nothing to keep.
 	if len(itemsList) == 0 && skipped > 0 {
-		return nil, fmt.Errorf("each item in the sequence must be a mapping")
+		logger.Warnf(ctx, "graph extraction: array has no object items (item types: %s)",
+			summarizeItemTypes(items))
+		return nil, ErrNoObjectItems
 	}
 	if skipped > 0 {
 		logger.Warnf(ctx, "graph extraction: skipped %d non-object item(s), kept %d", skipped, len(itemsList))
