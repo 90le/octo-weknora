@@ -38,6 +38,7 @@ func TestWikiRewriteQuality(t *testing.T) {
 		})
 	}
 }
+
 func TestWikiContinuationOverlap(t *testing.T) {
 	overlap := strings.Repeat("边界内容", 20)
 	if got := trimWikiContinuationOverlap("前文"+overlap, overlap+"新增事实"); got != "新增事实" {
@@ -46,14 +47,21 @@ func TestWikiContinuationOverlap(t *testing.T) {
 	if got := trimWikiContinuationOverlap("短语", "短语继续"); got != "短语继续" {
 		t.Fatal(got)
 	}
-	if got := trimWikiContinuationOverlap(overlap+"不同结尾", overlap+"新增事实"); got != overlap+"新增事实" {
+	repeated := overlap + "新增事实"
+	if got := trimWikiContinuationOverlap(overlap+"不同结尾", repeated); got != repeated {
 		t.Fatal(got)
 	}
 }
+
 func TestWikiRewriteRejectsLoopBeforeContinuation(t *testing.T) {
-	model := &scriptedTemplateChatModel{responses: []*types.ChatResponse{{Content: strings.Repeat(strings.Repeat("事实", 40)+"\n\n", 20), FinishReason: "length"}}}
+	looping := strings.Repeat(strings.Repeat("事实", 40)+"\n\n", 20)
+	model := &scriptedTemplateChatModel{responses: []*types.ChatResponse{
+		{Content: looping, FinishReason: "length"},
+	}}
 	service := &wikiIngestService{}
-	_, err := service.generateWithTemplateResult(context.Background(), model, agent.WikiPageModifyUserPrompt, modifyTemplateData())
+	_, err := service.generateWithTemplateResult(
+		context.Background(), model, agent.WikiPageModifyUserPrompt, modifyTemplateData(),
+	)
 	if err == nil || len(model.calls) != 1 {
 		t.Fatalf("error=%v calls=%d", err, len(model.calls))
 	}
