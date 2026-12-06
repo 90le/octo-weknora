@@ -419,7 +419,8 @@ func TestDocumentStreamSkipsUnchangedFileWithoutReadingIt(t *testing.T) {
 		"the stored version must survive the skip")
 	last := h.states[len(h.states)-1]
 	require.Equal(t, "indexed", last.Status)
-	require.Equal(t, info.ModTime(), last.SourceModTime, "the observation keeps the file's own time")
+	require.Equal(t, storedModTime(info.ModTime()), last.SourceModTime,
+		"the observation keeps the file's own time at storage precision")
 }
 
 // A size or modification time that no longer matches must take the reading
@@ -501,7 +502,8 @@ func TestDocumentStreamUnchangedPassRecordsTheModificationTime(t *testing.T) {
 			indexed = state
 		}
 	}
-	require.Equal(t, info.ModTime(), indexed.SourceModTime, "the first pass must store the file's mtime")
+	require.Equal(t, storedModTime(info.ModTime()), indexed.SourceModTime,
+		"the first pass must store the file's mtime at storage precision")
 
 	// Second pass: the stored observation matches, so the file is skipped.
 	second := &localStreamRecorder{known: []types.LocalSourceFileState{indexed}}
@@ -510,7 +512,7 @@ func TestDocumentStreamUnchangedPassRecordsTheModificationTime(t *testing.T) {
 	require.Empty(t, second.emittedDocuments(), "the unchanged file must not be read again")
 	for _, state := range second.states {
 		if state.Path == "steady.txt" {
-			require.Equal(t, info.ModTime(), state.SourceModTime,
+			require.Equal(t, storedModTime(info.ModTime()), state.SourceModTime,
 				"the unchanged pass must keep the mtime, or the fast path goes inert")
 		}
 	}
