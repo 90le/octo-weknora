@@ -24,7 +24,7 @@ const (
 	githubDocumentChunkItems    = 24
 	githubDocumentChunkBytes    = 64 << 20
 	githubDocumentChunkWallTime = 45 * time.Minute
-	githubDocumentLeaseTime     = 90 * time.Second
+	githubDocumentLeaseTime     = types.GitHubDocumentPlanLease
 )
 
 // GitHub document progress is an optional extension of the established data

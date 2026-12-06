@@ -116,7 +116,11 @@ func (s *StaleSyncSweeper) SweepOnce(ctx context.Context) int {
 			recovered, types.DataSourceSyncStaleWindow)
 	}
 	if s.githubRun != nil {
-		retired, err := s.githubRun.FailOrphanedGitHubDocumentRuns(ctx, cutoff)
+		// GitHub plans need their own window: their worker lease is far shorter
+		// than a sync-log lease, and one plan covers a bounded chunk, so waiting
+		// the sync window would leave an interrupted plan visible for hours.
+		planCutoff := time.Now().Add(-types.GitHubDocumentPlanStaleWindow)
+		retired, err := s.githubRun.FailOrphanedGitHubDocumentRuns(ctx, planCutoff)
 		if err != nil {
 			logger.Warnf(ctx, "[SyncSweep] retiring orphaned GitHub document plans failed: %v", err)
 		} else if retired > 0 {
