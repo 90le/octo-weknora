@@ -11,7 +11,6 @@ import (
 	"unicode"
 
 	"github.com/Tencent/WeKnora/internal/octointegration"
-	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/utils"
 )
 
