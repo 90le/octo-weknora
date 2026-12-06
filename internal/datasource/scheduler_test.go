@@ -220,8 +220,10 @@ func (r *fakeSyncLogRepo) FailRunningSyncLogIfStale(
 
 func TestSchedulerRunningStateReadFailureDoesNotEnqueueDuplicate(t *testing.T) {
 	repo := newFakeDataSourceRepo()
-	ds := &types.DataSource{ID: "ds-read-failed", TenantID: 1, Status: types.DataSourceStatusActive,
-		SyncSchedule: "0 0 */6 * * *"}
+	ds := &types.DataSource{
+		ID: "ds-read-failed", TenantID: 1, Status: types.DataSourceStatusActive,
+		SyncSchedule: "0 0 */6 * * *",
+	}
 	_ = repo.Create(context.Background(), ds)
 	logs := newFakeSyncLogRepo()
 	logs.runningErr = errors.New("database temporarily unavailable")
@@ -244,8 +246,10 @@ func TestSchedulerLongGitHubCooldownSurvivesRestartAndExpires(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ds := &types.DataSource{ID: "ds-cooldown", TenantID: 1, Type: types.ConnectorTypeGitHub,
-		Status: types.DataSourceStatusActive, SyncSchedule: "0 0 */6 * * *", LastSyncResult: resultJSON}
+	ds := &types.DataSource{
+		ID: "ds-cooldown", TenantID: 1, Type: types.ConnectorTypeGitHub,
+		Status: types.DataSourceStatusActive, SyncSchedule: "0 0 */6 * * *", LastSyncResult: resultJSON,
+	}
 	_ = repo.Create(context.Background(), ds)
 	logs := newFakeSyncLogRepo()
 	enqueuer := &fakeTaskEnqueuer{}

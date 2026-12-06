@@ -46,6 +46,7 @@ func (r *kbDeleteDSRepo) FindByID(_ context.Context, id string) (*types.DataSour
 	}
 	return nil, errors.New("data source not found")
 }
+
 func (r *kbDeleteDSRepo) FindByKnowledgeBase(_ context.Context, kbID string) ([]*types.DataSource, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -70,6 +71,7 @@ func (r *kbDeleteDSRepo) UpdateStatus(ctx context.Context, id, status string) er
 func (r *kbDeleteDSRepo) UpdateSyncState(_ context.Context, _ *types.DataSource) error {
 	return nil
 }
+
 func (r *kbDeleteDSRepo) Delete(_ context.Context, id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -77,6 +79,7 @@ func (r *kbDeleteDSRepo) Delete(_ context.Context, id string) error {
 	r.deleteIDs = append(r.deleteIDs, id)
 	return nil
 }
+
 func (r *kbDeleteDSRepo) FindActive(_ context.Context) ([]*types.DataSource, error) {
 	return nil, nil
 }
@@ -92,18 +95,23 @@ func (r *kbDeleteSyncLogRepo) Create(_ context.Context, _ *types.SyncLog) error 
 func (r *kbDeleteSyncLogRepo) FindByID(_ context.Context, _ string) (*types.SyncLog, error) {
 	return nil, errors.New("not found")
 }
+
 func (r *kbDeleteSyncLogRepo) FindByDataSource(_ context.Context, _ string, _, _ int) ([]*types.SyncLog, error) {
 	return nil, nil
 }
+
 func (r *kbDeleteSyncLogRepo) FindLatest(_ context.Context, _ string) (*types.SyncLog, error) {
 	return nil, nil
 }
+
 func (r *kbDeleteSyncLogRepo) HasRunningSync(_ context.Context, _ string) (bool, error) {
 	return false, nil
 }
+
 func (r *kbDeleteSyncLogRepo) FindRunningSyncLogs(_ context.Context, _ *time.Time) ([]*types.SyncLog, error) {
 	return nil, nil
 }
+
 func (r *kbDeleteSyncLogRepo) FailRunningSyncLogIfStale(
 	_ context.Context, _ string, _ *time.Time, _ string, _ time.Time,
 ) (bool, error) {
@@ -113,9 +121,11 @@ func (r *kbDeleteSyncLogRepo) Update(_ context.Context, _ *types.SyncLog) error 
 func (r *kbDeleteSyncLogRepo) UpdateResult(_ context.Context, _ *types.SyncLog) error {
 	return nil
 }
+
 func (r *kbDeleteSyncLogRepo) UpdateResultIfRunning(_ context.Context, _ *types.SyncLog) (bool, error) {
 	return false, nil
 }
+
 func (r *kbDeleteSyncLogRepo) CancelPendingByDataSource(_ context.Context, dsID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

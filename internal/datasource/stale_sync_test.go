@@ -97,6 +97,7 @@ func (r *sweeperLogRepo) Update(context.Context, *types.SyncLog) error { return 
 func (r *sweeperLogRepo) UpdateResult(context.Context, *types.SyncLog) error {
 	return nil
 }
+
 func (r *sweeperLogRepo) UpdateResultIfRunning(context.Context, *types.SyncLog) (bool, error) {
 	return false, nil
 }

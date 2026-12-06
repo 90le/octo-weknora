@@ -236,12 +236,18 @@ func TestSyncLogRepositoryFindRunningSyncLogsHonoursActivityLease(t *testing.T) 
 
 	// started_at is old for every row; only updated_at tells activity apart.
 	rows := []*types.SyncLog{
-		{ID: "log-stale", DataSourceID: "ds-stale", Status: types.SyncLogStatusRunning,
-			StartedAt: now.Add(-4 * time.Hour), UpdatedAt: now.Add(-window - time.Minute)},
-		{ID: "log-active", DataSourceID: "ds-active", Status: types.SyncLogStatusRunning,
-			StartedAt: now.Add(-4 * time.Hour), UpdatedAt: now.Add(-time.Minute)},
-		{ID: "log-done", DataSourceID: "ds-done", Status: types.SyncLogStatusSuccess,
-			StartedAt: now.Add(-4 * time.Hour), UpdatedAt: now.Add(-window - time.Minute)},
+		{
+			ID: "log-stale", DataSourceID: "ds-stale", Status: types.SyncLogStatusRunning,
+			StartedAt: now.Add(-4 * time.Hour), UpdatedAt: now.Add(-window - time.Minute),
+		},
+		{
+			ID: "log-active", DataSourceID: "ds-active", Status: types.SyncLogStatusRunning,
+			StartedAt: now.Add(-4 * time.Hour), UpdatedAt: now.Add(-time.Minute),
+		},
+		{
+			ID: "log-done", DataSourceID: "ds-done", Status: types.SyncLogStatusSuccess,
+			StartedAt: now.Add(-4 * time.Hour), UpdatedAt: now.Add(-window - time.Minute),
+		},
 	}
 	for _, row := range rows {
 		require.NoError(t, repo.Create(ctx, row))

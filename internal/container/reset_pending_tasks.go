@@ -39,11 +39,6 @@ func resetPendingTasks(db *gorm.DB) {
 	ctx := context.Background()
 	spanRepo := repository.NewKnowledgeSpanRepository(db)
 
-	var staleCutoff time.Time
-	if distributed {
-		staleCutoff = time.Now().Add(-resetPendingStaleWindow)
-	}
-
 	// Resolve Lite-mode orphaned knowledge rows first. A finalizing row whose
 	// ONLY remaining slot is backed by a durable wiki op is excluded and resumed
 	// by recoverPendingWikiTasks after handlers are registered. Rows with other
@@ -132,7 +127,7 @@ func resetPendingTasks(db *gorm.DB) {
 	// because another replica may still own the run.
 	var syncCutoff *time.Time
 	if distributed {
-		cutoff := time.Now().Add(-types.DataSourceSyncStaleWindow)
+		cutoff := time.Now().Add(-resetPendingStaleWindow)
 		syncCutoff = &cutoff
 	}
 	recoveredSync := datasource.RecoverStaleRunningSyncLogs(
