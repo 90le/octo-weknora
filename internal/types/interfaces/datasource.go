@@ -138,16 +138,10 @@ type DataSourceRepository interface {
 	// Update updates an existing data source
 	Update(ctx context.Context, ds *types.DataSource) error
 
-<<<<<<< HEAD
-=======
 	// UpdateStatus changes only the lifecycle status, leaving sync progress
 	// written by an in-flight worker intact.
 	UpdateStatus(ctx context.Context, id, status string) error
 
-	// PatchSyncSettings updates named settings, checking the original config when replacing resource selection.
-	PatchSyncSettings(ctx context.Context, ds *types.DataSource, expectedConfig types.JSON, fields []string) error
-
->>>>>>> 960010933 (fix(datasource): change pause/resume status without rewriting sync progress (#6040))
 	// UpdateSyncState updates only fields produced by a sync run.
 	UpdateSyncState(ctx context.Context, ds *types.DataSource) error
 
