@@ -10,6 +10,14 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
+// GitHubPlanRecoverer retires GitHub document plans that no worker owns any
+// more. It is a separate, narrow interface: the main data source repository
+// interface has many test doubles across the codebase, and widening it would
+// break every one of them for a capability only the sweeper needs.
+type GitHubPlanRecoverer interface {
+	FailOrphanedGitHubDocumentRuns(ctx context.Context, before time.Time) (int, error)
+}
+
 // Stale sync sweep cadence. The sweep is one indexed query that usually finds
 // nothing; a five-minute tick bounds recovery latency to one interval past the
 // activity window without adding noticeable database load. It matches the
@@ -28,7 +36,7 @@ const staleSyncSweepInterval = 5 * time.Minute
 type StaleSyncSweeper struct {
 	repo      interfaces.SyncLogRepository
 	probe     interfaces.SyncTaskProbe
-	githubRun interfaces.DataSourceRepository
+	githubRun GitHubPlanRecoverer
 
 	mu     sync.Mutex
 	cancel context.CancelFunc
@@ -41,7 +49,7 @@ type StaleSyncSweeper struct {
 func NewStaleSyncSweeper(
 	repo interfaces.SyncLogRepository,
 	probe interfaces.SyncTaskProbe,
-	githubRun interfaces.DataSourceRepository,
+	githubRun GitHubPlanRecoverer,
 ) *StaleSyncSweeper {
 	return &StaleSyncSweeper{repo: repo, probe: probe, githubRun: githubRun}
 }

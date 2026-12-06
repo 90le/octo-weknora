@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -17,6 +18,14 @@ type DataSourceRepository struct {
 
 // NewDataSourceRepository creates a new data source repository
 func NewDataSourceRepository(db *gorm.DB) interfaces.DataSourceRepository {
+	return &DataSourceRepository{db: db}
+}
+
+// NewGitHubPlanRecoverer exposes the same repository as the sweeper's narrow
+// GitHub-plan interface. Returning the concrete type keeps the assertion out of
+// the container: a missing method is a compile error here instead of a runtime
+// panic there.
+func NewGitHubPlanRecoverer(db *gorm.DB) datasource.GitHubPlanRecoverer {
 	return &DataSourceRepository{db: db}
 }
 

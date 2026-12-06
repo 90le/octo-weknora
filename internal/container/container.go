@@ -504,6 +504,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(datasource.NewScheduler))
 	must(container.Provide(service.NewDataSourceService))
 	must(container.Invoke(startDataSourceScheduler))
+	// The sweeper also retires orphaned GitHub document plans. That capability
+	// is a narrow interface, so it gets its own typed constructor rather than
+	// widening the shared repository interface, which many test doubles
+	// implement; a missing method is then a compile error here.
+	must(container.Provide(repository.NewGitHubPlanRecoverer))
 	must(container.Provide(datasource.NewStaleSyncSweeper))
 	must(container.Invoke(startStaleSyncSweeper))
 	logger.Debugf(ctx, "[Container] Data source sync framework registered")

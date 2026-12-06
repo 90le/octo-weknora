@@ -143,12 +143,6 @@ type DataSourceRepository interface {
 	// written by an in-flight worker intact.
 	UpdateStatus(ctx context.Context, id, status string) error
 
-	// FailOrphanedGitHubDocumentRuns retires running GitHub document plans
-	// whose 90-second worker lease is gone and whose row has not changed for the
-	// given window. Without it an interrupted plan stays "running" until its
-	// selection changes.
-	FailOrphanedGitHubDocumentRuns(ctx context.Context, before time.Time) (int, error)
-
 	// UpdateSyncState updates only fields produced by a sync run.
 	UpdateSyncState(ctx context.Context, ds *types.DataSource) error
 
