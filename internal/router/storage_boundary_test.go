@@ -26,8 +26,11 @@ func TestFilesRejectsAmbiguousLocalTenant(t *testing.T) {
 	}{
 		{"local://17/own.txt", http.StatusOK},
 		{"local://23/private.txt", http.StatusForbidden},
-		{"storage:///17/local://23/private.txt", http.StatusForbidden},
-		{"storage://backend/storage://17/local://23/private.txt", http.StatusForbidden},
+		// A wrapped path whose wrapper cannot name a backend is refused by the
+		// entry check before tenant resolution, so it answers 400 rather than
+		// 403. Both refuse; no file is read either way.
+		{"storage:///17/local://23/private.txt", http.StatusBadRequest},
+		{"storage://backend/storage://17/local://23/private.txt", http.StatusBadRequest},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/files?file_path="+url.QueryEscape(tc.path), nil)
 		req = req.WithContext(context.WithValue(req.Context(), types.TenantInfoContextKey, tenant))
