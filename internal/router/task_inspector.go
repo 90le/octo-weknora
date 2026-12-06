@@ -224,7 +224,7 @@ func (a *asynqTaskInspector) HasQueuedTasksForKnowledge(
 // instead of read as "no match": the stale-sync sweep may only fail a running
 // row when queue absence is proven, and a Redis read failure proves nothing.
 func (a *asynqTaskInspector) HasLiveSyncTask(
-	ctx context.Context, dataSourceID string,
+	_ context.Context, dataSourceID string,
 ) (bool, error) {
 	if a == nil || a.inspector == nil || dataSourceID == "" {
 		return false, nil

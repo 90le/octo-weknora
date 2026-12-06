@@ -83,7 +83,8 @@ func RecoverStaleRunningSyncLogs(
 	}
 	if keptForQueue > 0 {
 		logger.Infof(ctx,
-			"[SyncSweep] %d running sync log(s) kept: their source still has a queued or active sync task", keptForQueue)
+			"[SyncSweep] %d running sync log(s) kept: their source still has a queued or active task",
+			keptForQueue)
 	}
 	return recovered
 }

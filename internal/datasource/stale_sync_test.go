@@ -347,7 +347,7 @@ func TestStaleSyncSweeperSweepOnceUsesSharedWindow(t *testing.T) {
 	}
 }
 
-func TestStaleSyncSweeperStartStopIsIdempotent(t *testing.T) {
+func TestStaleSyncSweeperStartStopIsIdempotent(_ *testing.T) {
 	repo := newSweeperLogRepo()
 	sweeper := NewStaleSyncSweeper(repo, newSweeperProbe())
 	sweeper.Start(context.Background())
