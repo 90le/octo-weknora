@@ -17,9 +17,10 @@ import (
 
 func TestExternalFilePathsRejectMalformedLocalForms(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	// The legacy tenant parser can take a later embedded scheme as its
-	// starting point; this is not evidence of a valid provider locator.
-	require.Equal(t, uint64(7), secutils.ParseTenantIDFromStoragePath("local:/7/exports/x://7/file.pdf"))
+	// A later embedded scheme is not a second chance to name an owner: the
+	// tenant parser refuses the whole path, so nothing downstream can resolve a
+	// tenant from part of it. The entry check then rejects it as malformed.
+	require.Zero(t, secutils.ParseTenantIDFromStoragePath("local:/7/exports/x://7/file.pdf"))
 	engine := gin.New()
 	opens := 0
 	global := &stubFileService{getFile: func(context.Context, string) (io.ReadCloser, error) {

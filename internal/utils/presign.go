@@ -213,49 +213,60 @@ func storageTenant(path string) (uint64, bool) {
 // ParseTenantIDFromStoragePath returns zero for ambiguous or unscoped paths.
 // Cloud paths with numeric bucket names should use catalog ownership instead.
 //
-// Historical layouts still reach this function, including local paths with
-// same-tenant parent traversal; the strict parse answers first, and the legacy
-// segment scan answers for those. It only names an owner — signing and serving
-// gates reject ambiguous forms through validSignedStoragePath before anything
-// is authorized.
+// One historical local form keeps its owner: a local path whose ".." steps
+// never leave the tenant root ("local://7/exports/sub/../report.pdf"). Octo's
+// /files entry check lets those reach the origin checks instead of rejecting
+// them as malformed, and it needs the tenant to do that. Signing and serving
+// still refuse them through storagePathParts, so naming the owner here grants
+// nothing by itself.
 func ParseTenantIDFromStoragePath(filePath string) uint64 {
 	if id, _ := storageTenant(filePath); id != 0 {
 		return id
 	}
-	return legacyTenantIDFromStoragePath(filePath)
+	return localTenantUnderRoot(filePath)
 }
 
-// legacyTenantIDFromStoragePath is the pre-strict scan kept for stored paths.
-// It deliberately has no opinion about whether the path is unambiguous.
-func legacyTenantIDFromStoragePath(filePath string) uint64 {
-	filePath = unwrapStorageBackendPath(filePath)
-	_, rest, ok := strings.Cut(filePath, "://")
+// localTenantUnderRoot returns the tenant of a well-formed local path whose
+// lexical parent steps stay inside that tenant's directory. Every other
+// ambiguous form answers zero.
+func localTenantUnderRoot(filePath string) uint64 {
+	if filePath != strings.TrimSpace(filePath) || strings.ContainsAny(filePath, "\\\x00") {
+		return 0
+	}
+	if id, inner, ok := SplitStorageBackendPath(filePath); ok {
+		if inner != strings.TrimSpace(inner) || id == "." || id == ".." || strings.Contains(id, ":") {
+			return 0
+		}
+		filePath = inner
+	}
+	rest, ok := strings.CutPrefix(filePath, "local://")
 	if !ok {
 		return 0
 	}
-	parts := strings.Split(rest, "/")
-	for _, part := range parts {
-		if id, err := strconv.ParseUint(part, 10, 64); err == nil {
-			return id
+	segments := strings.Split(rest, "/")
+	if len(segments) == 0 {
+		return 0
+	}
+	tenantID, err := strconv.ParseUint(segments[0], 10, 64)
+	if err != nil || tenantID == 0 {
+		return 0
+	}
+	depth := 1
+	for _, segment := range segments[1:] {
+		switch segment {
+		case "":
+			return 0
+		case ".":
+		case "..":
+			if depth <= 1 {
+				return 0
+			}
+			depth--
+		default:
+			depth++
 		}
 	}
-	return 0
-}
-
-// unwrapStorageBackendPath strips a leading storage://<backendID>/ wrapper and
-// returns the inner provider path. Non-wrapped paths are returned unchanged.
-// It exists only for the legacy tenant scan above.
-func unwrapStorageBackendPath(filePath string) string {
-	const scheme = "storage://"
-	if !strings.HasPrefix(filePath, scheme) {
-		return filePath
-	}
-	rest := strings.TrimPrefix(filePath, scheme)
-	parts := strings.SplitN(rest, "/", 2)
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		return filePath
-	}
-	return parts[1]
+	return tenantID
 }
 
 // Signed cloud objects may use catalog ownership independent of the key
