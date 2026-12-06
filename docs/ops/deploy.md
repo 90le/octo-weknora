@@ -111,7 +111,7 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 
 `--network=host` applies only to build networking. Use it only where permitted; it does not publish application ports. On networks where upstream downloads are fast, the original Dockerfile remains available. `VERSION_ARG` 取自根目录的 `VERSION`。
 
-Record both the application source commit and generated recipe SHA-256. A source commit alone does not capture network/build overrides or floating upstream tool versions. The generator fails if its expected Rust environment anchor changes, requiring review.
+Record both the application source commit and generated recipe SHA-256. A source commit alone does not capture network/build overrides or floating upstream tool versions. The generator expects its Rust environment anchor in both stages that install a toolchain (`browserskill` and `builder`) and fails when the upstream Dockerfile changes them, requiring review; `python3 scripts/test_octo_build_recipe.py` renders it against the current Dockerfile and runs in the `Docs check` job.
 
 ### 解析器镜像
 
