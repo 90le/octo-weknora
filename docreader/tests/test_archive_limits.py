@@ -4,6 +4,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 
+from docreader.config import CONFIG
 from docreader.parser import archive_limits as limits
 from docreader.parser.parser import Parser
 
@@ -39,6 +40,14 @@ class ArchiveLimitsTest(unittest.TestCase):
         struct.pack_into("<I", data, data.index(b"PK\x01\x02") + 24, 15)
         with self.assertRaises((ValueError, zipfile.BadZipFile)):
             limits.validate_archive(bytes(data))
+
+    def test_byte_limits_follow_the_accepted_file_size(self):
+        # A document at the size limit is never refused for its size alone,
+        # and the limits never drop below the upstream defaults.
+        accepted = CONFIG.grpc_max_file_size_mb
+        self.assertEqual(limits.MAX_ENTRY, max(64 << 20, 2 * accepted))
+        self.assertEqual(limits.MAX_TOTAL, max(256 << 20, 2 * accepted))
+        self.assertEqual(limits.MAX_CONVERTED, max(128 << 20, 2 * accepted))
 
     def test_before_dispatch_even_with_wrong_extension(self):
         with patch.object(limits, "MAX_TOTAL", 31):

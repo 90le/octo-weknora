@@ -4,7 +4,7 @@ DocReader 是 WeKnora 项目中负责文档解析和处理的 gRPC 服务。它�
 
 ## 文档归档限制
 
-- ZIP 文件最多 8192 项，中央目录最多 4 MiB，单项解压最多 64 MiB，总计最多 256 MiB。仅支持存储和 Deflate，拒绝分卷和 ZIP64 目录。原生转换结果最多 128 MiB。大文件可拆分后重试。
+- ZIP 文件最多 8192 项，中央目录最多 4 MiB。仅支持存储和 Deflate，拒绝分卷和 ZIP64 目录。单项解压、总计解压和旧版 Office 格式的转换结果各有一个上限：取上游默认值（分别为 64、256、128 MiB）和单文件上限 2 倍中的较大者，单文件上限读 `DOCREADER_GRPC_MAX_FILE_SIZE_MB`，没设时读 `MAX_FILE_SIZE_MB`。超出上限的文件解析失败，大文件可拆分后重试。
 
 ## Docker Compose 环境变量配置
 

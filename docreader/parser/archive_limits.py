@@ -5,11 +5,18 @@ import struct
 import zipfile
 from copy import copy
 
+from docreader.config import CONFIG
+
+# The byte limits never fall below the upstream ones and grow with the largest
+# file this deployment accepts: Office documents of several hundred MiB are
+# mostly media stored uncompressed, so they expand to about their own size.
+accepted_bytes = max(CONFIG.grpc_max_file_size_mb, 1)
+
 MAX_ENTRIES = 8192
 MAX_DIRECTORY = 4 << 20
-MAX_ENTRY = 64 << 20
-MAX_TOTAL = 256 << 20
-MAX_CONVERTED = 128 << 20
+MAX_ENTRY = max(64 << 20, 2 * accepted_bytes)
+MAX_TOTAL = max(256 << 20, 2 * accepted_bytes)
+MAX_CONVERTED = max(128 << 20, 2 * accepted_bytes)
 
 
 def validate_archive(content: bytes) -> None:
