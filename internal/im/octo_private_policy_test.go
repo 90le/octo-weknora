@@ -23,7 +23,7 @@ func TestOctoPrivatePreviewAndHotSave(t *testing.T) {
 	channel := &IMChannel{
 		ID: "channel", TenantID: 1, AgentID: "agent", Platform: "octo", Enabled: true, KnowledgeBaseID: "kb",
 		Mode: "websocket", SessionMode: "user",
-		Credentials: types.JSON(`{"account_id":"account","bot_uid":"bot","allowed_dm_uids":["peer","owner"],
+		Credentials: Credentials(`{"account_id":"account","bot_uid":"bot","allowed_dm_uids":["peer","owner"],
 			"allowed_bot_uids":["group-bot"],"allow_sandbox_shell":true}`),
 	}
 	require.NoError(t, db.Create(channel).Error)
@@ -42,7 +42,7 @@ func TestOctoPrivatePreviewAndHotSave(t *testing.T) {
 	require.True(t, legacy.Tools.Shell)
 
 	next := *original
-	next.Credentials = types.JSON(`{"account_id":"account","bot_uid":"bot","allowed_dm_uids":[],
+	next.Credentials = Credentials(`{"account_id":"account","bot_uid":"bot","allowed_dm_uids":[],
 		"dm_access_mode":"creator_only","dm_allowlist_uids":["peer","owner"],"blocked_dm_uids":["owner"],
 		"allowed_bot_uids":["group-bot"],"allow_sandbox_shell":true,"dm_knowledge_base_ids":["kb"],
 		"dm_tools":{"allow_file_delivery":false,"allow_sandbox_shell":false,
@@ -57,10 +57,10 @@ func TestOctoPrivatePreviewAndHotSave(t *testing.T) {
 	require.ErrorIs(t, svc.PrepareOctoPrivateSave(ctx, original, &next, ""), ErrOctoPrivatePreview)
 
 	tampered := next
-	tampered.Credentials = types.JSON(`{"account_id":"account","bot_uid":"bot","dm_access_mode":"allowlist",
+	tampered.Credentials = Credentials(`{"account_id":"account","bot_uid":"bot","dm_access_mode":"allowlist",
 		"dm_allowlist_uids":["peer"],"dm_knowledge_base_ids":["kb"]}`)
 	require.ErrorIs(t, svc.PrepareOctoPrivateSave(ctx, original, &tampered, preview.Token), ErrOctoPrivatePreview)
-	tampered.Credentials = types.JSON(`{"account_id":"account","bot_uid":"bot","dm_access_mode":"creator_only",
+	tampered.Credentials = Credentials(`{"account_id":"account","bot_uid":"bot","dm_access_mode":"creator_only",
 		"dm_knowledge_base_ids":["foreign"]}`)
 	foreign, err := svc.OctoPrivatePolicyPreview(ctx, original, &tampered, "owner")
 	require.NoError(t, err)
@@ -87,7 +87,7 @@ func TestOctoPrivatePreviewAndHotSave(t *testing.T) {
 	require.ErrorIs(t, svc.UpdateChannel(original), ErrOctoPrivatePreview, "stale row cannot overwrite the policy")
 
 	friends := *saved
-	friends.Credentials = types.JSON(`{"account_id":"account","bot_uid":"bot","allowed_dm_uids":[],
+	friends.Credentials = Credentials(`{"account_id":"account","bot_uid":"bot","allowed_dm_uids":[],
 		"dm_access_mode":"creator_and_friends","dm_allowlist_uids":["peer","owner"],
 		"blocked_dm_uids":["owner"],"dm_knowledge_base_ids":["kb"],
 		"allowed_bot_uids":["group-bot"],"allow_sandbox_shell":true,

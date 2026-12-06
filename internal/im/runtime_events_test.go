@@ -38,7 +38,7 @@ func TestOctoRecoveryPolicyValidationAndSanitization(t *testing.T) {
 
 	sanitized := SummarizeIMChannelsForRole([]IMChannel{{
 		Platform: "octo",
-		Credentials: types.JSON(
+		Credentials: Credentials(
 			`{"account_id":"acc","bot_uid":"bot","auto_recover_on_kick":true,"kick_recover_interval_sec":20}`,
 		),
 	}}, types.TenantRoleAdmin)

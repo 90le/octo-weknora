@@ -61,11 +61,15 @@ func (s *Service) qualityScope(ctx context.Context, scopeID string) (*qualitySco
 	var channel struct {
 		ID, ModelID string
 	}
+	ids := octoChannelIDsByAccount(ctx, s.db, p.TenantID, scope.AccountID)
+	if len(ids) == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
 	err = s.db.WithContext(ctx).Table("im_channels AS c").
 		Select("c.id, a.config->>'model_id' AS model_id").
 		Joins("JOIN custom_agents a ON a.id = c.agent_id AND a.tenant_id = c.tenant_id AND a.deleted_at IS NULL").
 		Where("c.tenant_id = ? AND c.platform = 'octo' AND c.deleted_at IS NULL", p.TenantID).
-		Where("c.credentials->>'account_id' = ?", scope.AccountID).Order("c.enabled DESC, c.id").Take(&channel).Error
+		Where("c.id IN ?", ids).Order("c.enabled DESC, c.id").Take(&channel).Error
 	if err != nil {
 		return nil, err
 	}
