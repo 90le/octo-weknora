@@ -63,6 +63,9 @@ func SignFileURL(baseURL, filePath string, tenantID uint64, ttl time.Duration) (
 	if key == nil {
 		return "", fmt.Errorf("presign: SYSTEM_AES_KEY not configured")
 	}
+	if !validSignedStoragePath(filePath, tenantID) {
+		return "", fmt.Errorf("presign: invalid storage path or owner")
+	}
 	if ttl <= 0 {
 		ttl = presignDefaultTTL
 	}
@@ -87,7 +90,7 @@ func SignFileURL(baseURL, filePath string, tenantID uint64, ttl time.Duration) (
 // Returns true only if the signature is valid and the URL has not expired.
 func VerifyFileURLSig(filePath string, tenantID uint64, expiresStr, sig string) bool {
 	key := getPresignKey()
-	if key == nil {
+	if key == nil || !validSignedStoragePath(filePath, tenantID) {
 		return false
 	}
 
@@ -136,91 +139,139 @@ func ValidateKBScopedStoragePath(filePath string, tenantID uint64) error {
 	if err := ValidateStoragePathTenant(filePath, tenantID); err != nil {
 		return err
 	}
-	if !storagePathHasExportsScope(filePath, tenantID) {
+	if _, exports := storageTenant(filePath); !exports {
 		return fmt.Errorf("storage path is outside KB-scoped exports namespace")
 	}
 	return nil
 }
 
-// storageBackendScheme wraps a provider:// path with the concrete instance id:
-// storage://<backendID>/<provider>://...  It is duplicated here (rather than
-// reusing types.ParseStorageBackendPath) because internal/types already imports
-// internal/utils, so a reverse import would create a cycle.
-const storageBackendScheme = "storage://"
-
-// unwrapStorageBackendPath strips a leading storage://<backendID>/ wrapper and
-// returns the inner provider:// path. Non-wrapped paths are returned unchanged.
-// This keeps tenant/exports parsing anchored on the provider path instead of
-// relying on the backend id happening not to look like a tenant segment.
-func unwrapStorageBackendPath(filePath string) string {
-	if !strings.HasPrefix(filePath, storageBackendScheme) {
-		return filePath
-	}
-	rest := strings.TrimPrefix(filePath, storageBackendScheme)
-	parts := strings.SplitN(rest, "/", 2)
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		return filePath
-	}
-	return parts[1]
-}
-
-// storagePathHasExportsScope reports whether tenantID appears next to an
-// exports segment in either canonical layout:
-//   - {tenant}/exports/...  (local, minio, s3, most cloud backends)
-//   - exports/{tenant}/...  (OSS temp-bucket layout)
-func storagePathHasExportsScope(filePath string, tenantID uint64) bool {
-	_, rest, ok := strings.Cut(unwrapStorageBackendPath(filePath), "://")
+// SplitStorageBackendPath is shared by storage resolution and authorization.
+// A malformed wrapper must never be interpreted as a provider path.
+func SplitStorageBackendPath(path string) (backendID, providerPath string, ok bool) {
+	rest, ok := strings.CutPrefix(path, "storage://")
 	if !ok {
-		return false
+		return "", "", false
 	}
-	tenantSeg := strconv.FormatUint(tenantID, 10)
-	parts := strings.Split(rest, "/")
-	for i, part := range parts {
-		if part != tenantSeg {
-			continue
-		}
-		if i+1 < len(parts) && parts[i+1] == kbScopedExportsSegment {
-			return true
-		}
-		if i > 0 && parts[i-1] == kbScopedExportsSegment {
-			return true
-		}
+	id, inner, ok := strings.Cut(rest, "/")
+	if !ok || strings.TrimSpace(id) == "" || inner == "" {
+		return "", "", false
 	}
-	return false
+	return id, inner, true
 }
 
-// ParseTenantIDFromStoragePath extracts the tenant ID from a provider:// storage path.
-// Storage paths follow the convention: {scheme}://.../{tenantID}/...
-// Returns 0 if the path does not contain a valid tenant ID.
+// Only accept canonical paths at an authorization boundary. The local driver
+// also reads historical paths, normalizing slashes and stripping a backend
+// prefix. Never let that compatibility behavior change the authorized owner.
+func storagePathParts(path string) (string, []string) {
+	if path != strings.TrimSpace(path) || strings.ContainsAny(path, "\\\x00") {
+		return "", nil
+	}
+	if id, inner, ok := SplitStorageBackendPath(path); ok {
+		if id == "." || id == ".." || id != strings.TrimSpace(id) || strings.Contains(id, ":") {
+			return "", nil
+		}
+		path = inner
+	}
+	provider, rest, ok := strings.Cut(path, "://")
+	if !ok || strings.Contains(rest, "://") {
+		return "", nil
+	}
+	switch provider {
+	case "local", "minio", "s3", "cos", "tos", "oss", "ks3", "obs", "dummy":
+	default:
+		return "", nil
+	}
+	parts := strings.Split(rest, "/")
+	for _, part := range parts {
+		if part == "" || part == "." || part == ".." {
+			return "", nil
+		}
+	}
+	return provider, parts
+}
+
+// Cloud keys may have a bucket, region or prefix before the tenant. Local
+// paths always start with the tenant and must name an object below it.
+func storageTenant(path string) (uint64, bool) {
+	provider, parts := storagePathParts(path)
+	for i, part := range parts {
+		if id, err := strconv.ParseUint(part, 10, 64); err == nil {
+			if i+1 == len(parts) {
+				return 0, false
+			}
+			exports := parts[i+1] == kbScopedExportsSegment ||
+				(provider == "oss" && i > 0 && parts[i-1] == kbScopedExportsSegment)
+			return id, exports
+		}
+		if provider == "local" {
+			break
+		}
+	}
+	return 0, false
+}
+
+// ParseTenantIDFromStoragePath returns zero for ambiguous or unscoped paths.
+// Cloud paths with numeric bucket names should use catalog ownership instead.
 //
-// NOTE: For cloud providers whose paths embed numeric bucket or region names
-// before the tenant segment, the first numeric segment may not be the tenant.
-// Callers that have an authoritative resource-owner tenant ID available
-// should pass it directly to SignFileURL instead of relying on this parser.
+// One historical local form keeps its owner: a local path whose ".." steps
+// never leave the tenant root ("local://7/exports/sub/../report.pdf"). Octo's
+// /files entry check lets those reach the origin checks instead of rejecting
+// them as malformed, and it needs the tenant to do that. Signing and serving
+// still refuse them through storagePathParts, so naming the owner here grants
+// nothing by itself.
 func ParseTenantIDFromStoragePath(filePath string) uint64 {
-	// Unwrap storage://<backendID>/ so the tenant scan is anchored on the inner
-	// provider path, not the (opaque) backend id.
-	filePath = unwrapStorageBackendPath(filePath)
-	// Strip scheme: "local://1/abc/img.png" → "1/abc/img.png"
-	_, rest, ok := strings.Cut(filePath, "://")
+	if id, _ := storageTenant(filePath); id != 0 {
+		return id
+	}
+	return localTenantUnderRoot(filePath)
+}
+
+// localTenantUnderRoot returns the tenant of a well-formed local path whose
+// lexical parent steps stay inside that tenant's directory. Every other
+// ambiguous form answers zero.
+func localTenantUnderRoot(filePath string) uint64 {
+	if filePath != strings.TrimSpace(filePath) || strings.ContainsAny(filePath, "\\\x00") {
+		return 0
+	}
+	if id, inner, ok := SplitStorageBackendPath(filePath); ok {
+		if inner != strings.TrimSpace(inner) || id == "." || id == ".." || strings.Contains(id, ":") {
+			return 0
+		}
+		filePath = inner
+	}
+	rest, ok := strings.CutPrefix(filePath, "local://")
 	if !ok {
 		return 0
 	}
-
-	// Storage path layouts vary by provider:
-	//   local://TENANT_ID/...
-	//   minio://bucket/TENANT_ID/...
-	//   s3://bucket/prefix/TENANT_ID/...
-	//   cos://bucket/region/prefix/TENANT_ID/...
-	//   tos://bucket/TENANT_ID/...
-	//   oss://bucket/prefix/TENANT_ID/...
-	// We try each slash-separated segment until we find a numeric tenant ID.
-	parts := strings.Split(rest, "/")
-	for _, part := range parts {
-		if id, err := strconv.ParseUint(part, 10, 64); err == nil {
-			return id
+	segments := strings.Split(rest, "/")
+	if len(segments) == 0 {
+		return 0
+	}
+	tenantID, err := strconv.ParseUint(segments[0], 10, 64)
+	if err != nil || tenantID == 0 {
+		return 0
+	}
+	depth := 1
+	for _, segment := range segments[1:] {
+		switch segment {
+		case "":
+			return 0
+		case ".":
+		case "..":
+			if depth <= 1 {
+				return 0
+			}
+			depth--
+		default:
+			depth++
 		}
 	}
+	return tenantID
+}
 
-	return 0
+// Signed cloud objects may use catalog ownership independent of the key
+// layout. Local objects must always agree with their physical tenant directory.
+func validSignedStoragePath(path string, tenantID uint64) bool {
+	provider, _ := storagePathParts(path)
+	return tenantID != 0 && provider != "" && (provider != "local" || ParseTenantIDFromStoragePath(path) == tenantID)
 }
