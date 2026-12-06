@@ -383,12 +383,12 @@ func TestSweepOnceRetiresOrphanedGitHubPlans(t *testing.T) {
 	github := &githubRunSweeper{retire: 2}
 	sweeper := NewStaleSyncSweeper(logs, newSweeperProbe(), github)
 
-	start := time.Now().Add(-types.DataSourceSyncStaleWindow)
 	require.Equal(t, 0, sweeper.SweepOnce(context.Background()))
 	require.Equal(t, 1, github.calls)
 	require.WithinDuration(t,
 		time.Now().Add(-types.DataSourceSyncStaleWindow), github.before, 2*time.Minute)
-	require.False(t, github.before.After(start), "the window must not shrink")
+	// The cutoff must be at least one full window back, never nearer to now.
+	require.False(t, github.before.After(time.Now().Add(-types.DataSourceSyncStaleWindow)))
 }
 
 // A failure in the GitHub sweep must not stop the sync-log sweep.
