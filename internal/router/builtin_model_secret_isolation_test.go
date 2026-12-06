@@ -84,14 +84,12 @@ func newBuiltinModelTestHarness(t *testing.T) *builtinModelTestHarness {
 				ID:   "42",
 			})
 			ctx = types.WithTenantAPIKeyScope(ctx, *id.apiKeyScope)
-			ctx = context.WithValue(ctx, types.PrincipalAuthSourceContextKey, types.AuthSourceAPITenantKey)
 			c.Set(types.TenantAPIKeyScopeContextKey.String(), id.apiKeyScope.Normalize())
 		} else {
 			ctx = types.WithPrincipal(ctx, types.Principal{
 				Type: types.PrincipalWebUser,
 				ID:   "user-1",
 			})
-			ctx = context.WithValue(ctx, types.PrincipalAuthSourceContextKey, types.AuthSourceWeb)
 		}
 		c.Request = c.Request.WithContext(ctx)
 		c.Set(types.TenantIDContextKey.String(), id.tenantID)
