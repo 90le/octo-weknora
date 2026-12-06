@@ -169,7 +169,8 @@ func FillUnsetCredentials(stored, incoming []byte) (Credentials, error) {
 		base = map[string]any{}
 	}
 	for key, value := range patch {
-		if previous, exists := base[key]; exists && isEmptyCredentialMember(value) && !isEmptyCredentialMember(previous) {
+		previous, exists := base[key]
+		if exists && isEmptyCredentialMember(value) && !isEmptyCredentialMember(previous) {
 			continue
 		}
 		base[key] = value

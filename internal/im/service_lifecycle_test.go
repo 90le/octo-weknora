@@ -23,6 +23,7 @@ func (*lifecycleTestAdapter) VerifyCallback(*gin.Context) error { return nil }
 func (*lifecycleTestAdapter) ParseCallback(*gin.Context) (*IncomingMessage, error) {
 	return nil, nil
 }
+
 func (*lifecycleTestAdapter) SendReply(context.Context, *IncomingMessage, *ReplyMessage) error {
 	return nil
 }

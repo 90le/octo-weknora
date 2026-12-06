@@ -3877,8 +3877,10 @@ func (s *Service) UpdateChannel(channel *IMChannel) error {
 		if !before.UpdatedAt.Equal(channel.UpdatedAt) {
 			return ErrOctoPrivatePreview
 		}
-		cols := []string{"name", "agent_id", "enabled", "mode", "output_mode", "locale", "knowledge_base_id",
-			"bot_identity", "session_mode", "updated_at"}
+		cols := []string{
+			"name", "agent_id", "enabled", "mode", "output_mode", "locale", "knowledge_base_id",
+			"bot_identity", "session_mode", "updated_at",
+		}
 		// Credentials are written only by a save that changes them. A row this
 		// request could not decrypt (rotated key), or one rotated concurrently,
 		// must not be replaced with whatever the request happened to load.
