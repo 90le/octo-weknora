@@ -230,9 +230,6 @@ func (c *Connector) streamDocuments(
 	// time. Only the indexed path needs it: that is what the next pass compares
 	// against to skip a file without reading it.
 	recordObserved := func(p string, modTime time.Time, size int64, version string) error {
-		stateMu.Lock()
-		synced := files[p]
-		stateMu.Unlock()
 		return outcomes.RecordState(
 			ctx,
 			types.LocalSourceFileState{
