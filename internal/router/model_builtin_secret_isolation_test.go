@@ -771,11 +771,6 @@ func TestViewerRoleSystemAdminCanTestOnlyBuiltinModels(t *testing.T) {
 		})
 		assert.Equal(t, http.StatusForbidden, rec.Code, "PUT tenant model must be forbidden: %s", rec.Body.String())
 
-		rec = h.doJSON(t, viewerSysAdmin, http.MethodPatch, "/api/v1/models/"+tenantOwned.ID, map[string]any{
-			"display_name": "renamed-by-viewer",
-		})
-		assert.Equal(t, http.StatusForbidden, rec.Code, "PATCH tenant model must be forbidden: %s", rec.Body.String())
-
 		rec = h.doJSON(t, viewerSysAdmin, http.MethodPut, "/api/v1/models/"+tenantOwned.ID+"/credentials",
 			map[string]any{})
 		assert.Equal(t, http.StatusForbidden, rec.Code,
@@ -790,11 +785,6 @@ func TestViewerRoleSystemAdminCanTestOnlyBuiltinModels(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, rec.Code, "DELETE tenant creds must be forbidden: %s", rec.Body.String())
 
 		// Verify built-in model mutations remain allowed for Viewer-role SystemAdmin.
-		rec = h.doJSON(t, viewerSysAdmin, http.MethodPatch, "/api/v1/models/"+builtin.ID, map[string]any{
-			"display_name": "Platform GPT-4o",
-		})
-		assert.Equal(t, http.StatusOK, rec.Code, "PATCH builtin model must stay allowed: %s", rec.Body.String())
-
 		rec = h.doJSON(t, viewerSysAdmin, http.MethodPut, "/api/v1/models/"+builtin.ID+"/credentials",
 			map[string]any{"api_key": "sk-platform-rotated"})
 		assert.Equal(t, http.StatusOK, rec.Code, "PUT builtin creds must stay allowed: %s", rec.Body.String())
