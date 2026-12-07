@@ -29,7 +29,10 @@ case "$1 $2" in
         *) echo "fake docker: unknown template $tpl" >&2; exit 9 ;;
       esac
     done ;;
-  "buildx ls") echo "NAME/NODE DRIVER"; while read -r b; do printf '%s docker-container\n \\_ %s0\n' "$b" "$b"; done < "$S/builders" ;;
+  "buildx ls") echo "NAME/NODE DRIVER STATUS"; first=1; while read -r b; do
+      if [ "$first" = 1 ]; then printf '%s* docker\n \\_ %s0\n' "$b" "$b"; first=0
+      else printf '%s docker-container\n \\_ %s0\n' "$b" "$b"; fi
+    done < "$S/builders" ;;
   "buildx rm") grep -vx "$3" "$S/builders" > "$S/builders.new"; mv "$S/builders.new" "$S/builders"; awk -F'|' -v n="buildx_buildkit_${3}0" 'index($1, n) != 1' "$S/containers" > "$S/c.new"; mv "$S/c.new" "$S/containers"; log "buildx rm $3" ;;
   "buildx prune") log "$*" ;;
   "builder prune") log "$*" ;;

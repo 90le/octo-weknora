@@ -60,7 +60,9 @@ epoch_of() { # an ISO time or epoch seconds -> epoch seconds, 0 when unknown
   local t
   case "$1" in
     ''|*[!0-9]*)
-      t=$(printf '%s' "$1" | sed -E 's/\.[0-9]{1,9}(Z|[+-][0-9:]+)$/\1/')
+      # Docker prints "2026-12-06 17:55:07 +0800 CST"; the trailing zone
+      # abbreviation confuses date -d, the numeric offset is enough.
+      t=$(printf '%s' "$1" | sed -E 's/\.[0-9]{1,9}(Z|[+-][0-9:]+)( [A-Z]{2,5})?$/\1/; s/ [A-Z]{2,5} ?$//')
       date -d "$t" +%s 2>/dev/null || echo 0 ;;
     *) echo "$1" ;;
   esac
@@ -99,7 +101,7 @@ is_protected_path() {
 
 # --- 1. builders and build cache --------------------------------------------
 builders_alt=$(alt $BUILDERS_KEEP)
-builders=$("$DOCKER" buildx ls 2>/dev/null | awk 'NR>1 && $1 !~ /^\\_/ {print $1}')
+builders=$("$DOCKER" buildx ls 2>/dev/null | tail -n +2 | grep -v '^[[:space:]]*\\_' | awk '{gsub(/\*/, "", $1); print $1}')
 for b in $builders; do
   if ! keep_by_name "$b" "^($builders_alt)$"; then
     say "builder    $b"

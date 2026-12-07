@@ -8,6 +8,7 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 export FAKE_STATE="$T/state"; mkdir -p "$FAKE_STATE" "$T/work" "$T/tmp" "$T/units"
 WORK="$T/work"; now=$(date +%s); d() { echo $(( now - $1 * 86400 )); }
+dt() { date -u -d "@$(d $1)" '+%F %T +0000 UTC'; }
 
 # containers: name|id|running|image|created
 cat > "$FAKE_STATE/containers" <<E
@@ -26,13 +27,13 @@ printf '%s\n' "c01|v-used" "c03|anon-1" "c07|buildx_buildkit_keep-builder0_state
 printf '%s\n' v-used anon-1 octo-gomod octo-cand-pgdata buildx_buildkit_keep-builder0_state buildx_buildkit_stale-builder0_state > "$FAKE_STATE/volumes"
 # images: id|repo:tag|created
 cat > "$FAKE_STATE/images" <<E
-i10|local/x-app:rel-new|$(d 1)
-i11|local/x-app:rel-prev|$(d 3)
-i41|local/x-app:rel-old|$(d 4)
-i43|local/x-app:runner|$(d 40)
-i50|local/x-app:ancient|$(d 60)
-i51|local/x-ui:ancient|$(d 60)
-i52|local/x-app:recent|$(d 5)
+i10|local/x-app:rel-new|$(dt 1)
+i11|local/x-app:rel-prev|$(dt 3)
+i41|local/x-app:rel-old|$(dt 4)
+i43|local/x-app:runner|$(dt 40)
+i50|local/x-app:ancient|$(dt 60)
+i51|local/x-ui:ancient|$(dt 60)
+i52|local/x-app:recent|$(dt 5)
 E
 printf '%s\n' default keep-builder stale-builder > "$FAKE_STATE/builders"
 # work directories with controlled modification times
