@@ -1,5 +1,6 @@
 """Supported image formats retain their MIME types across DocReader RPCs."""
 
+import base64
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from email import encoders
@@ -13,12 +14,11 @@ from PIL import Image
 
 from docreader.main import (
     DocReaderServicer,
-    _image_ref_from_streamed_data,
+    _iter_image_refs,
     _mime_for_ref,
 )
 from docreader.proto import docreader_pb2 as pb
 from docreader.proto import docreader_pb2_grpc as rpc
-from docreader.tests.test_docreader_stream import _NoopPreprocessRunner
 
 SVG = (
     b'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
@@ -51,8 +51,9 @@ class ImageRefMimeTests(unittest.TestCase):
     def setUp(self):
         self.pool = ThreadPoolExecutor(max_workers=2)
         self.addCleanup(self.pool.shutdown)
-        self.service = DocReaderServicer(preprocess_runner=_NoopPreprocessRunner())
-        self.addCleanup(self.service.close)
+        # This fork's servicer owns no preprocess workers; upstream injects a
+        # no-op runner here because its streaming path from #4664 creates them.
+        self.service = DocReaderServicer()
         self.server = grpc.server(self.pool)
         rpc.add_DocReaderServicer_to_server(self.service, self.server)
         port = self.server.add_insecure_port("127.0.0.1:0")
@@ -106,12 +107,16 @@ class ImageRefMimeTests(unittest.TestCase):
                 self.assertEqual(ref.image_data, payload)
 
     def test_raw_streamed_image_builder_uses_the_same_mime_mapping(self):
+        # This fork streams images through _iter_image_refs, which takes the
+        # base64 text a parser hands over; upstream's per-image builder from
+        # #4664 is not ported.
         for name, payload, mime in (
             ("scan.tif", _raster("TIFF"), "image/tiff"),
             ("diagram.svg", SVG, "image/svg+xml"),
         ):
             with self.subTest(name=name):
-                ref = _image_ref_from_streamed_data("images/" + name, payload)
+                encoded = base64.b64encode(payload).decode("ascii")
+                ref = next(_iter_image_refs({"images/" + name: encoded}))
                 self.assertEqual(ref.filename, name)
                 self.assertEqual(ref.image_data, payload)
                 self.assertEqual(ref.mime_type, mime)
