@@ -109,14 +109,17 @@ def collect_checks(changed: list[str], env_info: dict, run_all: bool, run_tests:
                 cwd=ROOT / "deploy/octo",
             )
         )
-        if env_info["bash"] and (ROOT / "deploy/octo/test-release-clean.sh").is_file():
-            results.append(
-                _run_step(
-                    "deploy/octo test-release-clean.sh",
-                    [env_info["bash"], "test-release-clean.sh"],
-                    cwd=ROOT / "deploy/octo",
+        if (ROOT / "deploy/octo/test-release-clean.sh").is_file():
+            if env_info["bash"] and os.name != "nt":
+                results.append(
+                    _run_step(
+                        "deploy/octo test-release-clean.sh",
+                        [env_info["bash"], "test-release-clean.sh"],
+                        cwd=ROOT / "deploy/octo",
+                    )
                 )
-            )
+            else:
+                deferred.append("deploy/octo/test-release-clean.sh (Linux GNU coreutils test; covered by CI Octo compose config)")
 
     changed_sh = [p for p in changed if p.endswith(".sh") or p.startswith("scripts/git-hooks/")]
     if env_info["bash"]:
