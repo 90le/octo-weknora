@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+import signal
 import sys
 import traceback
 import uuid
@@ -400,11 +401,13 @@ def main():
     logger.info("Server started on port %d", CONFIG.grpc_port)
     logger.info("Server is ready to accept connections")
 
+    signal.signal(signal.SIGTERM, lambda _signum, _frame: server.stop(0))
     try:
         server.wait_for_termination()
     except KeyboardInterrupt:
         logger.info("Received termination signal, shutting down server")
-        server.stop(0)
+    finally:
+        server.stop(0).wait()
 
 
 if __name__ == "__main__":

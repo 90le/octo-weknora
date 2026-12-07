@@ -12,7 +12,6 @@ from docreader import main
 from docreader.models.document import Document
 from docreader.parser.stream import ParsedDocumentStream
 from docreader.proto import docreader_pb2 as pb, docreader_pb2_grpc as rpc
-from docreader.tests.test_docreader_stream import _NoopPreprocessRunner
 
 
 class _MemoryParser:
@@ -38,8 +37,7 @@ class DocReaderEnvelopeTest(unittest.TestCase):
         self.addCleanup(self.config_patch.stop)
         self.pool = ThreadPoolExecutor(max_workers=2)
         self.addCleanup(self.pool.shutdown)
-        self.service = main.DocReaderServicer(preprocess_runner=_NoopPreprocessRunner())
-        self.addCleanup(self.service.close)
+        self.service = main.DocReaderServicer()
         self.parser = _MemoryParser()
         self.service.parser = self.parser
         # Before the fix, the server applies the raw file cap as a wire cap.
@@ -115,7 +113,7 @@ class DocReaderEnvelopeStartupTest(unittest.TestCase):
     def test_main_server_uses_envelope_budget_in_both_directions(self):
         limit = 1 << 20
         cfg = replace(main.CONFIG, grpc_max_file_size_mb=limit, grpc_port=0)
-        service = main.DocReaderServicer(preprocess_runner=_NoopPreprocessRunner())
+        service = main.DocReaderServicer()
         parser = _MemoryParser()
         service.parser = parser
         real_server = grpc.server
@@ -162,4 +160,3 @@ class DocReaderEnvelopeStartupTest(unittest.TestCase):
         finally:
             for pool in pools:
                 pool.shutdown()
-            service.close()
