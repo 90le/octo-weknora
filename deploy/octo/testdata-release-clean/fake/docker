@@ -25,7 +25,7 @@ case "$1 $2" in
         '{{.Name}}') printf '/%s\n' "$(printf '%s' "$line" | field 1)" ;;
         *Type*bind*) awk -F'|' -v id="$id" '$1 == id {print $2}' "$S/binds" ;;
         *Type*volume*) awk -F'|' -v id="$id" '$1 == id {print $2}' "$S/volume_links" ;;
-        '{{.Image}}') printf '%s\n' "$(printf '%s' "$line" | field 4)" ;;
+        '{{.Image}}') id=$(printf '%s' "$line" | field 4); printf 'sha256:%s\n' "$id" ;;
         *) echo "fake docker: unknown template $tpl" >&2; exit 9 ;;
       esac
     done ;;
