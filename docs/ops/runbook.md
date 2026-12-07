@@ -20,7 +20,7 @@
 
 ## 数据库与迁移
 
-- 生产 PostgreSQL：版本化迁移，目录是 `migrations/versioned/`。截至 2026-12-04，生产最新已应用版本是 **141**。
+- 生产 PostgreSQL：版本化迁移，目录是 `migrations/versioned/`。截至 2026-12-06，生产最新已应用版本是 **142**。
 - 生产环境变量：`AUTO_MIGRATE=false`、`DISABLE_REGISTRATION=true`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=true`。
 - Wiki 整页重写的输入上限：`WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES`，生产已设置，取值见 [发布记录](releases.md)；`0` 表示不启用。超限的重写不调用模型、直接报错，现有页面保持不变。
 - 迁移由独立的 `migrate` 命令行工具执行。应用启动时的迁移守卫会被独立工具和 `AUTO_MIGRATE=false` 绕过，不要依赖它兜底，详见 [构建与部署](deploy.md)。
