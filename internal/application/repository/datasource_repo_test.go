@@ -412,3 +412,45 @@ func TestSyncRunOutcomeTransactionRollsBackDataSourceWhenLogIsTerminal(t *testin
 	assert.Nil(t, storedDS.LastSyncAt)
 	assert.Empty(t, storedDS.LastSyncResult)
 }
+
+// A chunk releases its lease between tasks, so an empty lease and an old row
+// are not enough to retire a plan: the task backend must also report no live
+// sync task for that source.
+func TestFailOrphanedGitHubDocumentRunsKeepsAPlanWithALiveTask(t *testing.T) {
+	db := setupDataSourceRepoTestDB(t)
+	require.NoError(t, db.AutoMigrate(&types.GitHubDocumentRun{}))
+	repo := NewDataSourceRepository(db)
+
+	old := time.Now().UTC().Add(-time.Hour)
+	run := &types.GitHubDocumentRun{
+		ID: "run-1", TenantID: 1, KnowledgeBaseID: "kb", DataSourceID: "ds-1",
+		Status: types.GitHubDocumentRunRunning, CreatedAt: old, UpdatedAt: old,
+	}
+	require.NoError(t, db.Create(run).Error)
+
+	// The backend still holds the next chunk: nothing may change.
+	changed, err := repo.FailOrphanedGitHubDocumentRuns(
+		context.Background(), time.Now().UTC().Add(-10*time.Minute),
+		func(string) (bool, error) { return true, nil })
+	require.NoError(t, err)
+	require.Zero(t, changed)
+	var after types.GitHubDocumentRun
+	require.NoError(t, db.First(&after, "id = ?", "run-1").Error)
+	require.Equal(t, types.GitHubDocumentRunRunning, after.Status)
+
+	// A probe that cannot answer must keep the row rather than guess.
+	changed, err = repo.FailOrphanedGitHubDocumentRuns(
+		context.Background(), time.Now().UTC().Add(-10*time.Minute),
+		func(string) (bool, error) { return false, errors.New("queue unavailable") })
+	require.NoError(t, err)
+	require.Zero(t, changed)
+
+	// With no live task the plan is retired.
+	changed, err = repo.FailOrphanedGitHubDocumentRuns(
+		context.Background(), time.Now().UTC().Add(-10*time.Minute),
+		func(string) (bool, error) { return false, nil })
+	require.NoError(t, err)
+	require.Equal(t, 1, changed)
+	require.NoError(t, db.First(&after, "id = ?", "run-1").Error)
+	require.Equal(t, types.GitHubDocumentRunSuperseded, after.Status)
+}
