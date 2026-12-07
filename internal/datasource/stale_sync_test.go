@@ -366,18 +366,18 @@ type githubRunSweeper struct {
 	before   time.Time
 	retire   int
 	err      error
-	live     func(string) (bool, error)
+	live     func(context.Context, string) (bool, error)
 	probeErr error
 }
 
 func (g *githubRunSweeper) FailOrphanedGitHubDocumentRuns(
-	_ context.Context, before time.Time, live func(string) (bool, error),
+	_ context.Context, before time.Time, live func(context.Context, string) (bool, error),
 ) (int, error) {
 	g.calls++
 	g.before = before
 	g.live = live
 	if live != nil {
-		_, g.probeErr = live("ds-1")
+		_, g.probeErr = live(context.Background(), "ds-1")
 	}
 	return g.retire, g.err
 }

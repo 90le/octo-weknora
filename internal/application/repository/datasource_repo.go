@@ -435,7 +435,7 @@ func (r *SyncLogRepository) FailRunningSyncLogIfStale(
 // half-hourly planner only supersedes a plan whose selection or scope changed,
 // and the release drain counts every running row.
 func (r *DataSourceRepository) FailOrphanedGitHubDocumentRuns(
-	ctx context.Context, before time.Time, live func(string) (bool, error),
+	ctx context.Context, before time.Time, live func(context.Context, string) (bool, error),
 ) (int, error) {
 	now := time.Now().UTC()
 	query := func() *gorm.DB {
@@ -458,7 +458,7 @@ func (r *DataSourceRepository) FailOrphanedGitHubDocumentRuns(
 		// the next chunk is still pending; when it cannot be asked, keep the row
 		// rather than risk retiring a live plan.
 		if live != nil {
-			alive, probeErr := live(row.DataSourceID)
+			alive, probeErr := live(ctx, row.DataSourceID)
 			if probeErr != nil || alive {
 				continue
 			}

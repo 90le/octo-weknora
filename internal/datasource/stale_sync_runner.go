@@ -16,7 +16,7 @@ import (
 // break every one of them for a capability only the sweeper needs.
 type GitHubPlanRecoverer interface {
 	FailOrphanedGitHubDocumentRuns(
-		ctx context.Context, before time.Time, live func(string) (bool, error),
+		ctx context.Context, before time.Time, live func(context.Context, string) (bool, error),
 	) (int, error)
 }
 
@@ -122,7 +122,7 @@ func (s *StaleSyncSweeper) SweepOnce(ctx context.Context) int {
 		// than a sync-log lease, and one plan covers a bounded chunk, so waiting
 		// the sync window would leave an interrupted plan visible for hours.
 		planCutoff := time.Now().Add(-types.GitHubDocumentPlanStaleWindow)
-		var live func(string) (bool, error)
+		var live func(context.Context, string) (bool, error)
 		if s.probe != nil {
 			live = s.probe.HasLiveSyncTask
 		}

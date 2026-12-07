@@ -431,7 +431,7 @@ func TestFailOrphanedGitHubDocumentRunsKeepsAPlanWithALiveTask(t *testing.T) {
 	// The backend still holds the next chunk: nothing may change.
 	changed, err := repo.FailOrphanedGitHubDocumentRuns(
 		context.Background(), time.Now().UTC().Add(-10*time.Minute),
-		func(string) (bool, error) { return true, nil })
+		func(context.Context, string) (bool, error) { return true, nil })
 	require.NoError(t, err)
 	require.Zero(t, changed)
 	var after types.GitHubDocumentRun
@@ -441,14 +441,14 @@ func TestFailOrphanedGitHubDocumentRunsKeepsAPlanWithALiveTask(t *testing.T) {
 	// A probe that cannot answer must keep the row rather than guess.
 	changed, err = repo.FailOrphanedGitHubDocumentRuns(
 		context.Background(), time.Now().UTC().Add(-10*time.Minute),
-		func(string) (bool, error) { return false, errors.New("queue unavailable") })
+		func(context.Context, string) (bool, error) { return false, errors.New("queue unavailable") })
 	require.NoError(t, err)
 	require.Zero(t, changed)
 
 	// With no live task the plan is retired.
 	changed, err = repo.FailOrphanedGitHubDocumentRuns(
 		context.Background(), time.Now().UTC().Add(-10*time.Minute),
-		func(string) (bool, error) { return false, nil })
+		func(context.Context, string) (bool, error) { return false, nil })
 	require.NoError(t, err)
 	require.Equal(t, 1, changed)
 	require.NoError(t, db.First(&after, "id = ?", "run-1").Error)
