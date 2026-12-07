@@ -50,6 +50,17 @@ mkdir -p "$WORK/octo-runner-state/x"; touch -d "@$(d 30)" "$WORK/octo-runner-sta
 echo "ExecStart=/bin/sh -c 'cd $WORK/octo-unit-thing/run; exec sleep 1'" > "$FAKE_STATE/../units/octo-unit-thing.service"
 mkdir -p "$T/tmp/octo-old" "$T/tmp/octo-new" "$T/tmp/other"; touch -d "@$(d 20)" "$T/tmp/octo-old"
 
+# database dumps: five matching files with distinct ages, plus a decoy that
+# must never be treated as a dump (different name shape) and one in a
+# subdirectory (maxdepth 1 means it is out of scope).
+mkdir -p "$T/backups/nested"
+for i in 1 2 3 4 5; do
+  printf 'x' > "$T/backups/pg-before-dump$i.sql.gz"
+  touch -d "@$(d $i)" "$T/backups/pg-before-dump$i.sql.gz"
+done
+printf 'x' > "$T/backups/notes.sql.gz";       touch -d "@$(d 30)" "$T/backups/notes.sql.gz"
+printf 'x' > "$T/backups/nested/pg-before-nested.sql.gz"; touch -d "@$(d 30)" "$T/backups/nested/pg-before-nested.sql.gz"
+
 cat > "$T/clean.conf" <<E
 COMPOSE_PROJECT=prod
 WORK_ROOT=$WORK
@@ -61,6 +72,8 @@ VOLUME_KEEP='^(octo-gomod|octo-go-)'
 TMP_DIRS='$T/tmp'
 UNIT_DIR='$T/units'
 DOCKER='$testdata/fake/docker'
+BACKUP_DIRS='$T/backups'
+BACKUP_KEEP_NEWEST=3
 E
 
 out=$("$here/release-clean.sh" --config "$T/clean.conf")
@@ -103,6 +116,13 @@ hasnt "prod-data" || fail "live data dir listed"
 has "temp       $T/tmp/octo-old" || fail "old temp entry not listed"
 hasnt "octo-new" || fail "recent temp entry listed"
 hasnt "tmp/other" || fail "unrelated temp entry listed"
+has "db dump    $T/backups/pg-before-dump4.sql.gz" || fail "4th-newest dump not listed"
+has "db dump    $T/backups/pg-before-dump5.sql.gz" || fail "oldest dump not listed"
+hasnt "pg-before-dump1" || fail "newest dump listed"
+hasnt "pg-before-dump2" || fail "second-newest dump listed"
+hasnt "pg-before-dump3" || fail "third-newest dump listed"
+hasnt "notes.sql.gz" || fail "non-dump file listed"
+hasnt "pg-before-nested" || fail "dump in a subdirectory listed"
 has "mode=dry-run" || fail "mode line"
 
 # apply: exactly the listed objects go
@@ -115,9 +135,14 @@ expected=$(printf '%s\n' "buildx rm stale-builder" "buildx prune -f --builder ke
 [ -d "$WORK/octo-unit-thing" ] && [ -d "$WORK/octo-recent-dev" ] && [ -d "$WORK/prod-data" ] || fail "a kept dir was removed"
 [ -d "$T/tmp/octo-old" ] && fail "old temp entry still there"
 [ -d "$T/tmp/octo-new" ] && [ -d "$T/tmp/other" ] || fail "a kept temp entry was removed"
+[ -f "$T/backups/pg-before-dump4.sql.gz" ] && fail "old dump still there"
+[ -f "$T/backups/pg-before-dump5.sql.gz" ] && fail "oldest dump still there"
+[ -f "$T/backups/pg-before-dump1.sql.gz" ] && [ -f "$T/backups/pg-before-dump2.sql.gz" ] && [ -f "$T/backups/pg-before-dump3.sql.gz" ] || fail "a kept dump was removed"
+[ -f "$T/backups/notes.sql.gz" ] || fail "the decoy file was removed"
+[ -f "$T/backups/nested/pg-before-nested.sql.gz" ] || fail "a nested dump was removed"
 grep -q '^i43|' "$FAKE_STATE/images" || fail "running container's image was removed"
 has "mode=apply" || fail "mode line"
 echo "second run lists nothing to remove:"
 out=$("$here/release-clean.sh" --config "$T/clean.conf" --apply)
-has "removed builders=0 containers=0 image_tags=0 volumes=0 work_dirs=0 temp_entries=0" || fail "second run removed more"
+has "removed builders=0 containers=0 image_tags=0 volumes=0 work_dirs=0 temp_entries=0 db_dumps=0" || fail "second run removed more"
 echo "all checks passed"

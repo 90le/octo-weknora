@@ -14,7 +14,8 @@
 #   4. volumes no remaining container uses and that are not on the keep list;
 #   5. work directories under WORK_ROOT that nothing live refers to and that
 #      stopped changing before the work retention;
-#   6. leftover temp entries on the Linux side and the Windows side.
+#   6. leftover temp entries on the Linux side and the Windows side;
+#   7. database dumps beyond the newest few (never the newest one).
 # Anything a running container, the production project or a systemd unit
 # refers to is never touched. Output is names, counts and sizes only.
 set -euo pipefail
@@ -49,6 +50,10 @@ BUILD_CACHE_KEEP_GB="${BUILD_CACHE_KEEP_GB:-default=12}"
 TMP_DIRS="${TMP_DIRS:-/tmp /var/tmp}"
 HOST_TEMP_DIRS="${HOST_TEMP_DIRS:-}"
 TEMP_MAX_AGE_DAYS="${TEMP_MAX_AGE_DAYS:-7}"
+# Database dumps. Empty BACKUP_DIRS disables the category entirely.
+BACKUP_DIRS="${BACKUP_DIRS:-}"
+BACKUP_KEEP_NEWEST="${BACKUP_KEEP_NEWEST:-3}"
+BACKUP_NAME_PATTERN="${BACKUP_NAME_PATTERN:-^pg-before-.*[.]sql[.]gz$}"
 WORK_PREFIX="${WORK_PREFIX:-octo-}"
 UNIT_DIR="${UNIT_DIR:-/etc/systemd/system}"
 DOCKER="${DOCKER:-docker}"
@@ -75,6 +80,7 @@ used_gb() { df -BG --output=used "$1" 2>/dev/null | tail -1 | tr -dc '0-9'; }
 newest_epoch() { find "$1" -xdev -printf '%T@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1; }
 
 n_builders=0 n_containers=0 n_images=0 n_volumes=0 n_work=0 n_temp=0
+n_backups=0
 before_used=$(used_gb /) before_free=$(free_gb /)
 say "cleanup mode=$MODE distro_used_gb=$before_used host_free_gb=$before_free"
 
@@ -200,6 +206,34 @@ for dir in $TMP_DIRS $HOST_TEMP_DIRS; do
   done < <(find "$dir" -mindepth 1 -maxdepth 1 -name "${WORK_PREFIX}*" -mtime +"$TEMP_MAX_AGE_DAYS" 2>/dev/null)
 done
 
+# --- 7. database dumps ------------------------------------------------------
+# A dump is the fallback for the whole database, so the newest one always
+# stays regardless of the configured count. A count below one is clamped to
+# one for the same reason: a bad config must not be able to delete every copy.
+if [ -n "$BACKUP_DIRS" ]; then
+  keep_backups=$BACKUP_KEEP_NEWEST
+  case "$keep_backups" in ''|*[!0-9]*) keep_backups=3 ;; esac
+  [ "$keep_backups" -ge 1 ] || keep_backups=1
+  backup_list=$(mktemp)
+  for dir in $BACKUP_DIRS; do
+    [ -d "$dir" ] || continue
+    find "$dir" -xdev -maxdepth 1 -type f -name '*.sql.gz' -printf '%T@ %s %p
+' 2>/dev/null |
+      awk -v pat="$BACKUP_NAME_PATTERN" '{ name=$3; sub(/^.*\//, "", name); if (name ~ pat) print }'
+  done | sort -rn > "$backup_list"
+  if [ -s "$backup_list" ]; then
+    total_backups=$(wc -l < "$backup_list")
+    if [ "$total_backups" -gt "$keep_backups" ]; then
+      while read -r _ size path; do
+        say "db dump    $path ($(awk -v b="$size" 'BEGIN{printf "%.0f MB", b/1048576}'))"
+        if [ "$APPLY" = 1 ]; then rm -f -- "$path"; fi
+        n_backups=$((n_backups + 1))
+      done < <(tail -n +$((keep_backups + 1)) "$backup_list")
+    fi
+  fi
+  rm -f "$backup_list"
+fi
+
 after_used=$(used_gb /) after_free=$(free_gb /)
-say "removed builders=$n_builders containers=$n_containers image_tags=$n_images volumes=$n_volumes work_dirs=$n_work temp_entries=$n_temp"
+say "removed builders=$n_builders containers=$n_containers image_tags=$n_images volumes=$n_volumes work_dirs=$n_work temp_entries=$n_temp db_dumps=$n_backups"
 say "after mode=$MODE distro_used_gb=$after_used host_free_gb=$after_free"
