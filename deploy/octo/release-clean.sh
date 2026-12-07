@@ -1,0 +1,197 @@
+#!/bin/bash
+# Keep the deployment host's disk under control after a release or rollback.
+#
+#   release-clean.sh --config <file> [--apply]
+#
+# Without --apply it only lists what would go. With --apply it removes, inside
+# these categories and nothing else:
+#   1. build builders that are not on the keep list, then build cache above
+#      the configured ceiling of each kept builder;
+#   2. stopped containers outside the production project, older than the
+#      container retention;
+#   3. images of the listed repositories that no remaining container uses,
+#      beyond the newest few per repository and older than the image retention;
+#   4. volumes no remaining container uses and that are not on the keep list;
+#   5. work directories under WORK_ROOT that nothing live refers to and that
+#      stopped changing before the work retention;
+#   6. leftover temp entries on the Linux side and the Windows side.
+# Anything a running container, the production project or a systemd unit
+# refers to is never touched. Output is names, counts and sizes only.
+set -euo pipefail
+
+usage() { sed -n '3,5p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+CONFIG= APPLY=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --config) CONFIG="$2"; shift 2 ;;
+    --apply) APPLY=1; shift ;;
+    -h|--help) usage 0 ;;
+    *) echo "unknown argument: $1" >&2; usage 2 ;;
+  esac
+done
+[ -n "$CONFIG" ] || usage 2
+# shellcheck source=/dev/null
+. "$CONFIG"
+: "${COMPOSE_PROJECT:?COMPOSE_PROJECT is required}" "${WORK_ROOT:?WORK_ROOT is required}"
+KEEP_PATHS="${KEEP_PATHS:-}"
+KEEP_NAME_PATTERN="${KEEP_NAME_PATTERN:-^$}"
+KEEP_RELEASE_PREFIX="${KEEP_RELEASE_PREFIX:-octo-release-}"
+KEEP_RELEASE_DIRS="${KEEP_RELEASE_DIRS:-2}"
+WORK_MAX_AGE_DAYS="${WORK_MAX_AGE_DAYS:-14}"
+IMAGE_REPOS="${IMAGE_REPOS:-}"
+IMAGE_KEEP_NEWEST="${IMAGE_KEEP_NEWEST:-3}"
+IMAGE_MAX_AGE_DAYS="${IMAGE_MAX_AGE_DAYS:-14}"
+VOLUME_KEEP="${VOLUME_KEEP:-^$}"
+CONTAINER_MAX_AGE_DAYS="${CONTAINER_MAX_AGE_DAYS:-14}"
+BUILDERS_KEEP="${BUILDERS_KEEP:-default}"
+BUILD_CACHE_KEEP_GB="${BUILD_CACHE_KEEP_GB:-default=12}"
+TMP_DIRS="${TMP_DIRS:-/tmp /var/tmp}"
+HOST_TEMP_DIRS="${HOST_TEMP_DIRS:-}"
+TEMP_MAX_AGE_DAYS="${TEMP_MAX_AGE_DAYS:-7}"
+WORK_PREFIX="${WORK_PREFIX:-octo-}"
+UNIT_DIR="${UNIT_DIR:-/etc/systemd/system}"
+DOCKER="${DOCKER:-docker}"
+MODE=dry-run; [ "$APPLY" = 1 ] && MODE=apply
+
+say() { printf '%s\n' "$*"; }
+run() { if [ "$APPLY" = 1 ]; then "$@" >/dev/null; else say "   would run: $*"; fi; }
+epoch_of() { # an ISO time or epoch seconds -> epoch seconds, 0 when unknown
+  local t
+  case "$1" in
+    ''|*[!0-9]*)
+      t=$(printf '%s' "$1" | sed -E 's/\.[0-9]{1,9}(Z|[+-][0-9:]+)$/\1/')
+      date -d "$t" +%s 2>/dev/null || echo 0 ;;
+    *) echo "$1" ;;
+  esac
+}
+age_days() { echo $(( ( $(date +%s) - "$1" ) / 86400 )); }
+keep_by_name() { printf '%s\n' "$1" | grep -Eq -- "$2"; }
+alt() { printf '%s\n' "$@" | paste -sd'|' -; }
+free_gb() { df -BG --output=avail "$1" 2>/dev/null | tail -1 | tr -dc '0-9'; }
+used_gb() { df -BG --output=used "$1" 2>/dev/null | tail -1 | tr -dc '0-9'; }
+newest_epoch() { find "$1" -xdev -printf '%T@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1; }
+
+n_builders=0 n_containers=0 n_images=0 n_volumes=0 n_work=0 n_temp=0
+before_used=$(used_gb /) before_free=$(free_gb /)
+say "cleanup mode=$MODE distro_used_gb=$before_used host_free_gb=$before_free"
+
+# --- what is live and must stay ---------------------------------------------
+compose_ids=$("$DOCKER" ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT")
+[ -n "$compose_ids" ] || { say "no container belongs to project $COMPOSE_PROJECT; stopping here" >&2; exit 1; }
+running_ids=$("$DOCKER" ps -q)
+[ -n "$running_ids" ] || { say "no container is running; stopping here" >&2; exit 1; }
+stay_ids=$(printf '%s\n' $compose_ids $running_ids | sort -u)
+protected_paths=()
+while IFS= read -r p; do [ -n "$p" ] && protected_paths+=("$p"); done < <(
+  { "$DOCKER" inspect --format '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}{{"\n"}}{{end}}{{end}}' $stay_ids
+    grep -rhoE "${WORK_ROOT}/[A-Za-z0-9._/-]+" "$UNIT_DIR" 2>/dev/null | sed -E 's#/+$##'; } || true)
+is_protected_path() {
+  local p q; p=$(realpath -m -- "$1")
+  case "$p" in "$WORK_ROOT"/*) ;; *) return 0 ;; esac
+  for q in ${KEEP_PATHS} "${protected_paths[@]}"; do
+    q=$(realpath -m -- "$q")
+    case "$p" in "$q"|"$q"/*) return 0 ;; esac
+    case "$q" in "$p"/*) return 0 ;; esac
+  done
+  return 1
+}
+
+# --- 1. builders and build cache --------------------------------------------
+builders_alt=$(alt $BUILDERS_KEEP)
+builders=$("$DOCKER" buildx ls 2>/dev/null | awk 'NR>1 && $1 !~ /^\\_/ {print $1}')
+for b in $builders; do
+  if ! keep_by_name "$b" "^($builders_alt)$"; then
+    say "builder    $b"
+    run "$DOCKER" buildx rm "$b"; n_builders=$((n_builders + 1))
+  fi
+done
+for b in $BUILDERS_KEEP; do
+  keep_gb=$(printf '%s\n' $BUILD_CACHE_KEEP_GB | awk -F= -v b="$b" '$1 == b {print $2}')
+  keep_gb=${keep_gb:-12}
+  say "build cache $b: keep at most ${keep_gb}GB"
+  if [ "$b" = default ]; then
+    run "$DOCKER" builder prune -f --keep-storage "${keep_gb}GB"
+  else
+    run "$DOCKER" buildx prune -f --builder "$b" --keep-storage "${keep_gb}GB"
+  fi
+done
+
+# --- 2. stopped containers outside the project ------------------------------
+compose_names=$("$DOCKER" inspect --format '{{.Name}}' $compose_ids | sed 's#^/##' | sort)
+compose_alt=$(alt $compose_names)
+gone_ids=()
+while IFS='|' read -r name id running created; do
+  name=${name#/}
+  [ "$running" = 0 ] || continue
+  keep_by_name "$name" "^($compose_alt)$" && continue
+  keep_by_name "$name" "^buildx_buildkit_($builders_alt)[0-9]+$" && continue
+  e=$(epoch_of "$created"); [ "$e" -gt 0 ] || continue
+  [ "$(age_days "$e")" -ge "$CONTAINER_MAX_AGE_DAYS" ] || continue
+  say "container  $name (created $(date -d "@$e" +%F))"
+  run "$DOCKER" rm -f "$id"; gone_ids+=("$id"); n_containers=$((n_containers + 1))
+done < <("$DOCKER" inspect --format '{{.Name}}|{{.Id}}|{{if .State.Running}}1{{else}}0{{end}}|{{.Created}}' $("$DOCKER" ps -aq))
+# A dry run removes nothing; later steps still judge against the state the
+# apply run will have, so the list is the same in both modes.
+left_ids=$(printf '%s\n' $("$DOCKER" ps -aq) | grep -vxFf <(printf '%s\n' "${gone_ids[@]}") | sort -u)
+
+# --- 3. images of the listed repositories -----------------------------------
+used_images=$("$DOCKER" inspect --format '{{.Image}}' $left_ids | sort -u)
+used_alt=$(alt $used_images)
+for repo in $IMAGE_REPOS; do
+  mapfile -t tags < <("$DOCKER" images --format '{{.ID}}|{{.Repository}}:{{.Tag}}|{{.CreatedAt}}' "$repo" | sort -r -t'|' -k3,3)
+  rank=0
+  for line in "${tags[@]}"; do
+    rank=$((rank + 1))
+    IFS='|' read -r id ref created <<<"$line"
+    [ "$rank" -gt "$IMAGE_KEEP_NEWEST" ] || continue
+    keep_by_name "$id" "^($used_alt)$" && continue
+    e=$(epoch_of "$created"); [ "$e" -gt 0 ] || continue
+    [ "$(age_days "$e")" -ge "$IMAGE_MAX_AGE_DAYS" ] || continue
+    say "image      $ref (created $(date -d "@$e" +%F))"
+    run "$DOCKER" rmi "$ref"; n_images=$((n_images + 1))
+  done
+done
+
+# --- 4. volumes no remaining container uses ---------------------------------
+used_volumes=$("$DOCKER" inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{"\n"}}{{end}}{{end}}' $left_ids | sort -u)
+used_volumes_alt=$(alt $used_volumes)
+while IFS= read -r v; do
+  [ -n "$v" ] || continue
+  keep_by_name "$v" "^($used_volumes_alt)$" && continue
+  keep_by_name "$v" "$VOLUME_KEEP" && continue
+  say "volume     $v"
+  run "$DOCKER" volume rm "$v"; n_volumes=$((n_volumes + 1))
+done < <("$DOCKER" volume ls -q)
+
+# --- 5. work directories ----------------------------------------------------
+mapfile -t kept_releases < <(for d in "$WORK_ROOT"/"$KEEP_RELEASE_PREFIX"*; do
+  [ -d "$d" ] || continue; printf '%s|%s\n' "$(newest_epoch "$d")" "$d"
+done | sort -rn | head -n "$KEEP_RELEASE_DIRS" | cut -d'|' -f2)
+for d in "$WORK_ROOT"/"$WORK_PREFIX"*; do
+  [ -e "$d" ] || continue
+  [ -L "$d" ] || [ -d "$d" ] || continue
+  case " ${kept_releases[*]} " in *" $d "*) continue ;; esac
+  keep_by_name "${d##*/}" "$KEEP_NAME_PATTERN" && continue
+  is_protected_path "$d" && continue
+  newest=$(newest_epoch "$d")
+  [ -n "$newest" ] && [ "$(age_days "$newest")" -ge "$WORK_MAX_AGE_DAYS" ] || continue
+  mountpoint -q "$d" 2>/dev/null && continue
+  say "work dir   $d (last change $(date -d "@$newest" +%F))"
+  if [ "$APPLY" = 1 ]; then rm -rf --one-file-system -- "$d"; fi
+  n_work=$((n_work + 1))
+done
+
+# --- 6. leftover temp entries -----------------------------------------------
+for dir in $TMP_DIRS $HOST_TEMP_DIRS; do
+  [ -d "$dir" ] || continue
+  while IFS= read -r t; do
+    say "temp       $t"
+    if [ "$APPLY" = 1 ]; then rm -rf --one-file-system -- "$t"; fi
+    n_temp=$((n_temp + 1))
+  done < <(find "$dir" -mindepth 1 -maxdepth 1 -name "${WORK_PREFIX}*" -mtime +"$TEMP_MAX_AGE_DAYS" 2>/dev/null)
+done
+
+after_used=$(used_gb /) after_free=$(free_gb /)
+say "removed builders=$n_builders containers=$n_containers image_tags=$n_images volumes=$n_volumes work_dirs=$n_work temp_entries=$n_temp"
+say "after mode=$MODE distro_used_gb=$after_used host_free_gb=$after_free"

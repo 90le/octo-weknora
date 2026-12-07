@@ -26,7 +26,8 @@ Octo 专属的包有三个：`internal/im/octo/`（Octo 渠道适配）、`inter
 - 分支从最新的 `origin/main` 切出，命名为 `<type>/<主题>`，type 与提交类型同一组词（`feat`、`fix`、`docs`、`perf`、`ci`、`chore` 等，全表见开发流程第 1 节）。一个 PR 只做一个主题。提交遵循 Conventional Commits（`type(scope): subject`）。
 - 合并一律经 PR 进 `main`，只用 merge commit，不 squash、不 rebase。
 - golangci-lint 只检查相对合并基线新增的行。CI 输出按每类问题 3 条、每个 linter 50 条截断，不要按显示的数量估算总量；修完先在本地复查再推送。
-- 上线按 [上线流程](docs/ops/release-procedure.md) 执行：备份 → 迁移 → 切换 → 回查 → 记录。每次上线和回滚都在 [发布记录](docs/ops/releases.md) 记一条。
+- 上线按 [上线流程](docs/ops/release-procedure.md) 执行：备份 → 迁移 → 切换 → 回查 → 记录 → 清理。每次上线和回滚都在 [发布记录](docs/ops/releases.md) 记一条。
+- 每次上线和回滚后，在部署机上跑 `deploy/octo/release-clean.sh`：先不带参数看清单，没有问题再用 `--apply`。它只清理构建缓存、停用容器、旧镜像、无容器使用的卷、过期的工作目录和临时文件；正在用的东西一律不碰。环境配置和保留策略在部署机上，改动同时更新 [运维手册](docs/ops/runbook.md)。
 - 提交前运行 `python3 scripts/check_docs.py` 和 `python3 scripts/check_octo_identity.py`。装了仓库的 Git 钩子（`./scripts/install-git-hooks.sh`）时，提交前会自动运行；CI 把它们设为必需检查。
 - 不整包合并上游。移植上游改动按 [从上游移植改动](docs/workflow/upstream.md) 逐个提交做。
 - 产品身份（产品名、标志、界面文案）和 fork 专属的配置写死在代码里，由 `python3 scripts/check_octo_identity.py` 守着。有意改它们时，在同一个提交里更新这份清单。

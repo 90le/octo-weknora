@@ -22,6 +22,7 @@
 
 - 生产 PostgreSQL：版本化迁移，目录是 `migrations/versioned/`。截至 2026-12-06，生产最新已应用版本是 **142**。
 - 生产环境变量：`AUTO_MIGRATE=false`、`DISABLE_REGISTRATION=true`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=true`。
+- 磁盘：生产 Linux 环境在宿主的一个虚拟盘文件里，删除文件只释放 Linux 内部的空间。每次上线和回滚后按 [上线流程](release-procedure.md) 的“清理”一节跑 `deploy/octo/release-clean.sh`；它的环境配置（Compose 工程名、工作根目录、保留名单和天数）在部署机上，位置见文末私有资料对照表。虚拟盘只有停机压缩才缩小，安排计划和风险见该节。Windows 的 `wsl --manage --set-sparse` 是实验功能，有损坏报告，不要在生产上打开。
 - Wiki 整页重写的输入上限：`WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES`，生产已设置，取值见 [发布记录](releases.md)；`0` 表示不启用。超限的重写不调用模型、直接报错，现有页面保持不变。
 - 迁移由独立的 `migrate` 命令行工具执行。应用启动时的迁移守卫会被独立工具和 `AUTO_MIGRATE=false` 绕过，不要依赖它兜底，详见 [构建与部署](deploy.md)。
 - SQLite（桌面版和测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 60。
