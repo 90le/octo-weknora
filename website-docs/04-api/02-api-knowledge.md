@@ -260,7 +260,7 @@ multipart/form-data 字段：
 | --- | --- | --- | --- |
 | `summary_enabled` | bool | true | 是否为本次导入的文档生成摘要；关闭后解析、索引及其他处理照常执行 |
 | `parser_engine_rules` | []object | 知识库配置 | 按文件类型指定解析引擎 |
-| `parser_engine_overrides` | map[string]string | 空 | 引擎参数，如 `pdf_force_scanned` |
+| `parser_engine_overrides` | map[string]string | 空 | 仅支持文档处理选项，如 `pdf_force_scanned`。解析服务地址和凭据由工作区配置，上传或重新解析时传入会被拒绝 |
 | `chunking_config` | object | 知识库配置 | 分块参数 |
 | `enable_multimodel` / `vlm_config` / `asr_config` | - | 知识库配置 | 多模态与语音识别 |
 | `question_generation_config` | object | 知识库配置 | 问题生成 |
