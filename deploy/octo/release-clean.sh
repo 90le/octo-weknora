@@ -60,7 +60,9 @@ epoch_of() { # an ISO time or epoch seconds -> epoch seconds, 0 when unknown
   local t
   case "$1" in
     ''|*[!0-9]*)
-      t=$(printf '%s' "$1" | sed -E 's/\.[0-9]{1,9}(Z|[+-][0-9:]+)$/\1/')
+      # Docker prints "2026-12-06 17:55:07 +0800 CST"; the trailing zone
+      # abbreviation confuses date -d, the numeric offset is enough.
+      t=$(printf '%s' "$1" | sed -E 's/\.[0-9]{1,9}(Z|[+-][0-9:]+)( [A-Z]{2,5})?$/\1/; s/ [A-Z]{2,5} ?$//')
       date -d "$t" +%s 2>/dev/null || echo 0 ;;
     *) echo "$1" ;;
   esac
@@ -99,7 +101,7 @@ is_protected_path() {
 
 # --- 1. builders and build cache --------------------------------------------
 builders_alt=$(alt $BUILDERS_KEEP)
-builders=$("$DOCKER" buildx ls 2>/dev/null | awk 'NR>1 && $1 !~ /^\\_/ {print $1}')
+builders=$("$DOCKER" buildx ls 2>/dev/null | tail -n +2 | grep -v '^[[:space:]]*\\_' | awk '{gsub(/\*/, "", $1); print $1}')
 for b in $builders; do
   if ! keep_by_name "$b" "^($builders_alt)$"; then
     say "builder    $b"
@@ -129,6 +131,7 @@ while IFS='|' read -r name id running created; do
   e=$(epoch_of "$created"); [ "$e" -gt 0 ] || continue
   [ "$(age_days "$e")" -ge "$CONTAINER_MAX_AGE_DAYS" ] || continue
   say "container  $name (created $(date -d "@$e" +%F))"
+  id=${id:0:12}
   run "$DOCKER" rm -f "$id"; gone_ids+=("$id"); n_containers=$((n_containers + 1))
 done < <("$DOCKER" inspect --format '{{.Name}}|{{.Id}}|{{if .State.Running}}1{{else}}0{{end}}|{{.Created}}' $("$DOCKER" ps -aq))
 # A dry run removes nothing; later steps still judge against the state the
@@ -136,7 +139,7 @@ done < <("$DOCKER" inspect --format '{{.Name}}|{{.Id}}|{{if .State.Running}}1{{e
 left_ids=$(printf '%s\n' $("$DOCKER" ps -aq) | grep -vxFf <(printf '%s\n' "${gone_ids[@]}") | sort -u)
 
 # --- 3. images of the listed repositories -----------------------------------
-used_images=$("$DOCKER" inspect --format '{{.Image}}' $left_ids | sort -u)
+used_images=$("$DOCKER" inspect --format '{{.Image}}' $left_ids | sed 's/^sha256://' | cut -c1-12 | sort -u)
 used_alt=$(alt $used_images)
 for repo in $IMAGE_REPOS; do
   mapfile -t tags < <("$DOCKER" images --format '{{.ID}}|{{.Repository}}:{{.Tag}}|{{.CreatedAt}}' "$repo" | sort -r -t'|' -k3,3)
@@ -149,7 +152,12 @@ for repo in $IMAGE_REPOS; do
     e=$(epoch_of "$created"); [ "$e" -gt 0 ] || continue
     [ "$(age_days "$e")" -ge "$IMAGE_MAX_AGE_DAYS" ] || continue
     say "image      $ref (created $(date -d "@$e" +%F))"
-    run "$DOCKER" rmi "$ref"; n_images=$((n_images + 1))
+    if [ "$APPLY" = 1 ]; then
+      "$DOCKER" rmi "$ref" >/dev/null 2>&1 || { say "   kept (still referenced)"; continue; }
+      n_images=$((n_images + 1))
+    else
+      say "   would run: $DOCKER rmi $ref"; n_images=$((n_images + 1))
+    fi
   done
 done
 
