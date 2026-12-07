@@ -30,19 +30,19 @@ func TestDataSourceRepositoryUpdateSyncStateKeepsPauseAndResume(t *testing.T) {
 	repo := NewDataSourceRepository(db)
 	ctx := context.Background()
 
+	const (
+		active = types.DataSourceStatusActive
+		paused = types.DataSourceStatusPaused
+		failed = types.DataSourceStatusError
+	)
 	cases := []struct {
 		name, stored, worker, want string
 	}{
-		{"finish after a pause stays paused", types.DataSourceStatusPaused,
-			types.DataSourceStatusActive, types.DataSourceStatusPaused},
-		{"failure after a pause stays paused", types.DataSourceStatusPaused,
-			types.DataSourceStatusError, types.DataSourceStatusPaused},
-		{"paused snapshot keeps a later resume", types.DataSourceStatusActive,
-			types.DataSourceStatusPaused, types.DataSourceStatusActive},
-		{"finish replaces an earlier error", types.DataSourceStatusError,
-			types.DataSourceStatusActive, types.DataSourceStatusActive},
-		{"failure is recorded", types.DataSourceStatusActive,
-			types.DataSourceStatusError, types.DataSourceStatusError},
+		{"finish after a pause stays paused", paused, active, paused},
+		{"failure after a pause stays paused", paused, failed, paused},
+		{"paused snapshot keeps a later resume", active, paused, active},
+		{"finish replaces an earlier error", failed, active, active},
+		{"failure is recorded", active, failed, failed},
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
