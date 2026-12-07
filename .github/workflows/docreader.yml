@@ -150,6 +150,48 @@ jobs:
       - name: Run Go client tests against the image
         run: go test ./docreader/client ./docreader/proto
 
+      # The unit tests above run on the runner host, outside Docker. This step
+      # exercises the hardened paths the way production does: in a container
+      # under the default seccomp profile, as the image's unprivileged user.
+      - name: Check the image's user and converter isolation
+        run: |
+          docker exec -i docreader-ci /app/.venv/bin/python - <<'PY'
+          import os
+          import pathlib
+          import sys
+          import tempfile
+
+          from docreader.parser.office_process import SandboxExecutor
+
+          assert os.getuid() != 0, "the parser image runs as root"
+          executor = SandboxExecutor(default_timeout=180)
+          with tempfile.TemporaryDirectory() as work:
+              source = pathlib.Path(work) / "sample.rtf"
+              source.write_text("{\\rtf1 hello}", encoding="ascii")
+              out = pathlib.Path(work) / "out"
+              out.mkdir()
+              profile = (pathlib.Path(work) / "profile").as_uri()
+              _, stderr, code = executor.execute_in_sandbox(
+                  ["soffice", "--headless", f"-env:UserInstallation={profile}",
+                   "--convert-to", "pdf", "--outdir", str(out), str(source)]
+              )
+              pdf = out / "sample.pdf"
+              assert code == 0 and pdf.read_bytes()[:4] == b"%PDF", (code, stderr[-300:])
+
+              # A child of the sandbox must not get an Internet socket.
+              program = (
+                  "import socket, sys\n"
+                  "try:\n"
+                  "    socket.socket(socket.AF_INET)\n"
+                  "except PermissionError:\n"
+                  "    sys.exit(0)\n"
+                  "sys.exit(3)\n"
+              )
+              _, _, code = executor.execute_in_sandbox([sys.executable, "-c", program])
+              assert code == 0, "an isolated child could create an Internet socket"
+          print("image user: uid", os.getuid(), "; LibreOffice conversion ran offline and produced a PDF")
+          PY
+
       - name: Stop the container
         if: always()
         run: docker rm -f docreader-ci
