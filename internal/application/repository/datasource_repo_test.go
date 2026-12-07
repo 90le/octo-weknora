@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -19,6 +20,52 @@ func setupDataSourceRepoTestDB(t *testing.T) *gorm.DB {
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&types.DataSource{}, &types.SyncLog{}))
 	return db
+}
+
+// A sync worker persists the status it loaded when its run started. Only an
+// explicit pause or resume may cross the paused boundary, so that snapshot
+// must not undo a pause or resume issued while the run was in progress.
+func TestDataSourceRepositoryUpdateSyncStateKeepsPauseAndResume(t *testing.T) {
+	db := setupDataSourceRepoTestDB(t)
+	repo := NewDataSourceRepository(db)
+	ctx := context.Background()
+
+	cases := []struct {
+		name, stored, worker, want string
+	}{
+		{"finish after a pause stays paused", types.DataSourceStatusPaused,
+			types.DataSourceStatusActive, types.DataSourceStatusPaused},
+		{"failure after a pause stays paused", types.DataSourceStatusPaused,
+			types.DataSourceStatusError, types.DataSourceStatusPaused},
+		{"paused snapshot keeps a later resume", types.DataSourceStatusActive,
+			types.DataSourceStatusPaused, types.DataSourceStatusActive},
+		{"finish replaces an earlier error", types.DataSourceStatusError,
+			types.DataSourceStatusActive, types.DataSourceStatusActive},
+		{"failure is recorded", types.DataSourceStatusActive,
+			types.DataSourceStatusError, types.DataSourceStatusError},
+	}
+	for i, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ds := &types.DataSource{
+				ID:              fmt.Sprintf("ds-%d", i),
+				TenantID:        1,
+				KnowledgeBaseID: "kb-1",
+				Name:            "Feishu",
+				Type:            types.ConnectorTypeFeishu,
+				Status:          tc.stored,
+			}
+			require.NoError(t, repo.Create(ctx, ds))
+			// The administrator acts while the worker holds an older snapshot.
+			require.NoError(t, repo.UpdateStatus(ctx, ds.ID, tc.stored))
+
+			worker := &types.DataSource{ID: ds.ID, Status: tc.worker, ErrorMessage: "worker state"}
+			require.NoError(t, repo.UpdateSyncState(ctx, worker))
+
+			var stored types.DataSource
+			require.NoError(t, db.First(&stored, "id = ?", ds.ID).Error)
+			require.Equal(t, tc.want, stored.Status)
+		})
+	}
 }
 
 func TestDataSourceRepositoryUpdateSyncStateClearsErrorMessage(t *testing.T) {
