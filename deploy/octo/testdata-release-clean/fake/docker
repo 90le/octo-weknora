@@ -1,0 +1,42 @@
+#!/bin/bash
+# Fake `docker` for testing release-clean.sh without Docker.
+# State lives in text files under $FAKE_STATE; every mutating call is appended
+# to $FAKE_STATE/log. Only the calls the cleanup script makes are understood.
+set -eu
+S=${FAKE_STATE:?FAKE_STATE must be set}
+field() { cut -d'|' -f"$1"; }
+log() { printf '%s\n' "$*" >> "$S/log"; }
+ids_all() { field 2 < "$S/containers"; }
+case "$1 $2" in
+  "ps -aq")
+    if [ "${3:-}" = "--filter" ]; then
+      # containers whose id is listed in the compose file
+      awk -F'|' 'NR == FNR {c[$1] = 1; next} ($2 in c) {print $2}' "$S/compose" "$S/containers"
+    else
+      ids_all
+    fi ;;
+  "ps -q") awk -F'|' '$3 == 1 {print $2}' "$S/containers" ;;
+  "inspect --format")
+    tpl="$3"; shift 3
+    for id in "$@"; do
+      line=$(awk -F'|' -v id="$id" '$2 == id' "$S/containers")
+      case "$tpl" in
+        *State.Running*) printf '/%s|%s|%s|%s\n' "$(printf '%s' "$line" | field 1)" "$id" "$(printf '%s' "$line" | field 3)" "$(printf '%s' "$line" | field 5)" ;;
+        '{{.Name}}') printf '/%s\n' "$(printf '%s' "$line" | field 1)" ;;
+        *Type*bind*) awk -F'|' -v id="$id" '$1 == id {print $2}' "$S/binds" ;;
+        *Type*volume*) awk -F'|' -v id="$id" '$1 == id {print $2}' "$S/volume_links" ;;
+        '{{.Image}}') printf '%s\n' "$(printf '%s' "$line" | field 4)" ;;
+        *) echo "fake docker: unknown template $tpl" >&2; exit 9 ;;
+      esac
+    done ;;
+  "buildx ls") echo "NAME/NODE DRIVER"; while read -r b; do printf '%s docker-container\n \\_ %s0\n' "$b" "$b"; done < "$S/builders" ;;
+  "buildx rm") grep -vx "$3" "$S/builders" > "$S/builders.new"; mv "$S/builders.new" "$S/builders"; awk -F'|' -v n="buildx_buildkit_${3}0" 'index($1, n) != 1' "$S/containers" > "$S/c.new"; mv "$S/c.new" "$S/containers"; log "buildx rm $3" ;;
+  "buildx prune") log "$*" ;;
+  "builder prune") log "$*" ;;
+  "rm -f") for id in "${@:3}"; do awk -F'|' -v id="$id" '$2 != id' "$S/containers" > "$S/c.new"; mv "$S/c.new" "$S/containers"; log "rm $id"; done ;;
+  "rmi "*) for ref in "${@:2}"; do grep -v "|$ref|" "$S/images" > "$S/i.new"; mv "$S/i.new" "$S/images"; log "rmi $ref"; done ;;
+  "volume ls") field 1 < "$S/volumes" ;;
+  "volume rm") for v in "${@:3}"; do grep -vx "$v" "$S/volumes" > "$S/v.new"; mv "$S/v.new" "$S/volumes"; log "volume rm $v"; done ;;
+  "images --format") repo="$4"; awk -F'|' -v r="$repo" '{split($2, a, ":"); if (a[1] == r) print $1 "|" $2 "|" $3}' "$S/images" ;;
+  *) echo "fake docker: unknown call: $*" >&2; exit 9 ;;
+esac

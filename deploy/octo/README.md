@@ -20,11 +20,24 @@ It limits that VM's Docker daemon to four running containers and must not be
 installed on the production application's Docker daemon. Size the isolated VM
 for its sandbox limits before installing it.
 
+`release-clean.sh` removes what releases and rehearsals leave on a deployment
+host: build cache above a ceiling, stopped containers outside the production
+project, superseded image tags, unused volumes, expired work directories and
+old temporary files. Run it without `--apply` first; that only prints what
+would go. It never touches anything a running container, the production
+Compose project or a systemd unit refers to, and it keeps the newest releases
+and the newest tags of each image repository. Its configuration (project name,
+work root, keep patterns, retention days) belongs to the environment, not to
+the repository; the release procedure and the runbook say where it lives and
+when to run it. `test-release-clean.sh` runs the script against a fake Docker
+and a fake work root, including the rule that a second run removes nothing.
+
 Run the offline tests from this directory:
 
 ```text
 python -B -m unittest -v test_embedding_adapter
 python -B -m unittest -v test_sandbox_limit
+bash test-release-clean.sh
 ```
 
 Tests use a loopback adapter server and mocked upstream responses; they do not
