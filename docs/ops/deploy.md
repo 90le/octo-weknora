@@ -126,6 +126,8 @@ docker build --network=host \
 
 `APT_MIRROR` 填的是 Debian 镜像源的根地址（不带 `debian` 路径），例如 `https://mirrors.tuna.tsinghua.edu.cn`。构建的两个阶段都要用 apt 装系统包，部署机在国内时不要省略：默认的 Debian 源只有几十 KB/s，换镜像源后整个构建约十分钟。基础镜像拉不下来时（镜像加速站偶发失败），先单独 `docker pull` 基础镜像再构建。构建时还要下载 uv 和 Python 依赖（PyPI）、protoc 和 grpc_health_probe（GitHub Releases；`packages/` 里放了对应该版本的 protoc 压缩包时改用本地包）以及 Playwright 的 WebKit（默认官方源，可用 `PLAYWRIGHT_DOWNLOAD_HOST` 或 `PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST` 指到内部制品库）。基础镜像、Python 版本和依赖锁的对应关系见 [开发流程](../workflow/development.md#依赖安全更新)。
 
+镜像里的解析器以非 root 用户（uid 10001）运行，只能写临时目录；浏览器装在 `/opt/ms-playwright`。旧版 Office 文件的转换在隔离下进行：转换程序拿不到服务的环境变量，也不能联网。隔离要求容器运行环境允许进程给自己加 seccomp 过滤；不允许时这一步会失败（解析器日志里有 `converter isolation`），不会退回无保护的转换，旧版 Office 文件解析失败，这时换回上一版解析器镜像。进入容器排查时默认就是这个普通用户，需要 root 的命令要显式加 `-u root`。
+
 ## 可选解析器缓存布局
 
 `python scripts/octo_build_recipe.py --cache-parser --output /tmp/Dockerfile.octo` 将 Rust/Anydoc 构建放到完整应用源码与提交元数据之前，只依赖固定的解析器目录和构建脚本。后续业务修改可复用这部分 Docker 层，不关闭解析器，也不跳过网络校验。

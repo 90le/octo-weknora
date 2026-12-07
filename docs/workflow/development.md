@@ -44,7 +44,7 @@
   - **Octo identity guard**：每个 PR 都运行 `python3 scripts/check_octo_identity.py`，检查产品名、标志、界面文案和 fork 专属的配置没有被改回上游的样子
   - **Octo compose config**、**Octo compose smoke**：改动 Compose 模板或迁移的 PR 上运行。前者解析模板，后者拉起使用公共镜像的服务，并在空库上把迁移应用到最新版本
   - **Client SDK tests**：改动 `client/` 的 PR 上运行。`client/` 是独立的 Go 模块，主应用的测试和 lint 都不包含它
-  - 路径过滤的检查（helm/**、cli/**、docreader、anydoc 等）只在对应路径变更时运行；docreader 的改动还会构建并启动解析器镜像
+  - 路径过滤的检查（helm/**、cli/**、docreader、anydoc 等）只在对应路径变更时运行；docreader 的改动还会构建并启动解析器镜像，在镜像里以它自带的用户做一次隔离下的 LibreOffice 转换，再跑 Go 客户端测试
 - golangci-lint 只检查相对合并基线新增的行（`--new-from-merge-base=<base>`）。**注意 CI 输出按每类问题 3 条、每个 linter 50 条截断**：显示 3 条同类问题往往意味着更多。修完显示的条目后，先在本地复查再推送，命令与 CI 相同：
   ```bash
   golangci-lint run --new-from-merge-base=<base> ./...
@@ -54,6 +54,7 @@
 ### 检查失败、冲突和撤销
 
 - **必需检查失败**：打开失败作业的日志，在分支上修好再推，等检查重新跑完。确认是运行环境或网络抖动时，用 `gh run rerun <run-id> -R 90le/octo-weknora` 重跑。不要为了变绿去削弱检查，也不要绕过 PR 直接推 `main`。
+- 解析器的 `test_large_pdf_buffers_are_released_after_rpc` 偶发失败，固定在 `concurrent ReadStream` 一步（并发两个大请求后占用略超 32 MiB）。这是上游测试自身的不稳定：上游自己的 CI 里也有同样的失败，出现在与 PDF 无关的分支上。整次运行只有这一个测试失败时，按上一条重跑；不要改阈值，也不要跳过解析器测试。
 - **与 `main` 冲突**：在分支上 `git merge origin/main`，解决冲突后推送。用合并，不用 rebase：仓库只用 merge commit，rebase 会改写已经推送的历史。Dependabot 的 PR 不自己改，评论 `@dependabot rebase`。
 - **撤销已合并的 PR**：从 `origin/main` 切 `fix/*` 分支，`git revert -m 1 <合并提交>`，照常开 PR。改动已经上线的，先按 [回滚流程](../ops/rollback.md) 处理生产，并在 [发布记录](../ops/releases.md) 记录。
 
