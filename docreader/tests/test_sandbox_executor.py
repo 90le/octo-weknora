@@ -320,6 +320,7 @@ class NativeFormatTest(unittest.TestCase):
         from docreader.parser.doc_parser import DocParser
         from docreader.parser.excel_convert import convert_excel_to_xlsx_bytes
         from docreader.parser.ppt_convert import convert_ppt_to_pptx_bytes
+        from docreader.utils.tempfile import TempFileContext
 
         payload = b"<html><body>plain fixture</body></html>"
         with patch.object(
@@ -327,7 +328,11 @@ class NativeFormatTest(unittest.TestCase):
         ):
             self.assertIsNone(convert_excel_to_xlsx_bytes(payload, ".et"))
             self.assertIsNone(convert_ppt_to_pptx_bytes(payload, ".dps"))
-            self.assertIsNone(DocParser(file_type="doc").convert_bytes_to_docx(payload))
+            # Upstream reaches this guard through convert_bytes_to_docx, which
+            # comes with WPS format support (#6261) and is not ported.
+            with TempFileContext(payload, ".doc") as doc_path:
+                document = DocParser(file_type="doc")
+                self.assertIsNone(document._try_convert_doc_to_docx(doc_path))
 
 
 if __name__ == "__main__":
