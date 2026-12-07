@@ -45,7 +45,18 @@ func (r documentKBRepo) GetKnowledgeBaseByID(ctx context.Context, id string) (*t
 
 type documentKnowledgeSpy struct {
 	interfaces.KnowledgeRepository
-	writes int
+	writes         int
+	transferErrFor map[string]error
+}
+
+func (r *documentKnowledgeSpy) UpdateKnowledgeForTransfer(
+	ctx context.Context,
+	before, after *types.Knowledge,
+) error {
+	if err := r.transferErrFor[after.ID]; err != nil {
+		return err
+	}
+	return r.KnowledgeRepository.UpdateKnowledgeForTransfer(ctx, before, after)
 }
 
 func (r *documentKnowledgeSpy) UpdateKnowledge(ctx context.Context, k *types.Knowledge) error {
@@ -127,12 +138,16 @@ func (r *documentChunkSpy) ListImageInfoByKnowledgeIDs(
 
 type documentGraphSpy struct {
 	interfaces.RetrieveGraphRepository
-	err   error
-	calls int
+	err      error
+	calls    int
+	onDelete func()
 }
 
 func (r *documentGraphSpy) DelGraph(context.Context, []types.NameSpace) error {
 	r.calls++
+	if r.onDelete != nil {
+		r.onDelete()
+	}
 	return r.err
 }
 
@@ -504,6 +519,68 @@ func TestDeleteTaskRetriesAfterPartialCleanupAndAlreadyDeletedRows(t *testing.T)
 	require.NoError(t, f.svc.ProcessKnowledgeListDelete(context.Background(), task))
 	require.Equal(t, writes, f.repo.writes)
 	require.Equal(t, calls, f.graph.calls)
+}
+
+func TestFailedSingleRunDeleteKeepsDocumentsVisibleForRetry(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	require.NoError(t, f.db.Create(&types.Knowledge{
+		ID: "doc-2", TenantID: 7, KnowledgeBaseID: "kb", Title: "second", ParseStatus: types.ParseStatusCompleted,
+	}).Error)
+	f.graph.err = errors.New("graph unavailable")
+	require.ErrorContains(t, f.svc.DeleteKnowledgeList(f.ctx, []string{"doc", "doc-2"}), "graph unavailable")
+	for _, id := range []string{"doc", "doc-2"} {
+		row, err := f.repo.GetKnowledgeByID(f.ctx, 7, id)
+		require.NoError(t, err)
+		require.Equal(t, types.ParseStatusFailed, row.ParseStatus, id)
+		require.Contains(t, row.ErrorMessage, "graph unavailable")
+	}
+	// Both are listed again, so the same delete can be run once more.
+	f.graph.err = nil
+	require.NoError(t, f.svc.DeleteKnowledgeList(f.ctx, []string{"doc", "doc-2"}))
+	rows, err := f.repo.GetKnowledgeBatch(f.ctx, 7, []string{"doc", "doc-2"})
+	require.NoError(t, err)
+	require.Empty(t, rows)
+}
+
+func TestFailedSingleRunDeleteMakesAnEarlierStrandedRowVisible(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").Updates(map[string]interface{}{
+		"parse_status": types.ParseStatusDeleting, "error_message": "earlier failure",
+	}).Error)
+	f.graph.err = errors.New("graph unavailable")
+	require.Error(t, f.svc.DeleteKnowledge(f.ctx, "doc"))
+	row, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
+	require.NoError(t, err)
+	require.Equal(t, types.ParseStatusFailed, row.ParseStatus)
+	require.Contains(t, row.ErrorMessage, "graph unavailable")
+	require.NotContains(t, row.ErrorMessage, "earlier failure")
+}
+
+func TestFailedSingleRunDeleteKeepsDocumentVisibleWhenRequestIsCancelled(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	ctx, cancel := context.WithCancel(f.ctx)
+	f.graph.onDelete = cancel
+	f.graph.err = context.Canceled
+	require.ErrorIs(t, f.svc.DeleteKnowledge(ctx, "doc"), context.Canceled)
+	row, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
+	require.NoError(t, err)
+	require.Equal(t, types.ParseStatusFailed, row.ParseStatus)
+}
+
+func TestFailedMarkingKeepsEarlierRowsVisible(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	require.NoError(t, f.db.Create(&types.Knowledge{
+		ID: "doc-2", TenantID: 7, KnowledgeBaseID: "kb", Title: "second", ParseStatus: types.ParseStatusCompleted,
+	}).Error)
+	f.repo.transferErrFor = map[string]error{"doc-2": errors.New("database unavailable")}
+	require.ErrorContains(t, f.svc.DeleteKnowledgeList(f.ctx, []string{"doc", "doc-2"}), "database unavailable")
+	marked, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
+	require.NoError(t, err)
+	require.Equal(t, types.ParseStatusFailed, marked.ParseStatus)
+	require.Contains(t, marked.ErrorMessage, "database unavailable")
+	untouched, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc-2")
+	require.NoError(t, err)
+	require.Equal(t, types.ParseStatusCompleted, untouched.ParseStatus)
 }
 
 func TestKnowledgeCleanupScopeCannotAuthorizeGeneralWritesOrExtraIDs(t *testing.T) {

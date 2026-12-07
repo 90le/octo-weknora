@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
@@ -502,6 +503,67 @@ func (s *knowledgeService) DeleteKnowledgeList(ctx context.Context, ids []string
 	return s.executeKnowledgeDelete(plan, false)
 }
 
+// deleteTaskRetriedKey marks a delete that the task queue is running. The queue
+// retries such a delete, and its dead-letter callback turns the rows that are
+// still marked deleting into failed ones once the retries run out. Every other
+// caller runs a delete once.
+type deleteTaskRetriedKey struct{}
+
+func withDeleteTaskRetried(ctx context.Context) context.Context {
+	return context.WithValue(ctx, deleteTaskRetriedKey{}, true)
+}
+
+func deleteTaskRetried(ctx context.Context) bool {
+	retried, _ := ctx.Value(deleteTaskRetriedKey{}).(bool)
+	return retried
+}
+
+// failedDeleteMessageLimit keeps the stored reason within the size the
+// dead-letter callback uses.
+const failedDeleteMessageLimit = 8192
+
+// keepVisibleAfterFailedDelete returns rows that a delete marked as deleting but
+// could not remove to the failed state with the reason, so they show up in the
+// document list again and the delete can be retried. Only rows still in the
+// transient deleting state are touched. The update runs with its own context: a
+// cancelled request must not decide whether a document stays hidden.
+func (s *knowledgeService) keepVisibleAfterFailedDelete(
+	ctx context.Context, marked []*types.Knowledge, cause error,
+) {
+	if len(marked) == 0 {
+		return
+	}
+	message := fmt.Sprintf("delete failed, the document is kept so the delete can be retried: %v", cause)
+	if len(message) > failedDeleteMessageLimit {
+		message = strings.ToValidUTF8(message[:failedDeleteMessageLimit], "")
+	}
+	restoreCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	for _, knowledge := range marked {
+		if knowledge == nil {
+			continue
+		}
+		updated, err := s.repo.UpdateActiveDeletingKnowledgeColumns(
+			restoreCtx,
+			knowledge.TenantID,
+			knowledge.KnowledgeBaseID,
+			knowledge.ID,
+			map[string]interface{}{
+				"parse_status":  types.ParseStatusFailed,
+				"error_message": message,
+			},
+		)
+		if err != nil {
+			logger.Warnf(restoreCtx, "Failed to make knowledge %s visible again after a failed delete: %v",
+				knowledge.ID, err)
+			continue
+		}
+		if updated {
+			logger.Warnf(restoreCtx, "Knowledge %s kept as failed after a failed delete", knowledge.ID)
+		}
+	}
+}
+
 func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, single bool) error {
 	if len(plan.ids) == 0 {
 		return nil
@@ -510,10 +572,21 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	knowledgeBases, kbFileServices := plan.kbs, plan.files
 	tenantInfo, _ := types.TenantInfoFromContext(ctx)
 
+	// From here on the rows are hidden as "deleting". A delete that runs once
+	// (management calls, source sync cleanups) must not leave them hidden when it
+	// fails halfway; a queue task keeps them hidden because the task is retried
+	// and its dead-letter callback recovers the rows when the retries run out.
+	keepVisible := func(rows []*types.Knowledge, cause error) {
+		if !deleteTaskRetried(ctx) {
+			s.keepVisibleAfterFailedDelete(ctx, rows, cause)
+		}
+	}
+
 	// Mark all as deleting first to prevent async task conflicts.
 	// Remember which entries still had queued / in-flight downstream tasks
 	// so we can dequeue them in one pass after marking.
 	var inFlightIDs []string
+	var marked []*types.Knowledge
 	for _, knowledge := range knowledgeList {
 		prev := knowledge.ParseStatus
 		before := *knowledge
@@ -521,8 +594,10 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 		if err := s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge); err != nil {
 			logger.GetLogger(ctx).WithField("error", err).WithField("knowledge_id", knowledge.ID).
 				Errorf("DeleteKnowledgeList failed to mark as deleting")
+			keepVisible(marked, err)
 			return err
 		}
+		marked = append(marked, knowledge)
 		if prev == types.ParseStatusPending || prev == types.ParseStatusProcessing {
 			inFlightIDs = append(inFlightIDs, knowledge.ID)
 		}
@@ -633,6 +708,7 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	})
 
 	if err := wg.Wait(); err != nil {
+		keepVisible(marked, err)
 		return err
 	}
 	for _, knowledgeID := range ids {
@@ -646,6 +722,7 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	// re-delete when an earlier cleanup step failed (issue #2192). A failure below
 	// only orphans storage.
 	if err := s.repo.DeleteKnowledgeList(ctx, tenantInfo.ID, ids); err != nil {
+		keepVisible(marked, err)
 		return err
 	}
 
@@ -835,6 +912,9 @@ func (s *knowledgeService) ProcessKnowledgeListDelete(ctx context.Context, t *as
 		bindings[id] = kbID
 	}
 	ctx = withKnowledgeCleanup(ctx, payload.TenantID, bindings)
+	// The queue retries this delete, so rows that are still deleting stay hidden
+	// until the retries run out; see keepVisibleAfterFailedDelete.
+	ctx = withDeleteTaskRetried(ctx)
 	if err := s.DeleteKnowledgeList(ctx, ids); err != nil {
 		var appErr *apperrors.AppError
 		if errors.As(err, &appErr) && (appErr.HTTPCode == 403 || appErr.HTTPCode == 400 || appErr.HTTPCode == 409) {
