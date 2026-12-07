@@ -92,7 +92,7 @@
 | 2 | 首页 `/` 及页面引用的 JS 文件 | 200，确认入口已刷新到新前端 |
 | 3 | `/api/v1/auth/register` | 403，注册保持关闭 |
 | 4 | 未登录访问业务接口，如 `/api/v1/knowledge-bases` | 401 |
-| 5 | app 容器的环境变量 | `DISABLE_REGISTRATION=true`、`AUTO_MIGRATE=false`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=true` |
+| 5 | app 容器的环境变量 | `DISABLE_REGISTRATION=true`、`AUTO_MIGRATE=false`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=false` |
 | 6 | `schema_migrations` | 版本符合预期，`dirty` 为 false |
 | 7 | 知识库与文档数量 | 与切换前一致 |
 | 8 | 应用日志 | 没有 panic 或 fatal |
