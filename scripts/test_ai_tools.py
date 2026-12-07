@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Tests for scripts/ai_context.py and scripts/ai_verify.py."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+SCRIPTS_DIR = Path(__file__).resolve().parent
+
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS_DIR / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+ai_context = _load("ai_context")
+ai_verify = _load("ai_verify")
+
+
+class AiContextTests(unittest.TestCase):
+    def test_summary_and_migrations_align(self):
+        summary = ai_context.collect_summary()
+        self.assertTrue(summary["version"])
+        m = summary["migrations"]
+        self.assertGreaterEqual(m["pg_latest"], 142)
+        self.assertGreaterEqual(m["sqlite_latest"], 60)
+        self.assertTrue(m["sqlite_aligned"], f"SQLite migration mismatch: {m}")
+        self.assertEqual(m["next_pg"], f"{m['pg_latest'] + 1:06d}")
+        self.assertEqual(m["next_sqlite"], f"{m['sqlite_latest'] + 1:06d}")
+        skill_names = {s["name"] for s in summary["skills"]}
+        for expected in ("octo-dev", "octo-debug", "octo-migration", "octo-review", "octo-release", "octo-rollback", "octo-upstream-port"):
+            self.assertIn(expected, skill_names)
+
+    def test_pr_path_matching_handles_exclusions(self):
+        self.assertTrue(ai_context._matches_pr_paths(["internal/foo/bar.go"], ["**/*.go", "!cli/**", "!client/**"], []))
+        self.assertFalse(ai_context._matches_pr_paths(["cli/cmd/root.go"], ["**/*.go", "!cli/**", "!client/**"], []))
+        self.assertFalse(ai_context._matches_pr_paths(["client/kb.go"], ["**/*.go", "!cli/**", "!client/**"], []))
+        self.assertTrue(ai_context._matches_pr_paths(["migrations/versioned/000143_x.up.sql"], ["migrations/versioned/**"], []))
+
+    def test_impact_routes_to_expected_workflows_and_guides(self):
+        imp_mig = ai_context.collect_impact(["migrations/versioned/000143_test.up.sql"])
+        wf_files = {w["file"] for w in imp_mig["triggered_workflows"]}
+        self.assertIn("octo-compose.yml", wf_files)
+        self.assertIn("octo-scopes.yml", wf_files)
+        self.assertIn("octo-migration", imp_mig["recommended_skills"])
+        self.assertIn("docs/ops/runbook.md", imp_mig["sync_targets"])
+
+        imp_fe = ai_context.collect_impact(["frontend/src/i18n/locales/zh-CN.ts"])
+        fe_wfs = {w["file"] for w in imp_fe["triggered_workflows"]}
+        self.assertIn("frontend.yml", fe_wfs)
+        self.assertIn("frontend/AGENTS.md", imp_fe["required_guides"])
+
+        imp_im = ai_context.collect_impact(["internal/im/octo/adapter.go"])
+        im_wfs = {w["file"] for w in imp_im["triggered_workflows"]}
+        self.assertIn("octo-im.yml", im_wfs)
+        self.assertIn("internal/im/octo/AGENTS.md", imp_im["required_guides"])
+
+        imp_dot = ai_context.collect_impact([".github/workflows/docs-check.yml", ".agents/skills/octo-dev/SKILL.md"])
+        self.assertEqual(imp_dot["changed_paths"], [".github/workflows/docs-check.yml", ".agents/skills/octo-dev/SKILL.md"])
+        self.assertIn("docs/workflow/development.md", imp_dot["sync_targets"])
+
+    def test_cli_json_output_is_valid(self):
+        res = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "ai_context.py"), "--migrations", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+        )
+        payload = json.loads(res.stdout)
+        self.assertIn("pg_latest", payload)
+        self.assertIn("next_sqlite", payload)
+
+
+class AiVerifyTests(unittest.TestCase):
+    def test_environment_detection_and_bash_probe(self):
+        env_info = ai_verify.detect_environment()
+        self.assertIn("cgo", env_info)
+        self.assertIn("python", env_info)
+        if env_info["bash"]:
+            res = subprocess.run([env_info["bash"], "-c", "exit 0"], capture_output=True)
+            self.assertEqual(res.returncode, 0)
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    unittest.main()

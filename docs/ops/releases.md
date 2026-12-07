@@ -10,7 +10,7 @@
 - 版本：`VERSION` 切换为 Octo 独立版本线 `1.0.0`；尚未打 tag、未构建发布镜像。发布记录见 [CHANGELOG.md](../../CHANGELOG.md)。
 - PR [#186](https://github.com/90le/octo-weknora/pull/186)（merge commit `382b35412`）合入 `main`：群聊引用文件/图片时 Bot 可读取被引用附件；零数据库迁移、无前端改动；CI 4 项检查通过。
 - 上线：2026-12-05 12:09 CST 切换 `app` 镜像 `local/octo-weknora-app:octo-quoted-attachment-382b35412-anydoc`，前端沿用 `local/octo-weknora-ui:octo-ops-final-1addf2fd6`；数据库迁移保持 `141|f`；`/health` 200、注册接口 403、未授权接口 401，3 个渠道在线且无异常断连。
-- 遗留：真实 Octo 群「引用文件 + @秒针业问」的端到端验收仍待用户完成；本次上线未向真实群外发测试消息。
+- 遗留：真实 Octo 群「引用文件 + @Bot」的端到端验收仍待用户完成；本次上线未向真实群外发测试消息。
 
 ## 2026-12-06
 
@@ -39,7 +39,7 @@
 - 迁移：无，`141|f`。新旧镜像里的迁移文件数一致（PostgreSQL 284 个、SQLite 120 个）。
 - 构建：源码用 `git -c core.autocrlf=false -c core.eol=lf archive` 从 `f856a0bbb` 归档，部署机校验和解包 5628 个文件；app 与 ui 并行构建，解析器单独构建，三个都在 20 分钟内完成，构建日志里没有 ERROR。隔离验证：新 app 二进制里带本轮图谱跳过标记，解析器里有 `archive_limits.py` 且调用点 2 处，迁移文件数与旧版一致。
 - 排空：严格的四条查询等不到（一条 local_folder 同步已运行 3.4 小时且仍有活动、3 份文档收尾）。按替换 app 的较窄条件切换：没有未处理的消息，没有排队或解析中的文档，GitHub 文档同步为 0，解析器两分钟内没有请求，离定时同步触发 1265 秒；运行中的同步 1 条、收尾中的文档 3 份按条件保留。
-- 切换：10:21:05–10:21:30 UTC（18:21 CST）。app 6 秒就绪，解析器 3 秒后 app 健康仍为 200，frontend 重建并重载 Nginx，入口容器换成新前端（网络 `bridge` 与 `octo-isolated-20261027` 都接上，`unless-stopped`，端口 18080），入口 3 秒就绪、页面与新前端一致。app 的挂载和环境变量与切换前一致，`WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES=524288` 保留。
+- 切换：10:21:05–10:21:30 UTC（18:21 CST）。app 6 秒就绪，解析器 3 秒后 app 健康仍为 200，frontend 重建并重载 Nginx，入口容器换成新前端（网络 `bridge` 与 `<服务网络>` 都接上，`unless-stopped`），入口 3 秒就绪、页面与新前端一致。app 的挂载和环境变量与切换前一致，`WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES=524288` 保留。
 - 验收（必查项，切换后 25 秒）：`/health` 200，首页与 JS 200，注册 403，未登录访问业务接口 401；`DISABLE_REGISTRATION=true`、`AUTO_MIGRATE=false`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=true`；`schema_migrations` `141|f`；知识库 11 个、文档 1148 份（最近一小时新建 21、软删除 23，属正常增删）；app 与解析器日志没有 panic、fatal；3 个渠道全部初始化，企业微信 WebSocket 连上，运行事件为空。
 - 切换后的观察：新清理器已启动（每 5 分钟、租期 2 小时 5 分钟）。10:30 UTC 的定时同步对一个来源正常入队、对另一个来源跳过（被那条 3.5 小时的同步挡住，符合“有活动就不动”的规则）。切换后完成的解析 13 份，PPTX 解析失败 0 次；那条长同步的失败项是嵌入阶段卡住（`task stuck in processing at embedding stage`），不是解析失败。
 - 验收（维护者，2026-12-06 19:24 CST）：维护者确认本批上线验收通过，界面回归与日常使用未见异常。

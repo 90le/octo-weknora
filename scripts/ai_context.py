@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+"""Live, zero-hallucination repository context and impact analyzer for AI agents.
+
+Usage (pure Python stdlib, read-only):
+    python3 scripts/ai_context.py --summary
+    python3 scripts/ai_context.py --migrations
+    python3 scripts/ai_context.py --impact [path ...]
+    python3 scripts/ai_context.py --summary --json
+"""
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+OCTO_DIRS = [
+    "internal/im/octo",
+    "internal/octobusiness",
+    "internal/octointegration",
+    "deploy/octo",
+    "cmd/octo-mount-broker",
+    "deploy/octo-mount-broker",
+    "patches/octo",
+    "tests/octo-agent-eval",
+    ".agents/skills",
+]
+
+SUBSYSTEM_GUIDES = [
+    ("root", "AGENTS.md"),
+    ("cli", "cli/AGENTS.md"),
+    ("frontend", "frontend/AGENTS.md"),
+    ("docreader", "docreader/AGENTS.md"),
+    ("octo-im", "internal/im/octo/AGENTS.md"),
+]
+
+UPSTREAM_ONLY_WORKFLOWS = {"docker-image.yml", "go-lint-cache.yml", "release-lite.yml"}
+
+
+def _git(*args: str) -> str:
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
+    res = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, encoding="utf-8", env=env)
+    return res.stdout if res.returncode == 0 else ""
+
+
+def _read_text(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+
+
+def collect_migrations(root: Path = ROOT) -> dict:
+    pg_nums = [
+        int(m.group(1))
+        for p in (root / "migrations/versioned").glob("*.up.sql")
+        if (m := re.match(r"^(\d+)_", p.name))
+    ]
+    sqlite_nums = [
+        int(m.group(1))
+        for p in (root / "migrations/sqlite").glob("*.up.sql")
+        if (m := re.match(r"^(\d+)_", p.name))
+    ]
+    pg_latest = max(pg_nums) if pg_nums else 0
+    sqlite_latest = max(sqlite_nums) if sqlite_nums else 0
+
+    expected_sqlite = None
+    test_file = root / "internal/database/migration_sqlite_versioned_schema_test.go"
+    if test_file.is_file():
+        m = re.search(r"expectedSQLiteMigrationVersion\s*=\s*(\d+)", _read_text(test_file))
+        if m:
+            expected_sqlite = int(m.group(1))
+
+    return {
+        "pg_latest": pg_latest,
+        "sqlite_latest": sqlite_latest,
+        "next_pg": f"{pg_latest + 1:06d}",
+        "next_sqlite": f"{sqlite_latest + 1:06d}",
+        "expected_sqlite_test": expected_sqlite,
+        "sqlite_aligned": expected_sqlite == sqlite_latest if expected_sqlite is not None else False,
+        "pg_template": f"migrations/versioned/{pg_latest + 1:06d}_<name>.{{up,down}}.sql",
+        "sqlite_template": f"migrations/sqlite/{sqlite_latest + 1:06d}_<name>.{{up,down}}.sql",
+        "sync_files": [
+            "internal/database/migration_sqlite_versioned_schema_test.go",
+            "docs/ops/runbook.md",
+        ],
+    }
+
+
+def collect_skills(root: Path = ROOT) -> list[dict[str, str]]:
+    skills = []
+    for path in sorted((root / ".agents/skills").glob("*/SKILL.md")):
+        text = _read_text(path)
+        name = path.parent.name
+        desc = ""
+        fm = re.match(r"^---\n(.*?)\n---", text, re.S)
+        if fm:
+            for line in fm.group(1).splitlines():
+                if line.startswith("name:"):
+                    name = line.split(":", 1)[1].strip().strip("'\"")
+                elif line.startswith("description:"):
+                    desc = line.split(":", 1)[1].strip().strip("'\"")
+        skills.append({"name": name, "path": path.relative_to(root).as_posix(), "description": desc})
+    return skills
+
+
+def collect_summary(root: Path = ROOT) -> dict:
+    version_file = root / "VERSION"
+    version = _read_text(version_file).strip() if version_file.is_file() else "unknown"
+    branch = _git("rev-parse", "--abbrev-ref", "HEAD").strip() or "unknown"
+    head = _git("rev-parse", "--short=9", "HEAD").strip() or "unknown"
+    porcelain = [line for line in _git("status", "--porcelain").splitlines() if line.strip()]
+    guides = [
+        {"scope": scope, "path": rel, "exists": (root / rel).is_file()}
+        for scope, rel in SUBSYSTEM_GUIDES
+    ]
+    return {
+        "version": version,
+        "git_branch": branch,
+        "git_head": head,
+        "dirty_count": len(porcelain),
+        "migrations": collect_migrations(root),
+        "skills": collect_skills(root),
+        "subsystem_guides": guides,
+        "octo_dirs": [d for d in OCTO_DIRS if (root / d).is_dir()],
+    }
+
+
+def _match_glob(path: str, pattern: str) -> bool:
+    """Match a POSIX repo path against a GitHub Actions path filter glob."""
+    pat = pattern.strip().lstrip("/")
+    if not pat:
+        return False
+    # Exact directory / wildcard equivalence for '**' in GitHub Actions
+    # e.g. 'frontend/**' matches 'frontend/a' and 'frontend/a/b'; '**/*.go' matches 'a.go' and 'x/y.go'
+    parts = [re.escape(seg) for seg in pat.split("/")]
+    regex_parts = []
+    for i, seg in enumerate(pat.split("/")):
+        if seg == "**":
+            if i == 0:
+                regex_parts.append("(?:.*/)?")
+            else:
+                regex_parts.append("/.*")
+        else:
+            sub = re.escape(seg).replace(r"\*\*", ".*").replace(r"\*", "[^/]*").replace(r"\?", "[^/]")
+            regex_parts.append(("/" if regex_parts and not regex_parts[-1].endswith("/") else "") + sub)
+    regex = "^" + "".join(regex_parts) + "$"
+    # Collapse '//' if any
+    regex = regex.replace("(?:.*/)?/", "(?:.*/)?")
+    if re.match(regex, path):
+        return True
+    # Fallback fnmatch for simple patterns without '**'
+    return "**" not in pat and fnmatch.fnmatchcase(path, pat)
+
+
+def _matches_pr_paths(paths: list[str], patterns: list[str], ignore_patterns: list[str]) -> bool:
+    """Evaluate GitHub Actions pull_request paths / paths-ignore lists."""
+    if ignore_patterns:
+        for p in paths:
+            if not any(_match_glob(p, ign) for ign in ignore_patterns):
+                return True
+        return False
+    if not patterns:
+        return True
+    for p in paths:
+        included = False
+        for pat in patterns:
+            if pat.startswith("!"):
+                if _match_glob(p, pat[1:]):
+                    included = False
+            else:
+                if _match_glob(p, pat):
+                    included = True
+        if included:
+            return True
+    return False
+
+
+def parse_workflow_pr_trigger(text: str) -> dict | None:
+    """Extract workflow name and pull_request path filters using stdlib line parsing."""
+    name_m = re.search(r"^name:\s*(.+?)\s*$", text, re.M)
+    wf_name = name_m.group(1).strip("'\"") if name_m else ""
+    lines = text.splitlines()
+    in_on = False
+    in_pr = False
+    in_paths = False
+    in_ignore = False
+    pr_paths: list[str] = []
+    pr_ignore: list[str] = []
+    has_pr = False
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if indent == 0:
+            if re.match(r"^on:\s*(#.*)?$", line):
+                in_on = True
+                in_pr = in_paths = in_ignore = False
+            else:
+                if in_on:
+                    break
+            continue
+        if not in_on:
+            continue
+        if indent == 2:
+            in_paths = in_ignore = False
+            if re.match(r"^pull_request:\s*(#.*)?$", stripped):
+                has_pr = True
+                in_pr = True
+            else:
+                in_pr = False
+            continue
+        if not in_pr:
+            continue
+        if indent == 4:
+            if re.match(r"^paths:\s*\[.*\]", stripped):
+                inner = stripped.split("[", 1)[1].rsplit("]", 1)[0]
+                pr_paths.extend(s.strip().strip("'\"") for s in inner.split(",") if s.strip())
+                in_paths = in_ignore = False
+            elif re.match(r"^paths:\s*(#.*)?$", stripped):
+                in_paths, in_ignore = True, False
+            elif re.match(r"^paths-ignore:\s*(#.*)?$", stripped):
+                in_ignore, in_paths = True, False
+            else:
+                in_paths = in_ignore = False
+            continue
+        if indent >= 6 and stripped.startswith("-"):
+            val = stripped[1:].strip().split(" #", 1)[0].strip().strip("'\"")
+            if in_paths:
+                pr_paths.append(val)
+            elif in_ignore:
+                pr_ignore.append(val)
+
+    if not has_pr:
+        return None
+    return {"name": wf_name, "paths": pr_paths, "paths_ignore": pr_ignore}
+
+
+def detect_changed_paths(base: str = "origin/main") -> list[str]:
+    dirty = set()
+    for cmd in (["diff", "--name-only", "HEAD"], ["ls-files", "--others", "--exclude-standard"]):
+        for line in _git(*cmd).splitlines():
+            if line.strip():
+                dirty.add(line.strip())
+    if dirty:
+        return sorted(dirty)
+    branch_diff = _git("diff", "--name-only", f"{base}...HEAD")
+    return sorted({line.strip() for line in branch_diff.splitlines() if line.strip()})
+
+
+def collect_impact(paths: list[str], root: Path = ROOT) -> dict:
+    paths = [p.replace("\\", "/").removeprefix("./") for p in paths if p.strip()]
+    workflows = []
+    for wf_path in sorted((root / ".github/workflows").glob("*.yml")):
+        if wf_path.name in UPSTREAM_ONLY_WORKFLOWS:
+            continue
+        info = parse_workflow_pr_trigger(_read_text(wf_path))
+        if info is None:
+            continue
+        always = not info["paths"] and not info["paths_ignore"]
+        if always or (paths and _matches_pr_paths(paths, info["paths"], info["paths_ignore"])):
+            workflows.append(
+                {
+                    "file": wf_path.name,
+                    "name": info["name"] or wf_path.stem,
+                    "reason": "always-on PR check" if always else "matched path filter",
+                }
+            )
+
+    skills: list[str] = ["octo-dev"]
+    guides: list[str] = ["AGENTS.md"]
+    docs_to_check: list[str] = []
+    invariants: list[str] = []
+
+    def add_unique(lst: list[str], *items: str) -> None:
+        for item in items:
+            if item not in lst:
+                lst.append(item)
+
+    for p in paths:
+        if p.startswith("migrations/"):
+            add_unique(skills, "octo-migration")
+            add_unique(guides, "docs/product/architecture.md", "docs/ops/deploy.md")
+            add_unique(
+                docs_to_check,
+                "internal/database/migration_sqlite_versioned_schema_test.go",
+                "docs/ops/runbook.md",
+            )
+            add_unique(invariants, "PostgreSQL 与 SQLite 迁移须成对递增；down.sql 不作生产回滚")
+        if p.startswith("frontend/"):
+            add_unique(guides, "frontend/AGENTS.md")
+            add_unique(docs_to_check, "docs/product/configuration.md", "docs/product/knowledge-ops.md")
+            if p.startswith("frontend/src/i18n/locales/") or p in ("frontend/index.html", "frontend/embed.html"):
+                add_unique(invariants, "产品身份守卫与 6 语言齐备（npm run check-i18n + check_octo_identity.py）")
+        if p.startswith("docreader/") or p == "docker/Dockerfile.docreader":
+            add_unique(guides, "docreader/AGENTS.md", "docs/ops/deploy.md")
+            add_unique(invariants, "非 root (uid 10001) + seccomp 隔离转换 + 按内容魔数识别旧版 Office")
+        if p.startswith(("internal/im/", "internal/octobusiness/", "internal/octointegration/")):
+            add_unique(guides, "internal/im/octo/AGENTS.md", "docs/product/architecture.md")
+            add_unique(docs_to_check, "internal/im/octo/CAPABILITIES.md", "internal/im/octo/README.md")
+            add_unique(invariants, "服务端鉴权唯一权威 + 收件幂等账本 + 未绑定不回退全库")
+        if p.startswith("internal/sandbox/") or "im_sandbox" in p:
+            add_unique(guides, "internal/im/octo/AGENTS.md", "docs/product/im-sandbox.md")
+            add_unique(docs_to_check, "docs/product/im-sandbox.md")
+            add_unique(invariants, "IM 沙箱三项开关独立默认 false + PrepareIMSandboxTurn/SealIMSandboxTurn 锁屏障")
+        if p.startswith("internal/datasource/"):
+            add_unique(guides, "docs/product/datasources.md")
+            add_unique(docs_to_check, "docs/product/datasources.md")
+            add_unique(invariants, "源码只读不向量化 + 路径穿越/符号链接防护")
+        if p.startswith("internal/application/service/knowledgebase_search"):
+            add_unique(invariants, "草稿绝对不可进入公共检索与父/邻段补全（TestDraftKnowledgeVisibility）")
+        if p.startswith("cli/"):
+            add_unique(guides, "cli/AGENTS.md")
+            add_unique(invariants, "CLI exit-10 破坏性写确认门禁 + MCP 10 工具只读面")
+        if p.startswith(("deploy/octo/", "docs/ops/")):
+            add_unique(guides, "docs/ops/deploy.md", "docs/ops/release-procedure.md", "docs/ops/runbook.md")
+        if p.startswith((".github/workflows/", "scripts/")):
+            add_unique(guides, "docs/workflow/development.md")
+            add_unique(docs_to_check, "docs/workflow/development.md")
+        if any(p.startswith(prefix) for prefix in ("internal/", "cmd/", "frontend/", "docreader/", "cli/", "client/")):
+            add_unique(docs_to_check, "CHANGELOG.md")
+
+    return {
+        "changed_paths": paths,
+        "triggered_workflows": workflows,
+        "recommended_skills": skills,
+        "required_guides": guides,
+        "sync_targets": docs_to_check,
+        "invariants": invariants,
+    }
+
+
+def _print_summary(data: dict) -> None:
+    m = data["migrations"]
+    print(f"Repo: version={data['version']} branch={data['git_branch']} head={data['git_head']} dirty={data['dirty_count']}")
+    aligned = "OK" if m["sqlite_aligned"] else f"MISMATCH (test={m['expected_sqlite_test']})"
+    print(f"Migrations: PG={m['pg_latest']} (next {m['next_pg']}) | SQLite={m['sqlite_latest']} (next {m['next_sqlite']}) [{aligned}]")
+    print("Subsystem AGENTS.md:")
+    for g in data["subsystem_guides"]:
+        status = "present" if g["exists"] else "MISSING"
+        print(f"  - {g['scope']:8s} {g['path']} ({status})")
+    print("Engineering Skills (.agents/skills/):")
+    for s in data["skills"]:
+        print(f"  - {s['name']:18s} {s['description'][:72]}")
+    print("Octo Directories:", ", ".join(data["octo_dirs"]))
+
+
+def _print_migrations(m: dict) -> None:
+    print(f"Current latest : PG={m['pg_latest']} | SQLite={m['sqlite_latest']} (test expects {m['expected_sqlite_test']})")
+    print(f"Next pair      : {m['pg_template']}")
+    print(f"                 {m['sqlite_template']}")
+    print("Must sync      : " + ", ".join(m["sync_files"]))
+    print("Rules          : down.sql 不作生产回滚；结构性迁移恢复切流前恢复点；CI 触发 Octo compose smoke 与 Octo scope isolation")
+
+
+def _print_impact(data: dict) -> None:
+    paths = data["changed_paths"]
+    print(f"Changed paths ({len(paths)}):" + (" (none)" if not paths else ""))
+    for p in paths[:25]:
+        print(f"  - {p}")
+    if len(paths) > 25:
+        print(f"  ... +{len(paths) - 25} more")
+    print("Triggered PR CI workflows:")
+    for wf in data["triggered_workflows"]:
+        print(f"  - {wf['name']} ({wf['file']}, {wf['reason']})")
+    print("Recommended skills : " + ", ".join(data["recommended_skills"]))
+    print("Required guides    : " + ", ".join(data["required_guides"]))
+    if data["sync_targets"]:
+        print("Sync targets       : " + ", ".join(data["sync_targets"]))
+    if data["invariants"]:
+        print("Triggered invariants:")
+        for inv in data["invariants"]:
+            print(f"  ! {inv}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Live repository context and impact analyzer for AI agents.")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--summary", action="store_true", help="Print live repo version, migrations, guides, and skills (default)")
+    group.add_argument("--migrations", action="store_true", help="Print exact next migration numbers and sync targets")
+    group.add_argument("--impact", nargs="*", metavar="PATH", help="Analyze impact for given paths or current git changes")
+    parser.add_argument("--base", default="origin/main", help="Base ref when falling back to branch diff (default: origin/main)")
+    parser.add_argument("--json", action="store_true", help="Emit JSON output")
+    args = parser.parse_args()
+
+    if args.migrations:
+        data = collect_migrations()
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            _print_migrations(data)
+    elif args.impact is not None:
+        paths = args.impact if args.impact else detect_changed_paths(args.base)
+        data = collect_impact(paths)
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            _print_impact(data)
+    else:
+        data = collect_summary()
+        if args.json:
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            _print_summary(data)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())

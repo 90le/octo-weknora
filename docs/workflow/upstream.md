@@ -55,7 +55,7 @@ git cherry-pick -x <提交>
 
 - **`identity`**：保留 Octo 一侧，再把上游新增的文案键补进来。键要补齐，值用 Octo 的说法；六个语言文件都要过一遍。
 - **`migration`**：上游在 v0.8.3 之后新增的迁移，编号会和 Octo 的撞。把文件改名为当前最大号加一，PostgreSQL 和 SQLite 成对添加，并在迁移文件开头的注释里写上游的原编号。`internal/database/migration_sqlite_versioned_schema_test.go` 里的期望版本和 [运维手册](../ops/runbook.md) 里的版本号要同步，`scripts/check_docs.py` 会核对这两处。
-- **`workflow`**：保留 `github.repository == 'Tencent/WeKnora'` 守卫，以及 `octo-*.yml` 和 `docs-check.yml`。
+- **`workflow`**：保留 `github.repository == 'Tencent/WeKnora'` 守卫，以及 `octo-*.yml`、`docs-check.yml` 和 `client.yml`。
 - **Octo 专属的包**（`internal/im/octo/`、`internal/octobusiness/`、`internal/octointegration/`、`deploy/octo/`）：以 Octo 为准。
 
 ## 5. 验证

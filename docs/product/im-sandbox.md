@@ -17,7 +17,7 @@ WEKNORA_SANDBOX_DOCKER_ENABLED=true
 OCTO_IM_SANDBOX_CLEAN_IMAGE_ID=sha256:<64位本地镜像ID>
 ```
 
-例如在隔离 Docker VM 上用 `docker image inspect local/octo-sandbox:documents-651dadee --format '{{.Id}}'` 取得该标签当前的本地 ID；将输出填入 WeKnora 的部署环境，再按既有发布流程重启服务。不要把标签本身填入该变量。目标守护进程必须已有该镜像，IM 路径不会自动从仓库拉取；未配置、未审计或不可用时拒绝执行。当前生产使用的镜像 ID 见 [运维手册](../ops/runbook.md) 列出的私有资料，以及 [进度日志](../history/OCTO-STATUS.md) 里最近一次沙箱发布的条目。
+例如在隔离 Docker VM 上用 `docker image inspect local/octo-sandbox:documents-<tag> --format '{{.Id}}'` 取得该标签当前的本地 ID；将输出填入 WeKnora 的部署环境，再按既有发布流程重启服务。不要把标签本身填入该变量。目标守护进程必须已有该镜像，IM 路径不会自动从仓库拉取；未配置、未审计或不可用时拒绝执行。当前生产使用的镜像 ID 见 [运维手册](../ops/runbook.md) 列出的私有资料与 [发布记录](../ops/releases.md)。
 
 ## 边界与限制
 

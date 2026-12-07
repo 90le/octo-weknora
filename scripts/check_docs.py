@@ -42,6 +42,8 @@ DOC_FILES = [
     "SECURITY.md",
     "cli/AGENTS.md",
     "cli/README.md",
+    "frontend/AGENTS.md",
+    "docreader/AGENTS.md",
     "docs/README.md",
     "docs/LITE.md",
     "docs/history/README.md",
@@ -57,7 +59,7 @@ DOC_GLOBS = [
     ".agents/skills/*/SKILL.md",
 ]
 
-# Where tracked files may live. AGENTS.md ("文件放在哪里") states the rules;
+# Where tracked files may live. AGENTS.md ("文件与文档") states the rules;
 # these lists make them stick, because this script runs before every commit and
 # as a required check on every PR. Adding to a list is a deliberate act: do it
 # in the same commit and say why.
@@ -224,18 +226,33 @@ VERSION_SOURCES = {
     "VERSION": _read_version_file,
     "website-docs/VERSION": _read_version_file,
     "frontend/package.json": _read_package_version,
+    "frontend/package-lock.json": _read_package_version,
     "website-docs/package.json": _read_package_version,
+    "website-docs/package-lock.json": _read_package_version,
     "helm/Chart.yaml": _read_chart_version,
 }
 
+# Frozen historical files that live docs must not cite as current truth or procedure.
+FROZEN_HISTORY_TARGETS = {
+    "docs/history/OCTO-PLAN.md",
+    "docs/history/OCTO-STATUS.md",
+}
+HISTORY_REF_EXEMPT = {
+    "docs/README.md",
+    "docs/history/README.md",
+    "docs/ops/releases.md",
+}
+
 # The repository is public. These are tripwires for the worst cases, not a
-# substitute for review: topology identifiers such as the production host name
-# are allowed only in docs/ops/runbook.md and are not looked for here.
+# substitute for review.
 CREDENTIAL_PATTERNS = [
     ("私钥内容", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
     (
         "已知令牌前缀",
-        re.compile(r"\b(?:sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{30,}|AKID[A-Za-z0-9]{20,})\b"),
+        re.compile(
+            r"\b(?:sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}"
+            r"|gho_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKID[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b"
+        ),
     ),
     (
         "凭据赋值",
@@ -244,10 +261,20 @@ CREDENTIAL_PATTERNS = [
             r"[A-Za-z0-9_./+=-]{12,}"
         ),
     ),
+    (
+        "数据库连接凭据",
+        re.compile(r"postgres(?:ql)?://(?!.*(?:<[^>]+>|change-me|\$\{?[A-Z_]+))[^:\s/@]+:[^@\s]+@"),
+    ),
 ]
-# Private addresses are only this deployment's business, so upstream material
-# may keep its own examples; the Octo docs may not.
-SECRET_PATTERNS = CREDENTIAL_PATTERNS + [
+TOPOLOGY_PATTERNS = [
+    (
+        "特定主机拓扑标识",
+        re.compile(r"(?:desktop-l9fnllu|Deploy-Engine|/srv/octo-|octo-isolated-\d{8})", re.IGNORECASE),
+    ),
+]
+# Private addresses and host-specific topology identifiers are only a deployment's
+# private business, so upstream material may keep its own examples; the Octo docs may not.
+SECRET_PATTERNS = CREDENTIAL_PATTERNS + TOPOLOGY_PATTERNS + [
     (
         "内网 IP",
         re.compile(
@@ -314,6 +341,30 @@ FACTS = [
         lambda n: f"{n} MiB `/tmp`",
     ),
     Fact(
+        "IM 沙箱命令超时",
+        "internal/sandbox/im_policy.go",
+        r"IMMaxCommandTime\s*=\s*(\d+)\s*\*\s*time\.Second",
+        lambda m: m,
+        "docs/product/im-sandbox.md",
+        lambda n: f"{n} 秒",
+    ),
+    Fact(
+        "IM 沙箱枚举超时",
+        "internal/sandbox/im_policy.go",
+        r"IMMaxListingTime\s*=\s*(\d+)\s*\*\s*time\.Second",
+        lambda m: m,
+        "docs/product/im-sandbox.md",
+        lambda n: f"运行 {n} 秒",
+    ),
+    Fact(
+        "IM 沙箱单流输出上限",
+        "internal/sandbox/im_policy.go",
+        r"IMMaxOutputBytes\s*=\s*(\d+)\s*\*\s*1024",
+        lambda m: str(int(m) // 2),
+        "docs/product/im-sandbox.md",
+        lambda n: f"各最多 {n} KiB",
+    ),
+    Fact(
         "沙箱同时运行的容器数",
         "deploy/octo/sandbox-limit.py",
         r"^LIMIT\s*=\s*(\d+)",
@@ -322,12 +373,36 @@ FACTS = [
         lambda n: f"最多 {n} 个容器",
     ),
     Fact(
+        "沙箱准入文档容器数",
+        "deploy/octo/sandbox-limit.py",
+        r"^LIMIT\s*=\s*(\d+)",
+        lambda m: m,
+        "deploy/octo/README.md",
+        lambda n: f"限制为 {n} 个",
+    ),
+    Fact(
         "Embedding 适配器监听端口",
         "deploy/octo/embedding-adapter.py",
         r"ThreadingHTTPServer\(\('0\.0\.0\.0',\s*(\d+)\)",
         lambda m: m,
         "docs/ops/runbook.md",
         lambda n: f"`:{n}`",
+    ),
+    Fact(
+        "Embedding 适配器文档端口",
+        "deploy/octo/embedding-adapter.py",
+        r"ThreadingHTTPServer\(\('0\.0\.0\.0',\s*(\d+)\)",
+        lambda m: m,
+        "deploy/octo/README.md",
+        lambda n: f"`:{n}`",
+    ),
+    Fact(
+        "Embedding 适配器向量维度",
+        "deploy/octo/embedding-adapter.py",
+        r"^DIMENSIONS\s*=\s*(\d+)",
+        lambda m: m,
+        "deploy/octo/README.md",
+        lambda n: f"维度为 {n}",
     ),
     Fact(
         "SQLite 迁移版本常量",
@@ -490,6 +565,10 @@ PLACEHOLDER = re.compile(r"[<>{}|\s]")
 
 def check_links(files, findings):
     for path in files:
+        try:
+            rel_path = path.relative_to(ROOT).as_posix()
+        except ValueError:
+            rel_path = path.as_posix()
         for number, line in prose_lines(read_text(path)):
             targets = [m.group(1) for m in LINK.finditer(line)]
             targets += [m.group(1) for m in HTML_LINK.finditer(line)]
@@ -510,6 +589,13 @@ def check_links(files, findings):
                     resolved = Path(resolved).resolve()
                     if not resolved.exists():
                         findings.add("links", path, number, f"链接目标不存在：{target}")
+                        continue
+                    try:
+                        rel_target = resolved.relative_to(ROOT).as_posix()
+                    except ValueError:
+                        rel_target = ""
+                    if rel_target in FROZEN_HISTORY_TARGETS and rel_path not in HISTORY_REF_EXEMPT:
+                        findings.add("links", path, number, f"现行文档不得引用已冻结的历史文件：{target}")
                         continue
                 if fragment and resolved.suffix.lower() == ".md":
                     known = anchors(resolved)
@@ -599,6 +685,29 @@ def check_facts(files, findings):
                 if name not in known:
                     findings.add("facts", path, number, f"引用的迁移文件不存在：{name}")
 
+    pg_nums = [
+        int(m.group(1))
+        for p in (ROOT / "migrations/versioned").glob("*.up.sql")
+        if (m := re.match(r"^(\d+)_", p.name))
+    ]
+    if pg_nums:
+        latest_pg = max(pg_nums)
+        runbook_path = ROOT / "docs/ops/runbook.md"
+        if runbook_path.is_file() and f"**{latest_pg}**" not in read_text(runbook_path):
+            findings.add(
+                "facts",
+                runbook_path,
+                0,
+                f"PostgreSQL 最新迁移版本是 **{latest_pg}**，文档里没有找到；新增迁移后同步更新运维手册",
+            )
+
+    compose_path = ROOT / "deploy/octo/compose.yaml"
+    if compose_path.is_file() and "AUTO_RECOVER_DIRTY=${AUTO_RECOVER_DIRTY:-false}" not in read_text(compose_path):
+        findings.add("facts", compose_path, 0, "compose.yaml 的 AUTO_RECOVER_DIRTY 默认值必须为 false")
+    compose_env_path = ROOT / "deploy/octo/compose.env.example"
+    if compose_env_path.is_file() and "AUTO_RECOVER_DIRTY=false" not in read_text(compose_env_path):
+        findings.add("facts", compose_env_path, 0, "compose.env.example 的 AUTO_RECOVER_DIRTY 默认值必须为 false")
+
 
 def tracked_paths(*options):
     """Paths in the index, read without taking the index lock (the pre-commit
@@ -657,7 +766,7 @@ def check_layout(tracked, ignored, index_text, findings):
 
 def check_docs_tree(path, index_text, findings):
     rest = path[len("docs/") :]
-    page = DOC_PAGE.search(rest)
+    page = DOC_PAGE.match(rest)
     if rest == "README.md" or path in DOC_FILES or path in HISTORY_FILES:
         return
     if page and f"({page.group(1)}/{page.group(2)}.md" in index_text:
@@ -677,12 +786,12 @@ def check_docs_tree(path, index_text, findings):
 # find, and nothing else notices. So every quoted name has to exist verbatim in
 # the sources that produce user-facing text. Example questions, concept words
 # and section references are exempt; see ui_name_findings.
-UI_NAME_PAGES = ("docs/product/configuration.md",)
+UI_NAME_PAGES = ("docs/product/configuration.md", "docs/product/knowledge-ops.md")
 UI_NAME_SCAN_ROOTS = ("frontend/src", "internal/im/octo", "internal/octobusiness")
 UI_NAME_SUFFIXES = (".vue", ".ts", ".tsx", ".js", ".json", ".go")
 UI_NAME_CONCEPTS = {"待审核草稿"}  # the page itself says this is not a real state
 UI_NAME_SENTENCE = re.compile(r"[？?。！；，]")
-UI_NAME_QUOTE = re.compile(r"“([^“”]+)”")
+UI_NAME_QUOTE = re.compile(r"[“「]([^“”「」]+)[”」]")
 UI_NAME_HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$")
 UI_NAME_TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$")
 
@@ -696,7 +805,8 @@ ENV_NAME = re.compile(r"`([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)`")
 # that does not exist.
 CI_NAMES_DOC = "docs/workflow/development.md"
 CI_NAMES_SECTION = re.compile(r"^## 4\..*?$(.*?)(?=^## |\Z)", re.M | re.S)
-CI_NAMES_BULLET = re.compile(r"^\s+-\s+\*\*(.+?)\*\*")
+CI_NAMES_LIST_ITEM = re.compile(r"^\s+-\s+")
+CI_NAMES_BOLD = re.compile(r"\*\*(.+?)\*\*")
 CI_NAMES_WORKFLOW_NAME = re.compile(r"^name:\s*(.+?)\s*$", re.M)
 CI_NAMES_JOBS = re.compile(r"^jobs:\s*$(.*?)(?=^\S|\Z)", re.M | re.S)
 CI_NAMES_JOB_ID = re.compile(r"^ {2}([A-Za-z0-9_-]+):", re.M)
@@ -809,7 +919,7 @@ def workflow_check_names(texts):
     """Workflow names, job names and job ids found in the text of workflow files."""
     known = set()
     for text in texts:
-        workflow = CI_NAMES_WORKFLOW_NAME.match(text)
+        workflow = CI_NAMES_WORKFLOW_NAME.search(text)
         if workflow:
             known.add(workflow.group(1).strip("'\""))
         jobs = CI_NAMES_JOBS.search(text)
@@ -835,12 +945,13 @@ def ci_name_findings(doc_text, known):
     ]
     missing = []
     for number, line in enumerate(section.group(1).split("\n"), 1):
-        bullet = CI_NAMES_BULLET.match(line)
-        if not bullet:
+        if not CI_NAMES_LIST_ITEM.match(line):
             continue
-        name = bullet.group(1).strip()
-        if name not in exact and not any(re.fullmatch(template, name) for template in templates):
-            missing.append((offset + number, name))
+        plain_line = re.sub(r"`[^`]*`", "", line)
+        for name in CI_NAMES_BOLD.findall(plain_line):
+            name = name.strip()
+            if name not in exact and not any(re.fullmatch(template, name) for template in templates):
+                missing.append((offset + number, name))
     return missing
 
 

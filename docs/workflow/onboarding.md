@@ -32,14 +32,14 @@ python3 scripts/check_docs.py && python3 scripts/check_octo_identity.py
 
 要移植上游改动时再添加上游远端，见 [从上游移植改动](upstream.md)。
 
-要在本机把 Octo 跑起来做开发，按根目录 README 的“本地开发”来：`./scripts/dev.sh` 只起数据库等基础设施，app 和前端在本机运行。`./scripts/start_all.sh` 和根目录的 `docker compose up` 默认拉上游发布的镜像，起来的是上游 WeKnora，不是 Octo。
+要在本机把 Octo 跑起来做开发，按根目录 README 的“本地开发”来：先执行 `cp .env.example .env && ./scripts/dev.sh start` 只起数据库等基础设施（裸 `./scripts/dev.sh` 只打印帮助），app 和前端在本机运行。`./scripts/start_all.sh` 和根目录的 `docker compose up` 默认拉上游发布的镜像，起来的是上游 WeKnora，不是 Octo。
 
 ### Git 钩子装不装
 
-`./scripts/install-git-hooks.sh` 把 `scripts/git-hooks/` 设为钩子目录。提交前它跑空白检查、gofmt、文档检查和身份检查；推送前它按改动跑 Go 的 vet、测试和构建，`cli/` 和 `frontend/` 有改动时也各跑一遍检查。
+`./scripts/install-git-hooks.sh` 把 `scripts/git-hooks/` 设为钩子目录。提交前它跑空白检查、对暂存 Go 文件自动 `gofmt -w` 并重新暂存、文档检查和身份检查（读取工作区），本机装有 `golangci-lint` 时也会执行增量 lint；推送前按 PR 改动跑 `app`（vet、test、编译检查，不遗留二进制产物）、`client/`、`cli/` 和 `frontend/` 检查。
 
 - 能在本机完整编译和测试的环境（Linux、WSL，或装了 C 编译器的机器）建议装。
-- **Windows 上没有 C 编译器，或内存不够跑前端构建的机器不要装。** 改了 Go 或前端代码以后，推送前的检查在本机会失败，推送会被卡住。这类机器以 CI 为准，提交前手动运行上面两条检查。
+- **Windows 上没有 C 编译器，或内存不够跑前端构建的机器不要装。** 不仅推送前的 Go/前端构建会失败，若装了 `golangci-lint`，提交前也会因缺少 CGO 被卡住。这类机器以 CI 为准，提交前手动运行上面两条检查。
 - 已经装了，某一次要跳过：`SKIP_HOOKS=1 git commit` 或 `SKIP_HOOKS=1 git push` 跳过整条钩子。`HOOK_SKIP_TEST=1 git push` 只跳过测试，构建和前端检查照跑，所以救不了上一条说的那种机器。
 
 ## 3. 第一次改动

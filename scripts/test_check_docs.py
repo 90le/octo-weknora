@@ -84,9 +84,36 @@ class Layout(unittest.TestCase):
         )
         unregistered = "docs/ 里未登记的文件；新增文档先在已有文档里加小节"
         self.assertIn(("docs/AI_HANDOFF.md", unregistered), layout(tracked + ["docs/AI_HANDOFF.md"]))
+        self.assertIn(("docs/foo/product/architecture.md", unregistered), layout(tracked + ["docs/foo/product/architecture.md"]))
         # docs/images/ is for pictures that pages embed, not a place for notes.
         self.assertIn(("docs/images/notes.md", unregistered), layout(tracked + ["docs/images/notes.md"]))
         self.assertEqual(layout(tracked + ["docs/images/new-diagram.png"]), [])
+
+
+class FrozenHistoryLinks(unittest.TestCase):
+    def test_live_docs_reject_frozen_history_and_exempt_docs_allow_it(self):
+        findings = check_docs.Findings()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "docs/product").mkdir(parents=True)
+            (root / "docs/ops").mkdir(parents=True)
+            (root / "docs/history").mkdir(parents=True)
+            plan = root / "docs/history/OCTO-PLAN.md"
+            plan.write_text("# Plan\n", encoding="utf-8")
+            live = root / "docs/product/feature.md"
+            live.write_text("详见 [计划](../history/OCTO-PLAN.md)。\n", encoding="utf-8")
+            exempt = root / "docs/ops/releases.md"
+            exempt.write_text("历史见 [计划](../history/OCTO-PLAN.md)。\n", encoding="utf-8")
+            original_root = check_docs.ROOT
+            check_docs.ROOT = root
+            try:
+                check_docs.check_links([live, exempt], findings)
+            finally:
+                check_docs.ROOT = original_root
+        self.assertEqual(
+            [(loc, msg) for _, loc, _, msg in findings.items],
+            [("docs/product/feature.md", "现行文档不得引用已冻结的历史文件：../history/OCTO-PLAN.md")],
+        )
 
 
 class UiNames(unittest.TestCase):
@@ -98,7 +125,9 @@ class UiNames(unittest.TestCase):
 
     def test_labels_that_exist_pass_and_renamed_ones_are_reported(self):
         self.assertEqual(self.missing("在“谁可以私聊”里选“仅创建者”，卡片上是“保存草稿”。"), [])
+        self.assertEqual(self.missing("点击「渠道接入」里的「保存草稿」。"), [])
         self.assertEqual(self.missing("勾选“继承主群知识”。"), [(1, "继承主群知识")])
+        self.assertEqual(self.missing("打开「不存在的按钮」。"), [(1, "不存在的按钮")])
 
     def test_examples_concepts_and_section_references_are_exempt(self):
         text = "\n".join(
@@ -141,8 +170,7 @@ class CiNames(unittest.TestCase):
             "",
             "- 检查项：",
             "  - **Docs check**：每个 PR",
-            "  - **golangci-lint (.)**：lint",
-            "  - **NoSuch check**：改名了",
+            "  - **golangci-lint (.)**、**NoSuch check**：改名了",
             "- **必需检查失败**：怎么办",
             "",
             "## 5. 合并",
@@ -150,12 +178,12 @@ class CiNames(unittest.TestCase):
         ]
     )
     WORKFLOWS = [
-        "name: Docs check\njobs:\n  docs:\n    name: Docs check\n",
+        "# comment header\nname: Docs check\njobs:\n  docs:\n    name: Docs check\n",
         "name: Lint\njobs:\n  golangci:\n    name: golangci-lint (${{ matrix.module }})\n",
     ]
 
     def test_workflow_names_jobs_and_matrix_values_match(self):
-        self.assertEqual(check_docs.ci_name_findings(self.DOC, check_docs.workflow_check_names(self.WORKFLOWS)), [(6, "NoSuch check")])
+        self.assertEqual(check_docs.ci_name_findings(self.DOC, check_docs.workflow_check_names(self.WORKFLOWS)), [(5, "NoSuch check")])
 
     def test_repository_passes(self):
         findings = check_docs.Findings()
@@ -164,15 +192,30 @@ class CiNames(unittest.TestCase):
 
 
 class Secrets(unittest.TestCase):
-    def test_credentials_are_reported_everywhere_and_addresses_only_in_the_octo_docs(self):
+    def test_credentials_and_topology_patterns_are_reported_in_octo_docs(self):
         with tempfile.TemporaryDirectory() as directory:
             octo_page, upstream_page = Path(directory) / "a.md", Path(directory) / "b.md"
-            for path in (octo_page, upstream_page):
-                path.write_text("- 示例 `http://10.0.0.12:8080`\n- token: abcdefghijklmnop\n", encoding="utf-8")
+            octo_page.write_text(
+                "- 示例 `http://10.0.0.12:8080`\n"
+                "- token: abcdefghijklmnop\n"
+                "- 主机 desktop-l9fnllu 与路径 /srv/octo-staging/ 以及 octo-isolated-20261027\n",
+                encoding="utf-8",
+            )
+            upstream_page.write_text("- 示例 `http://10.0.0.12:8080`\n- token: abcdefghijklmnop\n", encoding="utf-8")
             findings = check_docs.Findings()
             check_docs.check_secrets([octo_page], findings)
             check_docs.check_secrets([upstream_page], findings, check_docs.CREDENTIAL_PATTERNS)
-            self.assertEqual(sorted((location, line) for _, location, line, _ in findings.items), [(str(octo_page), 1), (str(octo_page), 2), (str(upstream_page), 2)])
+            self.assertEqual(
+                sorted((location, line) for _, location, line, _ in findings.items),
+                [(str(octo_page), 1), (str(octo_page), 2), (str(octo_page), 3), (str(upstream_page), 2)],
+            )
+
+    def test_versions_include_lockfiles_and_pass(self):
+        findings = check_docs.Findings()
+        check_docs.check_versions(findings)
+        self.assertIn("frontend/package-lock.json", check_docs.VERSION_SOURCES)
+        self.assertIn("website-docs/package-lock.json", check_docs.VERSION_SOURCES)
+        self.assertEqual(findings.items, [])
 
     def test_other_markdown_leaves_out_fixtures_and_frozen_history(self):
         octo_docs = [check_docs.ROOT / "README.md"]

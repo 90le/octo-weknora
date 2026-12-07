@@ -80,3 +80,7 @@ miniprogram/project.private.config.json
 /graphify-out/
 /.scratch/
 /本地运维资料/
+# deploy/octo/compose.env.example 的复制目标，含真实口令与密钥，严禁入库
+/deploy/octo/compose.env
+# Windows 本地 go build ./cmd/server 产物
+/server.exe

@@ -52,11 +52,12 @@ CLASSES = [
 
 # Root files upstream also owns but that describe this fork now.
 FORK_OWNED_ROOT_FILES = {
-    "AGENTS.md", "CHANGELOG.md", "LICENSE", "README.md", "SECURITY.md", "VERSION",
-    ".env.example", ".gitattributes", ".gitignore", "Makefile", "docker-compose.yml", "go.mod",
+    "AGENTS.md", "CHANGELOG.md", "LICENSE", "README.md", "SECURITY.md", "THIRD_PARTY_NOTICES.md", "VERSION",
+    ".env.example", ".gitattributes", ".gitignore", ".golangci.yml", "Makefile",
+    "docker-compose.dev.yml", "docker-compose.yml", "go.mod", "go.sum",
 }
 
-MIGRATION_NUMBER = re.compile(r"^migrations/(?:versioned|sqlite)/(\d{6})_")
+MIGRATION_NUMBER = re.compile(r"^migrations/(?:versioned|sqlite|mysql)/(\d{6})_")
 
 
 def git(*args, check=True):
@@ -134,7 +135,7 @@ def main():
     if not git("rev-parse", "--verify", "--quiet", args.baseline + "^{commit}", check=False).strip():
         raise SystemExit(f"找不到基线 {args.baseline}")
     delta = octo_delta(args.baseline)
-    pinned = pinned_paths()
+    pinned = pinned_paths(group="identity")
     octo_changed = sum(1 for status in delta.values() if status in "AM")
 
     for revision in args.revisions:

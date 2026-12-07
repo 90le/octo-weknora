@@ -1,14 +1,10 @@
-# Existing deployment patch provenance
+# 草稿可见性补丁来源说明
 
-The draft visibility patch was recovered from the previous deployment based on upstream `5db13a1`. It prevents stale index hits for disabled or unpublished manual documents from appearing in search results, including parent/neighbor enrichment. Document state is checked before the primary result cap.
+本目录保存基于上游基线恢复的草稿可见性补丁：`draft-visibility.patch` 保留原始 diff，对应实现已合入 `internal/application/service/`，原始测试源码保留为 `.go.txt` 并在服务包内提供可运行测试。
 
-`draft-visibility.patch` preserves the original diff. The corresponding implementation is applied under `internal/application/service`; the original test is retained as `.go.txt`, with the formatted runnable test in the service package.
+该补丁防止停用或未发布的手工文档残留索引命中出现在检索结果与父/邻段上下文补全中，在主结果截断前校验文档发布状态。
 
-This is not a new Octo integration feature. Applying a patch and passing formatting checks does not prove compatibility with the current upstream. Run the focused service tests before merging or deploying.
-
-Local Windows test attempt: blocked during compilation because CGO is disabled and pg_query Parse/Deparse symbols are unavailable. No test pass is claimed. A focused Ubuntu CI job enables CGO and executes the actual service tests.
-
-Focused command:
+该能力依赖于启用 CGO（`pg_query` SQL 解析）的环境，合并或部署前须在具备 C 编译器的环境或 CI 中执行聚焦验证：
 
 ```sh
 go test ./internal/application/service -run 'TestDraftKnowledgeVisibility|TestDraftExcludedFromPrimaryAndEnrichmentResults' -count=1

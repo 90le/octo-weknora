@@ -29,6 +29,7 @@
 - PR 流程改为 merge commit，补齐格式、lint、前端类型检查、镜像构建和 Octo 守卫检查。
 - 文档重构为 `docs/product`、`docs/ops`、`docs/workflow` 与 `docs/history`，README 和 AGENTS 改为 Octo 入口。
 - 文档体系整理：文档索引统一到 `docs/README.md`，新增上线流程、验收台账和数据源规格；历史目录的失效链接重新指向现位置。断链、版本号一致性、敏感信息和文档数值的检查进入 CI（`scripts/check_docs.py`）。上游遗留的发布流水线只在 upstream 仓库运行。
+- AI 治理与工程化升级：退役早期过时的 `docs/product/requirements.md`（将 12 条核心产品与安全不变量并入 `docs/product/architecture.md`），瘦身重构 `datasources.md`、合并消除 `knowledge-ops.md` 前后分裂并统一 `deploy.md` 为纯中文部署契约；建立渐进式 `AGENTS.md` 体系（精简根内核 + 新增 `frontend/AGENTS.md`、`docreader/AGENTS.md`、`internal/im/octo/AGENTS.md`），扩充 `.agents/skills/` 至 7 项工程技能（含 `octo-dev`、`octo-debug`、`octo-migration`、`octo-review`）并结构化优化 `octo-bot-api`/`octo-card-message` 运行时渠道技能；新增实时防幻觉工具 `scripts/ai_context.py` 与 `scripts/ai_verify.py`（单元测试 `scripts/test_ai_tools.py` 接入 `Docs check`）；修复 `.gitignore` 遗漏 `deploy/octo/compose.env`、`.dockerignore` 遗漏私有目录、`compose.yaml` 默认 `AUTO_RECOVER_DIRTY` 与 `git-hooks` 对 `client/` 及 `--new-from-merge-base` 的偏差，并升级 `check_docs.py`、`check_octo_identity.py` 与 `upstream_touch.py` 堵住历史引用、拓扑泄漏、UI 名称、多 CI 项与锁文件版本盲区。
 - AI 接管支持：产品身份和 fork 专属配置的守卫进入 CI（`scripts/check_octo_identity.py`）；新增上游移植流程和风险报告工具（`docs/workflow/upstream.md`、`scripts/upstream_touch.py`）；`.agents/skills/` 提供上线、回滚和上游移植三个流程技能；提交前钩子自动运行文档和身份检查。
 - 接手与边界：新增上手指南（`docs/workflow/onboarding.md`），说明新机器准备、本机与仓库的边界和交接模板；架构补上重要链路和“改动去哪里找”的导航；README 说明 `start_all.sh` 和根目录 Compose 启动的是上游镜像而不是 Octo。`main` 开启分支保护，`Docs check` 和 `Octo identity guard` 为必需检查。钩子脚本固定 LF 换行，本机私有目录登记进 `.gitignore`。
 - 文件与文档规则：仓库不新增说明文件，临时内容放被忽略的 `.scratch/`。文档检查增加文件布局一项，拦下未登记的 Markdown、顶层新增的条目、`docs/history/` 里的新文件和被强行加入的忽略文件；规则写在 `AGENTS.md`，并补上“从需求到上线”的顺序和任务结束前的检查。删除无引用的截图和 `docs/poc/`，现行文档去掉历史叙述和会过期的状态。
@@ -96,6 +97,6 @@
 
 - **版本号变更**：根 `VERSION`、`website-docs/VERSION`、前端和文档站 `package.json`、Helm `appVersion` 统一为 `1.0.0`。这是 Octo 自己的版本线，不再跟随上游 WeKnora 的 `0.8.x`。
 - **不是上游 0.8.3 的等价发布**：本版本包含大量 Octo 定制代码和迁移；升级、回滚和数据库操作按 [docs/ops/deploy.md](docs/ops/deploy.md)、[docs/ops/rollback.md](docs/ops/rollback.md) 执行。
-- **数据库迁移**：数据库迁移到 PostgreSQL `000141`、SQLite `000059`，其中 PostgreSQL `000119` 起、SQLite `000037` 起是 Octo 在上游 v0.8.3 之后新增的。生产切换前仍须按部署契约备份并单独执行迁移。
+- **数据库迁移**：数据库迁移到 PostgreSQL `000142`、SQLite `000060`，其中 PostgreSQL `000119` 起、SQLite `000037` 起是 Octo 在上游 v0.8.3 之后新增的。生产切换前仍须按部署契约备份并单独执行迁移。
 
 [1.0.0]: https://github.com/90le/octo-weknora/compare/v0.8.3...main
