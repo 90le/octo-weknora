@@ -59,6 +59,46 @@ def _minimal_epub_bytes() -> bytes:
             os.unlink(path)
 
 
+def _epub_with_section_headings_bytes(
+    *chapters: int, with_nav: bool = True
+) -> bytes:
+    """A book whose chapters each carry an h2 section of their own."""
+    book = epub.EpubBook()
+    book.set_identifier("section-headings")
+    book.set_title("Sections")
+    book.set_language("en")
+
+    items = []
+    for index in chapters:
+        chapter = epub.EpubHtml(
+            title=f"Chapter {index}", file_name=f"text/chapter_{index}.xhtml", lang="en"
+        )
+        chapter.content = (
+            f"<html><body><h1>Chapter {index}</h1>"
+            f"<p>Intro {index}.</p>"
+            f"<h2>Section {index}</h2><p>Body {index}.</p>"
+            "</body></html>"
+        )
+        book.add_item(chapter)
+        items.append(chapter)
+
+    book.toc = tuple(items)
+    book.spine = (["nav"] if with_nav else []) + items
+    book.add_item(epub.EpubNcx())
+    if with_nav:
+        book.add_item(epub.EpubNav())
+
+    with tempfile.NamedTemporaryFile(suffix=".epub", delete=False) as handle:
+        path = handle.name
+    try:
+        epub.write_epub(path, book)
+        with open(path, "rb") as handle:
+            return handle.read()
+    finally:
+        if os.path.exists(path):
+            os.unlink(path)
+
+
 def _epub_with_colliding_image_names(
     image_src: str, *, root_image_first: bool = False
 ) -> tuple[bytes, dict[str, bytes]]:
@@ -289,6 +329,28 @@ class EPUBParserTest(unittest.TestCase):
         self.assertIn(image_ref, document.content)
         self.assertNotIn("../images/pic.png", document.content)
 
+    def test_chapter_count_counts_chapters_not_section_headings(self):
+        # Every chapter is emitted under a "## " heading, but so is every h2 the
+        # chapter body contains, and the navigation page renders like a chapter
+        # too. Counting the "## " lines therefore reported sections as chapters
+        # (#5468); the count has to come from the documents actually rendered.
+        cases = (
+            ((1,), True, 1),
+            ((1,), False, 1),
+            ((1, 2), True, 2),
+            ((1, 2, 3), False, 3),
+        )
+        for chapters, with_nav, expected in cases:
+            with self.subTest(chapters=chapters, with_nav=with_nav):
+                document = EPUBParser(
+                    file_name="sections.epub", file_type="epub"
+                ).parse_into_text(
+                    _epub_with_section_headings_bytes(*chapters, with_nav=with_nav)
+                )
+
+                self.assertEqual(expected, document.metadata["chapter_count"])
+                self.assertIn("Section 1", document.content)
+
     def test_internal_links_are_unwrapped_but_external_links_remain(self):
         document = EPUBParser(
             file_name="tiny.epub", file_type="epub"
@@ -353,6 +415,61 @@ class EPUBParserTest(unittest.TestCase):
         )
 
         self.assertEqual(document.content.count("Body of one."), 1)
+
+    def test_chapter_markdown_keeps_block_structure(self):
+        content = _epub_with_chapter_body(
+            "<p>It was night.</p><hr/><p>Morning came.</p>"
+            "<blockquote><p>A quoted line.</p></blockquote><p>After the quote.</p>"
+            "<ul><li>parent<ul><li>child</li></ul></li></ul>"
+            "<pre>def total(items):\n\n    return sum(items)\n</pre>"
+            "<table><tr><th>Name</th><th>Qty</th></tr>"
+            "<tr><td>Apple</td><td>3</td></tr></table>"
+            "<p>After the table.</p>"
+        )
+        for use_fallback in (False, True):
+            with self.subTest(use_fallback=use_fallback):
+                parser = EPUBParser(file_name="structured.epub", file_type="epub")
+                if use_fallback:
+                    with patch(
+                        "docreader.parser.epub_parser.epub.read_epub",
+                        side_effect=ValueError("exercise ZIP fallback"),
+                    ):
+                        document = parser.parse(content)
+                else:
+                    with patch.object(parser, "_parse_epub_fallback") as fallback:
+                        document = parser.parse(content)
+                    fallback.assert_not_called()
+
+                # Directly above "---", a paragraph becomes a setext heading.
+                self.assertIn("It was night.\n\n---\n\nMorning came.", document.content)
+                # Directly below a quote, a paragraph joins the quote.
+                self.assertIn("> A quoted line.\n\nAfter the quote.", document.content)
+                self.assertIn("* parent\n  + child", document.content)
+                self.assertIn(
+                    "```\ndef total(items):\n\n    return sum(items)\n```",
+                    document.content,
+                )
+                # Directly below a table, GFM reads a line as another row.
+                self.assertIn("| Apple | 3 |\n\nAfter the table.", document.content)
+
+
+def _epub_with_chapter_body(body: str) -> bytes:
+    """Write an EPUB with a single chapter whose body is ``body``."""
+    book = epub.EpubBook()
+    book.set_identifier("structured-epub")
+    book.set_title("Structured EPUB")
+    book.set_language("en")
+
+    chapter = epub.EpubHtml(title="Chapter", file_name="text/chapter.xhtml", lang="en")
+    chapter.content = f"<html><body><h1>Chapter</h1>{body}</body></html>"
+    book.add_item(chapter)
+    book.add_item(epub.EpubNcx())
+    book.add_item(epub.EpubNav())
+    book.spine = ["nav", chapter]
+
+    output = BytesIO()
+    epub.write_epub(output, book)
+    return output.getvalue()
 
 
 def _ordered_epub_bytes(
