@@ -9,11 +9,12 @@ import html
 import logging
 import os
 from email.header import decode_header
+from email.message import Message
 from urllib.parse import unquote, urljoin, urlparse
 import uuid
 from typing import Dict
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 
 from docreader.models.document import Document
 from docreader.parser.base_parser import BaseParser
@@ -93,6 +94,12 @@ def _header_str(value) -> str:
     return "".join(parts)
 
 
+def _normalize_cid_scheme(value: str) -> str:
+    if value[:4].lower() == "cid:":
+        return "cid:" + value[4:]
+    return value
+
+
 class MHTMLParser(BaseParser):
     """Parser for MHTML web archives."""
 
@@ -105,6 +112,7 @@ class MHTMLParser(BaseParser):
             "Parsing MHTML file: %s, size: %d bytes", self.file_name, len(content)
         )
         msg = email.message_from_bytes(content)
+        explicit_root = self._explicit_html_root(msg)
 
         html_parts = []
         images: Dict[str, str] = {}
@@ -117,8 +125,9 @@ class MHTMLParser(BaseParser):
 
             if content_type == "text/html":
                 payload = part.get_payload(decode=True)
-                if not payload:
+                if not payload and part is not explicit_root:
                     continue
+                payload = payload or b""
                 charset = part.get_content_charset() or "utf-8"
                 try:
                     html_text = payload.decode(charset, errors="ignore")
@@ -129,6 +138,7 @@ class MHTMLParser(BaseParser):
                         "content": html_text,
                         "location": location,
                         "size": len(html_text),
+                        "is_root": part is explicit_root,
                     }
                 )
             elif content_type.startswith("image/") and self.extract_images:
@@ -162,9 +172,12 @@ class MHTMLParser(BaseParser):
         return Document(content=markdown_text, images=images, metadata=metadata)
 
     def _select_main_html(self, html_parts) -> dict:
-        """Pick the largest non-ad HTML part as the main document body."""
+        """Honor an explicit root before the largest non-ad HTML fallback."""
         if not html_parts:
             return {}
+        for part in html_parts:
+            if part.get("is_root"):
+                return part
 
         def is_ad(location: str) -> bool:
             loc = _header_str(location)
@@ -189,6 +202,38 @@ class MHTMLParser(BaseParser):
         return largest
 
     @staticmethod
+    def _explicit_html_root(msg: Message) -> Message | None:
+        """Resolve a multipart/related start Content-ID to its HTML root."""
+        start = _header_str(msg.get_param("start", "")).strip().strip("<>")
+        if (
+            not start
+            or msg.get_content_type() != "multipart/related"
+            or not msg.is_multipart()
+        ):
+            return None
+        for part in msg.get_payload():
+            content_id = _header_str(part.get("Content-ID", "")).strip().strip("<>")
+            if content_id != start:
+                continue
+            if part.get_content_type() == "text/html":
+                return part
+            if (
+                part.get_content_type() == "multipart/alternative"
+                and part.is_multipart()
+            ):
+                # MIME alternatives are ordered from least to most faithful.
+                return next(
+                    (
+                        alternative
+                        for alternative in reversed(part.get_payload())
+                        if alternative.get_content_type() == "text/html"
+                    ),
+                    None,
+                )
+            return None
+        return None
+
+    @staticmethod
     def _add_image_aliases(
         image_aliases: Dict[str, str], part, image_path: str
     ) -> None:
@@ -208,7 +253,7 @@ class MHTMLParser(BaseParser):
                 values.add(f"cid:{unquote(cid)}")
             for value in values:
                 if value:
-                    image_aliases[value] = image_path
+                    image_aliases[_normalize_cid_scheme(value)] = image_path
 
     @staticmethod
     def _image_extension(content_type: str) -> str:
@@ -289,6 +334,7 @@ class MHTMLParser(BaseParser):
                 self._rewrite_image_sources(soup, image_aliases, base_location)
             self._unwrap_whitespace_only_inline(soup)
             text_fallback = soup.get_text(separator="\n", strip=True)
+            self._escape_table_cell_pipes(soup)
             markdown_text = md(str(soup), heading_style="ATX")
             result = self._normalize_markdown(markdown_text)
             if not result and text_fallback:
@@ -325,6 +371,20 @@ class MHTMLParser(BaseParser):
         for tag in reversed(soup.find_all(_WHITESPACE_DROPPING_INLINE_TAGS)):
             if tag.find(True) is None and not tag.get_text().strip():
                 tag.unwrap()
+
+    @staticmethod
+    def _escape_table_cell_pipes(soup: BeautifulSoup) -> None:
+        """Escape the ``|`` in table cell text, which markdownify writes as is.
+
+        In the GFM table markdownify writes, a bare pipe in a cell's text ends
+        the cell, so the row gains a column and every later cell shifts one
+        column right.
+        """
+        for cell in soup.find_all(["td", "th"]):
+            for text in cell.find_all(string=True):
+                # Comments and other special strings keep their own type
+                if type(text) is NavigableString and "|" in text:
+                    text.replace_with(text.replace("|", "\\|"))
 
     @staticmethod
     def _normalize_markdown(markdown_text: str) -> str:
@@ -406,6 +466,17 @@ class MHTMLParser(BaseParser):
         image_aliases: Dict[str, str],
         base_location: str = "",
     ) -> None:
+        # HTML uses the first href-bearing base element, relative to the page.
+        base = soup.find("base", href=True)
+        if base is not None:
+            try:
+                resolved_base = urljoin(base_location, base["href"].strip())
+                if urlparse(resolved_base).scheme not in {"data", "javascript"}:
+                    base_location = resolved_base
+            except ValueError:
+                # An invalid base URL must not discard an otherwise usable page.
+                pass
+
         for img in soup.find_all("img"):
             src = (img.get("src") or "").strip()
             if not src:
@@ -421,6 +492,7 @@ class MHTMLParser(BaseParser):
             if base_name:
                 candidates.append(base_name)
             for candidate in candidates:
-                if candidate in image_aliases:
-                    img["src"] = image_aliases[candidate]
+                path = image_aliases.get(_normalize_cid_scheme(candidate))
+                if path is not None:
+                    img["src"] = path
                     break
