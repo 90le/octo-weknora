@@ -1,4 +1,4 @@
-# Octo 部署辅助组件（Embedding 适配器与沙箱准入）
+# Octo 部署辅助组件（Embedding 适配器、沙箱准入与发布清理）
 
 ## Embedding 适配器（`embedding-adapter.py`）
 
@@ -12,6 +12,15 @@
 
 `sandbox-limit.py` 是专用于独立 Octo 沙箱虚拟机的 Docker 准入插件，将该虚拟机同时运行的容器数限制为 4 个。禁止安装在生产应用宿主机守护进程上；部署前先按沙箱单容器配额规划隔离虚拟机容量。
 
+## 发布后清理（`release-clean.sh`）
+
+`release-clean.sh --config <环境配置文件> [--apply]` 用于上线或回滚后控制部署机磁盘占用：清理超出上限的构建缓存、生产项目以外的停用容器、无容器使用的旧镜像标签与卷、过期的临时工作目录及残留临时文件。
+
+- 必须先不带 `--apply` 运行并逐项核对清单，无误后再加 `--apply`。
+- 正在被运行中容器、生产 Compose 项目或 systemd 单元引用的路径与卷绝不碰，并保留最新的若干发布目录与镜像标签。
+- 环境配置（Compose 工程名、工作根目录、保留规则、保留天数）属于特定部署环境，存放在部署机私有位置，执行时机与位置见 [上线流程](../../docs/ops/release-procedure.md#清理) 与 [运维手册](../../docs/ops/runbook.md#磁盘与清理)。
+- `test-release-clean.sh` 使用模拟 Docker 与假工作根目录验证清理逻辑与幂等性。
+
 ## 离线测试
 
 在本目录运行以下命令（均使用本地回环与模拟对象，不访问真实上游或生产容器）：
@@ -19,4 +28,5 @@
 ```text
 python -B -m unittest -v test_embedding_adapter
 python -B -m unittest -v test_sandbox_limit
+bash test-release-clean.sh
 ```

@@ -22,4 +22,4 @@ description: "业问 Octo 生产回滚时使用：按本次迁移类型决定只
 ## 3. 收尾
 
 - 重载入口 Nginx 并执行 [上线流程](../../../docs/ops/release-procedure.md#回查) 全部回查项。
-- 在 [发布记录](../../../docs/ops/releases.md) 追加回滚记录（时间、原因、回到的镜像与迁移版本），再另行排查根因。
+- 在 [发布记录](../../../docs/ops/releases.md) 追加回滚记录（时间、原因、回到的镜像与迁移版本），并按 [上线流程](../../../docs/ops/release-procedure.md#清理) 运行 `deploy/octo/release-clean.sh --config <环境配置文件>`（先 dry-run 再 `--apply`）清理回滚残留，再另行排查根因。

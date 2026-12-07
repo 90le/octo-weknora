@@ -53,7 +53,8 @@
 5. **不要向仓库顶层或 `docs/history/` 新增任何文件**：临时计划、笔记、交接、实验脚本一律放 `.scratch/`。
 6. **不要在现行文档里把 `docs/history/` 当作现状或操作出处**：`scripts/check_docs.py` 会直接拦截。
 7. **不要 `git merge upstream/main`、不要把 `down.sql` 当生产回滚、不要执行 `docker compose down -v`**。
-8. **不要忘记同步身份清单**：产品名、标志、文案或 fork 专属配置有意改动时，必须在同一提交同步更新 `scripts/check_octo_identity.py`。
+8. **不要跳过上线/回滚后清理**：在部署机跑 `deploy/octo/release-clean.sh --config <环境配置文件>`，必须先不带 `--apply` 核对清单再 `--apply`（见 [上线流程](docs/ops/release-procedure.md#清理)）。
+9. **不要忘记同步身份清单**：产品名、标志、文案或 fork 专属配置有意改动时，必须在同一提交同步更新 `scripts/check_octo_identity.py`。
 
 ## 文件与文档
 
@@ -63,7 +64,7 @@
 |---|---|
 | 架构、不变量或用户可见行为变化 | [架构](docs/product/architecture.md) 与对应的 `docs/product/` 文档；`CHANGELOG.md` |
 | 缺陷修复 | 代码与测试；`CHANGELOG.md` 的“修复” |
-| 部署方式或运维操作变化 | `docs/ops/` 对应文档（`deploy.md`、`release-procedure.md`、`runbook.md`） |
+| 部署方式、运维操作或清理策略变化 | `docs/ops/` 对应文档（`deploy.md`、`release-procedure.md`、`runbook.md`） |
 | 开发流程、CI 或规则变化 | 本文件、`docs/workflow/` |
 | 上线或回滚 | [发布记录](docs/ops/releases.md)；未完成真实验收的记入 [验收台账](docs/ops/acceptance.md) |
 | 新增或移动正式文档 | [docs/README.md](docs/README.md) |
