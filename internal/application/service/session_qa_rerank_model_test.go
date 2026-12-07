@@ -55,8 +55,10 @@ func tenantInfoWithRerank(modelID string) *types.Tenant {
 // rerank model (issue #1800 — the pipeline skipped with "empty_model_id"
 // while the search API reranked the same tenant setting).
 func TestResolveKnowledgeQARerankModel(t *testing.T) {
+	// Auto-detection here takes the tenant's first rerank model in list order;
+	// this fork has no workspace default-model preference to honour.
 	svc := &sessionService{modelService: &rerankModelFake{models: []*types.Model{
-		rerankFixtureModel("chat-1", false),
+		chatFixtureModel("chat-1"),
 		rerankFixtureModel("rerank-2", true),
 	}}}
 
