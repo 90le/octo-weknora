@@ -1064,7 +1064,7 @@ func InjectAndConditions(sql, filter string) string {
 		return ""
 	}
 	addSQLPredicate(stmt, predicate.WhereClause)
-	out, err := pg_query.Deparse(parsed)
+	out, err := deparsePostgreSQL(parsed)
 	if err != nil {
 		return ""
 	}
