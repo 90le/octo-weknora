@@ -35,7 +35,6 @@ const githubDocumentChunkWallTime = 45 * time.Minute
 // next chunk is scheduled ten seconds after the previous one releases its
 // lease) plus queue latency, not the duration of a chunk itself.
 const GitHubDocumentPlanStaleWindow = 10 * time.Minute
-const GitHubDocumentPlanStaleWindow = DataSourceSyncTaskTimeout + 20*time.Minute
 
 // A queued GitHub retry may wait up to this long within the existing
 // datasource running-log recovery window. Longer upstream hints are persisted
