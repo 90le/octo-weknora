@@ -64,7 +64,7 @@ docker build --network=host \
 - **迁移守卫不生效**：生产设置 `AUTO_MIGRATE=false` 并由独立 `migrate` 工具执行迁移，应用内置启动守卫不会运行；切换前后必须手工完成同等级预检、备份与 `schema_migrations` 回读。
 - **严禁自动清理 dirty**：`AUTO_RECOVER_DIRTY=false` 必须保持关闭；发现 dirty、未知或冲突的 schema 状态立即中止，查明半完成迁移后再手工处理。
 - **down 迁移不是通用回滚**：改过编号的 Octo up 迁移可能遇到升级前已存在的对象，对应的 down 脚本可能误删旧对象和数据。结构性迁移只能恢复切流前的一致性恢复点（覆盖 PostgreSQL、文档文件，及受影响时的 Milvus/etcd、Neo4j）。
-- **关键运行开关**：`DISABLE_REGISTRATION=true` 强制关闭公开与邀请注册；`OCTO_PRESERVE_DELETING_KNOWLEDGE=true` 防止启动与巡检改写“删除中”文档状态（不停止队列内待执行删除任务，切换前仍须按 [上线流程](release-procedure.md) 排空）。
+- **关键运行开关**：`DISABLE_REGISTRATION=true` 强制关闭公开与邀请注册；`OCTO_PRESERVE_DELETING_KNOWLEDGE=false` 允许运维巡检把长时间没有进展的“删除中”文档改判为失败并注明原因，把它们从文档列表里清出去（不停止队列内待执行删除任务，切换前仍须按 [上线流程](release-procedure.md) 排空）。
 - **外部依赖实测**：Embedding 适配器（`deploy/octo/`）须配置独立上游端点并实测真实向量生成与检索；启用 Neo4j 时须确认 APOC 提供图谱写入/重处理/删除所需过程（HTTP 200 不代表可用）。
 - **四层验收分离**：源码检查、自动化测试、隔离环境验收与真实环境验收必须分开记录；未验证组合写入 [发布记录](releases.md) 与 [验收台账](acceptance.md)。
 
@@ -77,7 +77,7 @@ docker build --network=host \
 启动前必填配置：
 - `:?` 强校验（缺失即拒绝启动）：`DB_USER`、`DB_PASSWORD`、`DB_NAME`、`REDIS_PASSWORD`、`NEO4J_PASSWORD`、`SYSTEM_AES_KEY`（恰好 32 字节，丢失不可解密已存密文）、`OCTO_EMBEDDING_UPSTREAM`（HTTPS 且不带凭据）。
 - 占位默认值（`:-`，启动前必须替换为本仓库构建镜像）：`OCTO_APP_IMAGE`、`OCTO_UI_IMAGE`、`OCTO_DOCREADER_IMAGE`。
-- 固定安全基线：`AUTO_MIGRATE=false`、`AUTO_RECOVER_DIRTY=false`、`DISABLE_REGISTRATION=true`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=true`、`WEKNORA_SANDBOX_DOCKER_ENABLED=false`。
+- 固定安全基线：`AUTO_MIGRATE=false`、`AUTO_RECOVER_DIRTY=false`、`DISABLE_REGISTRATION=true`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=false`、`WEKNORA_SANDBOX_DOCKER_ENABLED=false`。
 
 执行顺序（先初始化数据库与迁移，再起全套服务）：
 
