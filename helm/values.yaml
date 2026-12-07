@@ -410,6 +410,8 @@ ingress:
 #     --set secrets.jwtSecret=<secure-random-string>
 #
 secrets:
+  # -- Shared DocReader RPC token. Generated and retained on upgrade by default.
+  docreaderToken: ""
   # -- Database username
   dbUser: postgres
   # -- Database password (REQUIRED: change in production)

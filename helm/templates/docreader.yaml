@@ -46,6 +46,11 @@ spec:
               name: grpc
               protocol: TCP
           env:
+            - name: GRPC_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "weknora.secretName" . }}
+                  key: GRPC_AUTH_TOKEN
             - name: STORAGE_TYPE
               value: {{ .Values.docreader.env.STORAGE_TYPE | quote }}
             - name: MAX_FILE_SIZE_MB
