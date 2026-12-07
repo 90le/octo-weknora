@@ -15,7 +15,9 @@ import (
 // interface has many test doubles across the codebase, and widening it would
 // break every one of them for a capability only the sweeper needs.
 type GitHubPlanRecoverer interface {
-	FailOrphanedGitHubDocumentRuns(ctx context.Context, before time.Time) (int, error)
+	FailOrphanedGitHubDocumentRuns(
+		ctx context.Context, before time.Time, live func(context.Context, string) (bool, error),
+	) (int, error)
 }
 
 // Stale sync sweep cadence. The sweep is one indexed query that usually finds
@@ -120,7 +122,11 @@ func (s *StaleSyncSweeper) SweepOnce(ctx context.Context) int {
 		// than a sync-log lease, and one plan covers a bounded chunk, so waiting
 		// the sync window would leave an interrupted plan visible for hours.
 		planCutoff := time.Now().Add(-types.GitHubDocumentPlanStaleWindow)
-		retired, err := s.githubRun.FailOrphanedGitHubDocumentRuns(ctx, planCutoff)
+		var live func(context.Context, string) (bool, error)
+		if s.probe != nil {
+			live = s.probe.HasLiveSyncTask
+		}
+		retired, err := s.githubRun.FailOrphanedGitHubDocumentRuns(ctx, planCutoff, live)
 		if err != nil {
 			logger.Warnf(ctx, "[SyncSweep] retiring orphaned GitHub document plans failed: %v", err)
 		} else if retired > 0 {

@@ -435,7 +435,7 @@ func (r *SyncLogRepository) FailRunningSyncLogIfStale(
 // half-hourly planner only supersedes a plan whose selection or scope changed,
 // and the release drain counts every running row.
 func (r *DataSourceRepository) FailOrphanedGitHubDocumentRuns(
-	ctx context.Context, before time.Time,
+	ctx context.Context, before time.Time, live func(context.Context, string) (bool, error),
 ) (int, error) {
 	now := time.Now().UTC()
 	query := func() *gorm.DB {
@@ -445,13 +445,23 @@ func (r *DataSourceRepository) FailOrphanedGitHubDocumentRuns(
 			Where("updated_at <= ?", before)
 	}
 	var rows []types.GitHubDocumentRun
-	if err := query().Select("id").Find(&rows).Error; err != nil {
+	if err := query().Select("id", "data_source_id").Find(&rows).Error; err != nil {
 		return 0, err
 	}
 	changed := 0
 	for _, row := range rows {
 		if row.ID == "" {
 			continue
+		}
+		// A chunk releases its lease between tasks, so an empty lease alone does
+		// not mean the plan is abandoned. Only the task backend can tell whether
+		// the next chunk is still pending; when it cannot be asked, keep the row
+		// rather than risk retiring a live plan.
+		if live != nil {
+			alive, probeErr := live(ctx, row.DataSourceID)
+			if probeErr != nil || alive {
+				continue
+			}
 		}
 		result := query().Where("id = ?", row.ID).
 			Updates(map[string]interface{}{

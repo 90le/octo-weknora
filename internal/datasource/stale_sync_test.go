@@ -362,17 +362,23 @@ func TestStaleSyncSweeperStartStopIsIdempotent(_ *testing.T) {
 // test only needs its GitHub-plan recovery.
 type githubRunSweeper struct {
 	interfaces.DataSourceRepository
-	calls  int
-	before time.Time
-	retire int
-	err    error
+	calls    int
+	before   time.Time
+	retire   int
+	err      error
+	live     func(context.Context, string) (bool, error)
+	probeErr error
 }
 
 func (g *githubRunSweeper) FailOrphanedGitHubDocumentRuns(
-	_ context.Context, before time.Time,
+	_ context.Context, before time.Time, live func(context.Context, string) (bool, error),
 ) (int, error) {
 	g.calls++
 	g.before = before
+	g.live = live
+	if live != nil {
+		_, g.probeErr = live(context.Background(), "ds-1")
+	}
 	return g.retire, g.err
 }
 
@@ -390,8 +396,9 @@ func TestSweepOnceRetiresOrphanedGitHubPlans(t *testing.T) {
 	require.WithinDuration(t,
 		time.Now().Add(-types.GitHubDocumentPlanStaleWindow), github.before, 2*time.Minute)
 	require.False(t, github.before.After(time.Now().Add(-types.GitHubDocumentPlanStaleWindow)))
-	require.True(t, github.before.After(time.Now().Add(-types.DataSourceSyncStaleWindow)),
-		"a plan window must be shorter than the sync-log window")
+	// The short window is safe only because the task backend gates it: the
+	// sweeper must hand its probe down, not rely on elapsed time alone.
+	require.NotNil(t, github.live, "the plan sweep must consult the task backend")
 }
 
 // A failure in the GitHub sweep must not stop the sync-log sweep.
