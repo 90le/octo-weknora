@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -419,7 +420,7 @@ func TestSyncRunOutcomeTransactionRollsBackDataSourceWhenLogIsTerminal(t *testin
 func TestFailOrphanedGitHubDocumentRunsKeepsAPlanWithALiveTask(t *testing.T) {
 	db := setupDataSourceRepoTestDB(t)
 	require.NoError(t, db.AutoMigrate(&types.GitHubDocumentRun{}))
-	repo := NewDataSourceRepository(db)
+	repo := &DataSourceRepository{db: db}
 
 	old := time.Now().UTC().Add(-time.Hour)
 	run := &types.GitHubDocumentRun{
