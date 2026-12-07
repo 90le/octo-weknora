@@ -55,7 +55,7 @@ BRAND_ASSETS = [
 GUARDED_JOBS = {
     ".github/workflows/docker-image.yml": ["build-ui", "build-docreader", "build-sandbox", "build-app", "merge"],
     ".github/workflows/mcp-server.yml": ["publish"],
-    ".github/workflows/dsh-plugin.yml": ["test", "e2e", "drift", "publish"],
+    ".github/workflows/dsh-plugin.yml": ["e2e", "drift", "publish"],
     ".github/workflows/release-lite.yml": ["update-homebrew"],
 }
 
@@ -64,11 +64,23 @@ FORK_WORKFLOWS = [
     ".github/workflows/octo-identity.yml",
     ".github/workflows/octo-im.yml",
     ".github/workflows/octo-scopes.yml",
+    ".github/workflows/octo-compose.yml",
+    ".github/workflows/client.yml",
     ".github/workflows/docs-check.yml",
 ]
 
 # Directories that exist only in this fork.
-OCTO_DIRECTORIES = ["internal/im/octo", "internal/octobusiness", "internal/octointegration", "deploy/octo"]
+OCTO_DIRECTORIES = [
+    "internal/im/octo",
+    "internal/octobusiness",
+    "internal/octointegration",
+    "deploy/octo",
+    "cmd/octo-mount-broker",
+    "deploy/octo-mount-broker",
+    "patches/octo",
+    "tests/octo-agent-eval",
+    ".agents/skills",
+]
 
 # The first migrations Octo added after the upstream baseline.
 MIGRATION_ANCHORS = [
@@ -220,9 +232,13 @@ def broken(rule):
     return f"未知的检查类型 {rule.kind}"
 
 
-def pinned_paths():
+def pinned_paths(group=None):
     """Paths the identity and fork rules read: the files a port must not revert."""
-    return {rule.path.relative_to(ROOT).as_posix() for rule in rules() if rule.kind != "exists"}
+    return {
+        rule.path.relative_to(ROOT).as_posix()
+        for rule in rules()
+        if rule.kind != "exists" and (group is None or rule.group == group)
+    }
 
 
 def main():

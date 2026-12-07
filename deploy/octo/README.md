@@ -1,44 +1,32 @@
-# Embedding adapter
+# Octo 部署辅助组件（Embedding 适配器、沙箱准入与发布清理）
 
-Set `OCTO_EMBEDDING_UPSTREAM` to the full HTTPS URL of the deployment's
-multimodal embedding endpoint before starting `python embedding-adapter.py`.
-The variable is required: missing, malformed, non-HTTPS, credential-bearing,
-or fragment-bearing URLs cause startup to fail. Configure the real endpoint
-outside the source tree; do not put credentials in the URL. The adapter does
-not follow upstream redirects.
+## Embedding 适配器（`embedding-adapter.py`）
 
-The adapter listens on port 8090. `POST /v1/embeddings` requires a Bearer
-credential, which is forwarded to the configured upstream. It accepts model
-`qwen3-vl-embedding` with either `input` as a string or a batch of up to 64
-non-empty strings, one user message whose content consists of text parts, or
-a batch of independent single-user-message conversations in that format.
-Input batches are forwarded in groups of ten; returned vectors must have 2560
-dimensions. `GET /health` provides a health check.
+启动 `python embedding-adapter.py` 前必须设置 `OCTO_EMBEDDING_UPSTREAM`（多模态 embedding 上游的完整 HTTPS URL）。该变量缺失、格式非法、非 HTTPS、携带凭据或含 fragment 时服务拒绝启动；真实端点配置在仓库之外，适配器不跟随上游重定向。
 
-`sandbox-limit.py` is the admission plugin for the dedicated Octo sandbox VM.
-It limits that VM's Docker daemon to four running containers and must not be
-installed on the production application's Docker daemon. Size the isolated VM
-for its sandbox limits before installing it.
+- 默认监听 `:8090`（`GET /health` 健康检查）。
+- `POST /v1/embeddings` 要求提供 Bearer 凭据并转发给上游；接受模型 `qwen3-vl-embedding`，支持单条字符串、最多 64 条非空字符串批量、单轮文本 `user` 消息或批量独立单轮对话。
+- 输入按每组 10 条分批转发，要求返回向量维度为 2560。
 
-`release-clean.sh` removes what releases and rehearsals leave on a deployment
-host: build cache above a ceiling, stopped containers outside the production
-project, superseded image tags, unused volumes, expired work directories and
-old temporary files. Run it without `--apply` first; that only prints what
-would go. It never touches anything a running container, the production
-Compose project or a systemd unit refers to, and it keeps the newest releases
-and the newest tags of each image repository. Its configuration (project name,
-work root, keep patterns, retention days) belongs to the environment, not to
-the repository; the release procedure and the runbook say where it lives and
-when to run it. `test-release-clean.sh` runs the script against a fake Docker
-and a fake work root, including the rule that a second run removes nothing.
+## 沙箱准入限制（`sandbox-limit.py`）
 
-Run the offline tests from this directory:
+`sandbox-limit.py` 是专用于独立 Octo 沙箱虚拟机的 Docker 准入插件，将该虚拟机同时运行的容器数限制为 4 个。禁止安装在生产应用宿主机守护进程上；部署前先按沙箱单容器配额规划隔离虚拟机容量。
+
+## 发布后清理（`release-clean.sh`）
+
+`release-clean.sh --config <环境配置文件> [--apply]` 用于上线或回滚后控制部署机磁盘占用：清理超出上限的构建缓存、生产项目以外的停用容器、无容器使用的旧镜像标签与卷、过期的临时工作目录及残留临时文件。
+
+- 必须先不带 `--apply` 运行并逐项核对清单，无误后再加 `--apply`。
+- 正在被运行中容器、生产 Compose 项目或 systemd 单元引用的路径与卷绝不碰，并保留最新的若干发布目录与镜像标签。
+- 环境配置（Compose 工程名、工作根目录、保留规则、保留天数）属于特定部署环境，存放在部署机私有位置，执行时机与位置见 [上线流程](../../docs/ops/release-procedure.md#清理) 与 [运维手册](../../docs/ops/runbook.md#磁盘与清理)。
+- `test-release-clean.sh` 使用模拟 Docker 与假工作根目录验证清理逻辑与幂等性。
+
+## 离线测试
+
+在本目录运行以下命令（均使用本地回环与模拟对象，不访问真实上游或生产容器）：
 
 ```text
 python -B -m unittest -v test_embedding_adapter
 python -B -m unittest -v test_sandbox_limit
 bash test-release-clean.sh
 ```
-
-Tests use a loopback adapter server and mocked upstream responses; they do not
-contact the configured upstream.

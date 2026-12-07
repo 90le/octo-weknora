@@ -8,7 +8,7 @@
 #（该服务带 profiles: ["migrate"]，普通 up 不会启动它）：
 #   docker compose -f deploy/octo/compose.yaml --env-file <env> --profile migrate run --rm migrate
 #
-# 完整拉起本模板尚未在真实环境执行过；CI 只验证 docker compose config 能解析。
+# CI 已验证 docker compose config 解析，以及公共镜像服务健康与空库从零迁移（Octo compose smoke）；app / frontend / docreader 三个自建镜像的完整拉起尚未在 CI 验证。
 # 唯一发布到宿主机的端口是 frontend 的 FRONTEND_PORT；其余服务只在 compose 网络内可达。
 
 services:
@@ -96,7 +96,7 @@ services:
       # 解析临时目录与数据源源码快照必须落在持久卷内（docs/ops/deploy.md 存储边界）。
       - TMPDIR=${TMPDIR:-/data/files/tmp}
       - DATASOURCE_SNAPSHOT_DIR=${DATASOURCE_SNAPSHOT_DIR:-/data/files/source-snapshots}
-      - AUTO_RECOVER_DIRTY=${AUTO_RECOVER_DIRTY:-true}
+      - AUTO_RECOVER_DIRTY=${AUTO_RECOVER_DIRTY:-false}
       # ---- 密钥与 SSRF ----
       - SYSTEM_AES_KEY=${SYSTEM_AES_KEY:?SYSTEM_AES_KEY-is-required-32-bytes}
       - JWT_SECRET=${JWT_SECRET:-}

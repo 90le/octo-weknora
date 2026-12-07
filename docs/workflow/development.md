@@ -4,7 +4,7 @@
 
 ## 0. 一个任务从头到尾
 
-1. **弄清需求。** 谁用、做什么动作、期望什么结果、哪些不做。产品需求写进 [需求地图](../product/requirements.md)，新需求接着编号；缺陷修复不用写。
+1. **弄清范围与不变量。** 明确目标、受影响模块、不做事项与验收口径；涉及架构或安全边界变化时同步更新 [架构](../product/architecture.md)。
 2. **在分支上实现。** 代码和测试一起改。中间状态靠提交和 PR 描述承载，不在仓库里写计划或进度文件。
 3. **同步文档。** 按根目录 `AGENTS.md`“文件与文档”里的表逐项核对，`python3 scripts/check_docs.py` 和 `python3 scripts/check_octo_identity.py` 通过。
 4. **开 PR，等检查，合并。** 见第 4、5 节。
@@ -28,23 +28,22 @@
 - Go：`gofmt -l .` 无输出；gofumpt 干净；有条件时 `go build ./...` 与 `go test ./...`。
 - 前端：`npm run type-check`、`npm test`、`npm run build`。
 - 行宽：Go 源码 120 列（tab=4）。确实拆不开的行（JSON schema tag、原始 prompt 字面量、多行 SQL fixture）可用 `//nolint:lll // 原因`，仓库已有此惯例。
-- Git 钩子可选：`./scripts/install-git-hooks.sh`（pre-commit 做格式、文档和身份检查，pre-push 镜像 CI 快查）。哪些机器不该装，见 [上手指南](onboarding.md#git-钩子装不装)。
-- 文档和身份：`python3 scripts/check_docs.py`、`python3 scripts/check_octo_identity.py`。装了 Git 钩子后，提交时会自动运行这两个检查。
+- Git 钩子可选：`./scripts/install-git-hooks.sh`（pre-commit 对暂存 Go 文件执行 `gofmt -w` 并重新暂存、做空白/文档/身份检查，本机装有 `golangci-lint` 时还会运行 lint；pre-push 按变动范围运行 `app`、`client/`、`cli/` 与 `frontend/` 检查）。哪些机器不该装，见 [上手指南](onboarding.md#git-钩子装不装)。
+- 文档和身份：`python3 scripts/check_docs.py`、`python3 scripts/check_octo_identity.py`。装了 Git 钩子后，提交时会自动运行这两个检查（读取工作区）。
 
 ## 4. PR 与 CI
 
 - PR 标题遵循 Conventional Commits（模板见 `.github/pull_request_template.md`）。
 - 检查项（`main` 受保护：改动只能经 PR 进入，`Docs check` 和 `Octo identity guard` 是必需检查；其余检查要通过才合并，因路径过滤而没有触发的检查除外）：
-  - **Format, vet, test, and build**：许可证打包脚本、gofmt、model-catalog 校验、Git 钩子测试、go vet / test、`go build ./cmd/server`
-  - **Test, type-check, and build**：前端 npm ci / test / type-check / build，以及 Docker 多阶段镜像
-  - **golangci-lint (.)**：lll（120 列）、govet、revive；formatter 为 gofmt + gofumpt
-  - adapter、scopes、detect lint modules
-  - Octo 守卫：draft visibility、IM adapter、scope isolation
-  - **Docs check**：每个 PR 都运行 `python3 scripts/check_docs.py`，检查断链、版本号是否一致、敏感信息、文档里引用的代码数值、环境变量名、配置指南里的界面名称和 CI 检查名，以及文件布局（未登记的说明文件、临时目录里的文件）。同一个作业还检查 shell 脚本和文档站脚本的语法，以及文档站的内部链接
+  - **Format, vet, test, and build**：许可证打包脚本、gofmt、model-catalog 校验、Git 钩子测试、`go vet` / `go test`（含 desktop tag 测试）、`go build ./cmd/server`
+  - **Test, type-check, and build**、**Docker multi-stage image**：前端 npm ci / test / type-check / build 与前端多阶段 Docker 镜像（两个独立作业）
+  - **detect lint modules**、**golangci-lint (.)**、**golangci-lint (client)**：对主模块和 `client/` 模块做 lint；`.golangci.yml` 未设 `linters.default: none`，因此会同时运行 golangci-lint v2 默认标准 linter（`errcheck`、`ineffassign`、`staticcheck`、`unused`）以及 `lll`（120 列）、`govet`、`revive`，formatter 为 `gofmt` + `gofumpt`
+  - **Octo draft visibility guard**、**Octo IM adapter**、**Octo scope isolation**：Octo 专用守卫作业（draft visibility、IM adapter、scope isolation，按对应路径触发）
+  - **Docs check**：每个 PR 都运行 `scripts/test_check_docs.py`、`scripts/test_ai_tools.py`、`scripts/check_docs.py`（检查断链、现行文档禁止引用历史文档、版本号一致性、敏感信息与拓扑标识、文档数值/环境变量/界面名称/CI 检查名及文件布局）、`scripts/test_octo_build_recipe.py`、shell 语法检查与文档站链接检查
   - **Octo identity guard**：每个 PR 都运行 `python3 scripts/check_octo_identity.py`，检查产品名、标志、界面文案和 fork 专属的配置没有被改回上游的样子
-  - **Octo compose config**、**Octo compose smoke**：改动 Compose 模板或迁移的 PR 上运行。前者解析模板，后者拉起使用公共镜像的服务，并在空库上把迁移应用到最新版本
-  - **Client SDK tests**：改动 `client/` 的 PR 上运行。`client/` 是独立的 Go 模块，主应用的测试和 lint 都不包含它
-  - 路径过滤的检查（helm/**、cli/**、docreader、anydoc 等）只在对应路径变更时运行；docreader 的改动还会构建并启动解析器镜像，在镜像里以它自带的用户做一次隔离下的 LibreOffice 转换，再跑 Go 客户端测试
+  - **Octo compose config**、**Octo compose smoke**：改动 `deploy/octo/compose*`、`deploy/octo/*.py`、`deploy/octo/*.sh` 或 `migrations/versioned/**` 时运行（前者执行 `deploy/octo` 离线单元测试与 `test-release-clean.sh` 并校验模板解析；`Octo compose smoke` 仅在 PR 与手动触发时运行，拉起公共镜像服务并在空库从零应用迁移）
+  - **Client SDK tests**：改动 `client/` 的 PR 上运行。`client/` 是独立的 Go 模块，仅主应用测试（`app.yml`）排除它，`go-lint.yml` 会对其运行 lint
+  - 其余路径过滤检查：`helm/**`、`cli/**`（及打标签触发的 `cli-e2e.yml`）、`docreader/**`（构建并启动非 root 解析器镜像，以自带用户跑隔离 LibreOffice 转换并跑 Go 客户端测试）、`anydoc`、`mcp-server/**`、`packages/dsh-weknora/**` 以及推送主干时预热缓存的 `go-lint-cache.yml`
 - golangci-lint 只检查相对合并基线新增的行（`--new-from-merge-base=<base>`）。**注意 CI 输出按每类问题 3 条、每个 linter 50 条截断**：显示 3 条同类问题往往意味着更多。修完显示的条目后，先在本地复查再推送，命令与 CI 相同：
   ```bash
   golangci-lint run --new-from-merge-base=<base> ./...
@@ -75,7 +74,7 @@
 
 ## 6. 上线、记录与回滚
 
-- 上线五步：**备份 → 迁移 → 切换 → 回查 → 记录**。操作步骤和回查清单见 [docs/ops/release-procedure.md](../ops/release-procedure.md)，发布约束见 [docs/ops/deploy.md](../ops/deploy.md)。
+- 上线六步：**备份 → 迁移 → 切换 → 回查 → 记录 → 清理**。操作步骤和回查清单见 [docs/ops/release-procedure.md](../ops/release-procedure.md)，发布约束见 [docs/ops/deploy.md](../ops/deploy.md)。
 - 每次上线在 [docs/ops/releases.md](../ops/releases.md) 追加一条：日期、PR/commit、镜像 tag、迁移状态、验收情况、遗留事项。
 - 回滚按 [docs/ops/rollback.md](../ops/rollback.md)；回滚后同样要在 releases.md 记录。
 

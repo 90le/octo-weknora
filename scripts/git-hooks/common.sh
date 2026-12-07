@@ -137,10 +137,14 @@ run_golangci_if_available() {
     log_step "golangci-lint not installed; skip (install: https://golangci-lint.run)"
     return 0
   fi
-  log_step "golangci-lint run --new-from-rev=$from_rev ./..."
+  local lint_flag="--new-from-merge-base=$from_rev"
+  if [[ "$from_rev" == "HEAD" ]]; then
+    lint_flag="--new-from-rev=HEAD"
+  fi
+  log_step "golangci-lint run $lint_flag ./..."
   (
     cd "$ROOT"
-    golangci-lint run --new-from-rev="$from_rev" ./...
+    golangci-lint run "$lint_flag" ./...
   )
   log_ok "golangci-lint"
 }
@@ -199,6 +203,20 @@ run_cli_checks() {
     fi
   )
   log_ok "cli checks"
+}
+
+run_client_checks() {
+  log_step "client: go vet && go test"
+  (
+    cd "$ROOT/client"
+    go vet ./...
+    if [[ "${HOOK_SKIP_TEST:-}" == "1" ]]; then
+      log_step "HOOK_SKIP_TEST=1; skip client go test"
+    else
+      go test -count=1 ./...
+    fi
+  )
+  log_ok "client checks"
 }
 
 run_frontend_checks() {

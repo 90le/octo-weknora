@@ -1,0 +1,31 @@
+---
+name: octo-debug
+description: "业问 Octo 系统化排障与缺陷根因定位 SOP。用户报告 Bug、同步卡住、检索搜不到、解析失败、IM 断连或沙箱异常时加载。"
+---
+
+# Octo 缺陷排查与根因定位 SOP
+
+**铁律：先拿完整证据和最小复现，定位根因后再动手改；严禁猜想打补丁，严禁把 HTTP 200 或单测绿灯当作真实业务已修复。**
+
+## 1. 先定位故障域与权威入口
+
+| 故障症状 | 先查位置 |
+|---|---|
+| 搜不到 / 误召回草稿 / 跨区越权 | `internal/application/service/knowledgebase_search*`、`internal/answerevidence/`、`internal/octointegration/` |
+| Octo IM 不回复 / 重复回复 / 进度卡异常 | `internal/im/octo/`（`inbox.go`、`progress.go`、`adapter.go`）、`internal/im/octo_recovery.go` |
+| 数据源同步卡住 / 僵死计划 / 未跳过未变文件 | `internal/datasource/connector/`、`internal/application/service/datasource_*.go`、`internal/application/service/stale_sync_runner.go` |
+| 文档解析失败 / 旧版 Office / 网页导入异常 | `docreader/`（`office_process.py`、`archive_limits.py`）、`internal/infrastructure/docparser/` |
+| IM 沙箱或文件投递失败 | `internal/sandbox/im_*.go`、`internal/application/service/im_sandbox_*.go`、`internal/octobusiness/file_delivery.go` |
+| 前端路由空屏 / 重复设置弹窗 / 状态不同步 | `frontend/src/router/index.ts`、`frontend/src/config/knowledgeOperationsRoute.ts`、`frontend/src/views/integrations/ops/` |
+| Milvus / 向量检索异常 | 先检查 Milvus 与 etcd 容器健康（见 [日常维护](../../../docs/ops/maintenance.md#向量库milvus--etcd)），勿先重建索引 |
+
+## 2. 四步排障法
+
+1. **收集完整事实**：保留精确报错、状态字段、迁移版本及最近相关变更（勿仅凭“搜不到”重建索引）。
+2. **写最小复现**：优先在对应包内构造失败单测或离线复现用例（例如同步状态竞态、草稿过滤、权限边界）。
+3. **验证根因与副作用**：改完后不仅跑修复用例，还要检查调用方与并行路径（如快路径是否写回时间戳、恢复清理是否误杀活任务）。
+4. **收尾校验与记录**：
+   ```bash
+   python3 scripts/ai_verify.py
+   ```
+   修复记录进 `CHANGELOG.md` 的「修复」，未做真实环境复现的记入 [验收台账](../../../docs/ops/acceptance.md)。

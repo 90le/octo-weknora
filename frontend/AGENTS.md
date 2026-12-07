@@ -1,0 +1,30 @@
+# frontend/AGENTS.md
+
+Vue 3 + TypeScript + TDesign 前端工作台指引。改动 `frontend/` 下任意文件前必读。
+
+## 1. 构建与验证命令
+
+在 `frontend/` 目录运行（CI 在 `.github/workflows/frontend.yml` 使用 Node 24）：
+
+```bash
+npm ci
+npm run check-i18n    # 校验 6 种语言键一致性
+npm test              # 运行 tsx --test 单元测试
+npm run type-check    # vue-tsc --build（Windows 低内存 ~2.5 GB 时易 OOM，交由 CI）
+npm run build         # vite build
+```
+
+## 2. 路由与布局红线
+
+- **设置页空出口**：`src/router/index.ts` 中 `/platform/settings` 故意绑定为空组件 `SettingsRouteOutlet`，唯一的 `Settings.vue` 由 `src/views/platform/index.vue` 外壳挂载。**严禁**在路由中再次挂载 `Settings.vue`，否则会渲染双份实例。改动设置页后必须在真实浏览器验证直接访问 URL、站内跳转与刷新。
+- **现行工作台与遗留组件隔离**：
+  - 渠道接入主入口为 `src/views/integrations/OctoWorkspace.vue`（两页签：`Bot 与私聊`、``Octo 群与 Bot``）。
+  - 知识运营主入口为 `src/views/integrations/OctoIssuesPage.vue`（四页签：`总览`、`问答质量`、`问题列表`、`运营报告`，顶栏按钮 `复核设置` 打开 `OctoSettingsDrawer.vue` 与 `+ 手工登记问题`）。
+  - 旧路由与书签由 `src/config/knowledgeOperationsRoute.ts` 重定向至上述页面；**禁止**复活旧版 `OctoBusinessPanel.vue`（当前仅 `KnowledgeContactsPage.vue` 以 `view="contacts"` 复用）或已无引用的 `OctoQualityReview.vue`。
+- **问题列表与详情默认语义**：`ops/OctoIssuesListView.vue` 默认队列为 `进行中`（含 `我跟进的`、`已解决 / 已闭环`、`已归档`、`回收站`）；`ops/OctoIssueDetailView.vue` 默认启用轻量 `即时复测` 闭环，严格三场景核验默认关闭。
+
+## 3. 身份、国际化与文档同步守卫
+
+- **6 语言产品身份锁**：`src/i18n/locales/{zh-CN,zh-TW,en-US,ja-JP,ko-KR,ru-RU}.ts` 受 `scripts/check_octo_identity.py` 强制校验（`业问`、`Octo`、`defaultChatTitle: '业问'`）；`frontend/index.html` 与 `embed.html` 标题、品牌 SVG/PNG 同样受守卫锁定。
+- **界面文案与文档双向核对**：`scripts/check_docs.py` 会逐字检查 `docs/product/configuration.md` 与 `docs/product/knowledge-ops.md` 中引用的中文按钮、页签和菜单名是否在源码中真实存在。修改界面文本后必须同步更新这两篇文档并跑 `python3 scripts/check_docs.py`。
+- **版本号同步**：`frontend/package.json` 与 `frontend/package-lock.json` 版本号必须与根目录 `VERSION` 保持一致。

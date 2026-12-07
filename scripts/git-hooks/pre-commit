@@ -26,7 +26,7 @@ run_repo_checks
 staged_go=()
 while IFS= read -r line; do
   [[ -n "$line" ]] && staged_go+=("$line")
-done < <(git diff --cached --name-only --diff-filter=ACMR -- '*.go' ':!cli/**' || true)
+done < <(git diff --cached --name-only --diff-filter=ACMR -- '*.go' ':!cli/**' ':!client/**' || true)
 
 if [[ ${#staged_go[@]} -gt 0 ]]; then
   go_files=()
