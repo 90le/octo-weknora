@@ -30,6 +30,14 @@ jobs:
   test:
     name: test (${{ matrix.os }} / go ${{ matrix.go }})
     runs-on: ${{ matrix.os }}
+    # go-runewidth picks its East Asian ambiguous-width mode from the console
+    # code page (and the WT_SESSION variable) unless this is set. A Chinese
+    # Windows console reports code page 936, which makes the ellipsis count as
+    # two columns, so the display-width tests in internal/text would pass or
+    # fail depending on who ran them. Pin the mode so the result is the same
+    # everywhere.
+    env:
+      RUNEWIDTH_EASTASIAN: "0"
     strategy:
       fail-fast: false
       matrix:
