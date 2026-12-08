@@ -12,6 +12,20 @@
 - 上线：2026-12-05 12:09 CST 切换 `app` 镜像 `local/octo-weknora-app:octo-quoted-attachment-382b35412-anydoc`，前端沿用 `local/octo-weknora-ui:octo-ops-final-1addf2fd6`；数据库迁移保持 `141|f`；`/health` 200、注册接口 403、未授权接口 401，3 个渠道在线且无异常断连。
 - 遗留：真实 Octo 群「引用文件 + @Bot」的端到端验收仍待用户完成；本次上线未向真实群外发测试消息。
 
+## 2026-12-08
+
+### v1.0.0 版本发布
+
+- 标签：`v1.0.0`（annotated，tag object `204b0aae0`），打在合并提交 `90480dbea` 上，符合“tags 打在合入版本号改动的那个提交”的规则。
+- 发布 PR：[#319](https://github.com/90le/octo-weknora/pull/319)（合并提交 `90480dbea`），只改 `CHANGELOG.md`：
+  补上 1.0.0 草稿之后合入的三条记录（PR #314 Rust 安全依赖、#317 mermaid 升 12、#318 备份自动清理），
+  并把版本比较链接从 `compare/v0.8.3...main` 改为 `compare/v0.8.3...v1.0.0`。
+- 校验：`python scripts/check_docs.py` 与 `python scripts/check_octo_identity.py` 通过；
+  PR 上 `Docs check`、`Octo identity guard` 两项检查 `SUCCESS`；三条记录由未参与撰写的复核员逐条对照提交复核。
+- GitHub Release：已创建并发布（非草稿、非预发布），https://github.com/90le/octo-weknora/releases/tag/v1.0.0
+- 镜像与迁移：本次只做版本发布，**没有构建镜像、没有部署生产**；生产仍运行 `rel-874232196-anydoc`（app）与 `rel-68503f7be`（解析器），数据库 `142|f`。
+- 遗留：验收台账 24 条真实环境验收仍未完成；端到端验收与生产部署需另行安排。
+
 ## 2026-12-07
 
 ### 关闭“删除中”保留开关
