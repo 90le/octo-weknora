@@ -26,6 +26,27 @@
 - 镜像与迁移：本次只做版本发布，**没有构建镜像、没有部署生产**；生产仍运行 `rel-874232196-anydoc`（app）与 `rel-68503f7be`（解析器），数据库 `142|f`。
 - 遗留：验收台账 24 条真实环境验收仍未完成；端到端验收与生产部署需另行安排。
 
+## 2026-12-09
+
+### v1.0.1 上游吸收（代码合入，未上线）
+
+从 Tencent/WeKnora 移植 72 笔提交，分六组各一个 PR，零数据库迁移（仍为 `142|60`）。
+
+| PR | 组 | 提交数 | 内容 |
+|---|---|---|---|
+| [#321](https://github.com/90le/octo-weknora/pull/321) | P1 | 2 | 飞书令牌不再写日志；连接器错误预览按字符边界截断 |
+| [#322](https://github.com/90le/octo-weknora/pull/322) | P2 | 15 | 钉钉目录结构开关；Notion / RSS / 语雀 / 飞书 / IMA / GitLab 分页与正文修复 |
+| [#323](https://github.com/90le/octo-weknora/pull/323) | P3 | 12 | Agent 压缩预算受控；工具参数不再被 float64 舍入 |
+| [#324](https://github.com/90le/octo-weknora/pull/324) | P4 | 16 | CLI 破坏性写确认门禁收紧（`--default=false` 不再回落） |
+| [#325](https://github.com/90le/octo-weknora/pull/325) | P5 | 12 | CLI 文档生命周期命令（`doc cancel-parse`、`--folder`、draft） |
+| [#326](https://github.com/90le/octo-weknora/pull/326) | P6 | 15 | 模型 API 多行 SSE 帧；64 MiB 响应上限；DSML 工具调用恢复 |
+
+- 上游基线：`v0.9.1`（`71c32af92`）。排序依据是 `git rev-list --reverse upstream/main` 的**拓扑顺序**，不是提交时间——rebase 会让 `%ct` 失真。
+- 本仓库补充的三笔：`goldmark` 补为直接依赖（P2 新增测试 import 它，否则 `App` 工作流在 `-mod=readonly` 下必红）；P3 的两处适配（`executeToolCalls` 无返回值、数组非法 JSON 守卫，两者都依赖未移植的上游 HITL 提交 `383d26535`）；`cli.yml` 固定 `RUNEWIDTH_EASTASIAN=0`（中文 Windows 控制台代码页 936 会让显示宽度测试误报）。
+- 验证：`gofmt`、`check_docs.py`、`check_octo_identity.py`、零迁移检查本机全过；主模块 `go vet` / `go test` 与 CLI 测试由 CI 判定。本机没有 C 编译器，`internal/utils` 的 cgo `pg_query` 无法编译，这一层只能靠 CI。
+- 镜像与迁移：**没有构建镜像、没有部署生产**。生产仍运行 `rel-874232196-anydoc`（app）与 `rel-68503f7be`（解析器），数据库 `142|f`。
+- 遗留：P6 的 64 MiB 响应上限与多行 SSE 解析只验证了补丁可应用与编译，运行时行为未做端到端核对，要等真实流量。G 到 S 组（需手工合、带迁移或需产品裁决）不在本次范围。
+
 ## 2026-12-07
 
 ### 关闭“删除中”保留开关

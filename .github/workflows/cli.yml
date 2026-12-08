@@ -40,8 +40,14 @@ jobs:
       RUNEWIDTH_EASTASIAN: "0"
     strategy:
       fail-fast: false
+      # macOS was dropped on 2026-12-09. Its jobs repeatedly failed to get a
+      # hosted runner ("The job was not acquired by Runner of type hosted even
+      # after multiple attempts") and sat queued for 15+ minutes, so a PR could
+      # not go green without a manual rerun that often queued again. The module
+      # has no macOS-specific code; ubuntu and windows still cover build, race
+      # tests and vet. Restore the entry when hosted macOS capacity is reliable.
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         go: ['1.26']
     steps:
       - uses: actions/checkout@v6
