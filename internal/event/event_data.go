@@ -195,6 +195,11 @@ type MemoryRecalledData struct {
 
 // AgentFinalAnswerData represents final answer streaming data
 type AgentFinalAnswerData struct {
+	// Replace retracts only this event ID after explicit provider protocol evidence.
+	// Upstream declares it alongside the assistant collaboration work; the two
+	// call sites that need it (discarding a failed stream draft before retry)
+	// arrive with the agent tool fixes, so the field lives here on its own.
+	Replace    bool   `json:"replace,omitempty"`
 	Content    string `json:"content"`
 	Done       bool   `json:"done"`
 	IsFallback bool   `json:"is_fallback,omitempty"` // True when response is a fallback (no knowledge base match)
