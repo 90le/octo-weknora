@@ -40,7 +40,10 @@ func TestToolCallIDsRemainDistinctThroughExecutionAndHistory(t *testing.T) {
 				})
 			}
 			step := &types.AgentStep{}
-			require.Nil(t, engine.executeToolCalls(t.Context(), response, step, 0, "session", "message"))
+			// This fork's executeToolCalls reports no suspension value (that arrived
+			// with the upstream HITL broker, which is not ported here), so the call
+			// stands on its own and the assertions below carry the test.
+			engine.executeToolCalls(t.Context(), response, step, 0, "session", "message")
 			require.Len(t, step.ToolCalls, 2)
 			require.NotEqual(t, step.ToolCalls[0].ID, step.ToolCalls[1].ID)
 			require.Len(t, outcomes, 2)
