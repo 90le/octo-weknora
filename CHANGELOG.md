@@ -39,6 +39,7 @@
 - 增加 Octo 独立版本线与发布记录；根 `VERSION` 成为构建、镜像和桌面端的唯一版本来源。
 - 仓库自查：文档里的界面名称、环境变量名和 CI 检查名改为与代码核对，过时的界面名称和解析器文档已改正；CI 补上 `client/` 模块的测试和解析器工作流漏掉的 `packages/` 路径；Lite 发布流程加上超时和按发布分组的并发，工具版本与其它工作流对齐；三个 Octo 工作流补上并发设置；`Makefile` 固定 LF 换行。`main` 加上仓库规则集，只能经 PR 修改。
 - 上线流程写明数据源全天同步的环境等不到空闲时怎么切换：经维护者同意，只替换解析器或替换 app 都可以按较窄的条件切换，未处理完的消息和排队解析中的文档仍必须为空，替换 app 后要确认下一次定时同步正常。同时写明新旧解析器镜像的对比方法，以及更换入口容器时新容器要带上旧容器的网络、环境变量和端口。
+- `deploy/octo/release-clean.sh` 新增第 7 类清理：数据库备份按份数保留。每次发布写下约 0.5 GB 的 dump，原来没有任何步骤删除旧的，一路攒到 18 份、7.6 GB 才手工清理；现在上线后清理时只留最新的几份，`BACKUP_KEEP_NEWEST` 默认 3，最新一份无论如何都保留，配成 0 也按 1 处理，避免一次配置写错把回退备份全删掉。保留按份数而不是按天数，是因为发布节奏不规律：安静的一周按天数会把备份全部过期，忙碌的一天又会一份都删不掉。只处理 `BACKUP_DIRS` 指定目录下第一层、名字匹配 `BACKUP_NAME_PATTERN`（默认 `^pg-before-.*[.]sql[.]gz$`）的文件，子目录和其它文件不动，`BACKUP_DIRS` 留空则整类跳过；不带 `--apply` 时照旧只列不删，每条输出路径和大小。测试覆盖了边界（旧备份被列出、最新三份保留、诱饵文件与子目录里的文件不动、第二次运行不再删除），上线流程和运维手册同步写明保留策略（PR #318，合并提交 `3b1c447c7`）。
 
 ### 修复
 
@@ -95,6 +96,8 @@
 - 文档解析器（图片处理与构建脚本）3 处修复：删掉不存在的 Makefile 目标的声明；TIFF 和 SVG 图片的类型标识保持不变；图片文件名里的一些字符不再破坏 Markdown。来自上游提交 `d3231fd34`（#5796）、`c21960133`（#5495）、`56ea2c3e1`（#5391）（Tencent/WeKnora）。
 - 文档解析器的 PDF 解析库 pdfminer-six 从 `20250506` 升到 `20260107`，修掉两个高危漏洞（CVE-2025-64512、CVE-2025-70559）：加载字符映射表时用 pickle 反序列化，精心构造的 PDF 可以导致任意代码执行。来自上游提交 `509eb06dc`（Tencent/WeKnora #6618）。
 - 文档解析器的三项安全加固，来自上游提交 `c4fd85a35`（Tencent/WeKnora #6620）和 `f0383673b`（#6621）里以非 root 运行的部分。① 旧版 Office 文件靠 LibreOffice、antiword、ImageMagick 这些程序转换，它们原来以 root 运行、继承服务的全部环境变量，限制联网只靠一个指向无效地址的代理变量；现在子进程只拿到路径、语言、时区三项环境变量，不能创建互联网套接字，有输出大小、内存和核心转储限制，超时整组结束，隔离装不上时转换失败、不退回无保护的转换。② ImageMagick 只允许读 WMF、写 PNG，禁用外部委托和滤镜，并加了资源上限；SVG 改用 librsvg；不认识或后缀与内容不符的图片不再交给原生转换器。③ 解析器进程从 root 改为 uid 10001，只能写临时目录，浏览器装到固定路径。**行为变化**：内容与扩展名对不上的旧版 Office 文件（例如实际是网页表格却叫 `.xls`）不再交给 LibreOffice 按内容猜格式，直接报无法识别，需要按实际格式上传；幻灯片里的 EMF 图片不再转成 PNG。上游这次带来的令牌认证随后单独移植，见本文件"新增"一节。
+- `third_party/anydoc-go/Cargo.lock` 里两个 Rust 依赖升级：serde_json 从 `1.0.151` 升到 `1.0.157`，修掉从 Map 反序列化 RawValue 跳过 JSON 校验（RUSTSEC-2026-0649）与解析不可信 Value 时可把栈打溢出（RUSTSEC-2026-0650）两个问题；rustix 从 `1.1.4` 升到 `1.1.6`，修掉零长度 xattr 缓冲区上把未写入字节标记为已初始化的 unsound 问题（RUSTSEC-2026-0486，2026-10-27 公告）。2026-12-07 起 Anydoc 工作流的 `cargo audit` 因 serde_json 这两条公告变红（`error: 2 vulnerabilities found`）；rustix 那条此前只计入 allowed warnings、没有单独让门禁失败，升级后才从告警里消失。只改锁文件，`Cargo.toml` 的版本约束不变；serde_json 是 cbindgen 的构建期依赖，rustix 经 cbindgen→tempfile 引入，tempfile 只在非 Windows 的 Unix 目标上编译（Linux 与 macOS），构建脚本支持这两类目标（PR #314，合并提交 `3eb57f24d`）。
+- 前端 mermaid 从 `^11.15.0` 升到 `^12.4.1`，修掉 Dependabot #137 的 KaTeX 告警（GHSA-238p-pmpm-9mq7，低危，受影响 `<0.18.2`）。mermaid 11 声明 `katex: ^0.16.47`，与项目顶层的 `katex ^0.18.11` 不兼容，npm 因此在 `node_modules/mermaid/node_modules/katex` 另装了一份 `0.16.47`，告警命中的就是这份运行时嵌套依赖；升到 mermaid 12 后它的 `katex ^0.18.0` 与顶层 `0.18.11` 去重为唯一一份，嵌套目录消失。前端 `mermaidStreaming`、`chatMarkdownRenderer`、`documentPreviewMarkdown`、`citationMarkdown` 四个套件共 58 条测试通过。v12 把 ELK 布局纳入自身依赖（`elkjs` 由直接依赖引入，`elk` 分块仍以动态 `import` 加载），mermaid 相关产物因此变大；仓库里的 mermaid 由 `import('mermaid')` 懒加载引入，首屏不受影响（PR #317，合并提交 `9da6a8ffc`）。
 
 ### 升级说明
 
@@ -102,4 +105,4 @@
 - **不是上游 0.8.3 的等价发布**：本版本包含大量 Octo 定制代码和迁移；升级、回滚和数据库操作按 [docs/ops/deploy.md](docs/ops/deploy.md)、[docs/ops/rollback.md](docs/ops/rollback.md) 执行。
 - **数据库迁移**：数据库迁移到 PostgreSQL `000142`、SQLite `000060`，其中 PostgreSQL `000119` 起、SQLite `000037` 起是 Octo 在上游 v0.8.3 之后新增的。生产切换前仍须按部署契约备份并单独执行迁移。
 
-[1.0.0]: https://github.com/90le/octo-weknora/compare/v0.8.3...main
+[1.0.0]: https://github.com/90le/octo-weknora/compare/v0.8.3...v1.0.0
