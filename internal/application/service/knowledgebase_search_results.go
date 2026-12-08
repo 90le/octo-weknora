@@ -154,6 +154,7 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 // chunkIndex holds pre-computed lookup structures for processing search results.
 type chunkIndex struct {
 	chunkIDs        []string
+	knowledgeIDs    []string // distinct knowledge IDs, for a single metadata lookup
 	scores          map[string]float64
 	vectorScores    map[string]float64
 	matchTypes      map[string]types.MatchType
@@ -172,8 +173,13 @@ func (s *knowledgeBaseService) buildChunkIndex(chunks []*types.IndexWithScore) *
 		processedIDs:    make(map[string]bool, len(chunks)*2),
 	}
 
+	seenKnowledge := make(map[string]bool, len(chunks))
 	for _, chunk := range chunks {
 		idx.chunkIDs = append(idx.chunkIDs, chunk.ChunkID)
+		if !seenKnowledge[chunk.KnowledgeID] {
+			idx.knowledgeIDs = append(idx.knowledgeIDs, chunk.KnowledgeID)
+			seenKnowledge[chunk.KnowledgeID] = true
+		}
 		idx.scores[chunk.ChunkID] = chunk.Score
 		idx.vectorScores[chunk.ChunkID] = chunk.VectorScore
 		idx.matchTypes[chunk.ChunkID] = chunk.MatchType
