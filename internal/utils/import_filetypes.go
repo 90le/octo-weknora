@@ -18,7 +18,6 @@ var supportedImportFileExtensions = map[string]struct{}{
 	"mdx":   {},
 	"xmind": {},
 	"png":   {}, "jpg": {}, "jpeg": {}, "gif": {},
-	"bmp": {}, "tiff": {}, "webp": {},
 	"csv": {}, "xlsx": {}, "xls": {}, "pptx": {}, "ppt": {}, "json": {},
 	// These formats require the optional anydoc parser. Availability is checked
 	// separately from the import allowlist by the parser engine registry.
