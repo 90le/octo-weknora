@@ -59,6 +59,11 @@ async function setup(t: TestContext, kbsByCall: any[][]) {
       duplicateKnowledgeBase: async () => ({}),
       togglePinKnowledgeBase: async () => ({}),
     },
+    // This fork checks Octo scope usage before deleting a knowledge base.
+    // No group depends on these fixtures, so the projection comes back empty
+    // and the delete path falls through to the stock confirmation dialog.
+    '@/api/octo': { effectiveKBUses: async () => ({ success: true, data: [] }) },
+    '@/views/integrations/octoKBUsesDisplay': { sortedDeletionImpact: (rows: unknown[]) => rows },
     '@/stores/chatResources': { useChatResourcesStore: () => ({
       // Each refetch returns the next snapshot, so a later test can model a
       // KB deletion through the component's own reload path.
