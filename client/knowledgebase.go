@@ -69,6 +69,16 @@ type ChunkingConfig struct {
 	ParserEngineRules []ParserEngineRule `json:"parser_engine_rules,omitempty"`
 }
 
+// IndexingStrategy reports which indexes a knowledge base keeps enabled.
+// Upstream declares it with the assistant knowledge-base tools; the response
+// fields and their tests arrive earlier, so the type lives here on its own.
+type IndexingStrategy struct {
+	VectorEnabled  bool `json:"vector_enabled"`
+	KeywordEnabled bool `json:"keyword_enabled"`
+	WikiEnabled    bool `json:"wiki_enabled"`
+	GraphEnabled   bool `json:"graph_enabled"`
+}
+
 // FAQConfig represents faq-specific configuration
 type FAQConfig struct {
 	IndexMode         string `json:"index_mode"`

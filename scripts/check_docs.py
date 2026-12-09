@@ -149,6 +149,13 @@ DOC_RESOURCE_FILES = {
     "docs/swagger.json",
     "docs/swagger.yaml",
     "docs/swagger_contract_test.go",
+    # Ported from upstream with their commits: swag reads this override file,
+    # and the two assets illustrate upstream feature notes.
+    "docs/swag.overrides",
+    "docs/assets/postprocess-inclusive-duration.png",
+    "docs/assets/search-settings-rrf.png",
+    # A connector design note that arrived with the Confluence table fix.
+    "docs/design/confluence-table-markdown.md",
 }
 DOC_RESOURCE_PREFIXES = ("docs/images/",)
 DOC_ASSET_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
@@ -161,6 +168,9 @@ DOC_PAGE = re.compile(r"(product|ops|workflow)/([^/]+)\.md$")
 # fixtures are exempt and not listed.
 UPSTREAM_MARKDOWN = {
     ".github/pull_request_template.md",
+    # Ported from upstream as-is along with their commits.
+    "frontend/e2e/README.md",
+    "frontend/e2e/novnc.md",
     "cli/CHANGELOG.md",
     "cli/skills/weknora-rag-search/SKILL.md",
     "cli/skills/weknora-rag-search/references/chat.md",
