@@ -1067,7 +1067,9 @@ func TestCreateWikiPageRequiresActiveKnowledgeBase(t *testing.T) {
 	require.NoError(t, db.Exec(knowledgeBasesTestDDL).Error)
 	kb := makeKB(nil)
 	require.NoError(t, db.Create(kb).Error)
-	ctx := context.Background()
+	// DeleteKnowledgeBase scopes its row lock by the execution tenant and
+	// panics without one; the earlier Create calls only need a plain context.
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, kb.TenantID)
 	wiki := NewWikiPageRepository(db)
 	wrongTenant := makeWikiPage(kb.ID, "entity/wrong-owner", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
 	wrongTenant.TenantID = kb.TenantID + 1
