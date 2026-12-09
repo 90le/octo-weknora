@@ -89,7 +89,7 @@ func previewFile(path string, size int64) map[string]any {
 func TestGitHubDocumentScopePreviewUsesCurrentPathsAndShowsProposedOnlyExclude(t *testing.T) {
 	entries := []map[string]any{
 		previewFile("README.md", 100), previewFile("docs/setup.mdx", 200),
-		previewFile("docs/logo.webp", 300), previewFile("images/banner.png", 18<<20),
+		previewFile("docs/favicon.ico", 300), previewFile("images/banner.png", 18<<20),
 		previewFile("src/app.js", 400),
 	}
 	for i := range 5 {
@@ -113,7 +113,7 @@ func TestGitHubDocumentScopePreviewUsesCurrentPathsAndShowsProposedOnlyExclude(t
 	require.Equal(t, 8, resp.ActualSync.CandidateFiles)
 	require.Equal(t, 1, resp.ActualSync.ImageFiles)
 	require.Equal(t, int64(300), resp.ActualSync.ImageBytes)
-	require.Equal(t, 1, resp.ActualSync.ParserUnsupportedFiles, "webp is selected by GitHub but not accepted by the current importer")
+	require.Equal(t, 1, resp.ActualSync.ParserUnsupportedFiles, "ico is selected by GitHub but not accepted by the current importer")
 	require.Contains(t, resp.ActualSync.Warnings, "current_sync_will_fail_unsupported")
 	require.Contains(t, resp.ActualSync.Warnings, "batch_limit_if_all_changed")
 	require.NotNil(t, resp.ProposedAfterExclude)

@@ -247,6 +247,12 @@ func (r *knowledgeBaseRepository) DeleteKnowledgeBase(ctx context.Context, id st
 			}
 		}
 		for _, table := range []string{"octo_scope_bindings", "octo_scope_knowledge_grants"} {
+			// A deployment that has not applied the Octo migrations has no scope
+			// tables to consult, and nothing can reference the KB from them.
+			// knowledgebase_cleanup.go guards its own lookups the same way.
+			if !tx.Migrator().HasTable(table) {
+				continue
+			}
 			query := tx.Table(table).Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, id)
 			if scoped {
 				query = query.Where("scope_id <> ?", request.scopeID)
