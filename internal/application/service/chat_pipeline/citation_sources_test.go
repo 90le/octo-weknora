@@ -237,7 +237,7 @@ func TestPrepareMessagesDropsRewrittenEvidenceWhenAnchorRevisionChanges(t *testi
 			RenderedContexts: rendered, UserContent: rendered + "\nQuestion: question", MergeResult: results,
 		},
 	}
-	messages, refs := prepareMessagesWithModelContext(ctx, manage)
+	messages, _ := prepareMessagesWithModelContext(ctx, manage)
 	require.Len(t, messages, 2)
 	prompt := messages[1].Content
 	require.NotContains(t, prompt, "Replacement passage written after reranking.")
