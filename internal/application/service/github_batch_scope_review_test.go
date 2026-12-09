@@ -44,7 +44,7 @@ func reviewedBatchFixture(t *testing.T, truncated bool, statuses ...int) (*DataS
 	return reviewedBatchFixtureWithFiles(t, truncated, []map[string]any{
 		{"path": "README.md", "type": "blob", "mode": "100644", "sha": sha, "size": 100},
 		{"path": "src/app.go", "type": "blob", "mode": "100644", "sha": sha, "size": 200},
-		{"path": "images/favicon.ico", "type": "blob", "mode": "100644", "sha": sha, "size": 300},
+		{"path": "images/diagram.svg", "type": "blob", "mode": "100644", "sha": sha, "size": 300},
 		{"path": "secrets/passwords.md", "type": "blob", "mode": "100644", "sha": sha, "size": 400},
 	}, statuses...)
 }
@@ -214,7 +214,7 @@ func TestGitHubBatchPreviewRejectsUnknownButAllowsExplicitEmpty(t *testing.T) {
 	request.Paths = nil
 	preview, err = service.PreviewGitHubBatchScope(reviewedBatchContext(), request)
 	require.NoError(t, err)
-	require.Equal(t, "github_scope_exceeds_import_policy", preview.ErrorCode, "unexcluded ico is parser-unsupported")
+	require.Equal(t, "github_scope_exceeds_import_policy", preview.ErrorCode, "unexcluded svg is parser-unsupported")
 	require.Empty(t, preview.PreviewToken)
 	empty := []string{"src"}
 	request.Paths = &empty
