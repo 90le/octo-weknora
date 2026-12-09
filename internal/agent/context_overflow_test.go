@@ -98,7 +98,7 @@ func TestOverflowRecoveryPreservesCurrentTask(t *testing.T) {
 			messages := overflowMessages(withSummary)
 			before := engine.tokenEstimator.EstimateMessages(messages)
 			response, err := engine.callLLMWithRetry(t.Context(), &messages, nil,
-				&types.AgentState{}, overflowQueryMarker, 0, "overflow-session")
+				&types.AgentState{}, overflowQueryMarker, 0, "overflow-session", false)
 			require.NoError(t, err)
 			require.NotNil(t, response)
 			recorder.mu.Lock()
@@ -131,7 +131,7 @@ func TestOverflowRecoveryKeepsStructuredHistoryWithoutCompaction(t *testing.T) {
 	messages := overflowMessages(true)[:3]
 	expected := append([]chat.Message(nil), messages...)
 	response, err := engine.callLLMWithRetry(t.Context(), &messages, nil,
-		&types.AgentState{}, overflowQueryMarker, 0, "overflow-session")
+		&types.AgentState{}, overflowQueryMarker, 0, "overflow-session", false)
 	require.NoError(t, err)
 	require.NotNil(t, response)
 	assert.Equal(t, expected, messages, "a no-op compaction must retain summary/user boundaries")

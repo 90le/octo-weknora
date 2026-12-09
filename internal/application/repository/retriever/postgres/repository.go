@@ -18,7 +18,10 @@ import (
 
 // pgRepository implements PostgreSQL-based retrieval operations
 type pgRepository struct {
-	db *gorm.DB // Database connection
+	// autoIndex is whether ensureHNSWIndex may build indexes at all.
+	// Tests set it false so a lookup never creates an index.
+	autoIndex bool
+	db        *gorm.DB // Database connection
 }
 
 // NewPostgresRetrieveEngineRepository creates a new PostgreSQL retriever repository

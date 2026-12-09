@@ -26,7 +26,7 @@ func TestStreamRetryReplacesFailedPartialAnswer(t *testing.T) {
 	state := &types.AgentState{}
 	messages := emptyMessages()
 	_, err := engine.callLLMWithRetry(
-		context.Background(), &messages, emptyTools(), state, "question", 0, "session",
+		context.Background(), &messages, emptyTools(), state, "question", 0, "session", false,
 	)
 	require.NoError(t, err)
 
@@ -53,7 +53,7 @@ func TestStreamFailureWithoutAnswerDoesNotEmitReplace(t *testing.T) {
 
 	messages := emptyMessages()
 	_, err := engine.callLLMWithRetry(
-		context.Background(), &messages, emptyTools(), &types.AgentState{}, "question", 0, "session",
+		context.Background(), &messages, emptyTools(), &types.AgentState{}, "question", 0, "session", false,
 	)
 	require.Error(t, err)
 	for _, data := range recorder.snapshot() {
@@ -74,7 +74,7 @@ func TestStreamCancellationKeepsPartialAnswer(t *testing.T) {
 	cancel()
 	messages := emptyMessages()
 	_, err := engine.callLLMWithRetry(
-		ctx, &messages, emptyTools(), &types.AgentState{}, "question", 0, "session",
+		ctx, &messages, emptyTools(), &types.AgentState{}, "question", 0, "session", false,
 	)
 	require.Error(t, err)
 	for _, data := range recorder.snapshot() {
@@ -93,7 +93,7 @@ func TestStreamSuccessDoesNotEmitReplace(t *testing.T) {
 
 	messages := emptyMessages()
 	response, err := engine.callLLMWithRetry(
-		context.Background(), &messages, emptyTools(), &types.AgentState{}, "question", 0, "session",
+		context.Background(), &messages, emptyTools(), &types.AgentState{}, "question", 0, "session", false,
 	)
 	require.NoError(t, err)
 	require.Equal(t, "final answer", response.Content)
