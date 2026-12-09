@@ -103,30 +103,31 @@ func TestPipelineLog(t *testing.T) {
 		}
 	})
 
-	t.Run("fields are sorted and values quoted", func(t *testing.T) {
+	// This fork redacts every free-form string value before it reaches a log
+	// line, so the three cases below assert the redaction rather than the raw
+	// text upstream printed. pipeline_log_privacy_test.go covers the policy in
+	// full; these keep the surrounding formatting under test.
+	t.Run("fields are sorted and string values redacted", func(t *testing.T) {
 		got := PipelineLog("chat", "answer", map[string]interface{}{"kb": "k1", "n": 2})
-		want := `[PIPELINE] stage=chat action=answer kb="k1" n=2`
+		want := `[PIPELINE] stage=chat action=answer kb="[redacted len=2]" n=2`
 		if got != want {
 			t.Errorf("PipelineLog() = %q, want %q", got, want)
 		}
 	})
 
-	t.Run("newlines in values are escaped", func(t *testing.T) {
+	t.Run("newlines in values are redacted before escaping", func(t *testing.T) {
 		got := PipelineLog("s", "a", map[string]interface{}{"k": "a\nb"})
-		// truncatePipelineValue turns the newline into backslash-n, and
-		// strconv.Quote escapes the backslash, so two backslashes land in
-		// the output.
-		want := "[PIPELINE] stage=s action=a k=\"a\\\\nb\""
+		want := `[PIPELINE] stage=s action=a k="[redacted len=3]"`
 		if got != want {
 			t.Errorf("PipelineLog() = %q, want %q", got, want)
 		}
 	})
 
-	t.Run("long values are truncated at 300 runes", func(t *testing.T) {
+	t.Run("long values are redacted, not truncated", func(t *testing.T) {
 		got := PipelineLog("s", "a", map[string]interface{}{"k": strings.Repeat("x", 301)})
-		want := "[PIPELINE] stage=s action=a k=\"" + strings.Repeat("x", 300) + `..."`
+		want := `[PIPELINE] stage=s action=a k="[redacted len=301]"`
 		if got != want {
-			t.Errorf("PipelineLog() len = %d, want len %d", len(got), len(want))
+			t.Errorf("PipelineLog() = %q, want %q", got, want)
 		}
 	})
 }
