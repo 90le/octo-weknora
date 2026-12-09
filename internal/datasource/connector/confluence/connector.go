@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	htmltomd "github.com/JohannesKaufmann/html-to-markdown/v2"
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -403,6 +402,10 @@ func (c *Connector) fetchStream(
 				}
 			}
 			full, err := client.body(ctx, summary.ID)
+			var item types.FetchedItem
+			if err == nil {
+				item, err = markdownItem(ctx, client, resourceID, summary, full)
+			}
 			if err != nil {
 				if ctx.Err() != nil {
 					return nil, err
@@ -410,27 +413,24 @@ func (c *Connector) fetchStream(
 				if emitErr := h.Emit(ctx, failedPageItem(resourceID, summary, err)); emitErr != nil {
 					return nil, emitErr
 				}
-				if !forceFull {
-					if prior, ok := priorVersionByPage[summary.ID]; ok {
-						next.SpacePages[resourceID][summary.ID] = prior
+				if prior, ok := priorVersionByPage[summary.ID]; ok {
+					if forceFull {
+						// Retain deletion ownership without marking the body
+						// refreshed. A retry must still fetch this page.
+						prior = ""
 					}
-				}
-				continue
-			}
-			item, err := markdownItem(ctx, client, resourceID, summary, full)
-			if err != nil {
-				if emitErr := h.Emit(ctx, failedPageItem(resourceID, summary, err)); emitErr != nil {
-					return nil, emitErr
-				}
-				if !forceFull {
-					if prior, ok := priorVersionByPage[summary.ID]; ok {
-						next.SpacePages[resourceID][summary.ID] = prior
-					}
+					next.SpacePages[resourceID][summary.ID] = prior
 				}
 				continue
 			}
 			if err := h.Emit(ctx, item); err != nil {
 				return nil, err
+			}
+			// The page may be edited between listing and the body request.
+			// Acknowledge the version actually ingested, not the older listing,
+			// so the next round does not replace the same body again.
+			if bodyVersion, known := pageVersion(full.page); known {
+				version = bodyVersion
 			}
 			next.SpacePages[resourceID][summary.ID] = version
 			if err := h.Checkpoint(ctx, next.syncCursor()); err != nil {
@@ -600,7 +600,7 @@ func markdownItem(
 	// docparser image pipeline can persist them and rewrite to resource:// URLs.
 	// Best-effort: a failed image keeps its original src and never fails the page.
 	html = newAssetResolver(client).Resolve(ctx, html)
-	markdown, err := htmltomd.ConvertString(html)
+	markdown, err := convertPageWithTasks(html)
 	if err != nil {
 		return types.FetchedItem{}, err
 	}

@@ -7,6 +7,16 @@ import (
 )
 
 // WebSearchConfig represents the web search configuration for a tenant
+// WebSearchRequest is one search call. Tenant policy such as the blacklist is
+// applied by the resolved client, not carried here.
+type WebSearchRequest struct {
+	Query       string
+	MaxResults  int
+	IncludeDate bool
+	// Filters must be empty unless the provider's capabilities include Filters.
+	Filters WebSearchFilters
+}
+
 type WebSearchConfig struct {
 	// Deprecated: Use WebSearchProviderEntity.Parameters.APIKey instead.
 	Provider string `json:"provider,omitempty"`

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,12 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
+
+// BootstrapSystemAdminEmailEnv names the environment variable identifying the
+// initial system administrator email. When set and no system administrators
+// exist yet, a matching account is promoted at sign-up (or on startup if the
+// account was created before the variable was configured).
+const BootstrapSystemAdminEmailEnv = "WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL"
 
 var (
 	jwtSecretOnce sync.Once
@@ -196,6 +203,10 @@ func (s *userService) Register(ctx context.Context, req *types.RegisterRequest) 
 		user.TenantID = createdTenant.ID
 	}
 
+	if shouldPromoteBootstrapSystemAdmin(ctx, s.userRepo, req.Email) {
+		user.IsSystemAdmin = true
+	}
+
 	err = s.userRepo.CreateUser(ctx, user)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to create user: %v", err)
@@ -221,8 +232,44 @@ func (s *userService) Register(ctx context.Context, req *types.RegisterRequest) 
 		}
 	}
 
+	if user.IsSystemAdmin {
+		logger.Infof(ctx,
+			"[bootstrap] promoted user %s (%s) to system admin via %s on registration",
+			user.ID, secutils.SanitizeForLog(user.Email), BootstrapSystemAdminEmailEnv,
+		)
+	}
+
 	logger.Info(ctx, "User registered successfully")
 	return user, nil
+}
+
+// shouldPromoteBootstrapSystemAdmin reports whether a newly registering email
+// matches BootstrapSystemAdminEmailEnv while no system admins exist yet.
+// Errors fail closed and only log a warning so registration itself is never
+// blocked by a best-effort bootstrap check.
+func shouldPromoteBootstrapSystemAdmin(
+	ctx context.Context, userRepo interfaces.UserRepository, email string,
+) bool {
+	bootstrapEmail := strings.TrimSpace(os.Getenv(BootstrapSystemAdminEmailEnv))
+	if bootstrapEmail == "" || !strings.EqualFold(strings.TrimSpace(email), bootstrapEmail) {
+		return false
+	}
+	_, total, err := userRepo.ListSystemAdmins(ctx, 0, 1)
+	if err != nil {
+		logger.Warnf(ctx,
+			"[bootstrap] %s=%s: cannot verify existing system admins, skipping promotion: %v",
+			BootstrapSystemAdminEmailEnv, secutils.SanitizeForLog(bootstrapEmail), err,
+		)
+		return false
+	}
+	if total > 0 {
+		logger.Infof(ctx,
+			"[bootstrap] %s=%s: %d system admin(s) already exist; not promoting on registration",
+			BootstrapSystemAdminEmailEnv, secutils.SanitizeForLog(bootstrapEmail), total,
+		)
+		return false
+	}
+	return true
 }
 
 // Login authenticates a user and returns tokens
@@ -446,10 +493,18 @@ func (s *userService) GetOIDCAuthorizationURL(ctx context.Context, redirectURI s
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate state: %w", err)
 	}
+	var codeVerifier string
+	if cfg.PKCEEnabled {
+		codeVerifier, err = generateRandomString(32)
+		if err != nil {
+			return nil, fmt.Errorf("failed to generate PKCE verifier: %w", err)
+		}
+	}
 
 	state, err := secutils.SignOIDCState(&secutils.OIDCStatePayload{
 		Nonce:       nonce,
 		RedirectURI: strings.TrimSpace(redirectURI),
+		PKCEEnabled: cfg.PKCEEnabled,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode OIDC state: %w", err)
@@ -461,6 +516,11 @@ func (s *userService) GetOIDCAuthorizationURL(ctx context.Context, redirectURI s
 	query.Set("redirect_uri", redirectURI)
 	query.Set("scope", strings.Join(cfg.Scopes, " "))
 	query.Set("state", state)
+	if cfg.PKCEEnabled {
+		challenge := sha256.Sum256([]byte(codeVerifier))
+		query.Set("code_challenge", base64.RawURLEncoding.EncodeToString(challenge[:]))
+		query.Set("code_challenge_method", "S256")
+	}
 
 	authURL := cfg.AuthorizationEndpoint
 	if strings.Contains(authURL, "?") {
@@ -475,6 +535,7 @@ func (s *userService) GetOIDCAuthorizationURL(ctx context.Context, redirectURI s
 		AuthorizationURL:    authURL,
 		State:               state,
 		Nonce:               nonce,
+		PKCEVerifier:        codeVerifier,
 	}, nil
 }
 
@@ -486,6 +547,7 @@ func (s *userService) LoginWithOIDC(
 	ctx context.Context,
 	code, redirectURI string,
 	provisioning types.TenantProvisioningMode,
+	codeVerifier string,
 ) (*types.OIDCCallbackResponse, error) {
 	if strings.TrimSpace(code) == "" {
 		return nil, errors.New("code is required")
@@ -499,7 +561,7 @@ func (s *userService) LoginWithOIDC(
 		return nil, err
 	}
 
-	tokenResp, err := s.exchangeOIDCCode(ctx, cfg, code, redirectURI)
+	tokenResp, err := s.exchangeOIDCCode(ctx, cfg, code, redirectURI, codeVerifier)
 	if err != nil {
 		return nil, err
 	}
@@ -1674,7 +1736,9 @@ func (s *userService) applyOIDCDiscoveryDocument(ctx context.Context, cfg *confi
 	return nil
 }
 
-func (s *userService) exchangeOIDCCode(ctx context.Context, cfg *config.OIDCAuthConfig, code, redirectURI string) (*oidcTokenResponse, error) {
+func (s *userService) exchangeOIDCCode(
+	ctx context.Context, cfg *config.OIDCAuthConfig, code, redirectURI, codeVerifier string,
+) (*oidcTokenResponse, error) {
 	if err := validateOIDCEndpoint("token", cfg.TokenEndpoint, true); err != nil {
 		return nil, err
 	}
@@ -1685,6 +1749,12 @@ func (s *userService) exchangeOIDCCode(ctx context.Context, cfg *config.OIDCAuth
 	form.Set("redirect_uri", redirectURI)
 	form.Set("client_id", cfg.ClientID)
 	form.Set("client_secret", cfg.ClientSecret)
+	if cfg.PKCEEnabled {
+		if codeVerifier == "" {
+			return nil, errors.New("OIDC PKCE verifier is required")
+		}
+		form.Set("code_verifier", codeVerifier)
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.TokenEndpoint, strings.NewReader(form.Encode()))
 	if err != nil {

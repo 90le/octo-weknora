@@ -79,6 +79,14 @@ func getSlugParam(c *gin.Context) string {
 	return strings.TrimSpace(slug)
 }
 
+// wikiListMaxPageSize caps how many wiki pages one list request may return.
+// The repository only floors page_size (no ceiling), so an unbounded value
+// such as ?page_size=100000000 reaches the SQL LIMIT and pulls every page of
+// the knowledge base — Content column included — into memory in a single
+// request. 200 mirrors the cap ListRevisions applies to its own limit and
+// stays above the largest batch the frontend fetches.
+const wikiListMaxPageSize = 200
+
 // ListPages godoc
 // @Summary      List wiki pages
 // @Description  List wiki pages with optional filtering and pagination
@@ -105,6 +113,12 @@ func (h *WikiPageHandler) ListPages(c *gin.Context) {
 
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	if pageSize > wikiListMaxPageSize {
+		pageSize = wikiListMaxPageSize
+	}
 	categoryPath := parseWikiCategoryPath(c.Query("category_path"))
 	// folder_id is an exact placement filter. An explicitly-present but empty
 	// value means "root" (folder_id = ''); an absent param means "no filter".
@@ -898,6 +912,17 @@ func (h *WikiPageHandler) GetGraph(c *gin.Context) {
 	c.JSON(http.StatusOK, graph)
 }
 
+// WikiMessageResponse is the {"message": ...} body Wiki maintenance endpoints
+// write on success.
+type WikiMessageResponse struct {
+	Message string `json:"message"`
+}
+
+// WikiErrorResponse is the {"error": ...} body Wiki endpoints write on failure.
+type WikiErrorResponse struct {
+	Error string `json:"error"`
+}
+
 // GetStats godoc
 // @Summary      Get wiki statistics
 // @Description  Returns aggregate statistics about the wiki
@@ -905,6 +930,8 @@ func (h *WikiPageHandler) GetGraph(c *gin.Context) {
 // @Produce      json
 // @Param        kb_id  path  string  true  "Knowledge base ID"
 // @Success      200  {object}  types.WikiStats
+// @Failure      400  {object}  handler.WikiErrorResponse  "Not a Wiki knowledge base, or no access"
+// @Failure      500  {object}  handler.WikiErrorResponse
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/stats [get]
 func (h *WikiPageHandler) GetStats(c *gin.Context) {
@@ -930,8 +957,10 @@ func (h *WikiPageHandler) GetStats(c *gin.Context) {
 // @Produce      json
 // @Param        kb_id  path   string  true   "Knowledge base ID"
 // @Param        slug   query  string  false  "Filter by page slug"
-// @Param        status query  string  false  "Filter by status (pending, ignored, resolved)"
-// @Success      200  {array}  types.WikiPageIssue
+// @Param        status query  string  false  "Filter by status"  Enums(pending, ignored, resolved)
+// @Success      200  {array}   types.WikiPageIssue
+// @Failure      400  {object}  handler.WikiErrorResponse  "Not a Wiki knowledge base, or no access"
+// @Failure      500  {object}  handler.WikiErrorResponse
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/issues [get]
 func (h *WikiPageHandler) ListIssues(c *gin.Context) {
@@ -1068,7 +1097,7 @@ type WikiSearchHit struct {
 // @Accept       json
 // @Produce      json
 // @Param        request  body  SearchWikiRequest  true  "Wiki search request"
-// @Success      200  {object}  map[string]interface{}
+// @Success      200  {object}  handler.DataResponse{data=[]handler.WikiSearchHit}
 // @Failure      400  {object}  errors.AppError
 // @Security     Bearer
 // @Security     ApiKeyAuth
@@ -1156,8 +1185,11 @@ func mergeWikiSearchKBIDs(ids []string, single string) []string {
 // @Summary      Rebuild wiki links
 // @Description  Re-parse all pages and rebuild bidirectional link references
 // @Tags         Wiki
+// @Produce      json
 // @Param        kb_id  path  string  true  "Knowledge base ID"
-// @Success      200  {object}  map[string]string
+// @Success      200  {object}  handler.WikiMessageResponse
+// @Failure      400  {object}  handler.WikiErrorResponse  "Not a Wiki knowledge base, or no access"
+// @Failure      500  {object}  handler.WikiErrorResponse
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/rebuild-links [post]
 func (h *WikiPageHandler) RebuildLinks(c *gin.Context) {
@@ -1182,6 +1214,8 @@ func (h *WikiPageHandler) RebuildLinks(c *gin.Context) {
 // @Produce      json
 // @Param        kb_id  path  string  true  "Knowledge base ID"
 // @Success      200  {object}  service.WikiLintReport
+// @Failure      400  {object}  handler.WikiErrorResponse  "Not a Wiki knowledge base, or no access"
+// @Failure      500  {object}  handler.WikiErrorResponse
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/lint [get]
 func (h *WikiPageHandler) Lint(c *gin.Context) {
@@ -1206,7 +1240,7 @@ func (h *WikiPageHandler) Lint(c *gin.Context) {
 // @Tags         Wiki
 // @Produce      json
 // @Param        kb_id  path  string  true  "Knowledge base ID"
-// @Success      200  {object}  map[string]interface{}
+// @Success      200  {object}  handler.AutoFixResponse
 // @Security     Bearer
 // @Router       /knowledgebase/{kb_id}/wiki/auto-fix [post]
 func (h *WikiPageHandler) AutoFix(c *gin.Context) {

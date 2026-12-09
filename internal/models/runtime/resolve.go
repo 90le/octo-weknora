@@ -156,17 +156,15 @@ func resolveWithVendor(ref Ref, vendor *Provider) (*Resolved, error) {
 
 	// Every protocol's settings are resolved so callers can inspect any of
 	// them, but only the layers whose API matches contribute model/override
-	// compat (a flat compat object is meaningless for another protocol).
+	// compat. A model with multiple facades can supply a separate overlay for each.
+	modelLayer := chatCompatLayer{api: catalogAPI, raw: spec.Compat, alternates: spec.AlternateCompat}
+	rowLayer := chatCompatLayer{api: resolvedAPI, raw: overrideCompat}
 	completions := api.DefaultOpenAICompletions()
 	ApplyCompat(&completions, &vendor.Compat.OpenAICompletions)
-	if err := applyRawCompat(
-		&completions, &api.OpenAICompletionsCompat{}, spec.Compat, catalogAPI, api.APIOpenAICompletions,
-	); err != nil {
+	if err := modelLayer.apply(&completions, &api.OpenAICompletionsCompat{}, api.APIOpenAICompletions); err != nil {
 		return nil, err
 	}
-	if err := applyRawCompat(
-		&completions, &api.OpenAICompletionsCompat{}, overrideCompat, resolvedAPI, api.APIOpenAICompletions,
-	); err != nil {
+	if err := rowLayer.apply(&completions, &api.OpenAICompletionsCompat{}, api.APIOpenAICompletions); err != nil {
 		return nil, err
 	}
 	legacyThinkingControlApplied := applyLegacyThinkingControl(
@@ -176,42 +174,30 @@ func resolveWithVendor(ref Ref, vendor *Provider) (*Resolved, error) {
 
 	responses := api.DefaultOpenAIResponses()
 	ApplyCompat(&responses, &vendor.Compat.OpenAIResponses)
-	if err := applyRawCompat(
-		&responses, &api.OpenAIResponsesCompat{}, spec.Compat, catalogAPI, api.APIOpenAIResponses,
-	); err != nil {
+	if err := modelLayer.apply(&responses, &api.OpenAIResponsesCompat{}, api.APIOpenAIResponses); err != nil {
 		return nil, err
 	}
-	if err := applyRawCompat(
-		&responses, &api.OpenAIResponsesCompat{}, overrideCompat, resolvedAPI, api.APIOpenAIResponses,
-	); err != nil {
+	if err := rowLayer.apply(&responses, &api.OpenAIResponsesCompat{}, api.APIOpenAIResponses); err != nil {
 		return nil, err
 	}
 	out.OpenAIResponses = responses
 
 	anthropic := api.DefaultAnthropicMessages()
 	ApplyCompat(&anthropic, &vendor.Compat.AnthropicMessages)
-	if err := applyRawCompat(
-		&anthropic, &api.AnthropicMessagesCompat{}, spec.Compat, catalogAPI, api.APIAnthropicMessages,
-	); err != nil {
+	if err := modelLayer.apply(&anthropic, &api.AnthropicMessagesCompat{}, api.APIAnthropicMessages); err != nil {
 		return nil, err
 	}
-	if err := applyRawCompat(
-		&anthropic, &api.AnthropicMessagesCompat{}, overrideCompat, resolvedAPI, api.APIAnthropicMessages,
-	); err != nil {
+	if err := rowLayer.apply(&anthropic, &api.AnthropicMessagesCompat{}, api.APIAnthropicMessages); err != nil {
 		return nil, err
 	}
 	out.AnthropicMessages = anthropic
 
 	google := api.DefaultGoogleGenerativeAI()
 	ApplyCompat(&google, &vendor.Compat.GoogleGenerativeAI)
-	if err := applyRawCompat(
-		&google, &api.GoogleGenerativeAICompat{}, spec.Compat, catalogAPI, api.APIGoogleGenerativeAI,
-	); err != nil {
+	if err := modelLayer.apply(&google, &api.GoogleGenerativeAICompat{}, api.APIGoogleGenerativeAI); err != nil {
 		return nil, err
 	}
-	if err := applyRawCompat(
-		&google, &api.GoogleGenerativeAICompat{}, overrideCompat, resolvedAPI, api.APIGoogleGenerativeAI,
-	); err != nil {
+	if err := rowLayer.apply(&google, &api.GoogleGenerativeAICompat{}, api.APIGoogleGenerativeAI); err != nil {
 		return nil, err
 	}
 	out.GoogleGenerativeAI = google
@@ -249,10 +235,20 @@ func (r *Resolved) silenceThinkingForNonReasoningModel() {
 	r.ThinkingLevels[api.ReasoningAuto] = nil
 }
 
-// applyRawCompat decodes raw into the overlay type and applies it when the
-// layer's API matches the target protocol.
-func applyRawCompat(settings any, overlayPtr any, raw json.RawMessage, layerAPI, target api.API) error {
-	if len(raw) == 0 || layerAPI != target {
+// A model may speak several protocols on distinct endpoints. Decode only the
+// overlay for the selected protocol, then apply the saved row's override.
+type chatCompatLayer struct {
+	api        api.API
+	raw        json.RawMessage
+	alternates map[api.API]json.RawMessage
+}
+
+func (l chatCompatLayer) apply(settings, overlayPtr any, target api.API) error {
+	raw := l.raw
+	if l.api != target {
+		raw = l.alternates[target]
+	}
+	if len(raw) == 0 {
 		return nil
 	}
 	if err := DecodeCompat(raw, overlayPtr); err != nil {
@@ -512,6 +508,17 @@ func resolveEmbeddings(
 		return nil, fmt.Errorf(
 			"catalog: unknown embedding image_format %q on %s/%s (expected %q or %q)",
 			settings.ImageFormat, vendor.ID, spec.ID, api.EmbeddingImageObject, api.EmbeddingImageMessages)
+	}
+	// A row that declares image input on the OpenAI embedding shape still
+	// needs a wire format: that shape has none of its own, and only Jina
+	// names one. vLLM, the usual server behind these gateways, takes one
+	// chat conversation in messages. Jina and SGLang stay explicit
+	// (image_format=object plus image_field). An object format without a
+	// field is left alone, so a half-filled row is refused instead of resent
+	// as messages. Text stays on input unless the row sets text_as_messages.
+	if protocol == api.EmbeddingOpenAI && spec.AcceptsImages() &&
+		settings.ImageFormat == "" && settings.ImageField == "" {
+		settings.ImageFormat = api.EmbeddingImageMessages
 	}
 
 	out := &Resolved{

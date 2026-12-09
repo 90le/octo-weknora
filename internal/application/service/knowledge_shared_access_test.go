@@ -111,6 +111,13 @@ func newSharedAccessContext() context.Context {
 
 func seedKnowledge(t *testing.T, db *gorm.DB, knowledge *types.Knowledge) {
 	t.Helper()
+	// Search results only surface published documents: this fork filters the
+	// answer path through IsPublishedKnowledgeForAnswer, which requires the
+	// enabled status. A row seeded without it is dropped before the assertion,
+	// so the helper applies the state a normally ingested document has.
+	if knowledge.EnableStatus == "" {
+		knowledge.EnableStatus = "enabled"
+	}
 	require.NoError(t, db.Create(knowledge).Error)
 }
 

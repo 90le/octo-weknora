@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	stderrors "errors"
 	"fmt"
 	"strings"
 	"time"
@@ -918,6 +919,8 @@ func (s *sessionService) SearchKnowledge(ctx context.Context,
 			KeywordThreshold:     rc.GetEffectiveKeywordThreshold(),
 			DisableVectorMatch:   opts.DisableVectorMatch,
 			DisableKeywordsMatch: opts.DisableKeywordsMatch,
+			QueryImage:           opts.QueryImage,
+			QueryImageMediaType:  opts.QueryImageMediaType,
 			RerankModelID:        rerankModelID,
 			RerankTopK:           rc.GetEffectiveRerankTopK(),
 			RerankThreshold:      rc.GetEffectiveRerankThreshold(),
@@ -930,6 +933,15 @@ func (s *sessionService) SearchKnowledge(ctx context.Context,
 
 	results, err := s.runKnowledgeSearchPipeline(ctx, chatManage, len(searchTargets))
 	if err != nil {
+		// A request-level failure wrapped by the pipeline (a KB whose
+		// embedding model has no image side, an unembeddable query image)
+		// keeps its status code: IsAppError is a bare assertion and does not
+		// unwrap, so re-surface the typed error here or it reaches the
+		// client as a 500.
+		var appErr *apperrors.AppError
+		if stderrors.As(err, &appErr) {
+			return nil, appErr
+		}
 		return nil, err
 	}
 
@@ -973,6 +985,7 @@ func applyKnowledgeSearchOverrides(chatManage *types.ChatManage, opts *types.Kno
 	if opts.KeywordThreshold != nil {
 		chatManage.KeywordThreshold = *opts.KeywordThreshold
 	}
+	chatManage.ParentSlotAggregation = opts.ParentSlotAggregation
 	// The final FILTER_TOP_K stage cuts to RerankTopK whether or not the
 	// rerank stage runs, so it is the result count. Recall must be at least
 	// as deep for the count to be reachable.
@@ -1318,6 +1331,11 @@ func (s *sessionService) consumeFallbackStream(
 
 	// If channel closed without Done=true, emit final event with fixed response
 	if !streamCompleted {
+		if ctx.Err() != nil {
+			// Stopped by the user: what has streamed so far is the answer.
+			logger.Infof(ctx, "Fallback stream cancelled before completion")
+			return
+		}
 		logger.Warnf(ctx, "Fallback stream closed without completion, emitting final event with fixed response")
 		s.emitFallbackAnswer(ctx, chatManage, chatManage.FallbackResponse)
 	}

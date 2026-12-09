@@ -178,6 +178,7 @@ start-ollama:
 	./scripts/start_all.sh --ollama
 
 # 使用新脚本仅启动Docker容器
+.PHONY: start-docker
 start-docker:
 	./scripts/start_all.sh --docker
 
@@ -218,6 +219,7 @@ migrate-up:
 migrate-down:
 	./scripts/migrate.sh down
 
+.PHONY: migrate-version migrate-create migrate-force migrate-goto
 migrate-version:
 	./scripts/migrate.sh version
 
@@ -257,7 +259,7 @@ migrate-goto:
 docs:
 	@echo "生成 Swagger API 文档..."
 	swag init -g $(MAIN_PATH)/main.go -o ./docs --parseDependency --parseInternal \
-		--exclude ./internal/localsandbox
+		--exclude ./internal/localsandbox --overridesFile ./docs/swag.overrides
 	@echo "文档已生成到 ./docs 目录"
 	@echo "启动服务后访问 http://localhost:8080/swagger/index.html 查看文档"
 
@@ -266,6 +268,7 @@ install-swagger:
 	go install github.com/swaggo/swag/cmd/swag@latest
 
 # Format code
+.PHONY: fmt lint deps
 fmt:
 	go fmt ./...
 
@@ -281,8 +284,11 @@ deps:
 # google.golang.org/protobuf/reflect/protoregistry.conflictPolicy=warn for qdrant milvus proto conflict
 # GO_BUILD_TAGS adds optional build tags, e.g. GO_BUILD_TAGS=anydoc to link the
 # in-process office document parser (run `make anydoc-lib` first).
+# When .git is absent (e.g. inside a docker build), fall back to the VERSION
+# file so compose-built images still report the base version.
+.PHONY: build-prod
 build-prod:
-	VERSION=$$(git describe --tags --abbrev=0 2>/dev/null || echo "$${VERSION:-unknown}"); \
+	VERSION=$$(git describe --tags --abbrev=0 2>/dev/null || echo "$${VERSION:-$$(cat VERSION 2>/dev/null || echo unknown)}"); \
 	COMMIT_ID=$${COMMIT_ID:-unknown}; \
 	CGO_ENABLED=1 \
 	CGO_CFLAGS="-Wno-deprecated-declarations" \
@@ -322,6 +328,7 @@ package-lite:
 	./scripts/package-lite.sh
 
 # Package Mac App
+.PHONY: package-mac-app download_spatial clean-db
 package-mac-app:
 	./scripts/package-mac-app.sh
 

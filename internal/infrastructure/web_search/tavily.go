@@ -20,6 +20,9 @@ const (
 	defaultTavilySearchURL = "https://api.tavily.com/search"
 )
 
+// tavilyMaxResults is the largest max_results value the Tavily search API accepts.
+const tavilyMaxResults = 20
+
 var (
 	defaultTavilyTimeout = 15 * time.Second
 )
@@ -63,6 +66,12 @@ func (p *TavilyProvider) Search(
 		return nil, fmt.Errorf("query is empty")
 	}
 	logger.Infof(ctx, "[WebSearch][Tavily] query_bytes=%d maxResults=%d", len(query), maxResults)
+
+	// Tavily accepts max_results up to 20; zero or negative asks for none.
+	if maxResults <= 0 {
+		maxResults = 5
+	}
+	maxResults = min(maxResults, tavilyMaxResults)
 
 	reqBody := tavilySearchRequest{
 		APIKey:     p.apiKey,

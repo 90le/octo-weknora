@@ -70,11 +70,15 @@ func (s *Server) handleAsk(ctx context.Context, req mcp.CallToolRequest) (*mcp.C
 	}
 	question = strings.TrimSpace(question)
 
+	selectors, err := optionalKnowledgeBaseSelectors(req)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 	agent, err := s.resolveAskAgent(ctx, ep)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	kbIDs, err := s.resolveAskKnowledgeBases(ctx, ep, agent, req.GetStringSlice("knowledge_base_ids", nil))
+	kbIDs, err := s.resolveAskKnowledgeBases(ctx, ep, agent, selectors)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
@@ -396,7 +400,7 @@ func (s *Server) runQA(
 	if err := s.messageService.UpdateMessage(context.WithoutCancel(ctx), assistantMsg); err != nil {
 		logger.Warnf(ctx, "[mcpserver] failed to persist assistant message: %v", err)
 	}
-	return text, summarizeReferences(collected), nil
+	return text, summarizeReferences(collected), runErr
 }
 
 func collectReferences(dst *[]*types.SearchResult, raw interface{}) {

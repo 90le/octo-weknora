@@ -118,7 +118,7 @@ func LoadAgentHistory(
 	replay.locale = types.LanguageFromContextOrDefault(ctx)
 	replay.scopedIM = types.HasIMKnowledgeScope(ctx)
 	for len(rows) < agentHistoryMaxRows {
-		page, err := messageRepo.ListMessagesBySessionBeforeCursor(
+		page, err := messageRepo.ListMessagesBySessionBeforeCursorForLLM(
 			ctx, sessionID, before, beforeID, agentHistoryPageSize,
 		)
 		if err != nil {

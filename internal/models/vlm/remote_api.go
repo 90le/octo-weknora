@@ -12,6 +12,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
+	"github.com/Tencent/WeKnora/internal/models/imageprep"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -22,7 +23,7 @@ const (
 	// can be raised further via VLM_HTTP_TIMEOUT_SECONDS.
 	defaultTimeout = 180 * time.Second
 	defaultMaxToks = 5000
-	defaultTemp    = float32(0.1)
+	defaultTemp    = 0.1
 )
 
 // vlmMaxTokens returns the completion token budget for a single VLM request,
@@ -110,6 +111,11 @@ func (v *RemoteAPIVLM) Predict(ctx context.Context, imgBytesList [][]byte, promp
 	for _, imgBytes := range imgBytesList {
 		if len(imgBytes) == 0 {
 			continue
+		}
+		// A grayscale, palette or CMYK image goes as RGB: a vision processor
+		// that takes three channels fails on anything else (#5528).
+		if img, err := imageprep.Prepare(imgBytes, imageprep.Limits{}); err == nil {
+			imgBytes = img.Data
 		}
 		totalImageSize += len(imgBytes)
 		dataURI := fmt.Sprintf("data:%s;base64,%s",

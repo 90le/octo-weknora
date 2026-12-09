@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -758,17 +759,44 @@ func (a *Adapter) DownloadFile(ctx context.Context, msg *im.IncomingMessage) (io
 	// Use the original file name from the message, or extract from Content-Disposition
 	fileName := msg.FileName
 	if fileName == "" {
-		if cd := resp.Header.Get("Content-Disposition"); cd != "" {
-			if idx := strings.Index(cd, "filename="); idx >= 0 {
-				fileName = strings.Trim(cd[idx+len("filename="):], "\" ")
-			}
-		}
+		fileName = contentDispositionFilename(resp.Header.Get("Content-Disposition"))
 	}
 	if fileName == "" {
 		fileName = msg.FileKey
 	}
 
 	return resp.Body, fileName, nil
+}
+
+// contentDispositionFilename extracts a filename using the standard parser so
+// quoted parameters and RFC 5987 filename* are decoded correctly. A fallback
+// keeps accepting malformed headers emitted by some proxies.
+func contentDispositionFilename(cd string) string {
+	if cd == "" {
+		return ""
+	}
+	if _, params, err := mime.ParseMediaType(cd); err == nil {
+		if name := params["filename"]; name != "" {
+			return name
+		}
+	}
+	idx := strings.Index(cd, "filename=")
+	if idx < 0 {
+		return ""
+	}
+	value := strings.TrimSpace(cd[idx+len("filename="):])
+	if value == "" {
+		return ""
+	}
+	if value[0] == '"' {
+		if end := strings.IndexByte(value[1:], '"'); end >= 0 {
+			return value[1 : end+1]
+		}
+	}
+	if semi := strings.IndexByte(value, ';'); semi >= 0 {
+		value = value[:semi]
+	}
+	return strings.Trim(strings.TrimSpace(value), "\"")
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -1400,8 +1428,13 @@ func (a *Adapter) decrypt(encrypted string) ([]byte, error) {
 		return nil, fmt.Errorf("new cipher: %w", err)
 	}
 
-	if len(ciphertext) < aes.BlockSize {
-		return nil, fmt.Errorf("ciphertext too short")
+	// CBC decrypts block by block and panics on a partial block, so the length
+	// must be checked here: this runs on the webhook body before the
+	// verification token is compared.
+	if len(ciphertext) < aes.BlockSize || len(ciphertext)%aes.BlockSize != 0 {
+		return nil, fmt.Errorf(
+			"ciphertext length %d is not a positive multiple of the %d-byte AES block", len(ciphertext), aes.BlockSize,
+		)
 	}
 
 	iv := ciphertext[:aes.BlockSize]

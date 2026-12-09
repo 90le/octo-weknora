@@ -82,6 +82,8 @@ func (e *AgentEngine) streamLLMToEventBus(
 	}
 
 	result := &streamLLMResult{}
+	// Keep incremental answer snapshots without copying the accumulated text on each chunk.
+	var answerText, reasoningText strings.Builder
 	chunkCount := 0
 	responseTypeCounts := make(map[string]int)
 	firstChunkTime := time.Time{}
@@ -129,9 +131,9 @@ func (e *AgentEngine) streamLLMToEventBus(
 			isExtracted := chunk.Data != nil && chunk.Data["source"] != nil
 			if !isExtracted {
 				if chunk.ResponseType == types.ResponseTypeThinking {
-					result.ReasoningContent += chunk.Content
+					reasoningText.WriteString(chunk.Content)
 				} else {
-					result.Content += chunk.Content
+					answerText.WriteString(chunk.Content)
 				}
 			}
 		}
@@ -155,13 +157,15 @@ func (e *AgentEngine) streamLLMToEventBus(
 		}
 
 		if emitFunc != nil {
-			emitFunc(&chunk, result.Content)
+			emitFunc(&chunk, answerText.String())
 		}
 	}
 	answerTail := answerDecoder.Flush()
 	thinkingTail := thinkingDecoder.Flush()
-	result.Content += answerTail
-	result.ReasoningContent += thinkingTail
+	answerText.WriteString(answerTail)
+	reasoningText.WriteString(thinkingTail)
+	result.Content = answerText.String()
+	result.ReasoningContent = reasoningText.String()
 	if emitFunc != nil {
 		if thinkingTail != "" {
 			emitFunc(&types.StreamResponse{ResponseType: types.ResponseTypeThinking, Content: thinkingTail}, result.Content)
@@ -474,6 +478,19 @@ func (e *AgentEngine) streamThinkingToEventBus(
 		},
 	)
 	if err != nil {
+		// A failed attempt may already have streamed answer text. The retry
+		// starts a new answer event, so leaving this draft live would make the
+		// final message concatenate the failed attempt with the recovered one.
+		// A user cancellation is the exception: there is no retry, and the
+		// partial text is the only answer the user has.
+		if ctx.Err() == nil && answerStreamed {
+			_ = e.eventBus.Emit(ctx, event.Event{
+				ID:        answerID,
+				Type:      event.EventAgentFinalAnswer,
+				SessionID: sessionID,
+				Data:      event.AgentFinalAnswerData{Replace: true},
+			})
+		}
 		logger.Errorf(ctx, "[Agent][Thinking] Iteration-%d failed: %v", iteration+1, err)
 		return nil, err
 	}
@@ -578,7 +595,7 @@ func (e *AgentEngine) callLLMWithRetry(
 		// into the summary envelope, where the next compaction cannot read it
 		// back out. The provider gets the sanitized view; the engine keeps the
 		// structured one.
-		compacted := e.forceCompaction(ctx, messages, round)
+		compacted := e.forceCompaction(ctx, *messagesPtr, round)
 		*messagesPtr = compacted
 		messages = agenttools.SanitizeMessages(compacted)
 		e.lastSentMsgCount = len(compacted)

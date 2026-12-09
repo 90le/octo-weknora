@@ -79,6 +79,12 @@ type Options struct {
 // with errors.Is.
 var ErrUnavailable = errors.New("anydoc: binding not built into this binary")
 
+// ErrResourceLimit marks a permanent anydoc rejection: the document exceeds a
+// parser budget (for example max_xml_nodes) and retrying the same bytes cannot
+// succeed. Callers detect it with errors.Is. The wrapped error's text names
+// the limit the converter reported.
+var ErrResourceLimit = errors.New("document is too large for the parser")
+
 // supportedExtensions are the file types anydoc converts, mapped to the format
 // name its parser selector uses. The list is static so that engine metadata
 // (file types shown in the UI) is identical whether or not the binding is
@@ -173,6 +179,18 @@ func PDFNeedsOCR(err error) bool {
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "ocr is required") ||
 		strings.Contains(msg, "no extractable text")
+}
+
+// PDFInvalidStructure reports a malformed document error that another PDF
+// engine may still read. Encryption, resource limits and I/O errors are excluded.
+func PDFInvalidStructure(err error) bool {
+	if err == nil || errors.Is(err, ErrUnavailable) || errors.Is(err, ErrResourceLimit) {
+		return false
+	}
+	if malformed, typed := backendPDFInvalidStructure(err); typed {
+		return malformed
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "invalid pdf structure")
 }
 
 func normalizeExt(s string) string {

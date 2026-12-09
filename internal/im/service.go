@@ -10,7 +10,6 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"net/textproto"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -35,6 +34,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
@@ -4115,15 +4115,6 @@ func (s *Service) checkDuplicateBot(channel *IMChannel, excludeID string) error 
 // at the start and end of processing.
 // ────────────────────────────────────────────────────────────────────────
 
-// supportedKBFileExts is the set of file extensions that can be saved to a knowledge base.
-var supportedKBFileExts = map[string]bool{
-	"pdf": true, "txt": true, "docx": true, "doc": true,
-	"md": true, "markdown": true,
-	"png": true, "jpg": true, "jpeg": true, "gif": true,
-	"csv": true, "xlsx": true, "xls": true,
-	"pptx": true, "ppt": true,
-}
-
 // fileMessageQAContent turns a file-only platform event into a valid QA query.
 // IM adapters intentionally leave Content empty for file/image messages, while
 // the QA API requires a non-empty query. Preserve a caption when an adapter
@@ -4172,7 +4163,8 @@ func (s *Service) processDownloadedFileToKnowledgeBase(ctx context.Context, chan
 
 	fileName := file.fileName
 	ext := fileExtension(fileName)
-	if !supportedKBFileExts[ext] {
+	// Share the upload policy so IM does not silently discard supported formats.
+	if !utils.IsSupportedImportExtension(ext) {
 		logger.Infof(ctx, "[IM] Unsupported file type after download: %s (file=%s)", ext, fileName)
 		return
 	}
@@ -4229,11 +4221,10 @@ func newInMemoryFileHeader(filename string, data []byte) *multipart.FileHeader {
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
 
-	h := make(textproto.MIMEHeader)
-	h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename="%s"`, filename))
-	h.Set("Content-Type", "application/octet-stream")
-
-	part, err := writer.CreatePart(h)
+	// CreateFormFile escapes the filename for Content-Disposition. Building
+	// the header by string concatenation left quotes unescaped, so an
+	// attachment such as `Q4 "Final".md` parsed back as an unreadable header.
+	part, err := writer.CreateFormFile("file", filename)
 	if err != nil {
 		// Fallback: return a minimal FileHeader
 		return &multipart.FileHeader{Filename: filename, Size: int64(len(data))}

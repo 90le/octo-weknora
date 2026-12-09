@@ -26,6 +26,19 @@ type VLM interface {
 }
 
 // Config holds the configuration needed to create a VLM instance.
+// PredictOptions tunes a single image request. Every field is optional and a
+// zero value means "whatever this client was built with", so an unset field
+// never overrides the model row or the knowledge base setting.
+type PredictOptions struct {
+	// Thinking pins the thinking switch for this call. Leaving a reasoning
+	// model on costs a vision call more than it returns: the completion budget
+	// goes to reasoning and the answer can come back empty.
+	Thinking *bool
+	// RejectTruncated requires a complete reply from adapters that can return
+	// partial text.
+	RejectTruncated bool
+}
+
 type Config struct {
 	Source        types.ModelSource
 	BaseURL       string

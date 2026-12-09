@@ -224,7 +224,12 @@ func (h *EmbedChannelHandler) UpdateEmbedChannel(c *gin.Context) {
 			return
 		}
 	}
-	originsJSON, _ := json.Marshal(req.AllowedOrigins)
+	// json.Marshal(nil) yields "null", which the service would store and read
+	// back as an empty allowlist that denies every origin. Leave it nil.
+	var originsJSON []byte
+	if req.AllowedOrigins != nil {
+		originsJSON, _ = json.Marshal(req.AllowedOrigins)
+	}
 	update := &types.EmbedChannel{
 		Name:               req.Name,
 		AllowedOrigins:     originsJSON,
@@ -452,6 +457,17 @@ func (h *EmbedChannelHandler) EmbedStopSession(c *gin.Context) {
 		return
 	}
 	h.sessionHandler.StopSession(c)
+}
+
+// EmbedDeleteSession applies the normal session deletion lifecycle to a signed
+// embed session. The delegated handler still enforces the session owner.
+func (h *EmbedChannelHandler) EmbedDeleteSession(c *gin.Context) {
+	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	// The normal session route uses :id, while embed routes use :session_id.
+	c.Params = append(c.Params, gin.Param{Key: "id", Value: c.Param("session_id")})
+	h.sessionHandler.DeleteSession(c)
 }
 
 func (h *EmbedChannelHandler) EmbedEnsureMessageSuggestions(c *gin.Context) {

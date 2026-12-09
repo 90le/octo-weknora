@@ -61,7 +61,7 @@ func TestAgentRegisteredLocalSourceBrowseReadsAndHonorsRootRevocation(t *testing
 	toolset := tools.NewToolRegistry()
 	disabled := false
 	agentCfg := &types.AgentConfig{AllowedTools: []string{tools.ToolSourceBrowse}, KnowledgeBases: []string{"kb"}, SearchTargets: types.SearchTargets{&types.SearchTarget{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb", TenantID: 7}}, MemoryEnabled: &disabled}
-	require.NoError(t, svc.registerTools(ctx, toolset, agentCfg, nil, nil, "local-source-session"))
+	require.NoError(t, svc.registerTools(ctx, toolset, agentCfg, nil, nil, "local-source-session", nil))
 	readArgs := json.RawMessage(`{"action":"read","knowledge_base_id":"kb","source_id":"local-source","path":"main.py","start_line":1,"end_line":1}`)
 	result, err := toolset.ExecuteTool(ctx, tools.ToolSourceBrowse, readArgs)
 	require.NoError(t, err)
