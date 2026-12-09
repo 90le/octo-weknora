@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -256,7 +257,10 @@ func compactShellExecHeadline(data map[string]interface{}) string {
 	}
 	const maxCmd = 240
 	if len(cmd) > maxCmd {
-		cmd = cmd[:maxCmd] + "..."
+		// Cut on a rune boundary: a byte-slice cut can split a multi-byte
+		// character, and the headline goes straight into the SSE stream and
+		// the stored history.
+		cmd = common.TruncateUTF8Bytes(cmd, maxCmd) + "..."
 	}
 	return fmt.Sprintf("shell_exec exit=%d command=%s", exit, cmd)
 }

@@ -28,5 +28,9 @@ frontend/**/*.vue text eol=lf
 frontend/**/*.json text eol=lf
 frontend/**/*.css text eol=lf
 
+# Keep the changelog LF: it is the only tracked Markdown that drifted to CRLF,
+# and `git diff --check` reads each entry's  as trailing whitespace.
+CHANGELOG.md text eol=lf
+
 # Unified diffs use a space to mark empty context lines.
 patches/browserskill/*.patch whitespace=-blank-at-eol

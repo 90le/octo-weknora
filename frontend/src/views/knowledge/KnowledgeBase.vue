@@ -499,7 +499,8 @@ let knowledgeScroll = ref()
 let page = 1;
 let pageSize = 35;
 let scrollLoading = false;
-const resetPage = () => { page = 1; scrollLoading = false; };
+let documentPageGeneration = 0;
+const resetPage = () => { page = 1; scrollLoading = false; documentPageGeneration++; };
 
 // Move state — inline in card menu
 const moveMenuMode = ref<'normal' | 'targets' | 'confirm'>('normal');
@@ -627,26 +628,17 @@ const applyOptimisticBatchReparse = (ids: string[]) => {
   }
 };
 
-const syncReparseAckFromServer = (ids: string[]) => {
-  for (const id of ids) {
-    if (!pendingReparseAck.value.has(id)) continue;
-    const card = cardList.value.find((c) => c.id === id);
-    if (card && isParseInFlight(card.parse_status)) {
-      pendingReparseAck.value.delete(id);
-    }
-  }
-};
-
 const awaitBatchReparseReflection = async (ids: string[]) => {
+  // updateStatus already polls in-flight rows and acknowledges the worker.
+  // Only bound the optimistic window here: reloading page 1 discards loaded
+  // pages, flashes the list spinner and can refresh a different folder/KB.
   const maxPolls = 30;
   const delayMs = 400;
-  for (let i = 0; i < maxPolls && pendingReparseAck.value.size > 0; i++) {
-    await loadKnowledgeFiles(kbId.value);
-    syncReparseAckFromServer(ids);
-    applyOptimisticBatchReparse(Array.from(pendingReparseAck.value));
+  for (let i = 0; i < maxPolls && ids.some(id => pendingReparseAck.value.has(id)); i++) {
     await new Promise<void>((r) => setTimeout(r, delayMs));
   }
-  pendingReparseAck.value.clear();
+  // Another batch may have been submitted while this one was waiting.
+  ids.forEach(id => pendingReparseAck.value.delete(id));
 };
 
 const confirmBatchReparse = async () => {
@@ -2022,29 +2014,41 @@ const submitReparse = async (id: string, processConfig?: KnowledgeProcessOverrid
   }
 };
 
-const handleScroll = () => {
-  if (isFAQ.value) return;
-  if (docListLoading.value) return;
-  if (scrollLoading) return;
-  const currentKbId = kbId.value;
-  if (!currentKbId) return;
+const fillDocumentViewport = () => {
   const element = knowledgeScroll.value;
-  if (element) {
-    let pageNum = Math.ceil(total.value / pageSize)
-    const { scrollTop, scrollHeight, clientHeight } = element;
-    if (scrollTop + clientHeight >= scrollHeight - 10) {
-      if (cardList.value.length < total.value && page < pageNum) {
-        page++;
-        scrollLoading = true;
-        getKnowled({ page, page_size: pageSize, ...filterParams.value }, currentKbId).finally(() => {
-          if (isCurrentKb(currentKbId)) {
-            scrollLoading = false;
-          }
-        });
-      }
-    }
+  if (element?.clientHeight > 0 && element.scrollHeight <= element.clientHeight) {
+    handleScroll();
   }
 };
+
+const handleScroll = () => {
+  if (isFAQ.value || docListLoading.value || scrollLoading) return;
+  const currentKbId = kbId.value;
+  const element = knowledgeScroll.value;
+  if (!currentKbId || !element || element.clientHeight <= 0) return;
+  const { scrollTop, scrollHeight, clientHeight } = element;
+  if (scrollTop + clientHeight < scrollHeight - 10) return;
+  const previousCount = cardList.value.length;
+  if (previousCount >= total.value || page >= Math.ceil(total.value / pageSize)) return;
+
+  const nextPage = ++page;
+  const generation = documentPageGeneration;
+  scrollLoading = true;
+  getKnowled({ page: nextPage, page_size: pageSize, ...filterParams.value }, currentKbId).finally(async () => {
+    if (!isCurrentKb(currentKbId) || generation !== documentPageGeneration) return;
+    scrollLoading = false;
+    // A failed or empty response must not continuously retry without user input.
+    if (cardList.value.length <= previousCount) {
+      page--;
+      return;
+    }
+    await nextTick();
+    if (generation === documentPageGeneration) fillDocumentViewport();
+  });
+};
+
+// A page that fits entirely in the container cannot emit a scroll event.
+watch([knowledgeScroll, docListLoading, viewMode], fillDocumentViewport, { flush: 'post' });
 const getDoc = (page: number) => {
   getfDetails(details.id, page)
 };
