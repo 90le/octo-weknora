@@ -8,7 +8,8 @@
               <ResourceIcon type="knowledge" :size="24" />
               {{ $t('knowledgeBase.title') }}
             </h2>
-            <div class="header-actions" style="--wails-draggable: no-drag">
+            <div class="header-actions" :class="{ 'header-actions-lite': authStore.isLiteMode }" style="--wails-draggable: no-drag">
+              <ResourceListToolbar v-if="authStore.isLiteMode" hide-scopes v-model="spaceSelection" v-model:query="keyword" />
               <ResourceSortControl v-model="selectedResourceSort" />
               <t-tooltip v-if="authStore.hasRole('contributor')" :content="$t('knowledgeList.create')" placement="bottom">
                 <t-button variant="text" theme="default" size="small" class="header-action-btn"
@@ -25,7 +26,7 @@
           <p class="header-subtitle" style="--wails-draggable: drag">{{ $t('knowledgeList.subtitle') }}</p>
         </div>
       </div>
-      <ResourceListToolbar :hide-scopes="authStore.isLiteMode" v-model="spaceSelection" v-model:query="keyword" :count-all="allKnowledgeBases"
+      <ResourceListToolbar v-if="!authStore.isLiteMode" v-model="spaceSelection" v-model:query="keyword" :count-all="allKnowledgeBases"
       :count-mine="kbs.length" :count-by-org="effectiveSharedCountByOrg" :count-favorites="kbFavoritesCount"
       :count-recents="kbRecentsCount" />
       <div class="kb-list-main">
@@ -86,9 +87,8 @@
                仅查看 / 共享给我）各自打自己的标题；原本的「其他」过渡标题
                在 per-user 置顶模型下已无意义，删除以免和具体子段标题叠加。 -->
           <template v-for="(kb, index) in filteredKnowledgeBases" :key="kb.id">
-            <!-- 我创建的：第一张「我创建」非置顶卡片前打标题，
-                 对所有角色显示，不受上方是否存在「已置顶」分组影响。 -->
-            <div v-if="kb.isMine
+            <!-- Lite 无需区分创建者；其他版本在第一张非置顶的我创建卡片前显示分组。 -->
+            <div v-if="!authStore.isLiteMode && kb.isMine
               && isMyKb(kb as KB)
               && !kb.is_pinned
               && (index === 0
@@ -362,10 +362,8 @@
           <!-- 我的知识库。「已置顶」由顶部 header 接管；其余各分段各打各的
                标题——见「全部」tab 同处注释。 -->
           <template v-for="(kb, index) in sortedMineKbs" :key="kb.id">
-            <!-- 我创建的：第一张非置顶的我创建卡片前打标题，无论上方是否
-                 有「已置顶」段都要显示，和「本空间 · 仅查看」对齐——见
-                 「全部」tab 同处注释。 -->
-            <div v-if="isMyKb(kb)
+            <!-- Lite 无需区分创建者；其他版本与「全部」视图保持一致。 -->
+            <div v-if="!authStore.isLiteMode && isMyKb(kb)
               && !kb.is_pinned
               && (index === 0 || sortedMineKbs[index - 1].is_pinned)" class="kb-section-header" role="button"
               tabindex="0" :aria-expanded="!isKbSectionCollapsed('mine')" @click="toggleKbSection('mine')"
@@ -824,14 +822,11 @@ const { scope: spaceSelection, creator: creatorFilter, query: keyword } = useLis
 })
 
 // Per-user favorites + recents (localStorage-backed). isFavorite & touchRecent
-// are wired into card render and click handlers below.
+// are wired into card render and click handlers below. The tab counts live
+// next to the resolved lists below so they count the same entries the lists
+// render — raw pin entries survive a deleted KB or a revoked share and would
+// inflate the count above a shorter list (Tencent/WeKnora#5278).
 const pins = useResourcePins()
-const kbFavoritesCount = computed(
-  () => pins.favorites.value.filter((e) => e.type === 'kb').length
-)
-const kbRecentsCount = computed(
-  () => pins.recents.value.filter((e) => e.type === 'kb').length
-)
 
 interface KB {
   id: string;
@@ -1037,6 +1032,13 @@ const recentsList = computed(() => {
     .filter((x): x is NonNullable<typeof x> => x !== null)
 })
 
+// Tab counts are the lengths of the resolved lists above, not the raw pin
+// entries: a pin whose KB was deleted (or whose share was revoked) stays in
+// storage until its next mutation, and counting it directly showed e.g.
+// 「最近 4」 above a list of 1 (Tencent/WeKnora#5278).
+const kbFavoritesCount = computed(() => favoritesList.value.length)
+const kbRecentsCount = computed(() => recentsList.value.length)
+
 // 可编辑权限：editor / admin。viewer 进入「仅查看」组。
 // 用 share-level permission（不是空间角色）做判断——跨空间拿到 viewer 的，
 // 即便我在本空间是 owner 也确实改不动那个 KB；反过来跨空间拿到 editor 的，
@@ -1069,7 +1071,11 @@ const tenantSectionIconName = computed(() =>
 // 即表示初始的全展开状态，避免每次新加分段还得回头维护默认值。
 type KbSectionKey = 'pinned' | 'mine' | 'tenantOthers' | 'sharedByMe' | 'sharedEditable' | 'sharedReadonly'
 const collapsedKbSections = ref<Set<KbSectionKey>>(new Set())
-const isKbSectionCollapsed = (key: KbSectionKey) => collapsedKbSections.value.has(key)
+const isKbSectionCollapsed = (key: KbSectionKey) => {
+  // Lite 隐藏了「我创建的」折叠入口，对应卡片始终展开。
+  if (authStore.isLiteMode && key === 'mine') return false
+  return collapsedKbSections.value.has(key)
+}
 const toggleKbSection = (key: KbSectionKey) => {
   // 重新赋一个新的 Set 是为了让 ref 的 .value 身份变化触发模板重渲染；
   // 直接 .add/.delete 在 Vue 3 的 reactive Set 里也能 work，但 ref(Set) 的

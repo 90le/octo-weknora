@@ -2529,11 +2529,39 @@ export default {
     think: 'Глубокое размышление',
     todoWrite: 'Составить план'
   },
+  assistant: {
+    title: 'Ассистент WeKnora',
+    newConversation: 'Новый диалог',
+    welcomeTitle: 'Чем помочь?',
+    welcomeDesc: 'Я отвечаю на вопросы о WeKnora, а также проверяю и обрабатываю разбор документов, активность баз знаний и проблемы Wiki в вашем пространстве. Перед удалением и подобными действиями я спрошу подтверждение.',
+    startFailed: 'Не удалось запустить ассистента. Попробуйте ещё раз.',
+    askAboutDocument: 'Спросить ассистента WeKnora',
+    context: {
+      currentPage: 'Текущая страница',
+      detach: 'Не прикладывать текущую страницу',
+      attachedTip: 'Приложена текущая страница: {path}',
+      detachedTip: 'Нажмите, чтобы приложить текущую страницу: {path}'
+    },
+    starters: {
+      wikiIssues: 'Какие открытые проблемы есть на этой странице?',
+      wikiSummary: 'Кратко изложи эту страницу Wiki',
+      documentStatus: 'Как прошёл разбор этого документа?',
+      documentSummary: 'Кратко изложи этот документ',
+      failedDocuments: 'Какие документы этой базы знаний не удалось разобрать?',
+      recentActivity: 'Что недавно менялось в этой базе знаний?',
+      formats: 'Какие форматы документов поддерживает WeKnora?',
+      createWiki: 'Как создать базу знаний Wiki?'
+    }
+  },
   commandPalette: {
     placeholder: 'Поиск по базам знаний, файлам, диалогам…',
     clearRecent: 'Очистить',
     retrieval: 'Параметры поиска',
     untitledSession: 'Безымянный диалог',
+    errors: {
+      knowledge: 'Не удалось выполнить поиск по базам знаний. Повторите попытку.',
+      messages: 'Не удалось выполнить поиск по содержимому диалогов. Повторите попытку.'
+    },
     hotkey: {
       select: 'Навигация',
       enter: 'Открыть',
@@ -2552,7 +2580,8 @@ export default {
       agents: 'Открыть агенты',
       organizations: 'Открыть общие пространства',
       settings: 'Открыть настройки',
-      productTour: 'Обучение'
+      productTour: 'Обучение',
+      assistant: 'Открыть ассистента WeKnora'
     },
     match: {
       vector: 'Вектор',
@@ -5495,12 +5524,10 @@ export default {
       globalIssuesEmpty: 'Нет ожидающих проблем содержимого',
       issuePagePrefix: 'Страница: ',
       issueGoFix: 'Исправить',
-      fixAssistantTitle: 'Wiki Умный помощник исправления',
       issueFixSuggestions: 'Предложения по оптимизации ({count})',
       issueFixSingle: 'Исправить',
-      fixStartError: 'Не удалось запустить помощник исправления',
-      issueFixPromptSingle: 'Пожалуйста, исправьте проблему (ID: {id}) на странице [[{slug}]].',
-      issueFixPromptAutoStart: 'Пожалуйста, исправьте следующие проблемы на странице [[{slug}]]:'
+      issueFixPromptSingle: 'Исправь эту проблему Wiki: {description}',
+      issueFixPromptAll: 'Исправь {count} открытых проблем на этой странице'
     },
     indexing: {
       title: 'Стратегия индексации',
@@ -5610,6 +5637,7 @@ export default {
       systemActor: 'Система',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
+      viaAssistant: 'Через ассистента WeKnora',
       knowledgeBase: 'База знаний',
       countItems: '{count} элем.',
       titleWithCount: '{title} и ещё {count}',
@@ -5715,6 +5743,8 @@ export default {
         actorId: 'ID инициатора',
         apiKeyName: 'Имя API-ключа',
         apiKeyId: 'ID API-ключа',
+        agentSessionId: 'ID диалога ассистента',
+        agentOperation: 'Операция ассистента',
         details: 'Подробности'
       },
       columns: {
@@ -5727,6 +5757,16 @@ export default {
     }
   },
   embedPublish: {
+    history: "История чатов",
+    historyHint: "Последние 30 чатов сохраняются только в этом браузере. Очистка истории не удаляет сообщения на сервере.",
+    historyEmpty: "Нет сохранённых чатов",
+    historyUntitled: "Чат без названия",
+    historyClear: "Очистить локальную историю",
+    historyClearConfirm: "Очистить историю и начать новый чат? Сообщения на сервере сохранятся.",
+    historyRetry: "Повторить",
+    historyLoadFailed: "Не удалось открыть чат. Повторите попытку.",
+    historyUnavailable: "Чат недоступен и удалён из локальной истории.",
+
     create: 'Новый канал встраивания',
     channelsTitle: 'Каналы встраивания',
     disabled: 'Отключено',
@@ -5962,6 +6002,8 @@ export default {
     notConfigured: 'Не настроено',
     sharedAgentModelLabel: 'Модель из общего агента',
     noModel: 'Нет доступных моделей',
+    modelAuto: 'Авто',
+    modelAutoHint: 'Используется модель чата текущей базы знаний, а если она не задана — модель по умолчанию',
     stopGeneration: 'Остановить генерацию',
     send: 'Отправить',
     steerCurrent: 'Дополнить текущую задачу',
@@ -6118,6 +6160,28 @@ export default {
   },
   file: {
     upload: 'Загрузить файл'
+  },
+  mentionBrowser: {
+    browse: "Обзор по папкам",
+    path: "Путь к папке",
+    root: "Корень",
+    searchFolder: "Поиск в этой папке",
+    searchKb: "Поиск баз знаний",
+    subtree: "Поиск включает вложенные папки.",
+    wholeKb: "Выбрана вся база знаний; выбор файла не сужает область поиска.",
+    tags: "Существующие теги продолжают фильтровать выбранные файлы.",
+    folderCount: "Документов с учётом вложенных папок: {count}",
+    selected: "Уже выбран",
+    deleting: "Удаляется",
+    unsupported: "Формат не поддерживается агентом",
+    forbidden: "У вас больше нет доступа к этому содержимому.",
+    missing: "Папка недоступна. Вернитесь и выберите её снова.",
+    error: "Не удалось загрузить папку. Повторите попытку.",
+    retry: "Повторить",
+    empty: "В этом представлении нет файлов.",
+    previous: "Назад",
+    next: "Далее",
+    page: "Страница {page} · документов: {total}",
   },
   mentionDetail: {
     readOnlyFromAgent: 'Только чтение (от агента)',
@@ -6353,10 +6417,21 @@ export default {
     extractFailed: 'Не удалось извлечь сущности и отношения',
     exampleLoaded: 'Пример загружен',
     exampleCleared: 'Пример очищен',
+    checkingAvailability: 'Проверка доступности графа знаний…',
+    checkAvailabilityFailed: 'Не удалось проверить доступность графа знаний. Повторите попытку.',
     disabledWarning: 'База данных графа знаний не включена, извлечение сущностей и отношений будет недоступно',
     howToEnable: 'Как включить граф знаний?'
   },
   retrievalSettings: {
+    recallTab: 'Отбор',
+    rerankTab: 'Переранжирование',
+    rrfTitle: 'Объединение результатов (RRF)',
+    rrfKLabel: 'Константа сглаживания RRF (K)',
+    rrfKDescription: 'Чем больше значение, тем меньше преимущество первых результатов. По умолчанию: 60; 0 использует значение по умолчанию.',
+    rrfVectorWeightLabel: 'Вес векторного поиска RRF',
+    rrfVectorWeightDescription: 'Влияние векторного поиска на объединённые результаты. По умолчанию: 0.7; 0 использует значение по умолчанию. Сумма весов не обязана равняться 1.',
+    rrfKeywordWeightLabel: 'Вес поиска по ключевым словам RRF',
+    rrfKeywordWeightDescription: 'Влияние поиска по ключевым словам на объединённые результаты. По умолчанию: 0.3; 0 использует значение по умолчанию. Сумма весов не обязана равняться 1.',
     title: 'Настройки поиска',
     description: 'Настройте глобальные параметры поиска, общие для поиска по знаниям и сообщениям',
     embeddingTopKLabel: 'Векторный поиск Top K',
@@ -7387,6 +7462,9 @@ export default {
       mineruTierAdvanced: 'advanced (VLM, наивысшее качество, самый медленный)',
       mineruTierHint: 'Применяется только к MinerU 4.0+; доступные уровни зависят от флага сервера --tier.',
       mineruLegacySection: 'Устаревшие параметры (MinerU 3.x и ранее)',
+      mineruEffortLabel: 'Точность гибридного разбора',
+      mineruEffortDefault: 'По умолчанию на сервере (medium)',
+      mineruEffortHint: 'high включает анализ изображений и диаграмм в старом гибридном API, но работает медленнее.',
       mineruLegacySectionHint: 'В MinerU 4.0 эти параметры запроса удалены, поэтому серверы 4.0+ их игнорируют; VLM-сервер настраивается на стороне MinerU.',
       paddleocrVlEndpointPlaceholder: 'напр. http://your-paddleocr-vl:8080',
       paddleocrVlEndpointHint: 'Адрес полного сервиса PaddleOCR-VL (pipeline); суффикс /layout-parsing не требуется',
@@ -7966,6 +8044,8 @@ export default {
       folderCardCount: 'Документов: {count}',
       searchingSubtree: '(с вложенными папками)',
       emptyFolder: 'В этой папке пока нет документов',
+      emptyFolderWithSubfolders: 'В этой папке нет собственных документов, но в подпапках есть {count}',
+      folderContentsCount: 'Документов: {documents} / {folders} папка | Документов: {documents} / {folders} папки | Документов: {documents} / {folders} папок',
       emptySearch: 'Подходящих документов нет',
       collapse: 'Свернуть папки',
       expand: 'Развернуть папки',

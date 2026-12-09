@@ -926,6 +926,8 @@ export default {
       folderCardCount: '{count}件のドキュメント',
       searchingSubtree: '（サブフォルダを含む）',
       emptyFolder: 'このフォルダにはまだドキュメントがありません',
+      emptyFolderWithSubfolders: 'このフォルダに直接のドキュメントはありませんが、サブフォルダに {count} 件あります',
+      folderContentsCount: '{documents} 件のドキュメント / {folders} 個のフォルダ',
       emptySearch: '該当するドキュメントがありません',
       collapse: 'フォルダを折りたたむ',
       expand: 'フォルダを展開',
@@ -2338,6 +2340,9 @@ export default {
       mineruTierAdvanced: 'advanced（VLM・最高品質・最も低速）',
       mineruTierHint: 'MinerU 4.0 以降でのみ有効です。利用可能なティアはサーバーの --tier 設定によります。',
       mineruLegacySection: '旧バージョン向け設定（MinerU 3.x 以前）',
+      mineruEffortLabel: 'ハイブリッド解析の精度',
+      mineruEffortDefault: 'サーバーの既定値（medium）',
+      mineruEffortHint: 'high は旧版ハイブリッド解析で画像と図表の分析を有効にしますが、処理時間が長くなります。',
       mineruLegacySectionHint: 'MinerU 4.0 ではこれらのリクエストパラメータが廃止されたため、4.0 以降のサーバーでは無視されます。VLM サーバーは MinerU 側で設定してください。',
       paddleocrVlEndpointPlaceholder: '例: http://your-paddleocr-vl:8080',
       paddleocrVlEndpointHint: 'PaddleOCR-VLパイプラインサービスのベースURLです。末尾に/layout-parsingを付ける必要はありません',
@@ -2790,6 +2795,15 @@ export default {
     }
   },
   retrievalSettings: {
+    recallTab: '検索候補',
+    rerankTab: '再ランキング',
+    rrfTitle: '結果の統合（RRF）',
+    rrfKLabel: 'RRF 平滑化定数 (K)',
+    rrfKDescription: '値が大きいほど上位の検索結果の優位性が小さくなります。既定値は 60。0 は既定値を使用します。',
+    rrfVectorWeightLabel: 'RRF ベクトル重み',
+    rrfVectorWeightDescription: '統合結果に対するベクトル検索の影響を調整します。既定値は 0.7。0 は既定値を使用します。重みの合計を 1 にする必要はありません。',
+    rrfKeywordWeightLabel: 'RRF キーワード重み',
+    rrfKeywordWeightDescription: '統合結果に対するキーワード検索の影響を調整します。既定値は 0.3。0 は既定値を使用します。重みの合計を 1 にする必要はありません。',
     title: '検索設定',
     description: 'ナレッジベース検索とメッセージ検索に共通する検索パラメータを設定します',
     embeddingTopKLabel: 'ベクトル検索のTop K',
@@ -2852,6 +2866,8 @@ export default {
     extractFailed: 'エンティティとリレーションの抽出に失敗しました',
     exampleLoaded: '例を読み込みました',
     exampleCleared: '例をクリアしました',
+    checkingAvailability: 'ナレッジグラフの利用状況を確認中…',
+    checkAvailabilityFailed: 'ナレッジグラフの利用状況を確認できませんでした。再試行してください。',
     disabledWarning: 'ナレッジグラフのデータベースが有効になっていないため、エンティティとリレーションの抽出は利用できません',
     howToEnable: 'ナレッジグラフを有効にするには？'
   },
@@ -3025,6 +3041,28 @@ export default {
     expand: '展開',
     collapse: '折りたたむ'
   },
+  mentionBrowser: {
+    browse: "フォルダーで参照",
+    path: "フォルダーパス",
+    root: "ルート",
+    searchFolder: "このフォルダーを検索",
+    searchKb: "ナレッジベースを検索",
+    subtree: "サブフォルダーも検索します。",
+    wholeKb: "ナレッジベース全体が選択されています。ファイルの選択で範囲は狭まりません。",
+    tags: "既存のタグで選択したファイルが絞り込まれます。",
+    folderCount: "サブフォルダーを含め {count} 件",
+    selected: "選択済み",
+    deleting: "削除中",
+    unsupported: "このエージェントでは未対応の形式",
+    forbidden: "この内容へのアクセス権がありません。",
+    missing: "フォルダーが無効です。戻って選択し直してください。",
+    error: "読み込みに失敗しました。再試行してください。",
+    retry: "再試行",
+    empty: "この表示にファイルはありません。",
+    previous: "前へ",
+    next: "次へ",
+    page: "{page} ページ · {total} 件",
+  },
   mentionDetail: {
     readOnlyFromAgent: 'この会話内でのみ読み取り専用。ナレッジベース一覧には表示されません',
     faqCount: 'Q&A{count}件',
@@ -3177,6 +3215,8 @@ export default {
     notConfigured: '未設定',
     sharedAgentModelLabel: '共有エージェントのモデル',
     noModel: '利用可能なモデルがありません',
+    modelAuto: '自動',
+    modelAutoHint: '現在のナレッジベースのチャットモデルを使用し、未設定の場合はシステムの既定モデルを使用します',
     stopGeneration: '生成を停止',
     send: '送信',
     steerCurrent: '現在のタスクに追加',
@@ -3309,6 +3349,16 @@ export default {
     }
   },
   embedPublish: {
+    history: "チャット履歴",
+    historyHint: "最新 30 件をこのブラウザーに保存します。履歴を消去してもサーバーのメッセージは削除されません。",
+    historyEmpty: "保存済みのチャットはありません",
+    historyUntitled: "無題のチャット",
+    historyClear: "ローカル履歴を消去",
+    historyClearConfirm: "履歴を消去して新しいチャットを開始しますか？サーバーのメッセージは保持されます。",
+    historyRetry: "再試行",
+    historyLoadFailed: "チャットを開けませんでした。もう一度お試しください。",
+    historyUnavailable: "このチャットは利用できないため、ローカル履歴から削除しました。",
+
     create: '埋め込みチャネルを作成',
     channelsTitle: '埋め込みチャネル',
     disabled: '無効',
@@ -3462,6 +3512,8 @@ export default {
         actorId: '実行者ID',
         apiKeyName: 'APIキー名',
         apiKeyId: 'APIキーID',
+        agentSessionId: 'アシスタント会話 ID',
+        agentOperation: 'アシスタントの操作',
         details: '詳細'
       },
       drawer: {
@@ -3473,6 +3525,7 @@ export default {
       systemActor: 'システム',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
+      viaAssistant: 'WeKnora アシスタント経由',
       knowledgeBase: 'ナレッジベース',
       countItems: '{count}件',
       titleWithCount: '{title}ほか{count}件',
@@ -3985,12 +4038,10 @@ export default {
       globalIssuesEmpty: '未処理のコンテンツ問題はありません',
       issuePagePrefix: 'ページ: ',
       issueGoFix: '修正に移動',
-      fixAssistantTitle: 'Wikiスマート修正アシスタント',
       issueFixSuggestions: 'コンテンツ最適化の提案（{count}）',
       issueFixSingle: '修正',
-      fixStartError: '修正アシスタントの起動に失敗しました',
-      issueFixPromptSingle: 'ページ [[{slug}]] の問題（ID: {id}）を修正してください。',
-      issueFixPromptAutoStart: 'ページ [[{slug}]] の次の問題を修正してください:'
+      issueFixPromptSingle: 'この Wiki の問題を修正して：{description}',
+      issueFixPromptAll: 'このページの未対応の問題 {count} 件を修正して'
     },
     buttons: {
       create: 'ナレッジベースを作成',
@@ -6588,11 +6639,39 @@ export default {
     audioNotSupported: 'お使いのブラウザは音声再生に対応していません',
     videoNotSupported: 'お使いのブラウザは動画再生に対応していません'
   },
+  assistant: {
+    title: 'WeKnora アシスタント',
+    newConversation: '新しい会話',
+    welcomeTitle: '何をお手伝いしましょうか？',
+    welcomeDesc: 'WeKnora の使い方にお答えするほか、ワークスペースのドキュメント解析、ナレッジベースの履歴、Wiki の問題を確認・対応できます。削除などの操作は事前に確認します。',
+    startFailed: 'アシスタントを起動できませんでした。もう一度お試しください。',
+    askAboutDocument: 'WeKnora アシスタントに聞く',
+    context: {
+      currentPage: '現在のページ',
+      detach: '現在のページを含めない',
+      attachedTip: '現在のページを含めています：{path}',
+      detachedTip: 'クリックして現在のページを含める：{path}'
+    },
+    starters: {
+      wikiIssues: 'このページの未対応の問題は？',
+      wikiSummary: 'この Wiki ページを要約して',
+      documentStatus: 'このドキュメントの解析状況は？',
+      documentSummary: 'このドキュメントを要約して',
+      failedDocuments: 'このナレッジベースで解析に失敗したドキュメントは？',
+      recentActivity: 'このナレッジベースの最近の変更は？',
+      formats: 'WeKnora はどのドキュメント形式に対応していますか？',
+      createWiki: 'Wiki ナレッジベースの作り方は？'
+    }
+  },
   commandPalette: {
     placeholder: 'ナレッジベース、ファイル、会話を検索…',
     clearRecent: 'クリア',
     retrieval: '検索設定',
     untitledSession: '無題の会話',
+    errors: {
+      knowledge: 'ナレッジベースの検索に失敗しました。再試行してください。',
+      messages: '会話内容の検索に失敗しました。再試行してください。'
+    },
     scope: {
       placeholder: 'このナレッジベース内を検索…',
       remove: '範囲を解除（Backspace）'
@@ -6617,7 +6696,8 @@ export default {
       agents: 'エージェントを開く',
       organizations: '共有スペースを開く',
       settings: '設定を開く',
-      productTour: 'プロダクトツアー'
+      productTour: 'プロダクトツアー',
+      assistant: 'WeKnora アシスタントを開く'
     },
     empty: {
       noResults: '一致する項目がありません',

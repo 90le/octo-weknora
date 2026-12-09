@@ -16,12 +16,14 @@ import {
 } from "@/api/knowledge-base/index";
 import { MessagePlugin } from "tdesign-vue-next";
 import { sanitizeHTML, safeMarkdownToHTML, createSafeImage, isValidImageURL, hydrateProtectedFileImages, isValidURL } from '@/utils/security';
+import { documentSourceUrl } from '@/utils/documentSourceUrl';
 import { normalizeSpuriousTablePrefixes } from '@/utils/markdownTableNormalize';
 import { ensureLiteralSingleTildeOnGlobalMarked } from '@/utils/markedLiteralTilde';
 import { openMermaidFullscreen } from '@/utils/mermaidViewer';
 import { diffWikiLines, type WikiDiffLine } from '@/utils/wikiLineDiff';
 import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/stores/auth';
+import { useAssistantStore } from '@/stores/assistant';
 import DocumentPreview from '@/components/document-preview.vue';
 import { resolveRepositoryHTMLLinks } from '@/utils/repositoryLinks';
 import DocumentFileIcon from '@/views/knowledge/components/DocumentFileIcon.vue';
@@ -241,7 +243,9 @@ mermaid.initialize({
   }
 });
 const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canDownloadKB", "parse_status", "kbId"]);
+const sourceUrl = computed(() => documentSourceUrl(props.details));
 const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange"]);
+const assistant = useAssistantStore();
 
 const applySummaryState = (summaryStatus?: string, description?: string) => {
   if (typeof summaryStatus === 'string' && summaryStatus) {
@@ -1605,6 +1609,12 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                 <t-icon name="chart-line" size="16px" />
               </template>
             </t-button>
+            <t-button v-if="details.id" class="header-action-btn" size="small" variant="text" shape="square"
+              theme="default" :title="$t('assistant.askAboutDocument')" @click="assistant.open()">
+              <template #icon>
+                <t-icon name="compass" size="16px" />
+              </template>
+            </t-button>
           </div>
         </div>
       </template>
@@ -1737,7 +1747,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           </div>
         </section>
 
-        <section v-if="details.type === 'url' || (details.channel === 'github' && details.source)" class="setting-drawer__section">
+        <section v-if="sourceUrl || (details.channel === 'github' && details.source)" class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('knowledgeBase.urlSource') }}</h4>
           <div class="url_link_box">
             <a :href="isValidURL(details.source) ? details.source : 'javascript:void(0)'"

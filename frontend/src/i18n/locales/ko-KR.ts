@@ -2529,11 +2529,39 @@ export default {
     think: '깊이 생각하기',
     todoWrite: '계획 수립'
   },
+  assistant: {
+    title: 'WeKnora 어시스턴트',
+    newConversation: '새 대화',
+    welcomeTitle: '무엇을 도와드릴까요?',
+    welcomeDesc: 'WeKnora 사용법을 안내하고, 워크스페이스의 문서 파싱, 지식 베이스 활동, Wiki 문제를 확인하고 처리할 수 있습니다. 삭제 같은 작업은 먼저 확인을 요청합니다.',
+    startFailed: '어시스턴트를 시작하지 못했습니다. 다시 시도해 주세요.',
+    askAboutDocument: 'WeKnora 어시스턴트에게 묻기',
+    context: {
+      currentPage: '현재 페이지',
+      detach: '현재 페이지 포함하지 않기',
+      attachedTip: '현재 페이지 포함됨: {path}',
+      detachedTip: '클릭하여 현재 페이지 포함: {path}'
+    },
+    starters: {
+      wikiIssues: '이 페이지에 처리할 문제가 있나요?',
+      wikiSummary: '이 Wiki 페이지를 요약해 줘',
+      documentStatus: '이 문서의 파싱 상태는 어떤가요?',
+      documentSummary: '이 문서를 요약해 줘',
+      failedDocuments: '이 지식 베이스에서 파싱에 실패한 문서는?',
+      recentActivity: '이 지식 베이스에 최근 어떤 변경이 있었나요?',
+      formats: 'WeKnora는 어떤 문서 형식을 지원하나요?',
+      createWiki: 'Wiki 지식 베이스는 어떻게 만드나요?'
+    }
+  },
   commandPalette: {
     placeholder: '지식베이스, 파일, 대화 검색…',
     clearRecent: '지우기',
     retrieval: '검색 설정',
     untitledSession: '제목 없는 대화',
+    errors: {
+      knowledge: '지식 베이스를 검색하지 못했습니다. 다시 시도해 주세요.',
+      messages: '대화 내용을 검색하지 못했습니다. 다시 시도해 주세요.'
+    },
     hotkey: {
       select: '이동',
       enter: '열기',
@@ -2552,7 +2580,8 @@ export default {
       agents: '에이전트 열기',
       organizations: '공유 공간 열기',
       settings: '설정 열기',
-      productTour: '사용 가이드'
+      productTour: '사용 가이드',
+      assistant: 'WeKnora 어시스턴트 열기'
     },
     match: {
       vector: '벡터',
@@ -5495,12 +5524,10 @@ export default {
       globalIssuesEmpty: '보류 중인 콘텐츠 문제가 없습니다',
       issuePagePrefix: '페이지: ',
       issueGoFix: '수정하러 가기',
-      fixAssistantTitle: 'Wiki 스마트 수정 도우미',
       issueFixSuggestions: '콘텐츠 최적화 제안 ({count})',
       issueFixSingle: '수정',
-      fixStartError: '수정 도우미 시작 실패',
-      issueFixPromptSingle: '페이지 [[{slug}]] 의 문제(ID: {id})를 수정해 주세요.',
-      issueFixPromptAutoStart: '페이지 [[{slug}]] 의 다음 문제들을 수정해 주세요:'
+      issueFixPromptSingle: '이 Wiki 문제를 수정해 줘: {description}',
+      issueFixPromptAll: '이 페이지의 처리할 문제 {count}개를 수정해 줘'
     },
     indexing: {
       title: '인덱싱 전략',
@@ -5610,6 +5637,7 @@ export default {
       systemActor: '시스템',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
+      viaAssistant: 'WeKnora 어시스턴트 경유',
       knowledgeBase: '지식 베이스',
       countItems: '{count}개 항목',
       titleWithCount: '{title} 외 {count}개',
@@ -5715,6 +5743,8 @@ export default {
         actorId: '시작자 ID',
         apiKeyName: 'API 키 이름',
         apiKeyId: 'API 키 ID',
+        agentSessionId: '어시스턴트 대화 ID',
+        agentOperation: '어시스턴트 작업',
         details: '상세'
       },
       columns: {
@@ -5727,6 +5757,16 @@ export default {
     }
   },
   embedPublish: {
+    history: "대화 기록",
+    historyHint: "최근 대화 30개가 이 브라우저에만 저장됩니다. 기록을 지워도 서버 메시지는 삭제되지 않습니다.",
+    historyEmpty: "저장된 대화 없음",
+    historyUntitled: "제목 없는 대화",
+    historyClear: "로컬 기록 지우기",
+    historyClearConfirm: "기록을 지우고 새 대화를 시작할까요? 서버 메시지는 유지됩니다.",
+    historyRetry: "다시 시도",
+    historyLoadFailed: "대화를 열 수 없습니다. 다시 시도해 주세요.",
+    historyUnavailable: "사용할 수 없는 대화이므로 로컬 기록에서 삭제했습니다.",
+
     create: '새 임베드 채널',
     channelsTitle: '임베드 채널',
     disabled: '비활성화',
@@ -5962,6 +6002,8 @@ export default {
     notConfigured: '구성되지 않음',
     sharedAgentModelLabel: '공유 에이전트에 구성된 모델',
     noModel: '사용 가능한 모델 없음',
+    modelAuto: '자동',
+    modelAutoHint: '현재 지식 베이스의 대화 모델을 사용하고, 설정되지 않은 경우 시스템 기본 모델을 사용합니다',
     stopGeneration: '생성 중지',
     send: '전송',
     steerCurrent: '현재 작업에 추가',
@@ -6118,6 +6160,28 @@ export default {
   },
   file: {
     upload: '파일 업로드'
+  },
+  mentionBrowser: {
+    browse: "폴더별 탐색",
+    path: "폴더 경로",
+    root: "루트",
+    searchFolder: "이 폴더 검색",
+    searchKb: "지식베이스 검색",
+    subtree: "하위 폴더도 검색합니다.",
+    wholeKb: "전체 지식베이스가 선택되어 있습니다. 파일을 선택해도 범위가 좁아지지 않습니다.",
+    tags: "기존 태그가 선택한 파일을 계속 필터링합니다.",
+    folderCount: "하위 폴더 포함 문서 {count}개",
+    selected: "선택됨",
+    deleting: "삭제 중",
+    unsupported: "이 에이전트에서 지원하지 않는 형식",
+    forbidden: "이 콘텐츠에 접근할 권한이 없습니다.",
+    missing: "폴더가 더 이상 유효하지 않습니다. 돌아가서 다시 선택하세요.",
+    error: "폴더를 불러오지 못했습니다. 다시 시도하세요.",
+    retry: "다시 시도",
+    empty: "이 보기에 파일이 없습니다.",
+    previous: "이전",
+    next: "다음",
+    page: "{page}페이지 · 문서 {total}개",
   },
   mentionDetail: {
     readOnlyFromAgent: '이 대화에서는 읽기 전용이며 지식베이스 목록에는 표시되지 않습니다.',
@@ -6353,10 +6417,21 @@ export default {
     extractFailed: '엔티티 관계 추출 실패',
     exampleLoaded: '예시가 로드되었습니다',
     exampleCleared: '예시가 지워졌습니다',
+    checkingAvailability: '지식 그래프 사용 가능 여부를 확인하는 중…',
+    checkAvailabilityFailed: '지식 그래프 사용 가능 여부를 확인할 수 없습니다. 다시 시도해 주세요.',
     disabledWarning: '지식 그래프 데이터베이스가 활성화되지 않아 엔티티 관계 추출 기능을 사용할 수 없습니다',
     howToEnable: '지식 그래프를 활성화하는 방법?'
   },
   retrievalSettings: {
+    recallTab: '검색 후보',
+    rerankTab: '재순위 지정',
+    rrfTitle: '결과 통합 (RRF)',
+    rrfKLabel: 'RRF 평활 상수 (K)',
+    rrfKDescription: '값이 클수록 상위 검색 결과의 우위가 줄어듭니다. 기본값은 60이며, 0은 기본값을 사용합니다.',
+    rrfVectorWeightLabel: 'RRF 벡터 가중치',
+    rrfVectorWeightDescription: '통합 결과에 대한 벡터 검색의 영향을 조정합니다. 기본값은 0.7이며, 0은 기본값을 사용합니다. 가중치의 합이 1일 필요는 없습니다.',
+    rrfKeywordWeightLabel: 'RRF 키워드 가중치',
+    rrfKeywordWeightDescription: '통합 결과에 대한 키워드 검색의 영향을 조정합니다. 기본값은 0.3이며, 0은 기본값을 사용합니다. 가중치의 합이 1일 필요는 없습니다.',
     title: '검색 설정',
     description: '전역 검색 파라미터를 설정합니다. 지식베이스 검색과 메시지 검색이 이 설정을 공유합니다',
     embeddingTopKLabel: '벡터 검색 Top K',
@@ -7387,6 +7462,9 @@ export default {
       mineruTierAdvanced: 'advanced (VLM, 최고 품질, 가장 느림)',
       mineruTierHint: 'MinerU 4.0 이상에서만 적용되며, 사용 가능한 티어는 서버의 --tier 설정에 따라 다릅니다.',
       mineruLegacySection: '레거시 옵션 (MinerU 3.x 이하)',
+      mineruEffortLabel: '하이브리드 파싱 수준',
+      mineruEffortDefault: '서버 기본값 (medium)',
+      mineruEffortHint: 'high는 이전 하이브리드 백엔드에서 이미지와 차트 분석을 활성화하지만 처리 시간이 늘어납니다.',
       mineruLegacySectionHint: 'MinerU 4.0에서 아래 요청 파라미터가 제거되어 4.0 이상 서버에서는 무시됩니다. VLM 서버는 MinerU 쪽에서 설정하세요.',
       paddleocrVlEndpointPlaceholder: '예: http://your-paddleocr-vl:8080',
       paddleocrVlEndpointHint: 'PaddleOCR-VL 전체 서비스(pipeline) 주소를 입력하세요. /layout-parsing 접미사는 불필요합니다',
@@ -7966,6 +8044,8 @@ export default {
       folderCardCount: '문서 {count}개',
       searchingSubtree: '(하위 폴더 포함)',
       emptyFolder: '이 폴더에는 아직 문서가 없습니다',
+      emptyFolderWithSubfolders: '이 폴더에는 직접 문서가 없지만 하위 폴더에 {count}개가 있습니다',
+      folderContentsCount: '문서 {documents}개 / 폴더 {folders}개',
       emptySearch: '일치하는 문서가 없습니다',
       collapse: '폴더 접기',
       expand: '폴더 펼치기',

@@ -2341,11 +2341,39 @@ export default {
     think: '深度思考',
     todoWrite: '制定計劃'
   },
+  assistant: {
+    title: 'WeKnora 助手',
+    newConversation: '新對話',
+    welcomeTitle: '有什麼可以幫你？',
+    welcomeDesc: '我可以解答 WeKnora 的用法，也可以檢視和處理你空間裡的文件解析、知識庫動態和 Wiki 問題。刪除等操作會先請你確認。',
+    startFailed: '啟動助手失敗，請重試',
+    askAboutDocument: '問 WeKnora 助手',
+    context: {
+      currentPage: '目前頁面',
+      detach: '不附帶目前頁面',
+      attachedTip: '已附帶目前頁面：{path}',
+      detachedTip: '點擊附帶目前頁面：{path}'
+    },
+    starters: {
+      wikiIssues: '這個頁面有哪些待處理的問題？',
+      wikiSummary: '總結一下這個 Wiki 頁面',
+      documentStatus: '這個文件的解析狀態如何？',
+      documentSummary: '總結一下這個文件',
+      failedDocuments: '這個知識庫有哪些解析失敗的文件？',
+      recentActivity: '這個知識庫最近有哪些變動？',
+      formats: 'WeKnora 支援哪些文件格式？',
+      createWiki: '怎樣建立 Wiki 知識庫？'
+    }
+  },
   commandPalette: {
     placeholder: '搜尋知識庫、檔案、對話…',
     clearRecent: '清除',
     retrieval: '檢索參數',
     untitledSession: '未命名對話',
+    errors: {
+      knowledge: '知識庫搜尋失敗，請重試。',
+      messages: '對話內容搜尋失敗，請重試。'
+    },
     hotkey: {
       select: '選擇',
       enter: '打開',
@@ -2364,7 +2392,8 @@ export default {
       agents: '打開智慧代理',
       organizations: '打開共享空間',
       settings: '打開設定',
-      productTour: '新手引導'
+      productTour: '新手引導',
+      assistant: '開啟 WeKnora 助手'
     },
     match: {
       vector: '向量',
@@ -5307,12 +5336,10 @@ export default {
       globalIssuesEmpty: '暫無待處理的內容問題',
       issuePagePrefix: '頁面: ',
       issueGoFix: '去處理',
-      fixAssistantTitle: 'Wiki 智慧修復助手',
       issueFixSuggestions: '內容最佳化建議 ({count})',
       issueFixSingle: '修復',
-      fixStartError: '啟動修復助手失敗',
-      issueFixPromptSingle: '請修復頁面 [[{slug}]] 上的問題 (ID: {id})。',
-      issueFixPromptAutoStart: '請修復頁面 [[{slug}]] 上的以下問題：'
+      issueFixPromptSingle: '修復這個 Wiki 問題：{description}',
+      issueFixPromptAll: '修復目前頁面的 {count} 個待處理問題'
     },
     indexing: {
       title: '索引策略',
@@ -5422,6 +5449,7 @@ export default {
       systemActor: '系統觸發',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
+      viaAssistant: '經 WeKnora 助手',
       knowledgeBase: '知識庫',
       countItems: '共 {count} 項',
       titleWithCount: '{title} 等 {count} 項',
@@ -5527,6 +5555,8 @@ export default {
         actorId: '發起人 ID',
         apiKeyName: 'API Key 名稱',
         apiKeyId: 'API Key ID',
+        agentSessionId: '助手對話 ID',
+        agentOperation: '助手操作',
         details: '詳情'
       },
       columns: {
@@ -5539,6 +5569,16 @@ export default {
     }
   },
   embedPublish: {
+    history: "對話歷史",
+    historyHint: "最近 30 個對話，僅儲存在此瀏覽器。清除紀錄不會刪除伺服器訊息。",
+    historyEmpty: "暫無對話紀錄",
+    historyUntitled: "未命名對話",
+    historyClear: "清除本機歷史",
+    historyClearConfirm: "清除此瀏覽器的歷史並開啟新對話？伺服器訊息將保留。",
+    historyRetry: "重試",
+    historyLoadFailed: "無法開啟對話，請稍後重試。",
+    historyUnavailable: "此對話已無法使用，已從本機歷史移除。",
+
     create: '新建內嵌通路',
     channelsTitle: '內嵌通路',
     disabled: '已停用',
@@ -5774,6 +5814,8 @@ export default {
     notConfigured: '未設定',
     sharedAgentModelLabel: '共享智慧代理設定的模型',
     noModel: '暫無可用模型',
+    modelAuto: '自動',
+    modelAutoHint: '使用目前知識庫設定的對話模型，未設定時使用系統預設模型',
     stopGeneration: '停止生成',
     send: '傳送',
     steerCurrent: '補充當前任務',
@@ -5930,6 +5972,28 @@ export default {
   },
   file: {
     upload: '上傳檔案'
+  },
+  mentionBrowser: {
+    browse: "按目錄瀏覽",
+    path: "目錄路徑",
+    root: "根目錄",
+    searchFolder: "搜尋目前目錄",
+    searchKb: "搜尋知識庫",
+    subtree: "搜尋包含目前目錄及其子目錄。",
+    wholeKb: "目前仍選取整個知識庫，選取單一檔案不會縮小範圍。",
+    tags: "既有標籤仍會篩選所選檔案。",
+    folderCount: "含子目錄共 {count} 個文件",
+    selected: "已選取",
+    deleting: "正在刪除",
+    unsupported: "目前代理不支援此格式",
+    forbidden: "你已無權存取此內容。",
+    missing: "目錄已失效，請返回並重新選取。",
+    error: "目錄載入失敗，請重試。",
+    retry: "重試",
+    empty: "目前檢視沒有檔案。",
+    previous: "上一頁",
+    next: "下一頁",
+    page: "第 {page} 頁 · 共 {total} 個文件",
   },
   mentionDetail: {
     readOnlyFromAgent: '僅在此對話中唯讀，不顯示在知識庫清單中',
@@ -6165,10 +6229,21 @@ export default {
     extractFailed: '實體關係提取失敗',
     exampleLoaded: '示例已載入',
     exampleCleared: '示例已清除',
+    checkingAvailability: '正在檢查知識圖譜服務…',
+    checkAvailabilityFailed: '無法檢查知識圖譜服務，請重試。',
     disabledWarning: '知識圖譜資料庫未啟用，實體關係提取功能將無法使用',
     howToEnable: '如何啟用知識圖譜？'
   },
   retrievalSettings: {
+    recallTab: '召回',
+    rerankTab: '重排序',
+    rrfTitle: '結果融合（RRF）',
+    rrfKLabel: 'RRF 平滑常數 (K)',
+    rrfKDescription: '值越大，排名靠前結果的優勢越小。預設 60；設為 0 使用預設值。',
+    rrfVectorWeightLabel: 'RRF 向量權重',
+    rrfVectorWeightDescription: '控制向量檢索對融合結果的影響。預設 0.7；設為 0 使用預設值。兩項權重之和無需等於 1。',
+    rrfKeywordWeightLabel: 'RRF 關鍵詞權重',
+    rrfKeywordWeightDescription: '控制關鍵詞檢索對融合結果的影響。預設 0.3；設為 0 使用預設值。兩項權重之和無需等於 1。',
     title: '搜尋設定',
     description: '設定知識庫搜尋和訊息搜尋的全局檢索參數',
     embeddingTopKLabel: '向量檢索數量 (Top K)',
@@ -7199,6 +7274,9 @@ export default {
       mineruTierAdvanced: 'advanced（VLM，品質最高、最慢）',
       mineruTierHint: '僅 MinerU 4.0 及以上生效；可選檔位取決於伺服器端啟動時的 --tier。',
       mineruLegacySection: '舊版參數（MinerU 3.x 及更早）',
+      mineruEffortLabel: '混合解析精度',
+      mineruEffortDefault: '伺服器預設（medium）',
+      mineruEffortHint: 'high 可在舊版混合解析後端啟用圖片和圖表分析，但耗時更長。',
       mineruLegacySectionHint: 'MinerU 4.0 已移除以下請求參數，連結 4.0 及以上服務時會被忽略；VLM 地址改在 MinerU 伺服器端設定。',
       paddleocrVlEndpointPlaceholder: '如 http://your-paddleocr-vl:8080',
       paddleocrVlEndpointHint: '填寫 PaddleOCR-VL 完整服務（pipeline）地址，無需 /layout-parsing 後綴',
@@ -7778,6 +7856,8 @@ export default {
       folderCardCount: '{count} 個文件',
       searchingSubtree: '（含子目錄）',
       emptyFolder: '這個資料夾裡還沒有文件',
+      emptyFolderWithSubfolders: '這個目錄裡沒有直接文件，子目錄裡有 {count} 個',
+      folderContentsCount: '{documents} 個文件 / {folders} 個資料夾',
       emptySearch: '沒有比對的文件',
       collapse: '收起目錄',
       expand: '展開目錄',

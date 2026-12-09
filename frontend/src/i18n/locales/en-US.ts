@@ -858,7 +858,7 @@ export default {
   },
   knowledgeBase: {
     tagAddAction: 'Add tags',
-    documentCount: '{count} documents',
+    documentCount: '{count} document | {count} documents',
     filters: 'Filters',
     clearFilters: 'Clear filters',
     title: 'Knowledge Base',
@@ -923,9 +923,11 @@ export default {
       title: 'Folders',
       rootRow: 'Root',
       rootRowTip: 'Knowledge base root; documents not in a subfolder live here',
-      folderCardCount: '{count} documents',
+      folderCardCount: '{count} document | {count} documents',
       searchingSubtree: '(including sub-folders)',
       emptyFolder: 'This folder has no documents yet',
+      emptyFolderWithSubfolders: 'This folder has no documents of its own, but {count} in sub-folders',
+      folderContentsCount: '{documents} documents / {folders} folder | {documents} documents / {folders} folders',
       emptySearch: 'No matching documents',
       collapse: 'Collapse folders',
       expand: 'Expand folders',
@@ -2338,6 +2340,9 @@ export default {
       mineruTierAdvanced: 'advanced (VLM, highest quality, slowest)',
       mineruTierHint: 'Only applies to MinerU 4.0+; available tiers depend on the server --tier flag.',
       mineruLegacySection: 'Legacy options (MinerU 3.x and earlier)',
+      mineruEffortLabel: 'Hybrid parsing effort',
+      mineruEffortDefault: 'Server default (medium)',
+      mineruEffortHint: 'High enables image and chart analysis on legacy hybrid backends, but takes longer.',
       mineruLegacySectionHint: 'MinerU 4.0 removed these request parameters, so they are ignored by 4.0+ servers; configure the VLM server on the MinerU side instead.',
       paddleocrVlEndpointPlaceholder: 'e.g. http://your-paddleocr-vl:8080',
       paddleocrVlEndpointHint: 'Base URL of the full PaddleOCR-VL pipeline service; no /layout-parsing suffix needed',
@@ -2790,6 +2795,15 @@ export default {
     }
   },
   retrievalSettings: {
+    recallTab: 'Recall',
+    rerankTab: 'Reranking',
+    rrfTitle: 'Result fusion (RRF)',
+    rrfKLabel: 'RRF smoothing constant (K)',
+    rrfKDescription: 'Larger values reduce the advantage of top-ranked results. Default: 60; 0 uses the default.',
+    rrfVectorWeightLabel: 'RRF vector weight',
+    rrfVectorWeightDescription: 'Controls the contribution of vector search to merged results. Default: 0.7; 0 uses the default. Weights do not need to sum to 1.',
+    rrfKeywordWeightLabel: 'RRF keyword weight',
+    rrfKeywordWeightDescription: 'Controls the contribution of keyword search to merged results. Default: 0.3; 0 uses the default. Weights do not need to sum to 1.',
     title: 'Search Settings',
     description: 'Configure global retrieval parameters for knowledge search and message search',
     embeddingTopKLabel: 'Vector Search Top K',
@@ -2852,6 +2866,8 @@ export default {
     extractFailed: 'Entity-relationship extraction failed',
     exampleLoaded: 'Example loaded',
     exampleCleared: 'Example cleared',
+    checkingAvailability: 'Checking knowledge graph availability…',
+    checkAvailabilityFailed: 'Unable to check knowledge graph availability. Please retry.',
     disabledWarning: 'Knowledge graph database is not enabled, entity-relationship extraction will not be available',
     howToEnable: 'How to enable knowledge graph?'
   },
@@ -3025,6 +3041,28 @@ export default {
     expand: 'Expand',
     collapse: 'Collapse'
   },
+  mentionBrowser: {
+    browse: "Browse by folder",
+    path: "Folder path",
+    root: "Root",
+    searchFolder: "Search this folder",
+    searchKb: "Search knowledge bases",
+    subtree: "Search includes subfolders.",
+    wholeKb: "The whole knowledge base is still selected; picking a file does not narrow that scope.",
+    tags: "Existing tags still filter the selected files.",
+    folderCount: "{count} documents including subfolders",
+    selected: "Already selected",
+    deleting: "Being deleted",
+    unsupported: "Unsupported by this agent",
+    forbidden: "You no longer have access to this content.",
+    missing: "This folder is no longer available. Go back and select it again.",
+    error: "Could not load this folder. Please retry.",
+    retry: "Retry",
+    empty: "No files in this view.",
+    previous: "Previous",
+    next: "Next",
+    page: "Page {page} · {total} documents",
+  },
   mentionDetail: {
     readOnlyFromAgent: 'Read-only in this conversation; not shown in Knowledge Base list',
     faqCount: '{count} Q&A entries',
@@ -3177,6 +3215,8 @@ export default {
     notConfigured: 'Not configured',
     sharedAgentModelLabel: 'Model from shared agent',
     noModel: 'No available models',
+    modelAuto: 'Auto',
+    modelAutoHint: 'Uses the current knowledge base\'s chat model, or the system default if it has none',
     stopGeneration: 'Stop Generation',
     send: 'Send',
     steerCurrent: 'Supplement current task',
@@ -3309,6 +3349,16 @@ export default {
     }
   },
   embedPublish: {
+    history: "Chat history",
+    historyHint: "The latest 30 chats are saved in this browser only. Clearing history does not delete server messages.",
+    historyEmpty: "No saved chats",
+    historyUntitled: "Untitled chat",
+    historyClear: "Clear local history",
+    historyClearConfirm: "Clear this browser’s history and start a new chat? Server messages will be kept.",
+    historyRetry: "Retry",
+    historyLoadFailed: "Could not open the chat. Please try again.",
+    historyUnavailable: "This chat is no longer available and was removed from local history.",
+
     create: 'New embed channel',
     channelsTitle: 'Embed channels',
     disabled: 'Disabled',
@@ -3462,6 +3512,8 @@ export default {
         actorId: 'Initiator ID',
         apiKeyName: 'API key name',
         apiKeyId: 'API key ID',
+        agentSessionId: 'Assistant conversation ID',
+        agentOperation: 'Assistant operation',
         details: 'Details'
       },
       drawer: {
@@ -3473,6 +3525,7 @@ export default {
       systemActor: 'System',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
+      viaAssistant: 'Via WeKnora Assistant',
       knowledgeBase: 'Knowledge base',
       countItems: '{count} items',
       titleWithCount: '{title} and {count} more',
@@ -3985,12 +4038,10 @@ export default {
       globalIssuesEmpty: 'No pending content issues',
       issuePagePrefix: 'Page: ',
       issueGoFix: 'Go to fix',
-      fixAssistantTitle: 'Wiki Smart Fix Assistant',
       issueFixSuggestions: 'Content Optimization Suggestions ({count})',
       issueFixSingle: 'Fix',
-      fixStartError: 'Failed to start fix assistant',
-      issueFixPromptSingle: 'Please fix the issue (ID: {id}) on page [[{slug}]].',
-      issueFixPromptAutoStart: 'Please fix the following issues on page [[{slug}]]:'
+      issueFixPromptSingle: 'Fix this Wiki issue: {description}',
+      issueFixPromptAll: 'Fix the {count} open issues on this page'
     },
     buttons: {
       create: 'Create Knowledge Base',
@@ -6588,11 +6639,39 @@ export default {
     audioNotSupported: 'Your browser does not support audio playback',
     videoNotSupported: 'Your browser does not support video playback'
   },
+  assistant: {
+    title: 'WeKnora Assistant',
+    newConversation: 'New conversation',
+    welcomeTitle: 'How can I help?',
+    welcomeDesc: 'Ask how WeKnora works, or have me check and handle document parsing, knowledge base activity and Wiki issues in your workspace. I ask before anything like a deletion.',
+    startFailed: 'Failed to start the assistant. Please try again.',
+    askAboutDocument: 'Ask WeKnora Assistant',
+    context: {
+      currentPage: 'Current page',
+      detach: 'Don\'t include the current page',
+      attachedTip: 'Including the current page: {path}',
+      detachedTip: 'Click to include the current page: {path}'
+    },
+    starters: {
+      wikiIssues: 'What issues are open on this page?',
+      wikiSummary: 'Summarize this Wiki page',
+      documentStatus: 'How did this document parse?',
+      documentSummary: 'Summarize this document',
+      failedDocuments: 'Which documents in this knowledge base failed to parse?',
+      recentActivity: 'What changed in this knowledge base recently?',
+      formats: 'Which document formats does WeKnora support?',
+      createWiki: 'How do I create a Wiki knowledge base?'
+    }
+  },
   commandPalette: {
     placeholder: 'Search knowledge bases, files, conversations…',
     clearRecent: 'Clear',
     retrieval: 'Retrieval settings',
     untitledSession: 'Untitled conversation',
+    errors: {
+      knowledge: 'Could not search knowledge bases. Please try again.',
+      messages: 'Could not search conversation content. Please try again.'
+    },
     scope: {
       placeholder: 'Search within this knowledge base…',
       remove: 'Remove scope (Backspace)'
@@ -6617,7 +6696,8 @@ export default {
       agents: 'Open agents',
       organizations: 'Open shared spaces',
       settings: 'Open settings',
-      productTour: 'Product tour'
+      productTour: 'Product tour',
+      assistant: 'Open WeKnora Assistant'
     },
     empty: {
       noResults: 'No matches found',

@@ -154,7 +154,12 @@ DOC_RESOURCE_FILES = {
     "docs/swag.overrides",
     "docs/design/confluence-table-markdown.md",
 }
-DOC_RESOURCE_PREFIXES = ("docs/images/",)
+DOC_RESOURCE_PREFIXES = (
+    "docs/images/",
+    # Upstream keeps trace/trace-settings screenshots here; the ported docs
+    # reference them by relative path.
+    "docs/assets/",
+)
 DOC_ASSET_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
 
 DOC_PAGE = re.compile(r"(product|ops|workflow)/([^/]+)\.md$")
@@ -165,6 +170,9 @@ DOC_PAGE = re.compile(r"(product|ops|workflow)/([^/]+)\.md$")
 # fixtures are exempt and not listed.
 UPSTREAM_MARKDOWN = {
     ".github/pull_request_template.md",
+    # the noVNC e2e notes that ship with the lazy-load change
+    "frontend/e2e/README.md",
+    "frontend/e2e/novnc.md",
     "cli/CHANGELOG.md",
     "cli/skills/weknora-rag-search/SKILL.md",
     "cli/skills/weknora-rag-search/references/chat.md",
