@@ -4,6 +4,31 @@
 
 自 `1.0.0` 起，本文件只记录 Octo fork 的变化；上游 Tencent/WeKnora 的发布历史已归档到 [docs/history/CHANGELOG-upstream.md](docs/history/CHANGELOG-upstream.md)。
 
+## [未发布]
+
+把上游 `v0.8.3 → v0.9.1` 之间能干净落地的提交整批吸收：后端 467 笔（[#333](https://github.com/90le/octo-weknora/pull/333)，`81409983e`）与前端 100 笔（[#334](https://github.com/90le/octo-weknora/pull/334)，`751d0d351`）。合入 `main` 不等于已经上线，各环境实际运行的构建见[发布记录](docs/ops/releases.md)。
+
+这批的全部改动来自上游，本文件只记其中会改变使用方式或已修掉本仓自己问题的部分；每笔的提交号可在 PR 里追溯。
+
+### 新增
+
+- **前端吸收 96 笔上游提交**（PR [#334](https://github.com/90le/octo-weknora/pull/334)）：新增 455 个前端测试，`package.json` 未动，无新依赖。业问 / Octo / 秒针的产品名与主题样式未被覆盖，`check_octo_identity.py` 全程通过。
+- **数据库迁移**：上游新增两个迁移，因编号与本仓已有的 `000123`、`000141` 冲突，顺延为 `000143`、`000144`。迁移头从 `142` 变为 `144`，SQLite 仍为 `60`（PR [#333](https://github.com/90le/octo-weknora/pull/333)）。
+
+### 修复
+
+- **知识库删除前的范围核对更稳**：`knowledgebase.go` 在删除流程里引用 Octo 授权表时先查表是否存在，未应用 Octo 迁移的部署不再报错（PR [#333](https://github.com/90le/octo-weknora/pull/333)）。
+- **模型默认值按槽位挑选**：`selectInitialModelId` 以前只认 `is_default`，现在认 `default_for`，并把支持视觉的 `KnowledgeQA` 模型当作 `VLLM` 候选。用户在会话里选过但已下架的模型，会回落到工作区声明的默认模型，而不是列表里的第一个（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
+- **仓库文档的原始链接**：`doc-content.vue` 现在同时认同步文档的 `metadata.source_url` 与本仓自己的 GitHub 来源判断，两条路径都显示原文链接（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
+- **嵌入式输入框保留草稿**：路由更新时不再清空嵌入式助手的草稿与待上传文件，这部分由宿主页面管理（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
+- **本机前端测试与 CI 结论一致**：`.gitattributes` 给 `frontend/**` 钉 `eol=lf`。以前 `core.autocrlf=true` 的 Windows 检出会让按 `'\n\n'` 切源码的测试切错段，凭空多出一批 CI 上不存在的失败（PR [#335](https://github.com/90le/octo-weknora/pull/335)）。
+
+### 说明
+
+- 后端的 467 笔此前未记入本文件，逐项说明见 PR [#333](https://github.com/90le/octo-weknora/pull/333) 的提交列表。
+- 与上游仍然存在差异的 325 笔提交（双方改到同一处）尚未处理，相关分析待做。
+- 真实环境验收均未进行。
+
 ## [1.0.1] - 2026-12-09
 
 从 Tencent/WeKnora `v0.9.1` 移植 72 笔提交，零数据库迁移。合入 `main` 不等于已经上线，各环境实际运行的构建见 [发布记录](docs/ops/releases.md)。
