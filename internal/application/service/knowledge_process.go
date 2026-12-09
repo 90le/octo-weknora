@@ -4737,7 +4737,10 @@ func (s *knowledgeService) preflightReparseEngine(
 	if po, err := knowledge.ProcessOverrides(); err == nil && po != nil {
 		uploadOverrides = po.ParserEngineOverrides
 	}
-	overrides := MergeParserEngineOverrides(s.getParserEngineOverridesFromContext(ctx), uploadOverrides)
+	overrides, mergeErr := MergeParserEngineOverrides(s.getParserEngineOverridesFromContext(ctx), uploadOverrides)
+	if mergeErr != nil {
+		return mergeErr
+	}
 	applyParserRuleOverrides(overrides, eff.ChunkingConfig, fileType)
 
 	engine := eff.ChunkingConfig.ResolveParserEngine(fileType)

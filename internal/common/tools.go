@@ -344,3 +344,20 @@ func truncatePipelineValue(content string) string {
 func TruncateForLog(content string) string {
 	return truncatePipelineValue(content)
 }
+
+// TruncateUTF8Bytes cuts s to at most maxBytes bytes without splitting a rune.
+// Upstream ships it with the rune-boundary truncation batch; the callers that
+// need it (Doris response previews, skill error bodies) arrive earlier.
+func TruncateUTF8Bytes(s string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(s) <= maxBytes {
+		return s
+	}
+	end := maxBytes
+	for end > 0 && !utf8.RuneStart(s[end]) {
+		end--
+	}
+	return s[:end]
+}
