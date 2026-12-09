@@ -16,5 +16,17 @@ cli/acceptance/testdata/**/*.json text eol=lf
 # makes Git Bash fail to execute them.
 scripts/git-hooks/* text eol=lf
 
+# Frontend tests read component sources and slice them on '\n\n' markers, and
+# some spawn /bin/sh. With core.autocrlf=true the marker misses, the slice runs
+# to the end of the file, and the test fails on a parse error instead of its
+# assertion. CI runs Ubuntu, so this only bites a Windows checkout — pin LF so
+# a local run reports the same result as CI.
+frontend/**/*.ts text eol=lf
+frontend/**/*.mjs text eol=lf
+frontend/**/*.js text eol=lf
+frontend/**/*.vue text eol=lf
+frontend/**/*.json text eol=lf
+frontend/**/*.css text eol=lf
+
 # Unified diffs use a space to mark empty context lines.
 patches/browserskill/*.patch whitespace=-blank-at-eol
