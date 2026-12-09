@@ -307,7 +307,24 @@ func (o driveOps) ObjType(n core.DriveFile) string  { return n.Type }
 func (o driveOps) EditTime(n core.DriveFile) string { return n.ModifiedTime }
 
 func (o driveOps) Fetch(ctx context.Context, client *core.Client, n core.DriveFile, resourceID string, multimodal bool) ([]*types.FetchedItem, error) {
+	// OS bookkeeping files are not documents. Fetching one fails as an
+	// unsupported type and turns an otherwise clean incremental round into a
+	// failure; an empty result is reported as skipped by the engine.
+	if isSystemJunkFileName(n.Name) {
+		return nil, nil
+	}
 	return fetchDriveFileContent(ctx, client, n, resourceID, multimodal, o.region)
+}
+
+// isSystemJunkFileName matches the files Finder, Windows Explorer and Office
+// leave behind in a shared folder.
+func isSystemJunkFileName(name string) bool {
+	base := strings.ToLower(strings.TrimSpace(name))
+	switch base {
+	case ".ds_store", "thumbs.db", "desktop.ini":
+		return true
+	}
+	return strings.HasPrefix(base, "._") || strings.HasPrefix(base, "~$")
 }
 
 func (o driveOps) ListFailureItems(resourceID string, partial error) []types.FetchedItem {

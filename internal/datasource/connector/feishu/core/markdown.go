@@ -214,13 +214,43 @@ func textBearingField(b DocxBlock) *BlockText {
 
 // cellText renders a native table cell to a single string. A Feishu table_cell
 // (block_type 32) is a container: its text lives in child blocks, not on the
-// cell itself, so we concatenate the text of each child block.
+// cell itself, so we collect the text of the whole subtree.
 func cellText(cell DocxBlock, byID map[string]DocxBlock) string {
+	return cellSubtreeText(cell, byID)
+}
+
+// cellSubtreeText joins the text of every block under a cell in document
+// order. tableDescendants consumes the whole subtree (lists and callouts
+// nested in the cell included), so text below the direct children would
+// otherwise be dropped entirely. Media blocks and their subtrees are skipped
+// exactly as tableDescendants leaves them to the flat loop, and each block is
+// visited at most once so repeated or cyclic children neither duplicate text
+// nor loop.
+func cellSubtreeText(cell DocxBlock, byID map[string]DocxBlock) string {
 	var parts []string
-	for _, childID := range cell.Children {
-		if t := plainText(textBearingField(byID[childID])); t != "" {
+	seen := map[string]bool{cell.BlockID: true}
+	var pending []string
+	push := func(children []string) {
+		for i := len(children) - 1; i >= 0; i-- {
+			pending = append(pending, children[i])
+		}
+	}
+	push(cell.Children)
+	for len(pending) > 0 {
+		id := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		block, ok := byID[id]
+		if !ok || seen[id] {
+			continue
+		}
+		seen[id] = true
+		if block.BlockType == BlockTypeFile || block.BlockType == BlockTypeImage {
+			continue
+		}
+		if t := plainText(textBearingField(block)); t != "" {
 			parts = append(parts, t)
 		}
+		push(block.Children)
 	}
 	return strings.Join(parts, " ")
 }

@@ -293,3 +293,62 @@ func TestBlocksToMarkdown_CalloutContainerNoOp(t *testing.T) {
 		t.Errorf("empty callout should Emit nothing, got:\n%q", md)
 	}
 }
+
+func TestBlocksToMarkdown_NestedTextInTableCellIsKept(t *testing.T) {
+	// A cell can hold a list or callout whose text sits one level below the
+	// cell's direct children. tableDescendants consumes that whole subtree, so
+	// if the renderer only reads direct children the nested text is lost with
+	// nothing else emitting it.
+	blocks := []DocxBlock{
+		{BlockID: "root", BlockType: BlockTypePage},
+		tableBlk("t", 1, "c1"),
+		{BlockID: "c1", BlockType: BlockTypeTableCell, Children: []string{"list"}},
+		{BlockID: "list", BlockType: BlockTypeBullet, Bullet: txt(""), Children: []string{"item1", "item2"}},
+		{BlockID: "item1", BlockType: BlockTypeText, Text: txt("第一项")},
+		{BlockID: "item2", BlockType: BlockTypeText, Text: txt("第二项")},
+	}
+	md, _, err := blocksToMarkdown(context.Background(), nil, blocks)
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	s := string(md)
+	if !strings.Contains(s, "第一项") || !strings.Contains(s, "第二项") {
+		t.Errorf("nested cell text dropped:\n%s", s)
+	}
+	// Document order must survive the walk.
+	if strings.Index(s, "第一项") > strings.Index(s, "第二项") {
+		t.Errorf("nested cell text out of order:\n%s", s)
+	}
+}
+
+func TestCellSubtreeTextVisitsEachBlockOnce(t *testing.T) {
+	// A malformed document can point two parents at the same child, or even
+	// loop back. The walk must neither duplicate text nor spin.
+	byID := map[string]DocxBlock{
+		"c1": {BlockID: "c1", BlockType: BlockTypeTableCell, Children: []string{"a", "b"}},
+		"a":  {BlockID: "a", BlockType: BlockTypeText, Text: txt("共享"), Children: []string{"c1"}},
+		"b":  {BlockID: "b", BlockType: BlockTypeText, Text: txt("结尾"), Children: []string{"a"}},
+	}
+	got := cellSubtreeText(byID["c1"], byID)
+	if strings.Count(got, "共享") != 1 {
+		t.Errorf("shared block visited more than once: %q", got)
+	}
+	if !strings.Contains(got, "结尾") {
+		t.Errorf("walk stopped early: %q", got)
+	}
+}
+
+func TestCellSubtreeTextSkipsMediaSubtrees(t *testing.T) {
+	// tableDescendants deliberately leaves media blocks to the flat loop, which
+	// emits their reference. The text walk must not pull their captions in a
+	// second time.
+	byID := map[string]DocxBlock{
+		"c1":  {BlockID: "c1", BlockType: BlockTypeTableCell, Children: []string{"img"}},
+		"img": {BlockID: "img", BlockType: BlockTypeImage, Image: &BlockTokenRef{Token: "tok"}, Children: []string{"cap"}},
+		"cap": {BlockID: "cap", BlockType: BlockTypeText, Text: txt("图注")},
+	}
+	got := cellSubtreeText(byID["c1"], byID)
+	if strings.Contains(got, "图注") {
+		t.Errorf("media subtree text should be left to the flat loop: %q", got)
+	}
+}
