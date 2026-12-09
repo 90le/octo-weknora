@@ -85,6 +85,32 @@ func githubDeferredRetryNotBefore(sourceType string, cause error) *time.Time {
 	return githubSyncFailureDecision(sourceType, cause, time.Now().UTC()).DeferUntil
 }
 
+// permanentSyncFailureCodes are outcomes no retry can change: the sink proved
+// it will never accept this item. Every other failure keeps the cursor where it
+// is so the next run retries the item.
+var permanentSyncFailureCodes = map[string]bool{
+	"unsupported_file_type":  true,
+	"duplicate_other_source": true,
+}
+
+// hasRetryableSyncFailures reports whether the run failed on at least one item
+// that a later attempt could still ingest. Failure counts are compared against
+// the exact result.Failed total, so an incomplete FailureCodes map (samples are
+// capped) resolves to "retryable" rather than silently pinning or advancing.
+func hasRetryableSyncFailures(result *types.SyncResult) bool {
+	if result == nil || result.Failed <= 0 {
+		return false
+	}
+	counted := 0
+	for code, count := range result.FailureCodes {
+		if !permanentSyncFailureCodes[code] {
+			return true
+		}
+		counted += count
+	}
+	return counted != result.Failed
+}
+
 // allFetchedItemsRetryable is deliberately conservative when error counts are
 // incomplete or mixed. Only GitHub imports whose *every* failed item has a
 // known deterministic code stop queue retries; unclassified ingestion errors
@@ -98,7 +124,7 @@ func allFetchedItemsRetryable(sourceType string, result *types.SyncResult) bool 
 	}
 	counted := 0
 	for code, count := range result.FailureCodes {
-		if code != "unsupported_file_type" && code != "duplicate_other_source" {
+		if !permanentSyncFailureCodes[code] {
 			return true
 		}
 		counted += count

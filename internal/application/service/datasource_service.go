@@ -1004,10 +1004,15 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 		return err
 	}
 
-	// A repository manifest is only acknowledged after all selected documents
-	// are usable. Partial imports must be retried from the previous manifest.
-	if nextCursor != nil &&
-		((ds.Type != types.ConnectorTypeGitHub && ds.Type != localfolder.Type) || result.Failed == 0) {
+	// A cursor is only acknowledged once every item it covers is either stored
+	// or permanently rejected. Advancing past an item the sink did not accept
+	// makes the next run skip it: the source reports no change, so the document
+	// never reappears. Defer only on retryable failures — an item the connector
+	// proved cannot ever be ingested (unsupported type, duplicate owned by
+	// another source) must not pin the cursor, or the source stalls forever.
+	// A repository manifest is likewise only acknowledged after all selected
+	// documents are usable.
+	if nextCursor != nil && !hasRetryableSyncFailures(result) {
 		cursorJSON, _ := nextCursor.ToJSON()
 		ds.LastSyncCursor = cursorJSON
 	}
@@ -1087,7 +1092,7 @@ func recordSyncErrorWithClass(result *types.SyncResult, item types.SyncItemError
 	if result.FailureCodes == nil {
 		result.FailureCodes = map[string]int{}
 	}
-	if code != "unsupported_file_type" && code != "duplicate_other_source" {
+	if !permanentSyncFailureCodes[code] {
 		code = "other"
 	}
 	result.FailureCodes[code]++
