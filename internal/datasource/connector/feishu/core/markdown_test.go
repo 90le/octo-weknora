@@ -343,9 +343,8 @@ func TestCellSubtreeTextSkipsMediaSubtrees(t *testing.T) {
 	// emits their reference. The text walk must not pull their captions in a
 	// second time.
 	byID := map[string]DocxBlock{
-		"c1": {BlockID: "c1", BlockType: BlockTypeTableCell, Children: []string{"img"}},
-		"img": {BlockID: "img", BlockType: BlockTypeImage, Image: &BlockTokenRef{Token: "tok"},
-			Children: []string{"cap"}},
+		"c1":  {BlockID: "c1", BlockType: BlockTypeTableCell, Children: []string{"img"}},
+		"img": {BlockID: "img", BlockType: BlockTypeImage, Image: &BlockTokenRef{Token: "tok"}, Children: []string{"cap"}},
 		"cap": {BlockID: "cap", BlockType: BlockTypeText, Text: txt("图注")},
 	}
 	got := cellSubtreeText(byID["c1"], byID)
