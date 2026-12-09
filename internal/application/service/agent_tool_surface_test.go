@@ -14,13 +14,13 @@ func TestRegisterMarkdownToolRequiresAdmittedNativeSink(t *testing.T) {
 	kb := &types.KnowledgeBase{ID: "kb"}
 	svc := newToolSurfaceService(kb)
 	registry := tools.NewToolRegistry()
-	require.NoError(t, svc.registerTools(t.Context(), registry, toolSurfaceConfig(), nil, nil, "session"))
+	require.NoError(t, svc.registerTools(t.Context(), registry, toolSurfaceConfig(), nil, nil, "session", nil))
 	require.NotContains(t, registry.ListTools(), "deliver_text_file")
 	ctx := octobusiness.WithFileDeliverySink(t.Context(), func(context.Context, *octobusiness.ReportArtifact) error {
 		return nil
 	}, func(context.Context) error { return nil })
 	registry = tools.NewToolRegistry()
-	require.NoError(t, svc.registerTools(ctx, registry, toolSurfaceConfig(), nil, nil, "session"))
+	require.NoError(t, svc.registerTools(ctx, registry, toolSurfaceConfig(), nil, nil, "session", nil))
 	require.Contains(t, registry.ListTools(), "deliver_text_file")
 	_, err := registry.GetTool("octo_send_markdown")
 	require.NoError(t, err, "old saved tool calls remain resolvable")

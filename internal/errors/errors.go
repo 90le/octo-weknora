@@ -49,6 +49,12 @@ const (
 	// parsing the backwards-compatible English error message.
 	ErrModelInUse ErrorCode = 2300
 
+	// ErrImportPrerequisiteMissing marks an import rejected because the target
+	// knowledge base has no model for the content (VLM for images, ASR for
+	// audio). The sync path treats it as permanent instead of retrying a task
+	// that cannot succeed until an operator configures the model.
+	ErrImportPrerequisiteMissing ErrorCode = 2400
+
 	// Add more error codes here
 )
 
@@ -87,6 +93,16 @@ func NewModelInUseError(message string, details any) *AppError {
 		Code:     ErrModelInUse,
 		Message:  message,
 		Details:  details,
+		HTTPCode: http.StatusBadRequest,
+	}
+}
+
+// NewImportPrerequisiteError creates the typed HTTP 400 returned when an
+// import requires a model the target knowledge base has not configured.
+func NewImportPrerequisiteError(message string) *AppError {
+	return &AppError{
+		Code:     ErrImportPrerequisiteMissing,
+		Message:  message,
 		HTTPCode: http.StatusBadRequest,
 	}
 }

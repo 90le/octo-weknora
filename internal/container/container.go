@@ -906,11 +906,14 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		return nil, fmt.Errorf("unsupported database driver: %s", os.Getenv("DB_DRIVER"))
 	}
 	db, err := gorm.Open(dialector, &gorm.Config{
+		// This fork's logger drops the statement and every bound parameter
+		// outright, which is stricter than upstream's newGormLogger (that one
+		// keeps the SQL and only filters the parameter list). Keep this one and
+		// leave the ported gorm_logger.go unused rather than weaken the redaction.
 		Logger: database.NewPrivateGORMLogger(),
 		NowFunc: func() time.Time {
 			return time.Now().UTC()
 		},
-		Logger: newGormLogger(os.Stdout),
 	})
 	if err != nil {
 		return nil, err

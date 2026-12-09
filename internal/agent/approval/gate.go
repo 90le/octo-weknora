@@ -75,6 +75,10 @@ type Checker interface {
 
 // Decision is the outcome of a pending tool approval.
 type Decision struct {
+	// PendingID names the prompt this decision answers, so a resumed turn can
+	// match it to the suspended one. Upstream fills it from the prompt row; the
+	// minimal AgentPrompt this fork carries has the same field.
+	PendingID       string
 	Approved        bool
 	ModifiedArgs    json.RawMessage // optional JSON object; when set and Approved, replaces original args
 	Reason          string
