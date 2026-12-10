@@ -323,6 +323,12 @@ func removePartialOverlaps(ctx context.Context, results []*types.SearchResult) [
 				"dropped_id": entries[victim].result.ID,
 				"contained":  contained,
 			})
+			// This chunk is the one being dropped, so the rest of the inner
+			// loop would compare against a chunk that is already gone. Its
+			// image evidence has just been handed to the winner.
+			if victim == i {
+				break
+			}
 		}
 	}
 

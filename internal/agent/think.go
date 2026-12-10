@@ -90,7 +90,23 @@ func (e *AgentEngine) streamLLMToEventBus(
 	answerDecoder := e.modelContext.StreamDecoder()
 	thinkingDecoder := e.modelContext.StreamDecoder()
 
-	for chunk := range stream {
+	// A provider may take time to close its channel after cancellation, so the
+	// loop must stop on the context rather than wait for the close. Reading a
+	// buffered chunk that was already delivered is fine; reading on past
+	// cancellation is what this avoids.
+streamLoop:
+	for {
+		var chunk types.StreamResponse
+		var ok bool
+		select {
+		case <-llmCtx.Done():
+			break streamLoop
+		case chunk, ok = <-stream:
+			// A buffered chunk and cancellation can both be ready.
+			if !ok || llmCtx.Err() != nil {
+				break streamLoop
+			}
+		}
 		lastChunkAt.Store(time.Now().UnixNano())
 		chunkCount++
 		if chunkCount == 1 {
@@ -159,6 +175,11 @@ func (e *AgentEngine) streamLLMToEventBus(
 		if emitFunc != nil {
 			emitFunc(&chunk, answerText.String())
 		}
+	}
+	// A cancelled stream stops the loop above without a finish chunk, so the
+	// partial result must not be handed back as if it were a complete round.
+	if err := ctx.Err(); err != nil {
+		return result, err
 	}
 	answerTail := answerDecoder.Flush()
 	thinkingTail := thinkingDecoder.Flush()

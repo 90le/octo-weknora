@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/compaction"
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
@@ -1620,4 +1621,63 @@ func TestStreamLLMIncompleteFinishIsAStreamError(t *testing.T) {
 
 	require.Error(t, err, "a stream cut before its finish reason is not a completed turn")
 	require.True(t, isTransientError(err))
+}
+
+// openStreamChat keeps its channel open after the chunks it was given, the way a
+// provider that has not noticed the cancellation behaves.
+type openStreamChat struct {
+	chunks   []types.StreamResponse
+	released chan struct{}
+}
+
+func (m *openStreamChat) ChatStream(
+	_ context.Context, _ []chat.Message, _ *chat.ChatOptions,
+) (<-chan types.StreamResponse, error) {
+	ch := make(chan types.StreamResponse, len(m.chunks))
+	for _, c := range m.chunks {
+		ch <- c
+	}
+	// The channel is closed only when the test says so, not when the chunks run
+	// out — that is the condition the loop has to survive.
+	go func() {
+		<-m.released
+		close(ch)
+	}()
+	return ch, nil
+}
+
+func (m *openStreamChat) Chat(context.Context, []chat.Message, *chat.ChatOptions) (*types.ChatResponse, error) {
+	return nil, errors.New("openStreamChat: Chat is not part of this test")
+}
+func (m *openStreamChat) GetModelName() string { return "open-stream" }
+func (m *openStreamChat) GetModelID() string   { return "open-stream-id" }
+
+// provider 在取消后可能迟迟不关 channel。循环必须以上下文为准退出，否则这一轮
+// 会一直挂在这里，直到 provider 自己愿意关闭。
+func TestStreamLLMToEventBusStopsReadingACancelledStream(t *testing.T) {
+	model := &openStreamChat{
+		chunks:   []types.StreamResponse{{ResponseType: types.ResponseTypeAnswer, Content: "partial"}},
+		released: make(chan struct{}),
+	}
+	t.Cleanup(func() { close(model.released) })
+	engine := newTestEngine(t, model)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		cancel()
+	}()
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := engine.streamLLMToEventBus(ctx, emptyMessages(), nil, nil)
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stream loop kept reading after cancellation")
+	}
 }
