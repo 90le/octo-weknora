@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/datasource/connector/localfolder"
 	"github.com/Tencent/WeKnora/internal/datasource/snapshot"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -213,7 +214,7 @@ func (g *syncAccessGuard) check(ctx context.Context) error {
 	}
 	current, err := g.svc.dsRepo.FindByID(ctx, g.ds.ID)
 	if err != nil {
-		if err.Error() == "data source not found" {
+		if errors.Is(err, datasource.ErrDataSourceNotFound) {
 			return fmt.Errorf("%w: %w", errSyncAccessChanged, errSyncSourceRemoved)
 		}
 		return fmt.Errorf("cannot verify current data source: %w", err)
