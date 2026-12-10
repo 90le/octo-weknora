@@ -326,9 +326,19 @@ func (p *GRPCDocumentReader) PreprocessImage(ctx context.Context, image []byte) 
 	if client == nil {
 		return nil, true, errNotConnected
 	}
-	rectified, fallback, err := client.PreprocessImage(ctx, image)
+	// The raw file budget applies here too: a page larger than what Read will
+	// accept is not one this service is expected to handle either.
+	if maxSize := getMaxFileSize(); len(image) > maxSize {
+		return nil, true, fmt.Errorf(
+			"image size %d exceeds the %d byte limit", len(image), maxSize)
+	}
+	resp, err := client.PreprocessImage(
+		ctx, &proto.PreprocessImageRequest{Image: image})
 	if err != nil {
 		return nil, true, fmt.Errorf("gRPC PreprocessImage failed: %w", err)
 	}
-	return rectified, fallback, nil
+	if resp.GetFallbackNeeded() || len(resp.GetImage()) == 0 {
+		return nil, true, nil
+	}
+	return resp.GetImage(), false, nil
 }
