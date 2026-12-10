@@ -1,5 +1,6 @@
 import io
 import logging
+import time
 
 from markitdown import MarkItDown
 
@@ -52,13 +53,15 @@ class StdMarkitdownParser(BaseParser):
         ext = self.file_type
         ft = (ext or "").lstrip(".").lower()
         pptx_bytes: bytes | None = None
+        preprocess_started = time.monotonic()
+        xlsx = ft in ("xlsx", "xlsm")
         if ft in ("ppt", "pptx"):
             content, ext = normalize_ppt_bytes(content, ft)
             pptx_bytes = content
             ft = "pptx"
         elif ft == "docx":
             content = fill_vertical_merged_cells_docx(content)
-        elif ft in ("xlsx", "xlsm"):
+        elif xlsx:
             # MarkItDown reads spreadsheets through pandas/openpyxl, so the
             # ranges openpyxl cannot parse (#3599) and the non-conforming
             # styles.xml fills (#3637) that break the builtin ExcelParser break
@@ -71,12 +74,32 @@ class StdMarkitdownParser(BaseParser):
             sanitized = sanitize_xlsx_styles(content)
             if sanitized is not None:
                 content = sanitized
+        if xlsx:
+            logger.info(
+                "MarkItDown XLSX preprocessing completed in %.3fs (bytes=%d)",
+                time.monotonic() - preprocess_started,
+                len(content),
+            )
         if ext and not ext.startswith("."):
             ext = "." + ext
 
+        # Embedded data URIs can make spreadsheet output and the chunking that
+        # follows disproportionately expensive, so a workbook starts without
+        # them. Every other format keeps the historical image-first behaviour
+        # and its single bounded fallback.
+        first_keep_data_uris = not xlsx
         with parser_worker_limit("markitdown", CONFIG.markitdown_max_workers):
-            result = self._convert_markitdown(content, ext, keep_data_uris=True)
-            if result is None:
+            started = time.monotonic()
+            result = self._convert_markitdown(content, ext, keep_data_uris=first_keep_data_uris)
+            logger.info(
+                "MarkItDown conversion completed in %.3fs (format=%s bytes=%d text=%d keep_data_uris=%s)",
+                time.monotonic() - started,
+                ft or ext,
+                len(content),
+                len(result.text_content) if result is not None else 0,
+                first_keep_data_uris,
+            )
+            if result is None and first_keep_data_uris:
                 logger.warning(
                     "MarkItDown failed with embedded images for %s; retrying without data URIs",
                     ft or ext,

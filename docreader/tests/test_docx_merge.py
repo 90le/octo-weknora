@@ -185,3 +185,43 @@ class Issue2634ParserRegressionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class XlsxMarkitdownDataUriTest(unittest.TestCase):
+    """A workbook starts without embedded data URIs.
+
+    Spreadsheet output carrying data URIs makes the chunking that follows
+    disproportionately expensive; every other format keeps the image-first
+    behaviour and its single fallback.
+    """
+
+    def test_xlsx_starts_without_data_uris(self):
+        for file_type in ("xlsx", "xlsm", ".XLSX"):
+            with self.subTest(file_type=file_type):
+                parser = StdMarkitdownParser(file_type=file_type)
+                result = SimpleNamespace(text_content="grid")
+                with patch.object(
+                    parser, "_convert_markitdown", return_value=result
+                ) as convert:
+                    document = parser.parse_into_text(b"workbook")
+
+                self.assertEqual(document.content, "grid")
+                self.assertFalse(
+                    convert.call_args.kwargs["keep_data_uris"],
+                    "a workbook must not keep data URIs on the first pass",
+                )
+
+    def test_other_formats_keep_the_image_first_pass(self):
+        for file_type in ("docx", "pptx", "txt"):
+            with self.subTest(file_type=file_type):
+                parser = StdMarkitdownParser(file_type=file_type)
+                result = SimpleNamespace(text_content="text")
+                with patch.object(
+                    parser, "_convert_markitdown", return_value=result
+                ) as convert:
+                    parser.parse_into_text(b"payload")
+
+                self.assertTrue(
+                    convert.call_args.kwargs["keep_data_uris"],
+                    f"{file_type} keeps the historical image-first pass",
+                )
