@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/agent/skills"
 	"github.com/Tencent/WeKnora/internal/sandbox"
@@ -656,4 +657,41 @@ func TestHostInstallShellExecToolIsScopedToVersionDir(t *testing.T) {
 	require.Equal(t, dir, tool.effectiveDefaultWorkDir())
 	require.NotContains(t, tool.Description(), "as root")
 	require.Contains(t, tool.Description(), dir)
+}
+
+// 截断位置按字节算，可能落在多字节字符中间。非法 UTF-8 到了模型那里会变成
+// U+FFFD，所以要把被切开的那一个字符丢掉——只丢那一个，不连带删掉正文里本来
+// 就有的其他字节。
+func TestTruncateShellStreamKeepsTextValidUTF8(t *testing.T) {
+	// Every character is three bytes, so a byte-sized cut lands mid-character.
+	text := strings.Repeat("汉字", 5000)
+
+	// 32 is small enough that the omitted-byte marker alone fills the budget,
+	// which takes the other branch of the function.
+	for _, limit := range []int{31, 101, 1001, 10001} {
+		output, truncated := truncateShellStream(text, limit)
+		require.True(t, truncated, "limit=%d", limit)
+		require.LessOrEqual(t, len(output), limit, "limit=%d", limit)
+		require.True(t, utf8.ValidString(output), "limit=%d produced invalid UTF-8", limit)
+		// The body is one repeated word, so nothing but the marker and the
+		// split character may be missing.
+		require.NotContains(t, output, "\uFFFD", "limit=%d", limit)
+	}
+
+	// A cut that splits a character at the head keeps the rune before it whole:
+	// the tail slice must drop only the leading fragment.
+	full := "汉字abc"
+	tail := trimToRuneStart(full[2:])
+	require.Equal(t, "字abc", tail)
+	require.True(t, utf8.ValidString(tail))
+
+	// And a cut that splits one at the end drops only that rune.
+	require.Equal(t, "汉", trimToRuneEnd(full[:4]))
+	require.True(t, utf8.ValidString(trimToRuneEnd(full[:4])))
+
+	// A string that is already valid must come back untouched, including one
+	// that legitimately contains U+FFFD.
+	for _, valid := range []string{"", "abc", "汉字", "😀x", "a\uFFFDb"} {
+		require.Equal(t, valid, trimToRuneEnd(valid), "valid string was mutated")
+	}
 }

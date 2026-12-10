@@ -1206,7 +1206,7 @@ func truncateShellStream(s string, limit int) (string, bool) {
 	// on the retained size, so compute it once, then recalculate the final split.
 	marker := fmt.Sprintf("\n...[truncated %d bytes]...\n", len(s)-limit)
 	if len(marker) >= limit {
-		return s[len(s)-limit:], true
+		return trimToRuneStart(s[len(s)-limit:]), true
 	}
 	kept := limit - len(marker)
 	head := kept / 4
@@ -1219,10 +1219,51 @@ func truncateShellStream(s string, limit int) (string, bool) {
 	}
 	var b strings.Builder
 	b.Grow(limit)
-	b.WriteString(s[:head])
+	// The cuts land on byte offsets, so one of them may split a multi-byte
+	// character. Invalid UTF-8 reaches the model as U+FFFD, so drop only the
+	// split character rather than letting the decoder replace it.
+	b.WriteString(trimToRuneEnd(s[:head]))
 	b.WriteString(marker)
-	b.WriteString(s[len(s)-tail:])
+	b.WriteString(trimToRuneStart(s[len(s)-tail:]))
 	return b.String(), true
+}
+
+// trimToRuneStart drops a multi-byte character the offset split, by removing
+// the leading continuation bytes it left behind. At most three bytes go: a
+// UTF-8 rune is four bytes at most.
+func trimToRuneStart(s string) string {
+	for i := 0; i < len(s) && i < utf8.UTFMax-1; i++ {
+		if utf8.RuneStart(s[i]) {
+			return s[i:]
+		}
+	}
+	return ""
+}
+
+// trimToRuneEnd drops a multi-byte character split at the end of s, by cutting
+// back to the start of the rune that was left incomplete. Only the split rune
+// goes: a string that is already valid is returned unchanged, so this is not a
+// filter for arbitrary invalid bytes.
+func trimToRuneEnd(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	for i := len(s) - 1; i >= 0 && len(s)-i <= utf8.UTFMax; i-- {
+		if !utf8.RuneStart(s[i]) {
+			continue
+		}
+		// DecodeRuneInString reports an incomplete sequence as RuneError of
+		// width 1, which is indistinguishable from a real U+FFFD by size alone.
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size <= 1 {
+			return s[:i]
+		}
+		if size != len(s)-i {
+			return s[:i]
+		}
+		return s
+	}
+	return s
 }
 
 func formatOutputDirInventory(outputDir string, entries map[string]sandbox.RemoteDirEntry) string {
