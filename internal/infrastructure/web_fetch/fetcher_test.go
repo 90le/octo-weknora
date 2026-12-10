@@ -154,7 +154,10 @@ func TestFetcherReportsBrowserDeadlineAsRetryableTimeout(t *testing.T) {
 }
 
 func TestNewFetcherKeepsAgentCompatibleTimeout(t *testing.T) {
-	assert.Equal(t, 60*time.Second, NewFetcher().timeout)
+	// The agent's fetcher must use the shared page budget, not a value of its
+	// own: the wrapper, the HTTP client and the browser render all time out on
+	// the same deadline.
+	assert.Equal(t, PageFetchTimeout(), NewFetcher().timeout)
 }
 
 func TestNewPipelineFetcherUsesHTTPOnlyAndLegacyTimeout(t *testing.T) {
