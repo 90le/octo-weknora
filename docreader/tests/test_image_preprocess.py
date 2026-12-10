@@ -121,6 +121,20 @@ class EngineIsolationTest(unittest.TestCase):
         self.assertIs(score_engine, reused_engine, "one worker should reuse its engine")
         self.assertIsNot(score_engine, detection_engine, "workers must not share mutable OCR state")
 
+    def test_detection_with_no_text_returns_an_empty_list(self):
+        # RapidOCR reports "nothing found" as None for both fields, not as empty
+        # arrays. Iterating them used to raise, which turned the documented
+        # no_text verdict into an exception in the caller.
+        class EmptyRecognizer:
+            def __init__(self, **kwargs):
+                pass
+
+            def __call__(self, img, *, use_cls):
+                return SimpleNamespace(boxes=None, scores=None)
+
+        with patch.object(image_preprocess, "RapidOCR", EmptyRecognizer):
+            self.assertEqual(image_preprocess.detect(np.zeros((10, 10, 3), "uint8")), [])
+
     def test_engine_limits_native_threads(self):
         def create():
             return image_preprocess._engine()
