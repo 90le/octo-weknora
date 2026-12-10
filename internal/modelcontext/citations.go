@@ -238,7 +238,8 @@ func (r *sourceRegistry) registerLabeledReferences(text string) {
 }
 
 // ExpandText converts the private model protocol into the existing public
-// <kb/> / <web/> contract. Unknown handles fail closed and disappear.
+// <kb/> / <web/> contract. Unknown source handles fail closed and disappear;
+// a <ref> tag that does not name a handle is prose and stays.
 func (r *sourceRegistry) ExpandText(text string) string {
 	if r == nil || text == "" {
 		return text
@@ -247,11 +248,23 @@ func (r *sourceRegistry) ExpandText(text string) string {
 	// by the model, then create canonical tags solely from registered handles.
 	text = modelKBTagRE.ReplaceAllString(text, "")
 	text = modelWebTagRE.ReplaceAllString(text, "")
-	if !r.citationsEnabled {
-		return refCandidateRE.ReplaceAllString(text, "")
-	}
 	return refCandidateRE.ReplaceAllStringFunc(text, func(tag string) string {
-		match := refTagRE.FindStringSubmatch(tag)
+		return r.rewriteRefTag(tag)
+	})
+}
+
+// rewriteRefTag expands one citation tag, keeping the JSON escaping of the
+// surrounding string intact. Tags that do not name a handle are returned
+// unchanged so that a quoted syntax example survives.
+func (r *sourceRegistry) rewriteRefTag(tag string) string {
+	return withJSONCitationEscaping(func(decoded string) string {
+		if keepLiteralRef(decoded) {
+			return decoded
+		}
+		if !r.citationsEnabled {
+			return ""
+		}
+		match := refTagRE.FindStringSubmatch(decoded)
 		if len(match) != 2 {
 			return ""
 		}
@@ -270,7 +283,38 @@ func (r *sourceRegistry) ExpandText(text string) string {
 			return fmt.Sprintf(`<web url="%s" title="%s" />`, escapeAttr(rawURL), escapeAttr(web.title))
 		}
 		return ""
-	})
+	})(tag)
+}
+
+var (
+	refIDAttrRE       = regexp.MustCompile(`(?i)\bid\s*=\s*"([^"]*)"`)
+	refIDAttrSingleRE = regexp.MustCompile(`(?i)\bid\s*=\s*'([^']*)'`)
+)
+
+// keepLiteralRef reports a <ref> tag that is not a citation attempt. Handles
+// here are short keys such as c1 or w1, so an id that is not shaped like one
+// is prose: repeating a citation example must not delete it. An id of the
+// right shape stays on the citation path and still fails closed when it was
+// never registered.
+func keepLiteralRef(tag string) bool {
+	if !strings.HasPrefix(strings.ToLower(tag), "<ref") {
+		return false
+	}
+	id, ok := citedRefID(tag)
+	if !ok {
+		return true
+	}
+	return !shortSourceHandleRE.MatchString(strings.TrimSpace(id))
+}
+
+func citedRefID(tag string) (string, bool) {
+	if match := refIDAttrRE.FindStringSubmatch(tag); len(match) == 2 {
+		return html.UnescapeString(match[1]), true
+	}
+	if match := refIDAttrSingleRE.FindStringSubmatch(tag); len(match) == 2 {
+		return html.UnescapeString(match[1]), true
+	}
+	return "", false
 }
 
 func escapeAttr(value string) string { return html.EscapeString(value) }
@@ -313,9 +357,7 @@ func (d *citationStreamExpander) Feed(chunk string) string {
 				break
 			}
 			tag := data[:end+1]
-			if refTagRE.MatchString(tag) {
-				out.WriteString(d.registry.ExpandText(tag))
-			}
+			out.WriteString(d.registry.rewriteRefTag(tag))
 			data = data[end+1:]
 			continue
 		}
@@ -367,7 +409,9 @@ func (d *citationStreamExpander) Flush() string {
 	pending := d.pending
 	d.pending = ""
 	lower := strings.ToLower(pending)
-	if isSourceTagPending(lower) {
+	// A leftover tag that never closed is only a citation attempt when it
+	// names a handle; anything else is prose and must still reach the reader.
+	if isSourceTagPending(lower) && !keepLiteralRef(pending) {
 		return ""
 	}
 	return d.registry.ExpandText(pending)
