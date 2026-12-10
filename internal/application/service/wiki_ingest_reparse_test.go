@@ -7,22 +7,11 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
-	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
 )
 
 type wikiReparseChunks struct {
 	citedChunkRepo
-}
-
-// The ownership query uses PostgreSQL JSONB; the page store in this fixture is SQLite.
-type wikiReparsePages struct {
-	interfaces.WikiPageService
-	slugs []string
-}
-
-func (s wikiReparsePages) ListSlugsBySourceRef(context.Context, string, string) ([]string, error) {
-	return s.slugs, nil
 }
 
 // Octo's mapping path asks for the knowledge's text chunks; this fixture keeps
@@ -73,7 +62,7 @@ func TestWikiReparsePreservesPagesOmittedByExtraction(t *testing.T) {
 			page.SourceRefs = refs
 			require.NoError(t, pageSvc.UpdatePageMeta(ctx, page))
 			svc := &wikiIngestService{
-				wikiService: wikiReparsePages{WikiPageService: pageSvc, slugs: []string{page.Slug}},
+				wikiService: pageSvc,
 				chunkRepo:   &wikiReparseChunks{},
 				knowledgeSvc: &wikiKnowledgeLookupStub{lookup: func(context.Context, string) (*types.Knowledge, error) {
 					return &types.Knowledge{ID: "kn-1", Title: "Certification"}, nil

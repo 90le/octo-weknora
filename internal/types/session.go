@@ -324,8 +324,15 @@ func (c *StringArray) Scan(value interface{}) error {
 	if value == nil {
 		return nil
 	}
-	b, ok := value.([]byte)
-	if !ok {
+	// SQLite hands TEXT columns back as string, PostgreSQL as []byte. Accepting
+	// only []byte made a TEXT-stored array scan as nil without an error.
+	var b []byte
+	switch v := value.(type) {
+	case []byte:
+		b = v
+	case string:
+		b = []byte(v)
+	default:
 		return nil
 	}
 	return json.Unmarshal(b, c)
