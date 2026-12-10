@@ -60,6 +60,13 @@ const (
 	// the stale threshold with nothing left queued, and failed the row.
 	ErrCodeTaskStalled = "TASK_STALLED"
 
+	// ErrCodeStorageQuotaExceeded — the tenant's storage quota cannot absorb
+	// the index this document would add. Not a failure of the embedding
+	// provider or the vector store: the write was never attempted. Retrying
+	// cannot help until the quota is raised or other documents are removed, so
+	// the UI must say so instead of offering a plain "retry".
+	ErrCodeStorageQuotaExceeded = "STORAGE_QUOTA_EXCEEDED"
+
 	// ErrCodeUnknown — fallback when a wrapped error doesn't classify.
 	// The full message is still recorded in error_detail so operators
 	// can debug; the UI shows a generic "see admin" hint.
