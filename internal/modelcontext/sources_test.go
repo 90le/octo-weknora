@@ -1,6 +1,7 @@
 package modelcontext
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -576,4 +577,36 @@ func TestModelOutputWebFetchKeepsEveryPageAndAccurateContinuation(t *testing.T) 
 	require.Equal(t, 8, strings.Count(output, `<content truncated="true">文字`))
 	require.NotContains(t, output, `view="full"`)
 	require.Contains(t, output, `trust="untrusted"`)
+}
+
+// 工具结果常以 JSON 字符串携带引用，其中的属性引号是转义过的。按转义形式去匹配
+// 属性会匹配不到，标签就原样留在 JSON 里——引用丢失，而模型看到的是一段看不
+// 懂的标签。修复后应当解码、替换、再按同样的转义写回。
+func TestCompactPublicCitationsInsideJSONStrings(t *testing.T) {
+	registry := newSourceRegistry()
+
+	plain := registry.CompactPublicCitations(`see <kb chunk_id="chunk-real"/> here`, false)
+	if !strings.Contains(plain, "<ref id=") {
+		t.Fatalf("plain citation was not compacted: %q", plain)
+	}
+	if strings.Contains(plain, `\"`) {
+		t.Fatalf("plain citation gained escaping: %q", plain)
+	}
+
+	escaped := registry.CompactPublicCitations(
+		`{"preview":"see <kb chunk_id=\"chunk-real\"/> here"}`, false)
+	if !strings.Contains(escaped, `\"c`) {
+		t.Fatalf("citation inside a JSON string was not compacted: %q", escaped)
+	}
+	if strings.Contains(escaped, "chunk_id") {
+		t.Fatalf("the raw attribute survived into the JSON string: %q", escaped)
+	}
+	// The result must still be valid JSON, with the escaping intact.
+	var decoded map[string]string
+	if err := json.Unmarshal([]byte(escaped), &decoded); err != nil {
+		t.Fatalf("compaction broke the JSON: %v (%q)", err, escaped)
+	}
+	if !strings.HasPrefix(decoded["preview"], "see <ref id=") {
+		t.Fatalf("preview does not carry a handle after decoding: %q", decoded["preview"])
+	}
 }

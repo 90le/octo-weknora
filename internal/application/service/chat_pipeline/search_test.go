@@ -126,3 +126,25 @@ func assertResultIDs(t *testing.T, results []*types.SearchResult, want ...string
 		t.Fatalf("ids = %v, want %v", got, want)
 	}
 }
+
+// 外层那一项一旦被判为 victim，它就不再是结果的一部分；继续拿它和后面的项比较，
+// 会让后续项以"被一个已经删掉的块覆盖"为由被删掉，连同它自己的图片证据。
+func TestRemovePartialOverlapsStopsComparingRemovedOuterChunk(t *testing.T) {
+	got := removePartialOverlaps(context.Background(), []*types.SearchResult{
+		{ID: "combined", Content: "alpha beta gamma", Score: 0.5},
+		{ID: "first-half", Content: "alpha beta", Score: 0.9},
+		{
+			ID:        "second-half",
+			Content:   "beta gamma",
+			Score:     0.3,
+			ImageInfo: `[{"URL":"https://img.example/2.png"}]`,
+		},
+	})
+
+	assertResultIDs(t, got, "first-half", "second-half")
+	for _, r := range got {
+		if r.ID == "second-half" && !strings.Contains(r.ImageInfo, "https://img.example/2.png") {
+			t.Fatalf("second-half lost its ImageInfo: %q", r.ImageInfo)
+		}
+	}
+}
