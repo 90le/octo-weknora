@@ -312,3 +312,33 @@ func (p *GRPCDocumentReader) ListEngines(ctx context.Context, overrides map[stri
 	}
 	return result, nil
 }
+
+// PreprocessImage straightens and crops one photographed page.
+//
+// A disconnected client and a transport error both report fallback with no
+// image, because the caller's fallback (OCR the original bytes) is the same
+// either way — but the error is still returned so a real fault stays visible
+// in the trace instead of being swallowed.
+func (p *GRPCDocumentReader) PreprocessImage(ctx context.Context, image []byte) ([]byte, bool, error) {
+	p.mu.RLock()
+	client := p.client
+	p.mu.RUnlock()
+	if client == nil {
+		return nil, true, errNotConnected
+	}
+	// The raw file budget applies here too: a page larger than what Read will
+	// accept is not one this service is expected to handle either.
+	if maxSize := getMaxFileSize(); len(image) > maxSize {
+		return nil, true, fmt.Errorf(
+			"image size %d exceeds the %d byte limit", len(image), maxSize)
+	}
+	resp, err := client.PreprocessImage(
+		ctx, &proto.PreprocessImageRequest{Image: image})
+	if err != nil {
+		return nil, true, fmt.Errorf("gRPC PreprocessImage failed: %w", err)
+	}
+	if resp.GetFallbackNeeded() || len(resp.GetImage()) == 0 {
+		return nil, true, nil
+	}
+	return resp.GetImage(), false, nil
+}

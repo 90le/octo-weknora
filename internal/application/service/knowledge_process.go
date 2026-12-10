@@ -4887,6 +4887,7 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 			ImageAttrsEnabled:  eff.ImageAttrsEnabled,
 			ImageVectorEnabled: &eff.ImageVectorEnabled,
 			ImageActions:       eff.ImageActions,
+			PreprocessMode:     eff.PreprocessMode,
 			Language:           lang,
 			ImageSourceType:    imageSourceType,
 			Attempt:            attempt,

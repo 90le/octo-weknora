@@ -32,6 +32,10 @@ func (r ActionRound) Contains(k types.ActionKind) bool {
 // independent rounds (caption first, then OCR) with no observation. Default
 // action membership lives in types.DefaultEnabledActions; the whole-task
 // switches (EnableCaption/EnableOCR) only gate caption and OCR on top of it.
+//
+// Page straightening, when switched on, is a round of its own ahead of
+// everything else: it rewrites the bytes every later action sees, so it has to
+// run before the first model call and cannot share a round with one.
 func selectImageActionRounds(p *types.ImageMultimodalPayload) []ActionRound {
 	on := types.DefaultEnabledActions(p.ImageAttrsEnabled)
 	if !p.EnableCaption {
@@ -39,6 +43,17 @@ func selectImageActionRounds(p *types.ImageMultimodalPayload) []ActionRound {
 	}
 	if !p.EnableOCR {
 		on[types.ActionOCR] = false
+	}
+	// Straightening only pays off when something reads the page afterwards, and
+	// it never runs by default — the payload's mode is the only thing that
+	// turns it on. DefaultEnabledActions leaves it off for exactly that reason;
+	// this is where the switch is read.
+	readsThePage := on[types.ActionOCR] || on[types.ActionObservation]
+	on[types.ActionPreprocess] = p.PreprocessMode.Enabled() && readsThePage
+
+	var rounds []ActionRound
+	if on[types.ActionPreprocess] {
+		rounds = append(rounds, ActionRound{Actions: []types.ActionKind{types.ActionPreprocess}})
 	}
 
 	if p.ImageAttrsEnabled {
@@ -51,12 +66,11 @@ func selectImageActionRounds(p *types.ImageMultimodalPayload) []ActionRound {
 			r.Actions = append(r.Actions, types.ActionObservation)
 		}
 		if len(r.Actions) == 0 {
-			return nil
+			return rounds
 		}
-		return []ActionRound{r}
+		return append(rounds, r)
 	}
 
-	var rounds []ActionRound
 	if on[types.ActionCaption] {
 		rounds = append(rounds, ActionRound{Actions: []types.ActionKind{types.ActionCaption}})
 	}
@@ -71,18 +85,25 @@ func selectImageActionRounds(p *types.ImageMultimodalPayload) []ActionRound {
 // round (caption+OCR mode) uses the plain caption prompt; an OCR-only round uses
 // prompt. The transport here is the direct vlmModel.Predict shim — PR-E will
 // route it through a VLM request manager without touching this dispatch logic.
+//
+// imgBytes is a pointer because page straightening rewrites the bytes the later
+// rounds read. Every other action only reads them.
 func (s *ImageMultimodalService) executeActionRound(
 	ctx context.Context,
 	payload *types.ImageMultimodalPayload,
 	model vlm.VLM,
-	imgBytes []byte,
+	imgBytes *[]byte,
 	vlmCfg types.VLMConfig,
 	imageInfo *types.ImageInfo,
 	out types.JSONMap,
 	round ActionRound,
 ) {
+	if round.Contains(types.ActionPreprocess) {
+		s.runImagePreprocess(ctx, imgBytes, out)
+		return
+	}
 	if round.Contains(types.ActionObservation) {
-		raw, capErr := model.Predict(ctx, [][]byte{imgBytes}, buildImageAttrsPrompt(ctx, vlmCfg))
+		raw, capErr := model.Predict(ctx, [][]byte{*imgBytes}, buildImageAttrsPrompt(ctx, vlmCfg))
 		if capErr != nil {
 			logger.Warnf(ctx, "[ImageMultimodal] Describe and observe failed for %s: %v", payload.ImageURL, capErr)
 			out["caption_error"] = capErr.Error()
@@ -106,7 +127,7 @@ func (s *ImageMultimodalService) executeActionRound(
 		return
 	}
 	if round.Contains(types.ActionCaption) {
-		raw, capErr := model.Predict(ctx, [][]byte{imgBytes}, buildVLMCaptionPrompt(ctx, vlmCfg))
+		raw, capErr := model.Predict(ctx, [][]byte{*imgBytes}, buildVLMCaptionPrompt(ctx, vlmCfg))
 		if capErr != nil {
 			out["caption_error"] = capErr.Error()
 			return
@@ -119,6 +140,6 @@ func (s *ImageMultimodalService) executeActionRound(
 		return
 	}
 	if round.Contains(types.ActionOCR) {
-		s.runImageOCR(ctx, payload, model, imgBytes, imageInfo, out, vlmCfg)
+		s.runImageOCR(ctx, payload, model, *imgBytes, imageInfo, out, vlmCfg)
 	}
 }
