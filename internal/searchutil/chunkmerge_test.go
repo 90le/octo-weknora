@@ -1,6 +1,8 @@
 package searchutil
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -177,5 +179,63 @@ func TestAppendWithOverlap_ContiguousRealContentRepeat(t *testing.T) {
 	if got != want {
 		t.Fatalf("contiguous real-content repeat must not trim:\n got.len=%d\nwant.len=%d\n got.tail=%q\nwant.tail=%q",
 			len(got), len(want), got[len(acc)-50:], want[len(acc)-50:])
+	}
+}
+
+// 重复行文本（日志、清单、表格行）里，按最长后缀匹配去重叠会把真实内容当成重叠
+// 裁掉：一段 2099 字符的日志切成五段后只剩 734 字符。坐标可信时重叠量是已知的，
+// 应当按它精确裁剪，不去搜索。
+func TestMergeTextChunks_RepeatedLinesKeepKnownOverlap(t *testing.T) {
+	chunksOf := func(src string, spans [][2]int) []*types.Chunk {
+		runes := []rune(src)
+		chunks := make([]*types.Chunk, 0, len(spans))
+		for i, span := range spans {
+			end := min(span[1], len(runes))
+			chunks = append(chunks, &types.Chunk{
+				Content: string(runes[span[0]:end]), ChunkType: types.ChunkTypeText,
+				StartAt: span[0], EndAt: end, ChunkIndex: i,
+			})
+		}
+		return chunks
+	}
+
+	var logLines strings.Builder
+	for i := range 60 {
+		if i%10 == 0 {
+			fmt.Fprintf(&logLines, "2026-01-01 WARN slow request id=%d\n", i)
+			continue
+		}
+		logLines.WriteString("2026-01-01 INFO request handled ok\n")
+	}
+
+	tests := []struct {
+		name  string
+		src   string
+		spans [][2]int
+	}{
+		{
+			name:  "repeated row in the overlap",
+			src:   "alpha\n" + strings.Repeat("repeat line here\n", 4) + "omega\n",
+			spans: [][2]int{{0, 40}, {23, 1 << 20}},
+		},
+		{
+			name:  "log lines, 14-line chunks overlapping by 2 lines",
+			src:   logLines.String(),
+			spans: [][2]int{{0, 490}, {420, 910}, {840, 1330}, {1260, 1750}, {1680, 1 << 20}},
+		},
+		{
+			name:  "repeated list items",
+			src:   "清单：\n" + strings.Repeat("- 已核对，无异常。\n", 30) + "结束。\n",
+			spans: [][2]int{{0, 150}, {110, 260}, {220, 1 << 20}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := MergeTextChunks(chunksOf(tt.src, tt.spans), "\n")
+			if got != tt.src {
+				t.Fatalf("merged text differs from the source: got %d runes, want %d\n got=%q",
+					len([]rune(got)), len([]rune(tt.src)), got)
+			}
+		})
 	}
 }

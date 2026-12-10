@@ -114,3 +114,15 @@ func TestSearchMemoryIsNotChosenFromTheToolList(t *testing.T) {
 		require.NotEqual(t, ToolWebSearch, definition.Name)
 	}
 }
+
+// 读失败既不是「关闭」也不是「没有匹配」。把它当成空记忆，agent 会告诉用户它
+// 什么都不记得——而真相是这次读不出来。
+func TestSearchMemoryReportsCandidateReadFailure(t *testing.T) {
+	stub := &stubMemorySearch{result: interfaces.MemorySearchResult{Available: true, ReadFailed: true}}
+
+	result := runSearchMemory(t, stub, `{"query":"数据库"}`)
+
+	require.False(t, result.Success)
+	require.Equal(t, "Could not read long-term memory", result.Error)
+	require.Empty(t, result.Output)
+}

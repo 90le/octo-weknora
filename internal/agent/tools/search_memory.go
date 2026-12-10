@@ -118,6 +118,16 @@ func (t *SearchMemoryTool) Execute(
 
 	result := t.memoryService.SearchMemory(ctx, query, limit)
 
+	// A read failure is neither "off" nor "nothing matches": reporting it as an
+	// empty store would have the agent tell the user it knows nothing about
+	// them, when the truth is that the store could not be read.
+	if result.ReadFailed {
+		return &types.ToolResult{
+			Success: false,
+			Error:   "Could not read long-term memory",
+		}, nil
+	}
+
 	// "Switched off" and "nothing stored matches" have to reach the model as
 	// different answers. Reporting an empty store to someone who turned memory
 	// off would have the agent tell them it knows nothing about them, which is
