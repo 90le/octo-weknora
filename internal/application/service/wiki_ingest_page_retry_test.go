@@ -196,6 +196,10 @@ func (s *wikiPageRetryTracker) FailSpan(_ context.Context, span *Span, _, _ stri
 	s.mu.Unlock()
 }
 
+func (s *wikiPageRetryTracker) FailSpanRetryable(ctx context.Context, span *Span, code, msg string, err error) {
+	s.FailSpan(ctx, span, code, msg, err)
+}
+
 func wikiPageRetryUpdates() []SlugUpdate {
 	return []SlugUpdate{{
 		Slug: "entity/alpha", Type: types.WikiPageTypeEntity,

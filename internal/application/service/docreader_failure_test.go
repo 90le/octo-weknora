@@ -50,3 +50,29 @@ func TestDocReaderFailure(t *testing.T) {
 		})
 	}
 }
+
+// "Check the DocReader logs" must only appear for engines whose readers run
+// inside the docreader container. Go-native engines call their APIs from
+// this process; the docreader container has zero evidence of the request.
+func TestParseFailureMessageForEngine(t *testing.T) {
+	upstream := errors.New(`MinerU API status 400: {"error":"Unsupported file type: .pptx"}`)
+
+	for _, engine := range []string{"", "builtin", "markitdown"} {
+		if got := parseFailureMessageForEngine(engine, upstream); got != "" {
+			t.Errorf("engine %q runs in the docreader container, got %q", engine, got)
+		}
+	}
+
+	for _, engine := range []string{"mineru", "mineru_cloud", "weknoracloud", "anydoc", "simple", "paddleocr_vl"} {
+		msg := parseFailureMessageForEngine(engine, upstream)
+		if !strings.Contains(msg, engine) {
+			t.Errorf("engine %q must be named in the message, got %q", engine, msg)
+		}
+		if !strings.Contains(msg, "Unsupported file type") {
+			t.Errorf("the upstream error must surface for %q, got %q", engine, msg)
+		}
+		if strings.Contains(msg, "DocReader logs") {
+			t.Errorf("no misdirection to an unrelated component for %q, got %q", engine, msg)
+		}
+	}
+}

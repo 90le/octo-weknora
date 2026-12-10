@@ -344,12 +344,30 @@ func (s *knowledgeService) endStage(ctx context.Context, kid, name string, outpu
 }
 
 func (s *knowledgeService) failStage(ctx context.Context, kid, name, code, msg string, err error) {
+	s.failStageWithRetry(ctx, kid, name, code, msg, err, false)
+}
+
+// failStageRetryable is for failures the task runner may still retry. It marks
+// the stage failed but leaves the attempt root open, so a retry that succeeds
+// can report the root as done instead of being blocked by FinalizeAttempt's
+// terminal guard.
+func (s *knowledgeService) failStageRetryable(ctx context.Context, kid, name, code, msg string, err error) {
+	s.failStageWithRetry(ctx, kid, name, code, msg, err, true)
+}
+
+func (s *knowledgeService) failStageWithRetry(
+	ctx context.Context, kid, name, code, msg string, err error, retryable bool,
+) {
 	a := attemptFromCtx(ctx)
 	if a <= 0 {
 		return
 	}
 	span := s.tracker().LookupStage(ctx, kid, a, name)
 	if span == nil {
+		return
+	}
+	if retryable {
+		s.tracker().FailSpanRetryable(ctx, span, code, msg, err)
 		return
 	}
 	s.tracker().FailSpan(ctx, span, code, msg, err)

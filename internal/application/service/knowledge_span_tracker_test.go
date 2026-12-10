@@ -537,3 +537,53 @@ func TestSpanTracker_OpenAttemptCancelsSupersededOpenSpans(t *testing.T) {
 		"kid-reparse").Row().Scan(&newStatus))
 	assert.Equal(t, types.SpanStatusRunning, newStatus)
 }
+
+// asynq reuses the payload across retries and records onto the same attempt.
+// Closing the root on a retryable failure would leave it failed forever once
+// FinalizeAttempt's terminal guard trips, even when a later attempt stores the
+// document. The root must stay open until the runner has no retry left.
+func TestSpanTracker_FailSpanRetryableLeavesRootOpen(t *testing.T) {
+	tracker, db := setupSpanTrackerTest(t)
+	ctx := context.Background()
+
+	_, attempt, err := tracker.OpenAttempt(ctx, "kid", "")
+	require.NoError(t, err)
+	stage := tracker.BeginStage(ctx, "kid", attempt, types.StageDocReader, nil)
+	tracker.FailSpanRetryable(ctx, stage, "DOCREADER_TIMEOUT", "transient", errors.New("boom"))
+
+	statusOf := func(name string) string {
+		var row struct{ Status string }
+		require.NoError(t, db.Table("knowledge_processing_spans").
+			Select("status").
+			Where("knowledge_id = ? AND attempt = ? AND name = ?", "kid", attempt, name).
+			Take(&row).Error)
+		return row.Status
+	}
+
+	assert.Equal(t, types.SpanStatusFailed, statusOf(types.StageDocReader), "the stage itself is failed")
+	assert.NotEqual(t, types.SpanStatusFailed, statusOf(types.SpanKindRoot),
+		"a retryable failure must not close the attempt root")
+
+	// The retry succeeds. FinalizeAttempt must now be able to record it.
+	tracker.FinalizeAttempt(ctx, "kid", attempt, types.SpanStatusDone, nil, "", "")
+	assert.Equal(t, types.SpanStatusDone, statusOf(types.SpanKindRoot),
+		"a later successful attempt reports the root as done")
+}
+
+// A terminal failure still closes the root so the timeline does not spin.
+func TestSpanTracker_FailSpanStillClosesRoot(t *testing.T) {
+	tracker, db := setupSpanTrackerTest(t)
+	ctx := context.Background()
+
+	_, attempt, err := tracker.OpenAttempt(ctx, "kid", "")
+	require.NoError(t, err)
+	stage := tracker.BeginStage(ctx, "kid", attempt, types.StageDocReader, nil)
+	tracker.FailSpan(ctx, stage, "DOCREADER_PARSE_FAILED", "permanent", errors.New("bad file"))
+
+	var row struct{ Status string }
+	require.NoError(t, db.Table("knowledge_processing_spans").
+		Select("status").
+		Where("knowledge_id = ? AND attempt = ? AND name = ?", "kid", attempt, types.SpanKindRoot).
+		Take(&row).Error)
+	assert.Equal(t, types.SpanStatusFailed, row.Status)
+}

@@ -24,6 +24,7 @@ import (
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/infrastructure/chunker"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
+	"github.com/Tencent/WeKnora/internal/infrastructure/docparser/anydoc"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/asr"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -4601,11 +4602,32 @@ func (s *knowledgeService) convert(
 	}
 
 	result, err := s.callDocReaderWithTimeout(ctx, reader, req)
+	if err == nil && result == nil {
+		// A reader that reports success without a result would panic on the
+		// first field access below; treat it as a parse failure instead.
+		err = fmt.Errorf("document parser returned no result")
+	}
+	// Parser resource limits are permanent document rejections, not transient
+	// reader failures: the same bytes can never convert. Report them through
+	// the ReadResult.Error path, which marks the document failed without
+	// burning the retry budget.
+	if errors.Is(err, docparser.ErrCSVMarkdownTooLarge) || errors.Is(err, anydoc.ErrResourceLimit) {
+		result, err = &types.ReadResult{Error: err.Error()}, nil
+	}
 	if err != nil {
 		code, message := docReaderFailure(err)
-		logger.Errorf(ctx, "[convert] DocReader failed knowledge=%s code=%s: %v", knowledge.ID, code, err)
-		s.failStage(ctx, knowledge.ID, types.StageDocReader,
-			code, message, err)
+		if engineMessage := parseFailureMessageForEngine(parserEngine, err); engineMessage != "" {
+			message = engineMessage
+		}
+		logger.Errorf(ctx, "[convert] DocReader failed knowledge=%s engine=%s code=%s: %v",
+			knowledge.ID, parserEngine, code, err)
+		// With a retry left the attempt is not terminal: close the stage but
+		// keep the root open, or a later successful attempt stays failed.
+		if isLastRetry {
+			s.failStage(ctx, knowledge.ID, types.StageDocReader, code, message, err)
+		} else {
+			s.failStageRetryable(ctx, knowledge.ID, types.StageDocReader, code, message, err)
+		}
 		return s.failKnowledge(ctx, knowledge, isLastRetry, "%s", message)
 	}
 	sanitizeReadResult(result)
