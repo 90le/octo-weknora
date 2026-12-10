@@ -71,6 +71,17 @@ func (p *WeKnoraCloudSignedDocumentReader) ListEngines(ctx context.Context, over
 	}}, nil
 }
 
+// PreprocessImage reports "keep your own bytes": page straightening is a native
+// operation the self-hosted gRPC service performs in an isolated child process,
+// and this reader talks to a hosted endpoint that does not offer it. Saying so
+// through the verdict keeps a caller's fallback path identical on every
+// transport, rather than making it treat one reader specially.
+func (p *WeKnoraCloudSignedDocumentReader) PreprocessImage(
+	_ context.Context, _ []byte,
+) ([]byte, bool, error) {
+	return nil, true, nil
+}
+
 func (p *WeKnoraCloudSignedDocumentReader) Read(ctx context.Context, req *types.ReadRequest) (*types.ReadResult, error) {
 	logger.Infof(ctx, "[WeKnoraCloud] read start file=%q type=%q engine=%q hasURL=%v contentLen=%d requestID=%q",
 		req.FileName, req.FileType, req.ParserEngine, strings.TrimSpace(req.URL) != "", len(req.FileContent), req.RequestID)
