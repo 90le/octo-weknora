@@ -1470,6 +1470,8 @@ const editorRules: FormRules<FAQEntryPayload> = {
 const loadEntries = async (append = false) => {
   if (!props.kbId) return
   const seq = ++loadRequestSeq
+  // 本次请求是否真的读到了一页，finally 据此决定要不要自动补齐可视区域。
+  let succeeded = false
   if (append) {
     loadingMore.value = true
   } else {
@@ -1525,6 +1527,7 @@ const loadEntries = async (append = false) => {
     // 判断是否还有更多数据
     hasMore.value = entries.value.length < (pageData.total || 0)
     currentPage++
+    succeeded = true
 
     // 等待 DOM 更新后重新布局
     await nextTick()
@@ -1539,11 +1542,14 @@ const loadEntries = async (append = false) => {
     loading.value = false
     loadingMore.value = false
 
-    // 检查是否需要继续加载以填满可视区域
-    // 延迟执行以确保 arrangeCards 的 requestAnimationFrame 完成
-    setTimeout(() => {
-      checkAndLoadMore()
-    }, 350)
+    // 只有成功读到一页才检查是否需要继续填充：失败后自动再请求同一页，
+    // 会变成一个没人能停下来的重试循环。失败由上面的提示告知用户。
+    if (succeeded) {
+      // 延迟执行以确保 arrangeCards 的 requestAnimationFrame 完成
+      setTimeout(() => {
+        checkAndLoadMore()
+      }, 350)
+    }
   }
 }
 
