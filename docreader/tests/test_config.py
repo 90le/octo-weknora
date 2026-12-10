@@ -55,6 +55,23 @@ class DocReaderConfigTest(unittest.TestCase):
 
         self.assertIn("DOCREADER_HTML_MAIN_CONTENT", dumped)
 
+    def test_preprocess_threads_are_independent_of_the_parser_pools(self):
+        # The OCR engine gets its own thread budget: it is CPU-bound and runs
+        # beside the parser workers, so a parser worker change must not move it.
+        with patch.dict(os.environ, {"DOCREADER_GRPC_MAX_WORKERS": "8"}, clear=True):
+            cfg = config.load_config()
+        self.assertEqual(cfg.preprocess_threads, 2)
+
+    def test_preprocess_threads_cannot_be_disabled_by_invalid_values(self):
+        key = "DOCREADER_PREPROCESS_THREADS"
+        for value in ("0", "-1", "invalid"):
+            with self.subTest(value=value), patch.dict(os.environ, {key: value}, clear=True):
+                # 0 would hand the decision to ONNX Runtime, which oversubscribes.
+                self.assertEqual(config.load_config().preprocess_threads, 2)
+        with patch.dict(os.environ, {key: "7"}, clear=True):
+            self.assertEqual(config.load_config().preprocess_threads, 7)
+        self.assertIn(key, config.dump_config())
+
 
 class FileSizeConfigTest(unittest.TestCase):
     def _load_file_size(self, env, expected_mb):

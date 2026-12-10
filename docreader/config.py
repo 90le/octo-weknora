@@ -30,6 +30,15 @@ def _get_int(keys: Iterable[str], default: int) -> int:
         return default
 
 
+def _positive_int(key: str, default: int) -> int:
+    """Read a limit that must be positive; 0 is not an off switch."""
+    value = _get_int([key], default)
+    if value <= 0:
+        logger.warning("%s must be positive; using %d", key, default)
+        return default
+    return value
+
+
 def _get_bool(keys: Iterable[str], default: bool) -> bool:
     v, _ = _get_first_env(keys)
     if v is None or str(v).strip() == "":
@@ -67,6 +76,10 @@ class DocReaderConfig:
     pdf_render_dpi: int
     pdf_jpeg_quality: int
     pdf_render_max_edge: int
+
+    # Page straightening before OCR. Only the per-model thread count is read
+    # here; the process-level limits belong to the worker that runs the engine.
+    preprocess_threads: int
 
     # Proxy
     external_http_proxy: str
@@ -130,6 +143,10 @@ def load_config() -> DocReaderConfig:
     # dense CJK text legible for OCR while keeping page images well under ~1MB.
     pdf_render_max_edge = _get_int(["DOCREADER_PDF_RENDER_MAX_EDGE"], 2000)
 
+    # 0 or a negative value would leave ONNX Runtime free to pick its own
+    # thread count, which oversubscribes a container that is parsing too.
+    preprocess_threads = _positive_int("DOCREADER_PREPROCESS_THREADS", 2)
+
     external_http_proxy = _get_str(
         ["DOCREADER_EXTERNAL_HTTP_PROXY", "EXTERNAL_HTTP_PROXY"], ""
     )
@@ -159,6 +176,7 @@ def load_config() -> DocReaderConfig:
         pdf_render_dpi=pdf_render_dpi,
         pdf_jpeg_quality=pdf_jpeg_quality,
         pdf_render_max_edge=pdf_render_max_edge,
+        preprocess_threads=preprocess_threads,
         external_http_proxy=external_http_proxy,
         external_https_proxy=external_https_proxy,
         image_output_dir=image_output_dir,
@@ -188,6 +206,7 @@ def dump_config(mask_secrets: bool = True) -> Dict[str, Any]:
         "DOCREADER_PDF_RENDER_DPI": cfg.pdf_render_dpi,
         "DOCREADER_PDF_JPEG_QUALITY": cfg.pdf_jpeg_quality,
         "DOCREADER_PDF_RENDER_MAX_EDGE": cfg.pdf_render_max_edge,
+        "DOCREADER_PREPROCESS_THREADS": cfg.preprocess_threads,
         "DOCREADER_EXTERNAL_HTTP_PROXY": cfg.external_http_proxy,
         "DOCREADER_EXTERNAL_HTTPS_PROXY": cfg.external_https_proxy,
         "DOCREADER_IMAGE_OUTPUT_DIR": cfg.image_output_dir,
