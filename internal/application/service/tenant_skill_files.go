@@ -360,7 +360,13 @@ func projectSkillFileContent(rel string, body []byte) *SkillFileContent {
 		}
 	}
 	if len(body) > skillFileTextLimit {
-		out.Content = string(body[:skillFileTextLimit])
+		// 在原字节切片上回退到字符边界：先整体转成字符串会为 1 MiB 的预览
+		// 复制整个文件，32 MiB 的文本就是 32 MiB 的一次多余分配。
+		end := skillFileTextLimit
+		for end > 0 && !utf8.RuneStart(body[end]) {
+			end--
+		}
+		out.Content = string(body[:end])
 		out.Truncated = true
 		return out
 	}

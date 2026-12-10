@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 
@@ -348,4 +349,19 @@ func (f *installFixture) storeSkillBundle(t *testing.T, skillID string, archive 
 	copied := make([]byte, len(archive))
 	copy(copied, archive)
 	f.storedBundles["file://bundle.zip"] = copied
+}
+
+// The preview cap is a byte count, but cutting it must not leave half a
+// character: the drawer renders this string straight into the page.
+func TestProjectSkillFileContentCutsPreviewOnARuneBoundary(t *testing.T) {
+	// Three bytes per character, so the 1 MiB cap lands inside one of them.
+	body := []byte(strings.Repeat("文", skillFileTextLimit/3+1))
+
+	got := projectSkillFileContent("SKILL.md", body)
+
+	require.True(t, got.Truncated)
+	require.True(t, utf8.ValidString(got.Content))
+	require.LessOrEqual(t, len(got.Content), skillFileTextLimit)
+	// Only the character straddling the cap may be dropped.
+	require.Equal(t, skillFileTextLimit/3*3, len(got.Content))
 }

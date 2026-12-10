@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
@@ -352,5 +353,31 @@ func TestSanitizeQueryRedactsTerminalTicket(t *testing.T) {
 	}
 	if strings.Contains(got, "signature") {
 		t.Fatalf("sanitizeQuery() leaked the ticket: %q", got)
+	}
+}
+
+// A truncated request body must not end in half a multi-byte character: the
+// log line is a string, and an invalid tail reaches the log as U+FFFD.
+func TestReadRequestBodyTruncatesOnARuneBoundary(t *testing.T) {
+	// Three bytes per character, so a budget that is not a multiple of three
+	// lands inside one of them.
+	payload := strings.Repeat("知", maxBodySize)
+
+	c, _ := newJSONContext(t, "/api/v1/knowledge-search", payload)
+	got := readRequestBody(c)
+
+	body := strings.TrimSuffix(got, bodyTruncatedMarker)
+	if !strings.HasSuffix(got, bodyTruncatedMarker) {
+		t.Fatalf("logged body does not end with the truncation marker")
+	}
+	if !utf8.ValidString(body) {
+		t.Fatalf("logged body is not valid UTF-8: %q", body)
+	}
+	if len(body) > maxBodySize {
+		t.Fatalf("logged body is %d bytes, want at most %d", len(body), maxBodySize)
+	}
+	// Backing off must only drop the character that was cut, not more.
+	if want := maxBodySize - maxBodySize%3; len(body) != want {
+		t.Fatalf("logged body is %d bytes, want %d (the full characters inside the budget)", len(body), want)
 	}
 }
