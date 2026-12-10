@@ -551,12 +551,16 @@ func TestSpanTracker_FailSpanRetryableLeavesRootOpen(t *testing.T) {
 	stage := tracker.BeginStage(ctx, "kid", attempt, types.StageDocReader, nil)
 	tracker.FailSpanRetryable(ctx, stage, "DOCREADER_TIMEOUT", "transient", errors.New("boom"))
 
-	statusOf := func(name string) string {
+	// The root row's name is "knowledge_processing"; identify it by kind.
+	statusOf := func(kindOrName string) string {
 		var row struct{ Status string }
-		require.NoError(t, db.Table("knowledge_processing_spans").
-			Select("status").
-			Where("knowledge_id = ? AND attempt = ? AND name = ?", "kid", attempt, name).
-			Take(&row).Error)
+		q := db.Table("knowledge_processing_spans").Select("status").Where("knowledge_id = ? AND attempt = ?", "kid", attempt)
+		if kindOrName == types.SpanKindRoot {
+			q = q.Where("kind = ?", types.SpanKindRoot)
+		} else {
+			q = q.Where("name = ?", kindOrName)
+		}
+		require.NoError(t, q.Take(&row).Error)
 		return row.Status
 	}
 
@@ -583,7 +587,7 @@ func TestSpanTracker_FailSpanStillClosesRoot(t *testing.T) {
 	var row struct{ Status string }
 	require.NoError(t, db.Table("knowledge_processing_spans").
 		Select("status").
-		Where("knowledge_id = ? AND attempt = ? AND name = ?", "kid", attempt, types.SpanKindRoot).
+		Where("knowledge_id = ? AND attempt = ? AND kind = ?", "kid", attempt, types.SpanKindRoot).
 		Take(&row).Error)
 	assert.Equal(t, types.SpanStatusFailed, row.Status)
 }
