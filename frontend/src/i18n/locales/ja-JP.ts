@@ -4354,6 +4354,8 @@ export default {
         customInstructionsLabel: '画像処理の指示',
         customInstructionsDescription: 'OCRとMarkdown出力の仕様は固定したまま、視覚的に優先する対象を追加できます',
         customInstructionsPlaceholder: '例: 銘板、型番、アラームコード、表の単位を優先する…',
+        preprocessLabel: 'ページの傾き補正',
+        preprocessDescription: '撮影した書類の写真を、文字を読み取る前に幾何補正します。文字行を検出し、傾きを見積もり、内容領域を切り出して透視を補正し、正立した内容ぴったりのページにします。斜めから撮った写真や余白の多い写真ほど効果があり、通常のスクリーンショットやスキャンには不要です。この機能に対応した文書解析サービスが必要で、利用できない場合は元の画像をそのまま使います。以降に取り込み・再解析した文書にのみ適用されます',
         imageAttrsLabel: '画像属性の観察',
         imageAttrsDescription: 'オンにすると各画像を先に「属性観察＋説明」し、その属性で画像内テキストへの OCR 実行可否を決定します。オフは基本モード：全画像を1枚ずつ説明し全て OCR します',
         imageVectorLabel: '画像ベクトル検索',

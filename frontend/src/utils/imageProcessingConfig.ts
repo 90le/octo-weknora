@@ -9,6 +9,8 @@ export interface ImageProcessingEdits {
   imageAttrsEnabled: boolean
   /** Index and recall images by their own vectors (off unless opted in). */
   imageVectorEnabled: boolean
+  /** Straighten a photographed page before OCR reads it (off unless opted in). */
+  preprocessMode: 'off' | 'auto'
   onUnobserved: boolean
   /** The registry's current default OCR conditions (GET /image-attrs/schema). */
   defaultOn: ImageAttrConditionLike[]
@@ -28,6 +30,11 @@ export interface ImageProcessingEdits {
  * image_vector_enabled is written only when it is on or was already stored:
  * a knowledge base that never touched the switch reads as off on the
  * backend, so writing `false` into it would be a change for nothing.
+ *
+ * preprocess_mode follows the same rule, and is written as `off` only when the
+ * base already stored a value: an unset field reads as off on the backend, so
+ * a base that never used the switch keeps its unset state instead of being
+ * pinned to `off` by an unrelated save.
  */
 export function buildImageProcessingConfig(
   snapshot: Record<string, unknown> | null | undefined,
@@ -48,6 +55,9 @@ export function buildImageProcessingConfig(
   }
   if (edits.imageVectorEnabled || 'image_vector_enabled' in snap) {
     built.image_vector_enabled = edits.imageVectorEnabled
+  }
+  if (edits.preprocessMode === 'auto' || 'preprocess_mode' in snap) {
+    built.preprocess_mode = edits.preprocessMode
   }
   return JSON.stringify(built) === JSON.stringify(snap) ? null : built
 }

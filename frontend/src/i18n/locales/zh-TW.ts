@@ -4702,6 +4702,8 @@ export default {
         customInstructionsLabel: '圖片解析要求',
         customInstructionsDescription: '補充需要重點識別的視覺資訊，OCR 和 Markdown 格式協議保持不變',
         customInstructionsPlaceholder: '例如：重點識別裝置銘牌、型號、告警程式碼和表格中的單位…',
+        preprocessLabel: '頁面擺正',
+        preprocessDescription: '拍攝的文件照片在辨識文字前先做幾何校正：偵測文字列、估計傾斜、裁出內容區域並修正透視，得到正立、緊貼內容的頁面。拍攝歪斜或帶大量邊距的照片效果最明顯；一般截圖與掃描檔通常不需要。需要文件解析服務支援此能力；無法使用時自動沿用原圖。僅對之後匯入或重新解析的文件生效',
         imageAttrsLabel: '圖片屬性觀察',
         imageAttrsDescription: '開啟後，解析時對每張圖片先「觀察屬性＋描述」，再按屬性決定是否對圖內文字再跑一輪 OCR；關閉則沿用基礎模式：所有圖片逐張描述並全部 OCR',
         imageVectorLabel: '圖片向量檢索',

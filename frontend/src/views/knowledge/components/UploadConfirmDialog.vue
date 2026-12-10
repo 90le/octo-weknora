@@ -452,6 +452,16 @@
 
                         <div v-if="uiState.multimodalConfig.enabled" class="setting-row">
                           <div class="setting-info">
+                            <label>{{ t('knowledgeEditor.advanced.multimodal.preprocessLabel') }}</label>
+                            <p class="desc">{{ t('knowledgeEditor.advanced.multimodal.preprocessDescription') }}</p>
+                          </div>
+                          <div class="setting-control">
+                            <t-switch v-model="uiState.preprocessEnabled" size="medium" />
+                          </div>
+                        </div>
+
+                        <div v-if="uiState.multimodalConfig.enabled" class="setting-row">
+                          <div class="setting-info">
                             <label>{{ t('knowledgeEditor.advanced.multimodal.imageAttrsLabel') }}</label>
                             <p class="desc">{{ t('knowledgeEditor.advanced.multimodal.imageAttrsDescription') }}</p>
                           </div>
@@ -735,6 +745,8 @@ interface UploadUIState {
   multimodalConfig: { enabled: boolean; vllmModelId: string; descriptionLanguage?: string; customInstructions?: string }
   imageAttrsEnabled: boolean
   imageVectorEnabled: boolean
+  /** Straighten a photographed page before OCR reads it. */
+  preprocessEnabled: boolean
   imageActions: ImageActionsConfig
   asrConfig: { enabled: boolean; modelId: string; language: string }
   questionGenerationConfig: { enabled: boolean; questionCount: number; customInstructions?: string }
@@ -1233,6 +1245,7 @@ function createDefaultUIState(): UploadUIState {
     multimodalConfig: { enabled: false, vllmModelId: '', descriptionLanguage: '', customInstructions: '' },
     imageAttrsEnabled: false,
     imageVectorEnabled: false,
+    preprocessEnabled: false,
     imageActions: mergeImageActions(),
     asrConfig: { enabled: false, modelId: '', language: '' },
     questionGenerationConfig: { enabled: true, questionCount: 3, customInstructions: '' },
@@ -1279,6 +1292,7 @@ function initFromKbInfo(kb: any) {
     // 默认跟随知识库的图片属性观察设置；用户可对本次任务单独覆盖。
     imageAttrsEnabled: !!kb.image_processing_config?.image_attrs_enabled,
     imageVectorEnabled: !!kb.image_processing_config?.image_vector_enabled,
+    preprocessEnabled: kb.image_processing_config?.preprocess_mode === 'auto',
     imageActions: mergeImageActions(kb.image_processing_config?.image_actions),
     asrConfig: {
       enabled: !!kb.asr_config?.enabled,
@@ -1330,6 +1344,7 @@ function buildProcessOverrides(): KnowledgeProcessOverrides {
     enable_multimodel: state.multimodalConfig.enabled,
     image_attrs_enabled: state.imageAttrsEnabled,
     image_vector_enabled: state.imageVectorEnabled,
+    preprocess_mode: state.preprocessEnabled ? 'auto' : 'off',
     image_actions: {
       ocr: {
         // The KB's own conditions (mergeImageActions keeps a custom list), so

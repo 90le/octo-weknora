@@ -226,6 +226,9 @@ export interface ImageProcessingConfig {
   // base opts in, and only takes effect with an embedding model that takes
   // images.
   image_vector_enabled?: boolean;
+  // Straighten a photographed page before OCR reads it. Unset reads as off on
+  // the backend, which is what a knowledge base saved before the switch has.
+  preprocess_mode?: 'off' | 'auto';
 }
 
 export type VectorStoreSource = 'env' | 'user' | 'shared' | 'unavailable';
