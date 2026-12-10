@@ -104,7 +104,29 @@ docreader:
 
 ### OCR / VLM
 
-DocReader 自身不再内置 OCR 与 VLM 后端。扫描 PDF 会被渲染为 JPEG 图片后交由 Go App 侧调用 OCR/VLM 服务处理，相关配置请参考主项目文档。
+DocReader 自身不含 OCR 与 VLM 后端。扫描 PDF 会被渲染为 JPEG 图片后交由 Go App 侧调用 OCR/VLM 服务处理，相关配置请参考主项目文档。
+
+DocReader 另提供 `PreprocessImage` RPC，用 RapidOCR 为拍摄的文档照片做几何预处理：检出文字行、求主导文字方向、由外侧支撑线拟合内容四边形、透视校正，最后按识别分数决定是否旋转 180°，返回 JPEG 编码的摆正结果。文字识别本身仍由 Go App 的 VLM 完成。
+
+这不是 `Read` 内部的流水线步骤，而是独立的可选 RPC：调用方自己决定是否先调它，再拿返回的图片去做 OCR。
+
+每次处理在独立子进程里执行，不占用 `Read` / `ReadStream` 的工作线程。没有可用子进程时立即返回 `fallback_needed`，调用方沿用原图。一个子进程串行复用一套模型，空闲 60 秒后退出，释放模型内存。服务关闭、请求取消或超过本地与 RPC 中较短的截止时间时，终止并回收对应子进程，后续请求创建替代进程。内存监测读 `/proc`，因此只在 Linux 上可用；其他平台启动子进程时会直接失败，不会退回无监督执行。
+
+| 环境变量 | 默认值 | 含义 |
+|---|---:|---|
+| `DOCREADER_PREPROCESS_MAX_WORKERS` | `1` | 每个 docreader 实例最多同时运行的预处理子进程 |
+| `DOCREADER_PREPROCESS_TIMEOUT_SECONDS` | `30` | 单次处理上限，含启动、模型加载和编码；RPC 截止时间可以进一步缩短 |
+| `DOCREADER_PREPROCESS_THREADS` | `2` | 每个 ONNX 模型的算子内线程数及 OpenCV/数值库线程设置；算子间线程数为 1 |
+| `DOCREADER_PREPROCESS_MEMORY_MB` | `2048` | 每个子进程的内存预算，单位 MiB；Linux 同时设置硬地址空间上限 `RLIMIT_AS`，父进程监测 RSS，超额即终止 |
+| `DOCREADER_PREPROCESS_MAX_PIXELS` | `16000000` | 解码前检查图片头的像素上限，过大的输入直接回退 |
+| `DOCREADER_PREPROCESS_MAX_EDGE` | `2000` | 输出裁剪图的最长边，单位 px |
+| `DOCREADER_PREPROCESS_PROBE_EDGE` | `2000` | 仅用于检测的工作图最长边；RapidOCR 自身也把检测器限在 2000，裁切仍回原图 |
+
+所有限制必须为正数；非法值回落到默认值，`0` 不会关闭限制。编码后的输入最多 20 MiB。未调用此 RPC 时不启动子进程、不加载 RapidOCR 模型。
+
+内存预算按子进程计算，部署时还需为主进程和普通解析预留空间。Linux 的地址空间上限包含共享库与映射文件，可能在 RSS 达到预算前拒绝分配；这类失败同样回退原图。提高并发会同时放大模型内存和 CPU 开销。
+
+`PreprocessImageResponse.status` 区分 `busy`、`timeout`、`cancelled`、`memory_limit`、`image_too_large`、`worker_failed` 等回退原因。几何阈值由 `WEKNORA_PREPROCESS_*` 环境变量设定，子进程启动时记录到日志。
 
 ### 存储配置
 

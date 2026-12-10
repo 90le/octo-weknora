@@ -55,22 +55,27 @@ class DocReaderConfigTest(unittest.TestCase):
 
         self.assertIn("DOCREADER_HTML_MAIN_CONTENT", dumped)
 
-    def test_preprocess_threads_are_independent_of_the_parser_pools(self):
-        # The OCR engine gets its own thread budget: it is CPU-bound and runs
-        # beside the parser workers, so a parser worker change must not move it.
+    def test_preprocess_limits_are_independent_and_bounded(self):
         with patch.dict(os.environ, {"DOCREADER_GRPC_MAX_WORKERS": "8"}, clear=True):
             cfg = config.load_config()
+        self.assertEqual(cfg.preprocess_max_workers, 1)
         self.assertEqual(cfg.preprocess_threads, 2)
+        self.assertEqual(cfg.preprocess_timeout_seconds, 30)
+        self.assertEqual(cfg.preprocess_memory_mb, 2048)
+        self.assertEqual(cfg.preprocess_max_pixels, 16_000_000)
+        self.assertEqual(cfg.preprocess_max_edge, 2000)
+        self.assertEqual(cfg.preprocess_probe_edge, 2000)
 
-    def test_preprocess_threads_cannot_be_disabled_by_invalid_values(self):
-        key = "DOCREADER_PREPROCESS_THREADS"
-        for value in ("0", "-1", "invalid"):
-            with self.subTest(value=value), patch.dict(os.environ, {key: value}, clear=True):
-                # 0 would hand the decision to ONNX Runtime, which oversubscribes.
-                self.assertEqual(config.load_config().preprocess_threads, 2)
-        with patch.dict(os.environ, {key: "7"}, clear=True):
-            self.assertEqual(config.load_config().preprocess_threads, 7)
-        self.assertIn(key, config.dump_config())
+    def test_preprocess_limits_cannot_be_disabled_by_invalid_values(self):
+        for name in ("MAX_WORKERS", "THREADS", "TIMEOUT_SECONDS", "MEMORY_MB", "MAX_PIXELS", "MAX_EDGE", "PROBE_EDGE"):
+            key = f"DOCREADER_PREPROCESS_{name}"
+            for value in ("0", "-1", "invalid"):
+                with self.subTest(key=key, value=value), patch.dict(os.environ, {key: value}, clear=True):
+                    cfg = config.load_config()
+                    self.assertGreater(getattr(cfg, f"preprocess_{name.lower()}"), 0)
+            with self.subTest(key=key), patch.dict(os.environ, {key: "7"}, clear=True):
+                self.assertEqual(getattr(config.load_config(), f"preprocess_{name.lower()}"), 7)
+            self.assertIn(key, config.dump_config())
 
 
 class FileSizeConfigTest(unittest.TestCase):
