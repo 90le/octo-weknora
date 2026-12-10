@@ -17,8 +17,7 @@ import (
 )
 
 const (
-	webPageFetchTimeout = 60 * time.Second
-	webPageCacheLimit   = 8
+	webPageCacheLimit = 8
 )
 
 var webFetchTool = BaseTool{
@@ -184,7 +183,9 @@ func (t *WebFetchTool) storePage(ctx context.Context, rawURL string) (webPageSna
 	if t.guard != nil {
 		baseCtx = ctx
 	}
-	fetchCtx, cancel := context.WithTimeout(baseCtx, webPageFetchTimeout)
+	// The same page budget the fetcher uses, so the snapshot wait and the page
+	// read cannot expire at different times.
+	fetchCtx, cancel := context.WithTimeout(baseCtx, webfetch.PageFetchTimeout())
 	defer cancel()
 	if err := fetchCtx.Err(); err != nil {
 		return webPageSnapshot{}, snapshotWaitTimeoutError(err)
