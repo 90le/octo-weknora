@@ -154,7 +154,10 @@ func TestFetcherReportsBrowserDeadlineAsRetryableTimeout(t *testing.T) {
 }
 
 func TestNewFetcherKeepsAgentCompatibleTimeout(t *testing.T) {
-	assert.Equal(t, 60*time.Second, NewFetcher().timeout)
+	// The agent's fetcher must use the shared page budget, not a value of its
+	// own: the wrapper, the HTTP client and the browser render all time out on
+	// the same deadline.
+	assert.Equal(t, PageFetchTimeout(), NewFetcher().timeout)
 }
 
 func TestNewPipelineFetcherUsesHTTPOnlyAndLegacyTimeout(t *testing.T) {
@@ -260,5 +263,33 @@ func newTestFetcher(client *http.Client) *Fetcher {
 		timeout:     time.Second,
 		maxBodySize: maxBodySize,
 		validateURL: func(string) error { return nil },
+	}
+}
+
+// 页面预算以前散在四处，各自 60 秒，需要 150 秒的页面永远读不完。现在只有这一个
+// 值，HTTP、取上下文和 chromedp 共用它，所以它必须是可配置的、而且非法值不能变成
+// 无限等待。
+func TestPageFetchTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  string
+		want time.Duration
+	}{
+		{"unset uses the default", "", defaultPageFetchTimeout},
+		{"blank uses the default", "   ", defaultPageFetchTimeout},
+		{"bare seconds are accepted", "240", 4 * time.Minute},
+		{"a Go duration is accepted", "150s", 150 * time.Second},
+		{"minutes are accepted", "5m", 5 * time.Minute},
+		{"zero is not an unlimited budget", "0", defaultPageFetchTimeout},
+		{"a negative value is not a budget", "-30", defaultPageFetchTimeout},
+		{"garbage is not a budget", "abc", defaultPageFetchTimeout},
+		{"a bad unit is not a budget", "5x", defaultPageFetchTimeout},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("WEKNORA_WEB_FETCH_TIMEOUT", tc.env)
+			if got := PageFetchTimeout(); got != tc.want {
+				t.Fatalf("PageFetchTimeout() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
