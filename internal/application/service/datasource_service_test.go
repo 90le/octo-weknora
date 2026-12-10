@@ -158,7 +158,7 @@ func (r *processSyncSyncLogRepo) FindByID(_ context.Context, id string) (*types.
 	defer r.mu.RUnlock()
 	log, ok := r.logs[id]
 	if !ok {
-		return nil, errors.New("sync log not found")
+		return nil, datasource.ErrSyncLogNotFound
 	}
 	copy := *log
 	copy.Result = append(types.JSON(nil), log.Result...)
@@ -205,7 +205,7 @@ func (r *processSyncSyncLogRepo) UpdateResultIfRunning(_ context.Context, log *t
 	defer r.mu.Unlock()
 	current, ok := r.logs[log.ID]
 	if !ok {
-		return false, errors.New("sync log not found")
+		return false, datasource.ErrSyncLogNotFound
 	}
 	if current.Status != types.SyncLogStatusRunning {
 		return false, nil

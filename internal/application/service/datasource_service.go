@@ -21,6 +21,7 @@ import (
 	githubConnector "github.com/Tencent/WeKnora/internal/datasource/connector/github"
 	"github.com/Tencent/WeKnora/internal/datasource/connector/localfolder"
 	"github.com/Tencent/WeKnora/internal/datasource/snapshot"
+	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -741,20 +742,22 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 
 	logger.Infof(ctx, "processing data source sync: ds=%s syncLog=%s", payload.DataSourceID, payload.SyncLogID)
 
-	// Get data source
+	// Get data source. Only a missing row cancels the run; a read error is
+	// transient, and returning nil here used to end the sync silently with no
+	// retry and no trace in the log.
 	ds, err := s.GetDataSource(ctx, payload.DataSourceID)
-	if err != nil {
+	sourceMissing := errors.Is(err, datasource.ErrDataSourceNotFound)
+	if err != nil && !sourceMissing {
+		return fmt.Errorf("read data source for sync: %w", err)
+	}
+	if sourceMissing {
 		logger.Warnf(
 			ctx,
-			"data source not found (likely deleted), cancelling sync: ds=%s err=%v",
+			"data source not found, cancelling sync: ds=%s",
 			payload.DataSourceID,
-			err,
 		)
 		if syncLog, slErr := s.syncLogRepo.FindByID(ctx, payload.SyncLogID); slErr == nil && syncLog != nil {
-			syncLog.Status = types.SyncLogStatusCanceled
-			syncLog.FinishedAt = timePtr(time.Now().UTC())
-			syncLog.ErrorMessage = "data source has been deleted"
-			_, _ = s.syncLogRepo.UpdateResultIfRunning(ctx, syncLog)
+			return s.cancelSyncLog(ctx, syncLog, "data source has been deleted")
 		}
 		return nil
 	}
@@ -775,11 +778,14 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 		return nil
 	}
 
-	// Get sync log
+	// Get sync log. A missing log is terminal (nothing to record against); a
+	// read error is transient and must be retried rather than swallowed.
 	syncLog, err := s.syncLogRepo.FindByID(ctx, payload.SyncLogID)
-	if err != nil {
-		logger.Errorf(ctx, "failed to get sync log: %v", err)
+	if errors.Is(err, datasource.ErrSyncLogNotFound) {
 		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read sync log: %w", err)
 	}
 	if syncLog.Status != types.SyncLogStatusRunning {
 		logger.Infof(ctx, "sync log is already terminal, skipping execution: ds=%s syncLog=%s status=%s",
@@ -803,13 +809,14 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 
 	kb, kbErr := s.kbService.GetKnowledgeBaseByID(ctx, ds.KnowledgeBaseID)
 	if kbErr != nil {
-		logger.Warnf(ctx, "knowledge base not found (likely deleted), cancelling sync: kb=%s ds=%s err=%v",
-			ds.KnowledgeBaseID, payload.DataSourceID, kbErr)
-		syncLog.Status = types.SyncLogStatusCanceled
-		syncLog.FinishedAt = timePtr(time.Now().UTC())
-		syncLog.ErrorMessage = "knowledge base has been deleted"
-		_, _ = s.syncLogRepo.UpdateResultIfRunning(ctx, syncLog)
-		return nil
+		// Only a missing knowledge base cancels the run; a read error is
+		// transient and must be retried, not recorded as a deletion.
+		if !errors.Is(kbErr, repository.ErrKnowledgeBaseNotFound) {
+			return fmt.Errorf("read knowledge base for sync: %w", kbErr)
+		}
+		logger.Warnf(ctx, "knowledge base not found, cancelling sync: kb=%s ds=%s",
+			ds.KnowledgeBaseID, payload.DataSourceID)
+		return s.cancelSyncLog(ctx, syncLog, "knowledge base has been deleted")
 	}
 
 	ctx, err = access.WithKBTaskWrite(ctx, kb, ds.TenantID)
@@ -1084,6 +1091,23 @@ func recordSyncError(result *types.SyncResult, item types.SyncItemError) {
 // Only internally proven ingest outcomes may contribute deterministic counts.
 // A connector's error_reason_code is presentation data, not authority to
 // disable retries for a failed import.
+// isImportPrerequisiteMissing reports a rejection that can never succeed on
+// replay because the knowledge base lacks the model the file type needs.
+func isImportPrerequisiteMissing(err error) bool {
+	var appErr *werrors.AppError
+	return errors.As(err, &appErr) && appErr.Code == werrors.ErrImportPrerequisiteMissing
+}
+
+// appErrorMessage returns the user-facing message of a typed application
+// error, falling back to the error text.
+func appErrorMessage(err error) string {
+	var appErr *werrors.AppError
+	if errors.As(err, &appErr) && appErr.Message != "" {
+		return appErr.Message
+	}
+	return err.Error()
+}
+
 func recordDeterministicSyncError(result *types.SyncResult, item types.SyncItemError) {
 	recordSyncErrorWithClass(result, item, item.Code)
 }
@@ -1223,6 +1247,16 @@ func (s *DataSourceService) applyFetchedItem(
 				Title: item.Title, Code: "unsupported_file_type", Message: "Document file type is not supported",
 			})
 			return "unsupported_file_type"
+		case isImportPrerequisiteMissing(err):
+			// A missing VLM/ASR model can never succeed on replay: the file
+			// waits for the operator to configure one. Classify it as a
+			// permanent rejection so one image cannot abort the round and
+			// force every later sync to re-fetch the same items (4712).
+			result.Failed++
+			recordDeterministicSyncError(result, types.SyncItemError{
+				Title: item.Title, Code: "prerequisite_not_configured", Message: appErrorMessage(err),
+			})
+			return "prerequisite_not_configured"
 		case errors.Is(err, errPreparedFileOwnedByAnotherSource):
 			result.Failed++
 			recordDeterministicSyncError(result, types.SyncItemError{
@@ -1729,6 +1763,25 @@ func (s *DataSourceService) processSyncStreaming(
 	}
 	logger.Infof(ctx, "streaming sync completed: ds=%s created=%d updated=%d deleted=%d skipped=%d failed=%d",
 		payload.DataSourceID, result.Created, result.Updated, result.Deleted, result.Skipped, result.Failed)
+	return nil
+}
+
+// cancelSyncLog persists the canceled terminal state for a sync whose data
+// source or knowledge base was deleted. The caller must return its error: an
+// Asynq retry is the only path that can write the state after a transient
+// failure, and acknowledging with the log still "running" leaves the round
+// stuck until the next sync.
+func (s *DataSourceService) cancelSyncLog(
+	ctx context.Context, syncLog *types.SyncLog, message string,
+) error {
+	syncLog.Status = types.SyncLogStatusCanceled
+	syncLog.FinishedAt = timePtr(time.Now().UTC())
+	syncLog.ErrorMessage = message
+	// CAS on "running": a concurrent run may already have finalised the log,
+	// which is not an error for us.
+	if _, err := s.syncLogRepo.UpdateResultIfRunning(ctx, syncLog); err != nil {
+		return fmt.Errorf("record canceled sync log: %w", err)
+	}
 	return nil
 }
 

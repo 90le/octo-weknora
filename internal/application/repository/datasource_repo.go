@@ -63,7 +63,7 @@ func (r *DataSourceRepository) FindByID(ctx context.Context, id string) (*types.
 		Where("deleted_at IS NULL").
 		First(&ds).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, errors.New("data source not found")
+			return nil, datasource.ErrDataSourceNotFound
 		}
 		return nil, err
 	}
@@ -193,7 +193,7 @@ func updateDataSourceSyncState(db *gorm.DB, ds *types.DataSource) error {
 		return result.Error
 	}
 	if result.RowsAffected == 0 {
-		return errors.New("data source not found")
+		return datasource.ErrDataSourceNotFound
 	}
 	return nil
 }
@@ -258,7 +258,7 @@ func (r *SyncLogRepository) FindByID(ctx context.Context, id string) (*types.Syn
 		Where("id = ?", id).
 		First(&log).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, errors.New("sync log not found")
+			return nil, datasource.ErrSyncLogNotFound
 		}
 		return nil, err
 	}
