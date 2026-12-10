@@ -660,8 +660,12 @@ func TestResolveAndStoreFiltersCompactMetafilesByDimensions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			diagram, err := hex.DecodeString(tc.encoded)
-			require.NoError(t, err)
-			require.Less(t, len(diagram), minImageBytes)
+			if err != nil {
+				t.Fatalf("decode %s: %v", tc.name, err)
+			}
+			if len(diagram) >= minImageBytes {
+				t.Fatalf("sample must sit below the byte-size floor, got %d bytes", len(diagram))
+			}
 			name := "diagram." + tc.ext
 			path := "images/" + name
 			result := &types.ReadResult{
@@ -672,20 +676,33 @@ func TestResolveAndStoreFiltersCompactMetafilesByDimensions(t *testing.T) {
 			}
 			storage := &captureSaveBytes{}
 			markdown, images, err := NewImageResolver().ResolveAndStore(t.Context(), result, storage, 1)
-			require.NoError(t, err)
+			if err != nil {
+				t.Fatalf("ResolveAndStore: %v", err)
+			}
 			if !tc.keep {
-				require.Empty(t, images)
-				require.Empty(t, storage.saved)
-				require.Equal(t, result.MarkdownContent, markdown)
+				if len(images) != 0 || len(storage.saved) != 0 {
+					t.Fatalf("icon-shaped metafile was stored: images=%d saved=%d", len(images), len(storage.saved))
+				}
+				if markdown != result.MarkdownContent {
+					t.Fatalf("markdown changed for a filtered image: %q", markdown)
+				}
 				return
 			}
-			require.Len(t, images, 1)
-			require.Equal(t, [][]byte{diagram}, storage.saved)
-			require.Contains(t, markdown, images[0].ServingURL)
+			if len(images) != 1 || len(storage.saved) != 1 {
+				t.Fatalf("metafile was dropped: images=%d saved=%d", len(images), len(storage.saved))
+			}
+			if !bytes.Equal(storage.saved[0], diagram) {
+				t.Fatal("stored bytes differ from the source diagram")
+			}
+			if !strings.Contains(markdown, images[0].ServingURL) {
+				t.Fatalf("markdown does not reference the stored image: %q", markdown)
+			}
 
 			// Removing the EOF record leaves recognizable bounds but an
 			// incomplete payload that should still be filtered.
-			require.True(t, isIconImage(diagram[:len(diagram)-6]))
+			if !isIconImage(diagram[:len(diagram)-6]) {
+				t.Fatal("a truncated metafile must stay filtered as an icon")
+			}
 		})
 	}
 }
