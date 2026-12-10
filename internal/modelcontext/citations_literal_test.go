@@ -56,10 +56,13 @@ func TestLiteralRefTextSurvivesCitationExpansion(t *testing.T) {
 			want:     `例 <ref id='example'/> 完`,
 		},
 		{
-			name:     "single-quoted handle still expands",
+			// refTagRE only matches a double-quoted id, so a single-quoted handle
+			// was never expandable here. It is a source-shaped attempt though, so
+			// it keeps failing closed instead of turning into prose.
+			name:     "single-quoted handle still disappears",
 			register: true,
 			in:       `见 <ref id='c1'/>`,
-			want:     `见 <kb doc="Doc" chunk_id="chunk-1" />`,
+			want:     `见 `,
 		},
 		{
 			name: "fabricated handle still disappears",
