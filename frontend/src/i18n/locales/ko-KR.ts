@@ -4890,6 +4890,8 @@ export default {
         customInstructionsLabel: '이미지 처리 지침',
         customInstructionsDescription: 'OCR 및 Markdown 형식은 유지하면서 시각적 우선순위를 추가합니다',
         customInstructionsPlaceholder: '예: 명판, 모델 번호, 경고 코드 및 표 단위를 중점적으로 인식…',
+        preprocessLabel: '페이지 기울기 보정',
+        preprocessDescription: '촬영한 문서 사진은 글자를 읽기 전에 기하 보정을 거칩니다. 텍스트 줄을 검출하고 기울기를 추정하며 내용 영역을 잘라내고 원근을 바로잡아, 내용에 꼭 맞는 반듯한 페이지로 만듭니다. 비스듬히 찍었거나 여백이 넓은 사진에서 효과가 크고, 일반 스크린샷과 스캔본에는 보통 필요하지 않습니다. 이 기능을 지원하는 문서 분석 서비스가 필요하며, 사용할 수 없으면 원본 이미지를 그대로 씁니다. 이후 수집하거나 다시 파싱한 문서에만 적용됩니다',
         imageAttrsLabel: '이미지 속성 관찰',
         imageAttrsDescription: '켜면 각 이미지를 먼저 속성 관찰+설명한 뒤, 속성에 따라 이미지 내 텍스트에 OCR을 실행할지 결정합니다. 끄면 기본 모드: 모든 이미지를 하나씩 설명하고 모두 OCR합니다',
         imageVectorLabel: '이미지 벡터 검색',

@@ -402,6 +402,17 @@
               </div>
             </div>
 
+            <!-- 页面摆正：拍摄的文档照片在 OCR 前先做几何校正 -->
+            <div v-if="formData.multimodalConfig.enabled" class="setting-row">
+              <div class="setting-info">
+                <label>{{ $t('knowledgeEditor.advanced.multimodal.preprocessLabel') }}</label>
+                <p class="desc">{{ $t('knowledgeEditor.advanced.multimodal.preprocessDescription') }}</p>
+              </div>
+              <div class="setting-control">
+                <t-switch v-model="formData.preprocessEnabled" size="medium" />
+              </div>
+            </div>
+
             <div v-if="formData.multimodalConfig.enabled" class="setting-row">
               <div class="setting-info">
                 <label>{{ $t('knowledgeEditor.advanced.multimodal.imageAttrsLabel') }}</label>
@@ -956,6 +967,8 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
     imageAttrsEnabled: false,
     // 图片向量默认关闭：能处理图片的向量模型也常只用来编码文本。
     imageVectorEnabled: false,
+    // 页面摆正默认关闭：它会为每张图起一个独立子进程，不该由升级替用户决定。
+    preprocessEnabled: false,
     imageActions: mergeImageActions(),
     imageProcessingConfigSnapshot: null as Record<string, unknown> | null,
     asrConfig: {
@@ -1111,6 +1124,8 @@ const loadKBData = async (
         !!(kb as Record<string, any>).image_processing_config?.image_attrs_enabled,
       imageVectorEnabled:
         !!(kb as Record<string, any>).image_processing_config?.image_vector_enabled,
+      preprocessEnabled:
+        (kb as Record<string, any>).image_processing_config?.preprocess_mode === 'auto',
       imageActions: mergeImageActions(
         (kb as Record<string, any>).image_processing_config?.image_actions,
       ),
@@ -1506,6 +1521,7 @@ const buildSubmitData = () => {
     const built = buildImageProcessingConfig(formData.value.imageProcessingConfigSnapshot, {
       imageAttrsEnabled: formData.value.imageAttrsEnabled,
       imageVectorEnabled: formData.value.imageVectorEnabled,
+      preprocessMode: formData.value.preprocessEnabled ? 'auto' : 'off',
       onUnobserved: formData.value.imageActions.ocr.on_unobserved,
       defaultOn: displaySchema.value.default_actions.ocr.on,
     })

@@ -4354,6 +4354,8 @@ export default {
         customInstructionsLabel: 'Image Processing Instructions',
         customInstructionsDescription: 'Add visual priorities while OCR and Markdown output contracts remain fixed',
         customInstructionsPlaceholder: 'For example: prioritize nameplates, model numbers, alarm codes, and table units…',
+        preprocessLabel: 'Straighten photographed pages',
+        preprocessDescription: 'Before any text is read, a photographed page is corrected geometrically: text lines are detected, the skew is estimated, the content area is cropped out and the perspective is corrected, giving an upright page tight around its content. It helps most with photos taken at an angle or with wide margins; screenshots and scanned pages usually need nothing. Needs a document service that offers the capability; when it is unavailable the original image is used unchanged. Applies to documents ingested or re-parsed afterwards',
         imageAttrsLabel: 'Image attribute observation',
         imageAttrsDescription: 'When on, each image is first observed for attributes and described, then the attributes decide whether an OCR round runs for the text in the image. When off, the basic mode applies: every image is described and OCR runs for all of them',
         imageVectorLabel: 'Image vector search',
