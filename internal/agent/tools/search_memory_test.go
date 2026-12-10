@@ -120,7 +120,11 @@ func TestSearchMemoryIsNotChosenFromTheToolList(t *testing.T) {
 func TestSearchMemoryReportsCandidateReadFailure(t *testing.T) {
 	stub := &stubMemorySearch{result: interfaces.MemorySearchResult{Available: true, ReadFailed: true}}
 
-	result := runSearchMemory(t, stub, `{"query":"数据库"}`)
+	// Called directly rather than through runSearchMemory: that helper asserts a
+	// successful result, and this case is the one where success is the wrong
+	// answer.
+	result, err := NewSearchMemoryTool(stub).Execute(t.Context(), json.RawMessage(`{"query":"数据库"}`))
+	require.NoError(t, err)
 
 	require.False(t, result.Success)
 	require.Equal(t, "Could not read long-term memory", result.Error)
