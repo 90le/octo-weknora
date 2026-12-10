@@ -35,7 +35,7 @@ func (r *kbDeleteDSRepo) FindByID(_ context.Context, id string) (*types.DataSour
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.deleted[id] {
-		return nil, errors.New("data source not found")
+		return nil, datasource.ErrDataSourceNotFound
 	}
 	for _, list := range r.byKB {
 		for _, ds := range list {
@@ -44,7 +44,7 @@ func (r *kbDeleteDSRepo) FindByID(_ context.Context, id string) (*types.DataSour
 			}
 		}
 	}
-	return nil, errors.New("data source not found")
+	return nil, datasource.ErrDataSourceNotFound
 }
 
 func (r *kbDeleteDSRepo) FindByKnowledgeBase(_ context.Context, kbID string) ([]*types.DataSource, error) {
