@@ -22,4 +22,11 @@ type DocumentReader interface {
 	// Returns engines the remote service supports, allowing auto-discovery of
 	// newly added engines without Go code changes.
 	ListEngines(ctx context.Context, overrides map[string]string) ([]types.ParserEngineInfo, error)
+	// PreprocessImage straightens and crops a photographed page before OCR runs.
+	//
+	// The bool is a verdict rather than a failure: true means "this input is not
+	// one we can improve, keep your own bytes". Callers must treat it as a
+	// normal outcome rather than an error worth logging, and a transport that
+	// does not offer the capability reports it the same way.
+	PreprocessImage(ctx context.Context, image []byte) (rectified []byte, fallback bool, err error)
 }

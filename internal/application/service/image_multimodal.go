@@ -105,6 +105,11 @@ type ImageMultimodalService struct {
 	// spanTracker records this image's subspan under the parent attempt's
 	// multimodal stage. nil-safe — falls back to no-op via tracker().
 	spanTracker SpanTracker
+
+	// docReader is the same document service the parse pipeline uses, here for
+	// its PreprocessImage RPC. nil when no document service is configured; a
+	// nil value simply means page straightening reports "unavailable".
+	docReader interfaces.DocumentReader
 }
 
 func NewImageMultimodalService(
@@ -122,6 +127,7 @@ func NewImageMultimodalService(
 	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalog interfaces.ResourceCatalog,
 	spanTracker SpanTracker,
+	docReader interfaces.DocumentReader,
 ) interfaces.TaskHandler {
 	return &ImageMultimodalService{
 		chunkService:    chunkService,
@@ -138,6 +144,7 @@ func NewImageMultimodalService(
 		storageResolver: storageResolver,
 		resourceCatalog: resourceCatalog,
 		spanTracker:     spanTracker,
+		docReader:       docReader,
 	}
 }
 
@@ -331,6 +338,11 @@ func (s *ImageMultimodalService) processImage(
 		OriginalURL: payload.ImageURL,
 	}
 
+	// The bytes the actions read. Page straightening replaces them in place;
+	// the sha256 above stays the hash of the image as stored, because that is
+	// the identity the chunk and the gallery record refer to — the rectified
+	// copy is never persisted as an image of its own.
+
 	// --- Unified action loop: the decision + dispatch half of the image
 	// pipeline framework. Every image step is a normal action (caption,
 	// observation, ocr). The selector plans rounds from the payload switches;
@@ -352,7 +364,7 @@ func (s *ImageMultimodalService) processImage(
 		if round.Contains(types.ActionOCR) && imgSpan != nil {
 			ocrSpan = tracker.BeginSubSpan(ctx, imgSpan, imgSpan.Name+".ocr", types.SpanKindGeneration, nil)
 		}
-		s.executeActionRound(ctx, payload, vlmModel, imgBytes, vlmCfg, &imageInfo, out, round)
+		s.executeActionRound(ctx, payload, vlmModel, &imgBytes, vlmCfg, &imageInfo, out, round)
 		if ocrSpan != nil {
 			if message, failed := out["ocr_error"].(string); failed {
 				code, _ := out["ocr_error_code"].(string)

@@ -109,6 +109,31 @@ func (c *Client) ReadStream(
 	return c.DocReaderClient.ReadStream(ctx, req, opts...)
 }
 
+// PreprocessImage straightens and crops one photographed page.
+//
+// The bool is a verdict rather than a failure: true means the server declines
+// to improve this input, so the caller keeps its own bytes. That is a normal
+// outcome and must not be logged as an error — a server too old to implement
+// the RPC reports it this way too.
+func (c *Client) PreprocessImage(
+	ctx context.Context, image []byte, opts ...grpc.CallOption,
+) ([]byte, bool, error) {
+	maxImage := getMaxFileSize()
+	if len(image) > maxImage {
+		return nil, true, status.Errorf(codes.ResourceExhausted,
+			"docreader image size %d exceeds maximum %d", len(image), maxImage)
+	}
+	resp, err := c.DocReaderClient.PreprocessImage(
+		ctx, &proto.PreprocessImageRequest{Image: image}, opts...)
+	if err != nil {
+		return nil, true, err
+	}
+	if resp.GetFallbackNeeded() || len(resp.GetImage()) == 0 {
+		return nil, true, nil
+	}
+	return resp.GetImage(), false, nil
+}
+
 func (c *Client) Close() error {
 	Logger.Printf("INFO: Closing DocReader client connection")
 	return c.conn.Close()

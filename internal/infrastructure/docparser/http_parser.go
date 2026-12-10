@@ -199,6 +199,17 @@ func (p *HTTPDocumentReader) ListEngines(ctx context.Context, overrides map[stri
 	return p.listEnginesAt(ctx, base, overrides)
 }
 
+// PreprocessImage reports "keep your own bytes" on every call: the HTTP
+// transport has no preprocessing endpoint, and page straightening is a native
+// operation the gRPC service performs in an isolated child process. Saying so
+// through the verdict rather than an error keeps a caller's fallback path
+// identical on both transports.
+func (p *HTTPDocumentReader) PreprocessImage(
+	_ context.Context, _ []byte,
+) ([]byte, bool, error) {
+	return nil, true, nil
+}
+
 func (p *HTTPDocumentReader) listEnginesAt(
 	ctx context.Context, base string, overrides map[string]string,
 ) ([]types.ParserEngineInfo, error) {

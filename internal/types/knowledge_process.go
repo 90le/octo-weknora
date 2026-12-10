@@ -18,6 +18,9 @@ type KnowledgeProcessOverrides struct {
 	// ImageVectorEnabled overrides image vector indexing for this document.
 	// It does not change the KB-wide retrieval setting or embedding model.
 	ImageVectorEnabled *bool `json:"image_vector_enabled,omitempty"`
+	// PreprocessMode overrides the knowledge base's page-straightening switch
+	// for this one document. nil keeps the knowledge base's setting.
+	PreprocessMode *PreprocessMode `json:"preprocess_mode,omitempty"`
 	// ImageActions overrides rows of the attribute->work table for this document
 	// (merged per action key on top of the knowledge base's table).
 	// nil keeps the knowledge base's setting.
@@ -40,6 +43,7 @@ type EffectiveProcessConfig struct {
 	GraphEnabled             bool
 	ImageAttrsEnabled        bool
 	ImageVectorEnabled       bool
+	PreprocessMode           PreprocessMode
 	ImageActions             ImageActionsConfig
 	ExtractConfig            ExtractConfig
 }

@@ -552,6 +552,12 @@ type ImageProcessingConfig struct {
 	// and widens vector recall. Existing knowledge bases stay off after an
 	// upgrade because the stored JSON has no such key.
 	ImageVectorEnabled bool `yaml:"image_vector_enabled,omitempty" json:"image_vector_enabled,omitempty"` //nolint:lll // one-line struct tag
+	// PreprocessMode decides whether a photographed page is straightened before
+	// OCR reads it (see PreprocessMode). Empty means off, so a knowledge base
+	// stored before this field existed keeps reading its images exactly as it
+	// did: turning a new subprocess on for existing bases is not an upgrade's
+	// decision to make.
+	PreprocessMode PreprocessMode `yaml:"preprocess_mode,omitempty" json:"preprocess_mode,omitempty"`
 }
 
 // Value implements the driver.Valuer interface, used to convert ChunkingConfig to database value

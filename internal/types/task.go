@@ -590,6 +590,12 @@ type ImageMultimodalPayload struct {
 	// enqueue time. A task without it — one already in flight when attribute
 	// observation shipped — falls back to the conservative policy: run OCR.
 	ImageActions ImageActionsConfig `json:"image_actions,omitempty"`
+	// PreprocessMode is the page-straightening switch, resolved at enqueue time.
+	// Like ImageAttrsEnabled it travels in the payload rather than being re-read
+	// from the knowledge base at handle time: a task already in flight must run
+	// the mode it was enqueued under. An empty value reads as PreprocessAuto,
+	// which is what a task queued before the field existed would have used.
+	PreprocessMode PreprocessMode `json:"preprocess_mode,omitempty"`
 	// SourceLocators place the image in the original file; copied onto the
 	// OCR and caption chunks built from it.
 	SourceLocators SourceLocators `json:"source_locators,omitempty"`
