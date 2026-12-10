@@ -72,7 +72,95 @@ packages by the current build recipes. Generating the header does not copy the
 tool's implementation into the product. If distributing build environments or
 the tool itself, retain its license and provide its corresponding source too.
 
+## Docreader page-preprocessing components (Python)
+
+The docreader image straightens and crops photographed pages before OCR. That
+capability adds the Python components below. They are redistributed inside the
+docreader container image, which owns its own notice bundle
+([`docreader/THIRD_PARTY_NOTICES.md`](docreader/THIRD_PARTY_NOTICES.md)) and
+indexes the installed wheels' own notice files at build time. They are not
+recorded in `licenses/sources/modules.tsv`, because
+`scripts/check-license-bundle.sh` verifies that manifest against `go.mod` and
+it lists Go modules only.
+
+The versions named here are the ones `docreader/uv.lock` resolves for the
+runtime image (Linux, CPython 3.13); a platform-specific resolution is called
+out where it differs.
+
+### RapidOCR
+
+- Component: `rapidocr`, version `3.10.1` (Python package, docreader service).
+- Used to detect text lines and score their recognition; the page-cropping
+  pipeline derives its angle and crop from that geometry.
+- License: Apache License 2.0, reproduced in
+  [`licenses/rapidocr-Apache-2.0.txt`](licenses/rapidocr-Apache-2.0.txt).
+- Copyright: The RapidOCR Authors.
+- Model artifacts: the wheel bundles model weights whose copyright is held
+  separately by Baidu and/or the applicable PaddleOCR rights holders. The
+  wheel's own model notice records their provenance and redistribution terms
+  and is reproduced in
+  [`licenses/rapidocr-MODEL_LICENSES.txt`](licenses/rapidocr-MODEL_LICENSES.txt).
+- Modifications by WeKnora: none. The integration calls the published API.
+- Corresponding source: [PyPI](https://pypi.org/project/rapidocr/3.10.1/) and
+  [upstream repository](https://github.com/RapidAI/RapidOCR).
+
+### ONNX Runtime
+
+- Component: `onnxruntime`, version `1.20.1` on Linux x86-64 and Windows, and
+  `1.23.2` on Linux arm64 and macOS (Python package, docreader service).
+- Used as the inference engine RapidOCR runs its models on.
+- License: MIT License, reproduced in
+  [`licenses/onnxruntime-MIT.txt`](licenses/onnxruntime-MIT.txt). The wheel
+  also carries `ThirdPartyNotices.txt` for the components linked into its
+  native library; it stays in the installed wheel and is listed in the image's
+  `python-packages.json` index.
+- Copyright: Microsoft Corporation.
+- Modifications by WeKnora: none.
+- Corresponding source: [PyPI](https://pypi.org/project/onnxruntime/1.20.1/) and
+  [upstream repository](https://github.com/microsoft/onnxruntime); for the
+  arm64/macOS resolution, [1.23.2](https://pypi.org/project/onnxruntime/1.23.2/).
+
+### OpenCV (headless)
+
+- Component: `opencv-python-headless`, version `5.1.0.95` (Python package,
+  docreader service).
+- Used for geometric image operations: rotation with canvas expansion, line
+  intersection, homography and warping.
+- License: the package metadata declares Apache 2.0 for the OpenCV binary; the
+  wheel ships two notice files and both are reproduced here. The Python
+  wrapper itself is MIT-licensed, in
+  [`licenses/opencv-python-headless-MIT.txt`](licenses/opencv-python-headless-MIT.txt).
+  The OpenCV binary's Apache License 2.0 and the notices of the components
+  linked into it are in
+  [`licenses/opencv-python-headless-THIRD-PARTY.txt`](licenses/opencv-python-headless-THIRD-PARTY.txt).
+- Copyright: The OpenCV Foundation and contributors, plus the per-component
+  attributions the third-party notice carries.
+- Modifications by WeKnora: none.
+- Corresponding source: [PyPI](https://pypi.org/project/opencv-python-headless/5.1.0.95/)
+  and [upstream repository](https://github.com/opencv/opencv-python).
+
+### NumPy
+
+- Component: `numpy`, version `2.3.4` (Python package, docreader service).
+- Used for array manipulation throughout the page-preprocessing pipeline.
+- License: BSD 3-Clause License, reproduced in
+  [`licenses/numpy-BSD-3-Clause.txt`](licenses/numpy-BSD-3-Clause.txt). The
+  same file also lists the compatibly licensed libraries NumPy bundles.
+- Copyright: The NumPy Developers.
+- Modifications by WeKnora: none.
+- Corresponding source: [PyPI](https://pypi.org/project/numpy/2.3.4/) and
+  [upstream repository](https://github.com/numpy/numpy).
+
+### Transitive dependencies of the four above
+
+RapidOCR pulls in `shapely` (BSD-3-Clause), `pyclipper` (MIT), `omegaconf`
+(BSD-3-Clause), `pyyaml` (MIT), `colorlog` (MIT) and `tqdm` (MPL-2.0 and MIT);
+ONNX Runtime pulls in `coloredlogs`, `flatbuffers`, `packaging` and `sympy`.
+Their wheels keep their own notice files in the image and are listed in its
+`python-packages.json` index; they are not reproduced here.
+
 ## Maintaining this bundle
+
 
 When upgrading either MPL module, update the version, license, and SHA-256 pin in
 `licenses/sources/modules.tsv` together. Archives are unmodified Go module proxy
