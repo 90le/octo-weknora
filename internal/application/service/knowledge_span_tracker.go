@@ -112,6 +112,10 @@ type SpanTracker interface {
 	// descendants. errorDetail (a Go error) is recorded verbatim in
 	// error_detail (truncated to 8 KB) for admin views.
 	FailSpan(ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error)
+	// FailSpanRetryable marks the span failed without closing the attempt root:
+	// the runner still has retries left, and a later success must be able to
+	// report the root as done.
+	FailSpanRetryable(ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error)
 
 	// SkipSpan marks an intentionally not-run span (e.g. multimodal
 	// on a text-only document). Distinct from cancelled — skipped is
@@ -493,6 +497,18 @@ func (t *spanTracker) EndSpan(ctx context.Context, span *Span, output types.JSON
 }
 
 func (t *spanTracker) FailSpan(ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error) {
+	t.failSpan(ctx, span, errorCode, errorMessage, errorDetail, false)
+}
+
+func (t *spanTracker) FailSpanRetryable(
+	ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error,
+) {
+	t.failSpan(ctx, span, errorCode, errorMessage, errorDetail, true)
+}
+
+func (t *spanTracker) failSpan(
+	ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error, retryable bool,
+) {
 	if span == nil {
 		return
 	}
@@ -546,7 +562,12 @@ func (t *spanTracker) FailSpan(ctx context.Context, span *Span, errorCode, error
 		// Optional downstream stages (summary/question/wiki/graph) do
 		// not poison the attempt: they can fail without invalidating
 		// the parsed document.
-		if isMainPipelineStage(span.Name) {
+		//
+		// A retryable failure leaves the root open: asynq reuses the payload
+		// and records onto the same attempt, so closing the root here would
+		// leave it failed forever once FinalizeAttempt's terminal guard trips,
+		// even when a later retry stores the document.
+		if isMainPipelineStage(span.Name) && !retryable {
 			t.FinalizeAttempt(ctx, span.KnowledgeID, span.Attempt,
 				types.SpanStatusFailed, nil, errorCode, errorMessage)
 		}
@@ -884,10 +905,11 @@ func (noopSpanTracker) BeginStage(_ context.Context, _ string, _ int, _ string, 
 func (noopSpanTracker) BeginSubSpan(_ context.Context, _ *Span, _, _ string, _ types.JSONMap) *Span {
 	return nil
 }
-func (noopSpanTracker) EndSpan(_ context.Context, _ *Span, _ types.JSONMap)            {}
-func (noopSpanTracker) FailSpan(_ context.Context, _ *Span, _, _ string, _ error)      {}
-func (noopSpanTracker) SkipSpan(_ context.Context, _ *Span, _ string)                  {}
-func (noopSpanTracker) LookupStage(_ context.Context, _ string, _ int, _ string) *Span { return nil }
+func (noopSpanTracker) EndSpan(_ context.Context, _ *Span, _ types.JSONMap)                {}
+func (noopSpanTracker) FailSpan(_ context.Context, _ *Span, _, _ string, _ error)          {}
+func (noopSpanTracker) FailSpanRetryable(_ context.Context, _ *Span, _, _ string, _ error) {}
+func (noopSpanTracker) SkipSpan(_ context.Context, _ *Span, _ string)                      {}
+func (noopSpanTracker) LookupStage(_ context.Context, _ string, _ int, _ string) *Span     { return nil }
 func (noopSpanTracker) LookupSpanByName(_ context.Context, _ string, _ int, _ string) *Span {
 	return nil
 }

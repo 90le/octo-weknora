@@ -30,6 +30,10 @@ func (t *ocrTestTracker) FailSpan(_ context.Context, s *Span, code, _ string, _ 
 	t.failed[s.Name] = code
 }
 
+func (t *ocrTestTracker) FailSpanRetryable(_ context.Context, s *Span, code, msg string, err error) {
+	t.FailSpan(context.Background(), s, code, msg, err)
+}
+
 func (t *ocrTestTracker) EndSpan(_ context.Context, s *Span, out types.JSONMap) {
 	t.outputs[s.Name] = out
 }

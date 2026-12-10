@@ -41,6 +41,22 @@ func (e *ConvertError) NeedsOCR() bool {
 	return e != nil && e.Kind == "needs_ocr"
 }
 
+// ResourceLimit reports a parser budget rejection. Retrying the same bytes
+// cannot succeed, so callers may classify it as a permanent document failure
+// instead of a transient reader error.
+func (e *ConvertError) ResourceLimit() bool {
+	return e != nil && e.Kind == "resource_limit"
+}
+
+// LimitDetail names the budget the converter reported, for the user-facing
+// message. Empty when the C side supplied none.
+func (e *ConvertError) LimitDetail() string {
+	if e == nil {
+		return ""
+	}
+	return e.Detail
+}
+
 func (e *ConvertError) Error() string {
 	if e == nil {
 		return "<nil>"
