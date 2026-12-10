@@ -870,6 +870,12 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 			// Re-fetch tenant storage information
 			tenantInfo, err = s.tenantRepo.GetTenantByID(ctx, tenantInfo.ID)
 			if err != nil {
+				// The embedding span is already open here. Returning without
+				// closing it leaves the stage "running" until the housekeeping
+				// reaper promotes it to TASK_STALLED, so the timeline reports a
+				// stall instead of the lookup failure that happened.
+				s.failStage(ctx, knowledge.ID, types.StageEmbedding,
+					werrors.ErrCodeUnknown, "reload tenant storage failed", err)
 				s.failKnowledgeAfterSwapCleanup(ctx, tenantInfo, kb, knowledge, hadPreviousContent, previousStorageSize, err.Error())
 				s.deleteUnindexedChunks(ctx, knowledge)
 				return nil
@@ -877,6 +883,10 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 			// Discount the storage this document's own previous index already occupies.
 			effectiveUsed := max(int64(0), tenantInfo.StorageUsed-previousStorageSize)
 			if effectiveUsed+totalStorageSize > tenantInfo.StorageQuota {
+				// The quota rejection is the outcome the user needs to see. It is
+				// not a stall, and it is not retryable until space is freed.
+				s.failStage(ctx, knowledge.ID, types.StageEmbedding,
+					werrors.ErrCodeStorageQuotaExceeded, "storage quota exceeded", nil)
 				s.failKnowledgeAfterSwapCleanup(ctx, tenantInfo, kb, knowledge, hadPreviousContent, previousStorageSize, "存储空间不足")
 				s.deleteUnindexedChunks(ctx, knowledge)
 				return nil

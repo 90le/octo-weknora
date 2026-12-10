@@ -120,3 +120,91 @@ func TestProcessChunksDeletesChunksWhenStorageQuotaCheckFails(t *testing.T) {
 		})
 	}
 }
+
+// recordingSpanTracker keeps the FailSpan calls the service makes, so a test can
+// assert a stage was closed rather than left running.
+type recordingSpanTracker struct {
+	noopSpanTracker
+	failed []struct{ stage, code string }
+}
+
+func (r *recordingSpanTracker) LookupStage(
+	_ context.Context, _ string, _ int, stage string,
+) *Span {
+	return &Span{Name: stage}
+}
+
+func (r *recordingSpanTracker) FailSpan(
+	_ context.Context, span *Span, code, _ string, _ error,
+) {
+	r.failed = append(r.failed, struct{ stage, code string }{span.Name, code})
+}
+
+// 配额拒绝时 embedding stage 已经打开。两个分支都必须把它关掉，否则时间线会一直显示
+// "运行中"，直到清理器把它标成 TASK_STALLED——用户看到的是"卡住"，而真相是配额不足。
+func TestProcessChunksClosesEmbeddingSpanWhenQuotaCheckFails(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		tenant    *types.Tenant
+		tenantErr error
+		wantCode  string
+	}{
+		{
+			name:     "quota exceeded",
+			tenant:   &types.Tenant{ID: 1, StorageQuota: 100, StorageUsed: 90},
+			wantCode: "STORAGE_QUOTA_EXCEEDED",
+		},
+		{
+			name:      "tenant re-read fails",
+			tenantErr: errors.New("tenant lookup failed"),
+			wantCode:  "UNKNOWN",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			knowledge := &types.Knowledge{
+				ID:              "knowledge-1",
+				TenantID:        1,
+				KnowledgeBaseID: "kb-1",
+				ParseStatus:     types.ParseStatusProcessing,
+			}
+			tracker := &recordingSpanTracker{}
+			tenant := &types.Tenant{
+				ID:           1,
+				StorageQuota: 100,
+				RetrieverEngines: types.RetrieverEngines{Engines: []types.RetrieverEngineParams{
+					{
+						RetrieverType:       types.VectorRetrieverType,
+						RetrieverEngineType: types.PostgresRetrieverEngineType,
+					},
+				}},
+			}
+			ctx := context.WithValue(context.Background(), types.TenantInfoContextKey, tenant)
+			// failStage anchors on the attempt in the context; without one it
+			// records nothing and this test would pass for the wrong reason.
+			ctx = withAttempt(ctx, 1)
+			svc := &knowledgeService{
+				repo:           &parentChildKnowledgeRepo{knowledge: knowledge},
+				chunkRepo:      &quotaChunkRepo{},
+				modelService:   parentChildModelService{embedder: parentChildEmbedder{}},
+				retrieveEngine: parentChildRetrieveRegistry{engine: &quotaRetrieveEngine{estimate: 50}},
+				graphEngine:    parentChildGraphRepo{},
+				tenantRepo:     quotaTenantRepo{tenant: tc.tenant, err: tc.tenantErr},
+				task:           parentChildTaskEnqueuer{},
+				spanTracker:    tracker,
+			}
+			kb := &types.KnowledgeBase{
+				ID:               "kb-1",
+				TenantID:         1,
+				EmbeddingModelID: "embedding-1",
+				IndexingStrategy: types.IndexingStrategy{VectorEnabled: true},
+			}
+
+			require.NoError(t, svc.processChunks(ctx, kb, knowledge,
+				[]types.ParsedChunk{{Content: "body", Seq: 0, Start: 0, End: 4}}))
+
+			require.Len(t, tracker.failed, 1, "the embedding stage must be closed exactly once")
+			require.Equal(t, types.StageEmbedding, tracker.failed[0].stage)
+			require.Equal(t, tc.wantCode, tracker.failed[0].code)
+		})
+	}
+}
