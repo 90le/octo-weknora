@@ -124,3 +124,34 @@ test('a stale paged response landing after a filter reset is discarded', async (
   assert.equal(api.listFAQEntries.mock.callCount(), callCount)
   await resetPromise
 })
+
+test('a failed page load does not trigger the viewport auto-fill retry', async (t) => {
+  const { vm, api, setHandler } = setup(t)
+  const fillers = Array.from({ length: 20 }, (_, i) => entry(`f${i + 1}`, `Filler entry ${i + 1}`))
+  setHandler(async (page) => (page === 1 ? pageRes(fillers, 40) : pageRes([], 0)))
+
+  // 挂载时 immediate watcher 已用默认空实现跑过一轮，这里换成真实分页数据重载。
+  // 首轮成功的自动补齐会空转（此时还没有可滚动容器），先把它的定时器走完，
+  // 请求计数才稳定下来可以作为基线。
+  vm.loadEntries()
+  await flush()
+  assert.equal(vm.entries.length, 20)
+  assert.equal(vm.hasMore, true)
+  t.mock.timers.tick(350)
+  await flush()
+  const before = api.listFAQEntries.mock.callCount()
+
+  // 第 2 页失败。此时容器比内容高，若不修，finally 会立刻再请求同一页，形成死循环
+  vm.scrollContainer = { scrollHeight: 600, clientHeight: 900 }
+  setHandler(async () => { throw new Error('FAQ service unavailable') })
+  await vm.loadEntries(true)
+  await flush()
+  assert.equal(api.listFAQEntries.mock.callCount(), before + 1)
+
+  // 走完自动补齐的延迟窗口：失败后不得再发请求
+  t.mock.timers.tick(350)
+  await flush()
+  await flush()
+  assert.equal(api.listFAQEntries.mock.callCount(), before + 1)
+  assert.equal(vm.loadingMore, false)
+})
