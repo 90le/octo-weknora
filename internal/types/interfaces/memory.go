@@ -273,6 +273,12 @@ type MemorySearchResult struct {
 	// Available is false when memory is off at any level — workspace, user or
 	// the agent handling this request.
 	Available bool
+	// ReadFailed reports that the candidate query failed after memory was
+	// enabled. It is separate from an empty Items list on purpose: "the store
+	// could not be read" and "nothing stored matches" call for different
+	// answers, and reporting a read failure as an empty store would have the
+	// agent tell the user it knows nothing about them.
+	ReadFailed bool
 	// Items are the matches, most relevant first.
 	Items []*types.MemoryItem
 }
