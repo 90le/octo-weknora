@@ -63,7 +63,9 @@ func ResolveProcessConfig(kb *types.KnowledgeBase, overrides *types.KnowledgePro
 	if overrides.ChunkingConfig != nil {
 		eff.ChunkingConfig = mergeChunkingConfig(eff.ChunkingConfig, overrides.ChunkingConfig)
 	}
-	if len(overrides.ParserEngineRules) > 0 {
+	// nil inherits the knowledge base rules; an explicitly empty list resets
+	// them, so this checks for presence rather than length.
+	if overrides.ParserEngineRules != nil {
 		eff.ChunkingConfig.ParserEngineRules = overrides.ParserEngineRules
 	}
 	if overrides.EnableMultimodel != nil {
