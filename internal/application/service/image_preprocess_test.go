@@ -110,7 +110,9 @@ func TestPreprocessModeGatesTheRound(t *testing.T) {
 
 func TestPreprocessRoundIsSkippedWhenNothingReadsThePage(t *testing.T) {
 	// Straightening is wasted work when neither OCR nor observation will look
-	// at the result, so the round is not even scheduled.
+	// at the result, so the round is not even scheduled. The one way to reach
+	// that state is turning both of the page-reading actions off: observation
+	// follows ImageAttrsEnabled, so it cannot be off in attribute mode.
 	p := types.ImageMultimodalPayload{
 		EnableCaption:  true,
 		EnableOCR:      false,

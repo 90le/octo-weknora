@@ -44,10 +44,12 @@ func selectImageActionRounds(p *types.ImageMultimodalPayload) []ActionRound {
 	if !p.EnableOCR {
 		on[types.ActionOCR] = false
 	}
-	// Straightening only pays off when something reads the page afterwards.
-	if !p.PreprocessMode.Enabled() || (!on[types.ActionOCR] && !on[types.ActionObservation]) {
-		on[types.ActionPreprocess] = false
-	}
+	// Straightening only pays off when something reads the page afterwards, and
+	// it never runs by default — the payload's mode is the only thing that
+	// turns it on. DefaultEnabledActions leaves it off for exactly that reason;
+	// this is where the switch is read.
+	readsThePage := on[types.ActionOCR] || on[types.ActionObservation]
+	on[types.ActionPreprocess] = p.PreprocessMode.Enabled() && readsThePage
 
 	var rounds []ActionRound
 	if on[types.ActionPreprocess] {
