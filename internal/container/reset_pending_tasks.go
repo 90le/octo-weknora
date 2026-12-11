@@ -127,7 +127,7 @@ func resetPendingTasks(db *gorm.DB) {
 	// because another replica may still own the run.
 	var syncCutoff *time.Time
 	if distributed {
-		cutoff := time.Now().Add(-resetPendingStaleWindow)
+		cutoff := time.Now().UTC().Add(-resetPendingStaleWindow)
 		syncCutoff = &cutoff
 	}
 	recoveredSync := datasource.RecoverStaleRunningSyncLogs(

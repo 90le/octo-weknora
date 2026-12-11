@@ -283,10 +283,14 @@ func TestResetPendingTasks_SharesSyncLeaseWindowWithPeriodicSweep(t *testing.T) 
 
 func TestResetPendingTasks_SyncLogStaleRunning(t *testing.T) {
 	db := setupResetPendingDB(t)
-	stale := time.Now().Add(-resetPendingStaleWindow - time.Minute)
+	stale := time.Now().UTC().Add(-resetPendingStaleWindow - time.Minute)
 	require.NoError(t, db.Exec(
 		`INSERT INTO sync_logs (id, status, started_at, updated_at) VALUES (?, ?, ?, ?)`,
 		"sync-1", types.SyncLogStatusRunning, stale, stale,
+	).Error)
+	require.NoError(t, db.Exec(
+		`INSERT INTO sync_logs (id, status, started_at) VALUES (?, ?, ?)`,
+		"sync-fresh", types.SyncLogStatusRunning, fresh,
 	).Error)
 
 	t.Setenv("REDIS_ADDR", "redis:6379")
@@ -299,6 +303,13 @@ func TestResetPendingTasks_SyncLogStaleRunning(t *testing.T) {
 	).Row().Scan(&status, &finishedAt))
 	assert.Equal(t, types.SyncLogStatusFailed, status)
 	require.NotNil(t, finishedAt)
+
+	var freshStatus string
+	require.NoError(t, db.Raw(
+		`SELECT status FROM sync_logs WHERE id = ?`, "sync-fresh",
+	).Row().Scan(&freshStatus))
+	assert.Equal(t, types.SyncLogStatusRunning, freshStatus,
+		"a recently started UTC sync log must not be misclassified as stale in non-UTC timezones")
 }
 
 func TestResetPendingTasks_DistributedSyncInsideLeaseSurvivesRestart(t *testing.T) {
@@ -325,7 +336,7 @@ func TestResetPendingTasks_SyncLogLiteMode(t *testing.T) {
 	os.Unsetenv("REDIS_ADDR")
 	require.NoError(t, db.Exec(
 		`INSERT INTO sync_logs (id, status, started_at) VALUES (?, ?, ?)`,
-		"sync-lite", types.SyncLogStatusRunning, time.Now(),
+		"sync-lite", types.SyncLogStatusRunning, time.Now().UTC(),
 	).Error)
 
 	resetPendingTasks(db)

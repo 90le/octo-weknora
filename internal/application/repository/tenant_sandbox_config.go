@@ -103,7 +103,7 @@ func (r *tenantSandboxConfigRepository) Update(
 			"description":  e.Description,
 			"sandbox_type": e.SandboxType,
 			"config":       e.Config,
-			"updated_at":   time.Now(),
+			"updated_at":   time.Now().UTC(),
 		}).Error
 }
 
@@ -128,6 +128,7 @@ var ErrSandboxConfigCordoned = errors.New("sandbox config is being modified by a
 func (r *tenantSandboxConfigRepository) SetCordon(
 	ctx context.Context, tenantID uint64, id string, at time.Time,
 ) error {
+	at = at.UTC()
 	result := r.db.WithContext(ctx).
 		Model(&types.TenantSandboxConfigEntity{}).
 		Where("tenant_id = ? AND id = ?", tenantID, id).

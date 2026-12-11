@@ -63,6 +63,7 @@ docker build --network=host \
 
 ## 4. 数据库迁移与运行时安全红线
 
+- Go 构建时嵌入 PostgreSQL 与 SQLite 的版本化 SQL。应用内迁移读取编译时嵌入的脚本，独立迁移工具仍读取镜像内同一提交的迁移目录。生产须保持 `AUTO_MIGRATE=false`，禁止通过 `ALLOW_MIGRATION_FAILURE` 绕过启动失败。
 - **迁移守卫不生效**：生产设置 `AUTO_MIGRATE=false` 并由独立 `migrate` 工具执行迁移，应用内置启动守卫不会运行；切换前后必须手工完成同等级预检、备份与 `schema_migrations` 回读。
 - PostgreSQL 检索器仅在显式设置 `AUTO_MIGRATE=true` 时，才会在首次写入或检索某个向量维度后检查并按需创建 HNSW 索引。生产环境保持 `false`，避免请求触发后台建索引。
 - **严禁自动清理 dirty**：`AUTO_RECOVER_DIRTY=false` 必须保持关闭；发现 dirty、未知或冲突的 schema 状态立即中止，查明半完成迁移后再手工处理。

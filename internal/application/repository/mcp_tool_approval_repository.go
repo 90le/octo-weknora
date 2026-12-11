@@ -83,7 +83,7 @@ func (r *MCPToolApprovalRepository) UpsertPolicy(
 		return errors.New("require_approval or enabled is required")
 	}
 
-	now := time.Now()
+	now := time.Now().UTC()
 	requireApproval := false
 	if patch.RequireApproval != nil {
 		requireApproval = *patch.RequireApproval
