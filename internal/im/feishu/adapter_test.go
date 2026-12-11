@@ -1,12 +1,16 @@
 package feishu
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Tencent/WeKnora/internal/im"
+	"github.com/gin-gonic/gin"
 )
 
 func TestFeishuThreadID_ThreadedReply(t *testing.T) {

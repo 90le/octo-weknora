@@ -7,6 +7,8 @@ import (
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
 )
 
+func stringPtr(s string) *string { return &s }
+
 func TestConvertPostEventPreservesEmbeddedImage(t *testing.T) {
 	content := `{"title":"","content":[[{"tag":"at","user_id":"ou_bot"},{"tag":"text","text":"请描述这张图"},{"tag":"img","image_key":"img_v3_abc"}]]}`
 	msg := &larkim.EventMessage{Content: &content}
