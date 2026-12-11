@@ -332,7 +332,7 @@ func (a *Adapter) callAPIWithResult(ctx context.Context, method string, body int
 		ErrorCode   int             `json:"error_code"`
 		Description string          `json:"description"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&apiResp); err != nil {
+	if err := im.DecodeIMResponse(resp.Body, &apiResp); err != nil {
 		return fmt.Errorf("decode response: %w", err)
 	}
 	if !apiResp.OK {
