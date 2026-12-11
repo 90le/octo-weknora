@@ -238,6 +238,17 @@ func TestWikiIngestPageLimit(t *testing.T) {
 			// repository, so the fixture page has to cite this knowledge id.
 			page.SourceRefs = types.StringArray{"kn-1|Certification"}
 			require.NoError(t, pageSvc.UpdatePageMeta(ctx, page))
+			// The retract pass also reads the document's last summary through
+			// the repository, so the fixture needs a summary page that cites
+			// this knowledge id.
+			_, err := pageSvc.CreatePage(ctx, &types.WikiPage{
+				TenantID: 1, KnowledgeBaseID: page.KnowledgeBaseID,
+				Slug: "summary/kn-1", Title: "Certification",
+				PageType: types.WikiPageTypeSummary, Status: types.WikiPageStatusPublished,
+				Content:    "Prior certification requirements.",
+				SourceRefs: types.StringArray{"kn-1|Certification"},
+			})
+			require.NoError(t, err)
 			svc := &wikiIngestService{
 				wikiService: pageSvc,
 				chunkRepo:   &wikiReparseChunks{},
