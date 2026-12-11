@@ -319,8 +319,8 @@ func (t *ReadDocumentTool) readPage(
 			},
 		}, nil
 	}
-	chunks = fitChunksToBudget(chunks, OutputBudget(ctx)*4/5)
 	enrichChunkImageInfo(ctx, t.chunkService.GetRepository(), t.tenantFor(knowledge), chunks)
+	chunks = fitChunksToBudget(chunks, OutputBudget(ctx)*4/5)
 
 	rows := make([]readChunkRow, 0, len(chunks))
 	for _, c := range chunks {
@@ -424,7 +424,7 @@ func (t *ReadDocumentTool) readByQuery(
 	emit := func(row readChunkRow) {
 		rows = append(rows, row)
 		emitted[row.chunk.ID] = true
-		used += utf8.RuneCountInString(row.chunk.Content) + readDocumentChunkOverhead
+		used += readDocumentRowCost(row.chunk, enrichChunkContent(row.chunk))
 	}
 
 scan:
@@ -491,6 +491,24 @@ scan:
 	}, nil
 }
 
+// readDocumentRowCost estimates the runes one rendered row contributes to the
+// model's view: the escaped content plus its XML overhead, and for FAQ chunks
+// the question/answers that render from metadata even when only the question
+// is indexed. Rendered content is what the model sees, so budgeting on the raw
+// c.Content under-counts images and markup and lets the payload overshoot.
+func readDocumentRowCost(chunk *types.Chunk, content string) int {
+	cost := utf8.RuneCountInString(xmlEscape(content)) + readDocumentChunkOverhead
+	if chunk.ChunkType == types.ChunkTypeFAQ {
+		if meta, err := chunk.FAQMetadata(); err == nil && meta != nil {
+			cost += utf8.RuneCountInString(xmlEscape(meta.StandardQuestion)) + len("      <question></question>\n")
+			for _, answer := range meta.Answers {
+				cost += utf8.RuneCountInString(xmlEscape(answer)) + len("      <answer></answer>\n")
+			}
+		}
+	}
+	return cost
+}
+
 // fitChunksToBudget keeps the leading chunks whose rendered size fits in
 // budget runes. The model sees the result rendered from Data, which the
 // registry's Output truncation never reaches, so a page must be bounded here;
@@ -498,7 +516,7 @@ scan:
 func fitChunksToBudget(chunks []*types.Chunk, budget int) []*types.Chunk {
 	used := 0
 	for i, c := range chunks {
-		used += utf8.RuneCountInString(c.Content) + readDocumentChunkOverhead
+		used += readDocumentRowCost(c, enrichChunkContent(c))
 		if used > budget && i > 0 {
 			return chunks[:i]
 		}
