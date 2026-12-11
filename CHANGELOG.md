@@ -157,6 +157,10 @@
 - **MCP 的 `ask` 超过 4 分钟就被切断**：内置 MCP Server 的 `ask` 是同步调用，服务端时限写死 4 分钟，跑长任务的智能体在这条路径上必然超时，且没有配置项可调。现在可用 `WEKNORA_MCP_ASK_TIMEOUT` 调整（支持 `10m` 这种写法，也接受纯秒数 `600`；非法或非正值回落到 4 分钟）。
 - **调用方看不到进展**：客户端在请求里带 `_meta.progressToken` 时，服务端现在会立即发一次进度通知，之后约每 15 秒发一次，避免客户端以为卡死。不带 token 时不发。进度通知是尽力发送，发送失败不会中断问答（`a804f8eef`）。
 
+### 改进（第二十五批：向量库显示名）
+
+- **PostgreSQL 向量库的显示名写清了依赖**：以前只显示 `PostgreSQL`，看不出还需要 pgvector 与 ParadeDB 两个扩展。现在显示为 `PostgreSQL (pgvector + ParadeDB)`，配置页选型时不会再选错（`99db0a03c`）。
+
 ### 说明
 
 - 后端的 467 笔此前未记入本文件，逐项说明见 PR [#333](https://github.com/90le/octo-weknora/pull/333) 的提交列表。
