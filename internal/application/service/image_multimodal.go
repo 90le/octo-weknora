@@ -310,6 +310,14 @@ func (s *ImageMultimodalService) processImage(
 		}
 		if handleErr == nil {
 			tracker.EndSpan(ctx, imgSpan, out)
+		} else if out["input_error"] != nil {
+			// Invalid input is terminal: the task carries asynq.SkipRetry, so
+			// there is no later attempt that would own this outcome. Record it
+			// now instead of waiting for a final attempt that never comes.
+			tracker.FailSpan(ctx, imgSpan,
+				"MULTIMODAL_INVALID_IMAGE",
+				handleErr.Error(),
+				handleErr)
 		} else if isFinalAsynqAttempt(ctx) {
 			tracker.FailSpan(ctx, imgSpan,
 				"MULTIMODAL_VLM_FAILED",
@@ -331,6 +339,14 @@ func (s *ImageMultimodalService) processImage(
 		return handleErr
 	}
 	out["image_bytes"] = len(imgBytes)
+	// A successful storage read can still return an empty object or an HTML/
+	// JSON error body. Do not let the VLM turn that into a successful caption
+	// such as "please provide an image" and persist it in the gallery.
+	if _, err := imageprep.Prepare(imgBytes, imageprep.Limits{}); err != nil {
+		out["input_error"] = err.Error()
+		handleErr = fmt.Errorf("%w: invalid source image: %v", asynq.SkipRetry, err)
+		return handleErr
+	}
 
 	imageInfo := types.ImageInfo{
 		SHA256:      fmt.Sprintf("%x", sha256.Sum256(imgBytes)),
