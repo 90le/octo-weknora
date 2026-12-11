@@ -209,8 +209,7 @@ func TestGitHubBatchPreviewRejectsUnknownButAllowsExplicitEmpty(t *testing.T) {
 	service, closeServer := reviewedBatchFixtureWithFiles(t, false, []map[string]any{
 		{"path": "README.md", "type": "blob", "mode": "100644", "sha": sha, "size": 100},
 		{"path": "src/app.go", "type": "blob", "mode": "100644", "sha": sha, "size": 200},
-		{"path": "docs/oversized.md", "type": "blob", "mode": "100644", "sha": sha,
-			"size": 17 << 20},
+		{"path": "docs/oversized.md", "type": "blob", "mode": "100644", "sha": sha, "size": 17 << 20},
 		{"path": "secrets/passwords.md", "type": "blob", "mode": "100644", "sha": sha, "size": 400},
 	})
 	defer closeServer()
