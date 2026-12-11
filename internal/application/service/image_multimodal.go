@@ -310,13 +310,17 @@ func (s *ImageMultimodalService) processImage(
 		}
 		if handleErr == nil {
 			tracker.EndSpan(ctx, imgSpan, out)
-		} else if isFinalAsynqAttempt(ctx) {
-			code := "MULTIMODAL_VLM_FAILED"
-			if out["input_error"] != nil {
-				code = "MULTIMODAL_INVALID_IMAGE"
-			}
+		} else if out["input_error"] != nil {
+			// Invalid input is terminal: the task carries asynq.SkipRetry, so
+			// there is no later attempt that would own this outcome. Record it
+			// now instead of waiting for a final attempt that never comes.
 			tracker.FailSpan(ctx, imgSpan,
-				code,
+				"MULTIMODAL_INVALID_IMAGE",
+				handleErr.Error(),
+				handleErr)
+		} else if isFinalAsynqAttempt(ctx) {
+			tracker.FailSpan(ctx, imgSpan,
+				"MULTIMODAL_VLM_FAILED",
 				handleErr.Error(),
 				handleErr)
 		}
