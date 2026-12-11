@@ -14,7 +14,6 @@ import (
 // formats (#4598).
 var supportedImportFileExtensions = map[string]struct{}{
 	"pdf": {}, "txt": {}, "docx": {}, "doc": {}, "epub": {},
-	"docm": {}, "odt": {}, "rtf": {},
 	"html": {}, "htm": {}, "mhtml": {}, "md": {}, "markdown": {},
 	// The fork accepted MDX from the start; GitHub's own file list offers it
 	// and the markdown parser reads it.
