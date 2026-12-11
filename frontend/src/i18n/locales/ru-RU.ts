@@ -4057,7 +4057,7 @@ export default {
         colAction: 'Действия',
         prev: 'Назад',
         next: 'Вперёд',
-        pageCount: 'Показано {shown} / на странице {total}',
+        pageCount: 'На странице: {total}',
         enable: 'Включить',
         disable: 'Отключить',
         resetPassword: 'Сбросить пароль',

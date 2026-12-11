@@ -4057,7 +4057,7 @@ export default {
         colAction: '작업',
         prev: '이전',
         next: '다음',
-        pageCount: '{shown}개 표시 / 페이지 내 {total}',
+        pageCount: '페이지 내 {total}개',
         enable: '활성화',
         disable: '비활성화',
         resetPassword: '비밀번호 재설정',
