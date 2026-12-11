@@ -46,7 +46,9 @@ func TestListUsersFiltersByUsernameOrEmail(t *testing.T) {
 		// 大小写不敏感，用户名与邮箱都参与匹配
 		require.ElementsMatch(t, []string{"u1"}, ids("alice"))
 		require.ElementsMatch(t, []string{"u1"}, ids("ALICE"))
-		require.ElementsMatch(t, []string{"u1"}, ids("@example.com"))
+		// 按邮箱匹配：@example.com 是每个账号共有的后缀，四个都要命中
+		require.ElementsMatch(t, []string{"u1", "u2", "u3", "u4"}, ids("@example.com"))
+		require.ElementsMatch(t, []string{"u2"}, ids("bob@example.com"))
 
 		// 被禁用的账号也要能搜到，管理员才能找到它并重新启用
 		require.ElementsMatch(t, []string{"u3"}, ids("carol"))
