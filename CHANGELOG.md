@@ -116,6 +116,10 @@
 - **Lite 模式的 Wiki 与文档删除报错**：按来源知识查 Wiki 页面的三条查询（列表、slug 快照、摘要回填）写死了 PostgreSQL 的 `source_refs @> ?::jsonb`，SQLite 下直接报 `unrecognized token: "@"`，删文档后的 Wiki 清理、重解析的 slug 快照、撤回时的摘要查找因此全部失败。现在按方言分流：SQLite 用 `json_each()` 逐个数组元素精确比对，PostgreSQL 保持原来的 JSONB 包含查询（保留 GIN 索引）（`aa87ffb8d`）。
 - **SQLite 的 TEXT 列读成空**：`types.StringArray.Scan` 只认 `[]byte`，SQLite 驱动给的是 `string`，于是这类字段静默变 nil。现在两种都接受。
 
+### 修复（第十五批：快速切换空间时的列表错乱）
+
+- **快速切换组织时列表显示成上一个组织的**：智能体列表与知识库列表在选中空间后各发一个请求，但没有忽略过期响应。连着切换两个组织时，先发出的请求可能后落地，把新空间的列表覆盖成旧数据，甚至把正在显示的新列表清空。现在两处都带请求代次，过期响应直接丢弃（`6acc4f64a`）。
+
 ### 说明
 
 - 后端的 467 笔此前未记入本文件，逐项说明见 PR [#333](https://github.com/90le/octo-weknora/pull/333) 的提交列表。

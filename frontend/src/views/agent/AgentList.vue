@@ -1168,22 +1168,34 @@ const handleOpenAgentEditor = (event: CustomEvent) => {
   }
 }
 
-// 选中空间时请求该空间内全部智能体（含我共享的）
+// 选中空间时请求该空间内全部智能体（含我共享的）。
+// 请求代次：快速切换空间时，先发出的请求可能后落地，把新列表覆盖成旧数据。
+let spaceAgentsRequestSeq = 0
+
 watch(spaceSelection, (val) => {
+  const requestSeq = ++spaceAgentsRequestSeq
   if (!val || RESERVED_SCOPES.has(val)) {
+    spaceAgentsLoading.value = false
     spaceAgentsList.value = []
     return
   }
   spaceAgentsLoading.value = true
+  spaceAgentsList.value = []
   listOrganizationSharedAgents(val).then((res) => {
+    if (requestSeq !== spaceAgentsRequestSeq) return
     if (res.success && res.data) {
       spaceAgentsList.value = res.data
       spaceAgentCountByOrg.value = { ...spaceAgentCountByOrg.value, [val]: res.data.length }
     } else {
       spaceAgentsList.value = []
     }
+  }).catch(() => {
+    if (requestSeq !== spaceAgentsRequestSeq) return
+    spaceAgentsList.value = []
   }).finally(() => {
-    spaceAgentsLoading.value = false
+    if (requestSeq === spaceAgentsRequestSeq) {
+      spaceAgentsLoading.value = false
+    }
   })
 }, { immediate: true })
 
