@@ -44,7 +44,9 @@ func reviewedBatchFixture(t *testing.T, truncated bool, statuses ...int) (*DataS
 	return reviewedBatchFixtureWithFiles(t, truncated, []map[string]any{
 		{"path": "README.md", "type": "blob", "mode": "100644", "sha": sha, "size": 100},
 		{"path": "src/app.go", "type": "blob", "mode": "100644", "sha": sha, "size": 200},
-		{"path": "images/logo.webp", "type": "blob", "mode": "100644", "sha": sha, "size": 300},
+		// mp4 is rejected by the importer; webp no longer is, since the builtin
+		// converter reads it and the import gate accepts it.
+		{"path": "images/clip.mp4", "type": "blob", "mode": "100644", "sha": sha, "size": 300},
 		{"path": "secrets/passwords.md", "type": "blob", "mode": "100644", "sha": sha, "size": 400},
 	}, statuses...)
 }
