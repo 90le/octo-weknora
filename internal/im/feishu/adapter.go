@@ -98,55 +98,6 @@ func NewAdapter(region Region, appID, appSecret, verificationToken, encryptKey, 
 	}, nil
 }
 
-// BotOpenID returns the app's own bot open_id, fetching and caching it on the
-// first use. Both the WebSocket and webhook event paths use this value to
-// distinguish a mention of this bot from mentions of other bots in a group.
-func (a *Adapter) BotOpenID(ctx context.Context) (string, error) {
-	a.botOpenIDMu.Lock()
-	defer a.botOpenIDMu.Unlock()
-
-	if a.botOpenID != "" {
-		return a.botOpenID, nil
-	}
-
-	accessToken, err := a.getTenantAccessToken(ctx)
-	if err != nil {
-		return "", fmt.Errorf("get access token: %w", err)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.api("/open-apis/bot/v3/info"), nil)
-	if err != nil {
-		return "", fmt.Errorf("create bot info request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("request bot info: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	var result struct {
-		Code int    `json:"code"`
-		Msg  string `json:"msg"`
-		Bot  struct {
-			OpenID string `json:"open_id"`
-		} `json:"bot"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", fmt.Errorf("decode bot info: %w", err)
-	}
-	if result.Code != 0 {
-		return "", fmt.Errorf("bot info error: code=%d msg=%s", result.Code, result.Msg)
-	}
-	if result.Bot.OpenID == "" {
-		return "", fmt.Errorf("bot info response missing open_id")
-	}
-
-	a.botOpenID = result.Bot.OpenID
-	return a.botOpenID, nil
-}
-
 // validateAPIBaseURL checks that a custom Feishu/Lark API base URL uses an
 // http(s) scheme and passes SSRF validation. Empty or the region default is
 // allowed without further checks. Mirrors wecom.validateEndpointURL but allows
@@ -414,6 +365,12 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 	}
 	msg := eventBody.Event.Message
 
+	// Compute thread ID: use root_id for threaded replies, or message_id for top-level messages.
+	threadID := msg.RootID
+	if threadID == "" {
+		threadID = msg.MessageID
+	}
+
 	// Keep webhook delivery in sync with the WebSocket path. In group chats
 	// Feishu may deliver every message when the app has the "receive all group
 	// messages" permission; only continue when this app's own bot is mentioned.
@@ -429,12 +386,6 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 				"[%s] ignoring group message without this bot mention: msg_id=%q", a.region.Label, msg.MessageID)
 			return nil, nil
 		}
-	}
-
-	// Compute thread ID: use root_id for threaded replies, or message_id for top-level messages.
-	threadID := msg.RootID
-	if threadID == "" {
-		threadID = msg.MessageID
 	}
 
 	// Determine chat type
@@ -842,6 +793,37 @@ func (a *Adapter) DownloadFile(ctx context.Context, msg *im.IncomingMessage) (io
 	return resp.Body, fileName, nil
 }
 
+// contentDispositionFilename extracts a filename using the standard parser so
+// quoted parameters and RFC 5987 filename* are decoded correctly. A fallback
+// keeps accepting malformed headers emitted by some proxies.
+func contentDispositionFilename(cd string) string {
+	if cd == "" {
+		return ""
+	}
+	if _, params, err := mime.ParseMediaType(cd); err == nil {
+		if name := params["filename"]; name != "" {
+			return name
+		}
+	}
+	idx := strings.Index(cd, "filename=")
+	if idx < 0 {
+		return ""
+	}
+	value := strings.TrimSpace(cd[idx+len("filename="):])
+	if value == "" {
+		return ""
+	}
+	if value[0] == '"' {
+		if end := strings.IndexByte(value[1:], '"'); end >= 0 {
+			return value[1 : end+1]
+		}
+	}
+	if semi := strings.IndexByte(value, ';'); semi >= 0 {
+		value = value[:semi]
+	}
+	return strings.Trim(strings.TrimSpace(value), "\"")
+}
+
 // ──────────────────────────────────────────────────────────────────────
 // Feishu CardKit v1 streaming implementation (official best practice)
 //
@@ -914,7 +896,7 @@ func buildStreamingCardJSON(region Region) string {
 		},
 		"header": map[string]interface{}{
 			"template": "blue",
-			"title":    map[string]string{"tag": "plain_text", "content": "WeKnora"},
+			"title":    map[string]string{"tag": "plain_text", "content": "业问"},
 		},
 		"body": map[string]interface{}{
 			"elements": []map[string]interface{}{
@@ -1070,7 +1052,7 @@ func (a *Adapter) cardkitCreate(ctx context.Context, accessToken, cardJSON strin
 	}
 	defer resp.Body.Close()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := im.ReadIMResponse(resp.Body)
 	if err != nil {
 		return "", fmt.Errorf("read response: %w", err)
 	}
@@ -1152,7 +1134,7 @@ func (a *Adapter) cardkitUpdateElement(ctx context.Context, accessToken, cardID,
 		Code int    `json:"code"`
 		Msg  string `json:"msg"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := im.DecodeIMResponse(resp.Body, &result); err != nil {
 		return fmt.Errorf("decode: %w", err)
 	}
 	if result.Code != 0 {
@@ -1343,7 +1325,7 @@ func (a *Adapter) uploadImageFromURL(ctx context.Context, accessToken, rawURL st
 			ImageKey string `json:"image_key"`
 		} `json:"data"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := im.DecodeIMResponse(resp.Body, &result); err != nil {
 		return "", fmt.Errorf("decode upload response: %w", err)
 	}
 	if result.Code != 0 {
@@ -1390,7 +1372,7 @@ func (a *Adapter) cardkitSetStreaming(
 		Code int    `json:"code"`
 		Msg  string `json:"msg"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := im.DecodeIMResponse(resp.Body, &result); err != nil {
 		return fmt.Errorf("decode: %w", err)
 	}
 	if result.Code != 0 {
@@ -1434,7 +1416,7 @@ func (a *Adapter) getTenantAccessToken(ctx context.Context) (string, error) {
 		TenantAccessToken string `json:"tenant_access_token"`
 		Expire            int    `json:"expire"` // seconds
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := im.DecodeIMResponse(resp.Body, &result); err != nil {
 		return "", fmt.Errorf("decode response: %w", err)
 	}
 	if result.Code != 0 {
@@ -1450,6 +1432,55 @@ func (a *Adapter) getTenantAccessToken(ctx context.Context) (string, error) {
 	a.tokenExpAt = time.Now().Add(ttl)
 
 	return a.tokenCache, nil
+}
+
+// BotOpenID returns the app's own bot open_id, fetching and caching it on the
+// first use. Both the WebSocket and webhook event paths use this value to
+// distinguish a mention of this bot from mentions of other bots in a group.
+func (a *Adapter) BotOpenID(ctx context.Context) (string, error) {
+	a.botOpenIDMu.Lock()
+	defer a.botOpenIDMu.Unlock()
+
+	if a.botOpenID != "" {
+		return a.botOpenID, nil
+	}
+
+	accessToken, err := a.getTenantAccessToken(ctx)
+	if err != nil {
+		return "", fmt.Errorf("get access token: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.api("/open-apis/bot/v3/info"), nil)
+	if err != nil {
+		return "", fmt.Errorf("create bot info request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("request bot info: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	var result struct {
+		Code int    `json:"code"`
+		Msg  string `json:"msg"`
+		Bot  struct {
+			OpenID string `json:"open_id"`
+		} `json:"bot"`
+	}
+	if err := im.DecodeIMResponse(resp.Body, &result); err != nil {
+		return "", fmt.Errorf("decode bot info: %w", err)
+	}
+	if result.Code != 0 {
+		return "", fmt.Errorf("bot info error: code=%d msg=%s", result.Code, result.Msg)
+	}
+	if result.Bot.OpenID == "" {
+		return "", fmt.Errorf("bot info response missing open_id")
+	}
+
+	a.botOpenID = result.Bot.OpenID
+	return a.botOpenID, nil
 }
 
 // decrypt decrypts a Feishu encrypted event body.
@@ -1471,8 +1502,13 @@ func (a *Adapter) decrypt(encrypted string) ([]byte, error) {
 		return nil, fmt.Errorf("new cipher: %w", err)
 	}
 
-	if len(ciphertext) < aes.BlockSize {
-		return nil, fmt.Errorf("ciphertext too short")
+	// CBC decrypts block by block and panics on a partial block, so the length
+	// must be checked here: this runs on the webhook body before the
+	// verification token is compared.
+	if len(ciphertext) < aes.BlockSize || len(ciphertext)%aes.BlockSize != 0 {
+		return nil, fmt.Errorf(
+			"ciphertext length %d is not a positive multiple of the %d-byte AES block", len(ciphertext), aes.BlockSize,
+		)
 	}
 
 	iv := ciphertext[:aes.BlockSize]
@@ -1496,35 +1532,4 @@ func (a *Adapter) decrypt(encrypted string) ([]byte, error) {
 	}
 
 	return ciphertext[:len(ciphertext)-padLen], nil
-}
-
-// contentDispositionFilename extracts a filename using the standard parser so
-// quoted parameters and RFC 5987 filename* are decoded correctly. A fallback
-// keeps accepting malformed headers emitted by some proxies.
-func contentDispositionFilename(cd string) string {
-	if cd == "" {
-		return ""
-	}
-	if _, params, err := mime.ParseMediaType(cd); err == nil {
-		if name := params["filename"]; name != "" {
-			return name
-		}
-	}
-	idx := strings.Index(cd, "filename=")
-	if idx < 0 {
-		return ""
-	}
-	value := strings.TrimSpace(cd[idx+len("filename="):])
-	if value == "" {
-		return ""
-	}
-	if value[0] == '"' {
-		if end := strings.IndexByte(value[1:], '"'); end >= 0 {
-			return value[1 : end+1]
-		}
-	}
-	if semi := strings.IndexByte(value, ';'); semi >= 0 {
-		value = value[:semi]
-	}
-	return strings.Trim(strings.TrimSpace(value), "\"")
 }
