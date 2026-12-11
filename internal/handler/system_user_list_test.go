@@ -19,11 +19,13 @@ type listUsersService struct {
 	users   []*types.User
 	hasMore bool
 	err     error
+	gotQ    string
 	gotOff  int
 	gotLim  int
 }
 
-func (s *listUsersService) ListAllUsers(_ context.Context, offset, limit int) ([]*types.User, bool, error) {
+func (s *listUsersService) ListAllUsers(_ context.Context, query string, offset, limit int) ([]*types.User, bool, error) {
+	s.gotQ = query
 	s.gotOff = offset
 	s.gotLim = limit
 	return s.users, s.hasMore, s.err
@@ -96,5 +98,42 @@ func TestListUsers_LimitCapped(t *testing.T) {
 	}
 	if svc.gotLim != 200 {
 		t.Fatalf("expected limit capped to 200, got %d", svc.gotLim)
+	}
+}
+
+// The search box used to filter one loaded page on the client, so accounts on
+// page 2+ were unreachable. The query has to reach the service.
+func TestListUsers_PassesSearchQueryToTheService(t *testing.T) {
+	svc := &listUsersService{users: []*types.User{{ID: "u1", Username: "alice"}}}
+	h := &SystemHandler{userSvc: svc}
+	r := listUsersRouter(h)
+
+	req := httptest.NewRequest(http.MethodGet, "/system/admin/users?q=%20alice%20&offset=0&limit=20", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
+	}
+	if svc.gotQ != "alice" {
+		t.Fatalf("service received q=%q, want %q (trimmed)", svc.gotQ, "alice")
+	}
+}
+
+// Omitting q must stay a plain listing, not a search for the empty string.
+func TestListUsers_EmptyQueryIsNotSentAsAFilter(t *testing.T) {
+	svc := &listUsersService{}
+	h := &SystemHandler{userSvc: svc}
+	r := listUsersRouter(h)
+
+	req := httptest.NewRequest(http.MethodGet, "/system/admin/users", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
+	}
+	if svc.gotQ != "" {
+		t.Fatalf("service received q=%q, want empty for a plain listing", svc.gotQ)
 	}
 }

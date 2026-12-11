@@ -1614,18 +1614,20 @@ type ListAllUsersResponse struct {
 // ListUsers godoc
 // @Summary      List all platform users
 // @Description  Retrieve a paginated list of every user across tenants (SystemAdmin only).
-// @Description  Supports `offset` (default 0) and `limit` (default 50, max 200).
+// @Description  Supports `q` (case-insensitive username/email substring filter), `offset` (default 0) and `limit` (default 50, max 200).
 // @Description  Password/hashes are never serialised — only the redacted UserInfo shape.
 // @Tags         System Admin
 // @Produce      json
-// @Param        offset query int false "Page offset" default(0)
-// @Param        limit  query int false "Page size (max 200)" default(50)
+// @Param        q      query string false "Filter by username or email"
+// @Param        offset query int    false "Page offset" default(0)
+// @Param        limit  query int    false "Page size (max 200)" default(50)
 // @Success      200  {object}  ListAllUsersResponse  "Users retrieved successfully"
 // @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
 // @Router       /system/admin/users [get]
 func (h *SystemHandler) ListUsers(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
 
+	q := strings.TrimSpace(c.Query("q"))
 	offset := 0
 	limit := 50
 	if v := c.Query("offset"); v != "" {
@@ -1642,7 +1644,7 @@ func (h *SystemHandler) ListUsers(c *gin.Context) {
 		limit = 200
 	}
 
-	users, hasMore, err := h.userSvc.ListAllUsers(ctx, offset, limit)
+	users, hasMore, err := h.userSvc.ListAllUsers(ctx, q, offset, limit)
 	if err != nil {
 		logger.Errorf(ctx, "Error listing users: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list users"})
