@@ -89,10 +89,11 @@ func previewFile(path string, size int64) map[string]any {
 func TestGitHubDocumentScopePreviewUsesCurrentPathsAndShowsProposedOnlyExclude(t *testing.T) {
 	entries := []map[string]any{
 		previewFile("README.md", 100), previewFile("docs/setup.mdx", 200),
-		// mp4 is still rejected by the importer, so it stands in for "selected
-		// by GitHub but unsupported". webp cannot: the builtin converter reads
-		// it and the import gate now accepts it.
-		previewFile("docs/clip.mp4", 300), previewFile("images/banner.png", 18<<20),
+		// Every format the connector selects is importable now, so the preview's
+		// "will fail" warning is raised by an oversized document instead of an
+		// unsupported one. webp used to serve that role; the builtin converter
+		// reads it and the import gate accepts it now.
+		previewFile("docs/oversized.md", 17<<20), previewFile("images/banner.png", 18<<20),
 		previewFile("src/app.js", 400),
 	}
 	for i := range 5 {
@@ -116,8 +117,9 @@ func TestGitHubDocumentScopePreviewUsesCurrentPathsAndShowsProposedOnlyExclude(t
 	require.Equal(t, 8, resp.ActualSync.CandidateFiles)
 	require.Equal(t, 0, resp.ActualSync.ImageFiles)
 	require.Equal(t, int64(0), resp.ActualSync.ImageBytes)
-	require.Equal(t, 1, resp.ActualSync.ParserUnsupportedFiles, "mp4 is selected by GitHub but not accepted by the current importer")
-	require.Contains(t, resp.ActualSync.Warnings, "current_sync_will_fail_unsupported")
+	require.Equal(t, 0, resp.ActualSync.ParserUnsupportedFiles, "every selected format is importable now")
+	require.Equal(t, 1, resp.ActualSync.TooLargeFiles, "docs/oversized.md exceeds the 16 MiB document limit")
+	require.Contains(t, resp.ActualSync.Warnings, "document_file_limit")
 	require.Contains(t, resp.ActualSync.Warnings, "batch_limit_if_all_changed")
 	require.NotNil(t, resp.ProposedAfterExclude)
 	require.Equal(t, 3, resp.ProposedAfterExclude.CandidateFiles)

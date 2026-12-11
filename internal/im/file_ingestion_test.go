@@ -59,10 +59,9 @@ func TestProcessDownloadedFileToKnowledgeBaseFileTypes(t *testing.T) {
 		{"report.pdf", 1},
 		{"report.xlsx", 1},
 		{"report.xlsm", 1},
-		// webp is not in this fork's import allowlist: the GitHub scope
-		// preview relies on it being rejected, so the expectation for this
-		// attachment is 0 rather than upstream's 1.
-		{"photo.webp", 0},
+		// webp is importable now that the gate matches what the builtin
+		// converter reads. IM attachments follow the same allowlist.
+		{"photo.webp", 1},
 		{"notes.json", 1},
 		{"book.epub", 1},
 		{"recording.mp3", 1},

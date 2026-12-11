@@ -44,9 +44,7 @@ func reviewedBatchFixture(t *testing.T, truncated bool, statuses ...int) (*DataS
 	return reviewedBatchFixtureWithFiles(t, truncated, []map[string]any{
 		{"path": "README.md", "type": "blob", "mode": "100644", "sha": sha, "size": 100},
 		{"path": "src/app.go", "type": "blob", "mode": "100644", "sha": sha, "size": 200},
-		// mp4 is rejected by the importer; webp no longer is, since the builtin
-		// converter reads it and the import gate accepts it.
-		{"path": "images/clip.mp4", "type": "blob", "mode": "100644", "sha": sha, "size": 300},
+		{"path": "images/logo.webp", "type": "blob", "mode": "100644", "sha": sha, "size": 300},
 		{"path": "secrets/passwords.md", "type": "blob", "mode": "100644", "sha": sha, "size": 400},
 	}, statuses...)
 }
@@ -203,7 +201,18 @@ func TestGitHubBatchPreviewTicketAcceptsMixedCaseRepositoryIdentity(t *testing.T
 
 func TestGitHubBatchPreviewRejectsUnknownButAllowsExplicitEmpty(t *testing.T) {
 	t.Setenv("SYSTEM_AES_KEY", "weknora-test-aes-key-32bytes!!!")
-	service, closeServer := reviewedBatchFixture(t, false)
+	// Every format the connector selects is importable now, so the policy gate
+	// is exercised with an oversized document instead. webp used to stand in
+	// for "selected but parser-unsupported" — the builtin converter reads it
+	// and the import gate accepts it now, which is what this branch fixes.
+	sha := strings.Repeat("c", 40)
+	service, closeServer := reviewedBatchFixtureWithFiles(t, false, []map[string]any{
+		{"path": "README.md", "type": "blob", "mode": "100644", "sha": sha, "size": 100},
+		{"path": "src/app.go", "type": "blob", "mode": "100644", "sha": sha, "size": 200},
+		{"path": "docs/oversized.md", "type": "blob", "mode": "100644", "sha": sha,
+			"size": 17 << 20},
+		{"path": "secrets/passwords.md", "type": "blob", "mode": "100644", "sha": sha, "size": 400},
+	})
 	defer closeServer()
 	request := &types.GitHubBatchScopePreviewRequest{TenantID: 7, KnowledgeBaseID: "kb-one", Owner: "example",
 		Repository: "example/repo", Ref: "main", Mode: "documents"}
@@ -216,7 +225,7 @@ func TestGitHubBatchPreviewRejectsUnknownButAllowsExplicitEmpty(t *testing.T) {
 	request.Paths = nil
 	preview, err = service.PreviewGitHubBatchScope(reviewedBatchContext(), request)
 	require.NoError(t, err)
-	require.Equal(t, "github_scope_exceeds_import_policy", preview.ErrorCode, "unexcluded webp is known parser-unsupported")
+	require.Equal(t, "github_scope_exceeds_import_policy", preview.ErrorCode, "unexcluded oversized document exceeds the import policy")
 	require.Empty(t, preview.PreviewToken)
 	empty := []string{"src"}
 	request.Paths = &empty
