@@ -45,6 +45,9 @@ function fixture(generate: () => Promise<string> = async () => 'Query logs by mo
         },
         ...oauthApi,
       }
+      // Root deployment: this fork's getApiBaseUrl() strips the trailing
+      // slash, so the SPA base is empty rather than "/".
+      if (name === '@/utils/api-base') return { getApiBaseUrl: () => '' }
       return { default: {} }
     },
     URL, console,
