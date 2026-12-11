@@ -5147,7 +5147,7 @@ export default {
         colAction: '操作',
         prev: '前へ',
         next: '次へ',
-        pageCount: '{shown} 件表示 / ページ内 {total}',
+        pageCount: 'ページ内 {total} 件',
         enable: '有効化',
         disable: '無効化',
         resetPassword: 'パスワードリセット',

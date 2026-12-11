@@ -3869,7 +3869,7 @@ export default {
         colAction: '操作',
         prev: '上一頁',
         next: '下一頁',
-        pageCount: '{shown} 筆 / 本頁 {total}',
+        pageCount: '本頁 {total} 筆',
         enable: '啟用',
         disable: '停用',
         resetPassword: '重設密碼',
