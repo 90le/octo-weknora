@@ -767,6 +767,7 @@ import mattermostLogo from '@/assets/img/im/mattermost.svg';
 import wechatLogo from '@/assets/img/im/wechat.svg';
 import qqbotLogo from '@/assets/img/im/qqbot.png';
 import yunzhijiaLogo from '@/assets/img/im/yunzhijia.svg';
+import { getApiBaseUrl } from '@/utils/api-base'
 
 type IMPlatform = IMChannel['platform'];
 type IMLocale = NonNullable<IMChannel['locale']>;
@@ -1307,8 +1308,8 @@ async function loadChannels(quiet = false) {
 }
 
 function getCallbackUrl(channel: IMChannel): string {
-  const base = window.location.origin;
-  return `${base}/api/v1/im/callback/${channel.id}`;
+  // Webhook URLs must carry the SPA base prefix on subpath deployments.
+  return `${window.location.origin}${getApiBaseUrl()}/api/v1/im/callback/${channel.id}`;
 }
 
 async function copyUrl(channel: IMChannel) {
