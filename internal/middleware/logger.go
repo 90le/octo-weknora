@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
@@ -125,13 +126,9 @@ func readRequestBody(c *gin.Context) string {
 		return "[读取请求体失败]"
 	}
 
-	// 用于日志的body（限制大小）
+	// 用于日志的body（限制大小，且不把多字节字符切一半）
 	truncated := len(bodyBytes) > maxBodySize
-	if truncated {
-		bodyBytes = bodyBytes[:maxBodySize]
-	}
-
-	bodyStr := string(bodyBytes)
+	bodyStr := common.TruncateUTF8Bytes(string(bodyBytes), maxBodySize)
 	if truncated {
 		bodyStr += bodyTruncatedMarker
 	}
