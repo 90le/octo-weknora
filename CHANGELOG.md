@@ -116,6 +116,10 @@
 - **Lite 模式的 Wiki 与文档删除报错**：按来源知识查 Wiki 页面的三条查询（列表、slug 快照、摘要回填）写死了 PostgreSQL 的 `source_refs @> ?::jsonb`，SQLite 下直接报 `unrecognized token: "@"`，删文档后的 Wiki 清理、重解析的 slug 快照、撤回时的摘要查找因此全部失败。现在按方言分流：SQLite 用 `json_each()` 逐个数组元素精确比对，PostgreSQL 保持原来的 JSONB 包含查询（保留 GIN 索引）（`aa87ffb8d`）。
 - **SQLite 的 TEXT 列读成空**：`types.StringArray.Scan` 只认 `[]byte`，SQLite 驱动给的是 `string`，于是这类字段静默变 nil。现在两种都接受。
 
+### 修复（第十四批：搜索服务的响应体没有上限）
+
+- **联网搜索的响应体可以撑爆内存**：六个搜索提供商（Bing、DuckDuckGo、Keenable、Ollama、SearXNG、Tavily）都用无上限的 `io.ReadAll` 或直接把响应体交给 JSON 解码器，配错或恶意配置的搜索端点因此能决定一次搜索分配多少内存。现在统一限制在 16 MiB，超过就报错而不是把截断的内容当完整结果解析；失败响应只读前 4 KiB 用于报错（`c44f93921`）。
+
 ### 说明
 
 - 后端的 467 笔此前未记入本文件，逐项说明见 PR [#333](https://github.com/90le/octo-weknora/pull/333) 的提交列表。
