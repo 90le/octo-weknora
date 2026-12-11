@@ -557,6 +557,9 @@ type ImageMultimodalPayload struct {
 	ChunkID         string `json:"chunk_id"`         // parent text chunk
 	ImageURL        string `json:"image_url"`        // provider:// URL (e.g. local://..., minio://...)
 	ImageLocalPath  string `json:"image_local_path"` // deprecated: kept for backward compat with in-flight tasks
+	// CounterBatch identifies the fan-out that owns the pending image counter.
+	// Empty retains compatibility with tasks queued before batch fencing.
+	CounterBatch string `json:"counter_batch,omitempty"`
 	// EnableOCR and EnableCaption are whole-task switches applied on top of the
 	// image-action policy: a step runs only when both this switch and the
 	// policy allow it. Normal parsing leaves both true and lets the observed
