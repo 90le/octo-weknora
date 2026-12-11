@@ -1348,10 +1348,10 @@ func TestListSummariesByKnowledgeIDs_MatchesBareAndTitledRefs(t *testing.T) {
 			)
 
 			otherKB := makeWikiPage(
-				"kb-other", "summary/doc-1", types.WikiPageTypeSummary, types.WikiPageStatusPublished,
+				"kb-other", "summary/other-kb", types.WikiPageTypeSummary, types.WikiPageStatusPublished,
 			)
 			otherKB.Content = "other kb content"
-			otherKB.SourceRefs = types.StringArray{"doc-1"}
+			otherKB.SourceRefs = types.StringArray{"doc-other-kb|Other KB"}
 
 			for _, p := range []*types.WikiPage{
 				sumBare, sumTitled, sumArchived, entitySame, sumNull, sumSQLNull, otherKB,
@@ -1387,4 +1387,36 @@ func TestListSummariesByKnowledgeIDs_MatchesBareAndTitledRefs(t *testing.T) {
 			assert.Nil(t, blank)
 		})
 	}
+}
+
+// Stored source_refs entries can carry stray spaces around the ID part
+// (" doc-1 |Title"). The lookup has to trim them the same way
+// types.ParseWikiSourceRef does, or the page silently disappears from the
+// deletion cleanup and reparse snapshot.
+func TestSourceRefLookupTrimsStoredWhitespace(t *testing.T) {
+	// SQLite 存储类在这里就是 SQLite 的 TEXT，这正是该修复针对的场景。
+	db := setupWikiPagesTestDB(t)
+	repo := NewWikiPageRepository(db)
+	ctx := context.Background()
+
+	const kbID = "kb-ref-trim"
+	page := makeWikiPage(kbID, "entity/spaced", types.WikiPageTypeEntity, types.WikiPageStatusPublished)
+	require.NoError(t, db.Create(page).Error)
+	require.NoError(t, db.Exec(
+		"UPDATE wiki_pages SET source_refs = ? WHERE id = ?",
+		`[" doc-1 |Spaced Title"]`, page.ID,
+	).Error)
+
+	pages, err := repo.ListBySourceRef(ctx, kbID, "doc-1")
+	require.NoError(t, err)
+	require.Len(t, pages, 1, "存储值带空格时仍应命中")
+
+	slugs, err := repo.ListSlugsBySourceRef(ctx, kbID, "doc-1")
+	require.NoError(t, err)
+	require.Equal(t, []string{page.Slug}, slugs)
+
+	// 传入的 ID 带空格也要能匹配
+	pages, err = repo.ListBySourceRef(ctx, kbID, "  doc-1  ")
+	require.NoError(t, err)
+	require.Len(t, pages, 1, "查询参数带空格时仍应命中")
 }
