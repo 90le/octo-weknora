@@ -161,6 +161,10 @@
 
 - **把 Octo 挂在子路径（如 `/weknora/`）时 MCP 授权与 IM 回调打不开**：授权完成后浏览器被弹回站点根路径，落到一个不存在的页面；IM 渠道的 webhook 回调地址也少了子路径前缀，平台回调进来 404。现在这三处都按前端基地址（`FRONTEND_BASE_URL` / 构建时的 `BASE_URL`）生成：根路径部署仍是 `/`，子路径部署则带上它（`6fdd7ec83`）。
 
+### 改进（第二十五批：向量库显示名）
+
+- **PostgreSQL 向量库的显示名写清了依赖**：以前只显示 `PostgreSQL`，看不出还需要 pgvector 与 ParadeDB 两个扩展。现在显示为 `PostgreSQL (pgvector + ParadeDB)`，配置页选型时不会再选错（`99db0a03c`）。
+
 ### 说明
 
 - 后端的 467 笔此前未记入本文件，逐项说明见 PR [#333](https://github.com/90le/octo-weknora/pull/333) 的提交列表。
