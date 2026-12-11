@@ -3,9 +3,32 @@ import { markRaw, nextTick, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ensureRagPipelineHistoryStream } from '@/utils/rag-pipeline-history'
 import { applyMessageCreatedAt, bindServerTurnTimestamps, ensureMessageCreatedAt } from '@/utils/messageTimestamp'
-import { expandSteerForksInHistory, forkAfterInjectedUser, steerStepEvents, resetSteerTurnForReplay } from '@/utils/steerStreamFork'
+import { expandSteerForksInHistory, forkAfterInjectedUser, persistedAssistantId, steerStepEvents, resetSteerTurnForReplay } from '@/utils/steerStreamFork'
+import type {
+  AgentQueryStreamEvent,
+  ChatMessage,
+  ChatStreamChunk,
+  ChatTimelineEvent,
+  CollaborationStatus,
+  CollaborationTaskStatus,
+  MemoryRecalledStreamEvent,
+  ReferencesStreamEvent,
+  StreamKnowledgeReference,
+  TokenUsage,
+} from '@/api/chat/streamTypes'
 
-export type ChatMessage = Record<string, unknown>
+export type {
+  ChatMessage,
+  ChatStreamChunk,
+  ChatTimelineEvent,
+  CollaborationStatus,
+  CollaborationTaskStatus,
+} from '@/api/chat/streamTypes'
+
+export type MessageUpdatePayload =
+  | ChatMessage
+  | (ChatStreamChunk & { is_completed?: boolean })
+
 
 export interface UseChatStreamHandlerOptions {
   messagesList: ChatMessage[]
@@ -24,12 +47,12 @@ export interface UseChatStreamHandlerOptions {
   scrollContainer?: Ref<HTMLElement | null>
   onAfterMsgList?: () => void | Promise<void>
   onAgentQuery?: (
-    data: ChatMessage,
+    data: AgentQueryStreamEvent,
     existingMessage: ChatMessage | undefined,
     created: boolean,
   ) => void
   onMessageCreated?: (message: ChatMessage) => void
-  onMessageUpdated?: (message: ChatMessage, payload?: ChatMessage) => void
+  onMessageUpdated?: (message: ChatMessage, payload?: MessageUpdatePayload) => void
   onAgentAnswerDone?: (message: ChatMessage) => void
   onAgentChunkBound?: (message: ChatMessage, created: boolean) => void
   onUserMessageInjected?: (steerId: string) => void
@@ -82,7 +105,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     onMessageCreated?.(message)
   }
 
-  const emitMessageUpdated = (message: ChatMessage, payload?: ChatMessage) => {
+  const emitMessageUpdated = (message: ChatMessage, payload?: MessageUpdatePayload) => {
     if (payload) applyMessageCreatedAt(message, payload.created_at)
     onMessageUpdated?.(message, payload)
   }
@@ -153,12 +176,11 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     fullContent.value = ''
   }
 
-  const extractKnowledgeReferences = (data: ChatMessage) => {
-    const dataPayload = data.data as ChatMessage | undefined
+  const extractKnowledgeReferences = (data: ReferencesStreamEvent): StreamKnowledgeReference[] => {
     const refs =
       data.knowledge_references ||
-      dataPayload?.references ||
-      dataPayload?.knowledge_references ||
+      data.data?.references ||
+      data.data?.knowledge_references ||
       []
     return Array.isArray(refs) ? refs : []
   }
@@ -166,10 +188,10 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
   const replaySegments = new Map<string, ChatMessage>()
 
   /** Match the in-flight assistant row by request id or assistant message id. */
-  const resolveActiveAssistantMessage = (data: ChatMessage) => {
-    const dataId = data.id as string | undefined
+  const resolveActiveAssistantMessage = (data: ChatStreamChunk) => {
+    const dataId = data.id
     const assistantId =
-      (data.assistant_message_id as string | undefined) ||
+      data.assistant_message_id ||
       currentAssistantMessageId.value ||
       undefined
 
@@ -186,14 +208,14 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     return getTrailingIncompleteAssistant()
   }
 
-  const applyKnowledgeReferences = (data: ChatMessage) => {
+  const applyKnowledgeReferences = (data: ReferencesStreamEvent) => {
     const refs = extractKnowledgeReferences(data)
     if (!refs.length) return undefined
 
     let message = resolveActiveAssistantMessage(data)
     const created = !message
     if (!message) {
-      const rowId = (data.id as string | undefined) || currentAssistantMessageId.value
+      const rowId = data.id || currentAssistantMessageId.value
       message = {
         id: rowId,
         request_id: rowId,
@@ -205,12 +227,12 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         is_completed: false,
         knowledge_references: [],
       }
-      ensureAgentMessageShell(message, data.id as string | undefined)
+      ensureAgentMessageShell(message, data.id)
       messagesList.push(message)
       emitMessageCreated(message)
       loading.value = false
     } else {
-      ensureAgentMessageShell(message, data.id as string | undefined)
+      ensureAgentMessageShell(message, data.id)
     }
 
     message.knowledge_references = refs.slice()
@@ -224,9 +246,8 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
   // never creates a message shell: memory arrives before the first token, and
   // an empty bubble that only says "3 memories" would be worse than waiting
   // for the answer's own placeholder.
-  const applyUsedMemories = (data: ChatMessage) => {
-    const payload = (data.data ?? {}) as Record<string, unknown>
-    const memories = (payload.memories ?? data.memories) as unknown
+  const applyUsedMemories = (data: MemoryRecalledStreamEvent) => {
+    const memories = data.data?.memories ?? data.memories
     if (!Array.isArray(memories) || memories.length === 0) return undefined
 
     const message = resolveActiveAssistantMessage(data)
@@ -295,9 +316,9 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       item.isAgentMode = true
       item.hideContent = true
     }
-    ensureRagPipelineHistoryStream(item as Parameters<typeof ensureRagPipelineHistoryStream>[0])
+    ensureRagPipelineHistoryStream(item)
     if (item.isRagMode && item.agentEventStream) {
-      item.agentEventStream = markRaw(item.agentEventStream as object)
+      item.agentEventStream = markRaw(item.agentEventStream)
     }
   }
 
@@ -327,14 +348,14 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     isCompleted = false,
     isFallback = false,
     agentDurationMs = 0,
-    usage?: unknown,
+    usage?: TokenUsage,
   ) => {
-    const events: ChatMessage[] = []
+    const events: ChatTimelineEvent[] = []
 
     if (agentSteps && Array.isArray(agentSteps) && agentSteps.length > 0) {
       agentSteps.forEach((rawStep) => {
-        const step = rawStep as ChatMessage
-        events.push(...steerStepEvents(step))
+        const step = rawStep as Record<string, unknown>
+        events.push(...(steerStepEvents(step) as ChatTimelineEvent[]))
         const stepTimestamp = step.timestamp ? new Date(String(step.timestamp)).getTime() : 0
         const toolCalls = step.tool_calls
         const hasToolCalls = toolCalls && Array.isArray(toolCalls) && toolCalls.length > 0
@@ -351,7 +372,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
             done: true,
             thinking: false,
             timestamp: stepTimestamp || undefined,
-            duration_ms: step.duration || undefined,
+            duration_ms: typeof step.duration === 'number' ? step.duration : undefined,
           })
         }
         const preambleText = step.thought && String(step.thought).trim() ? String(step.thought) : ''
@@ -371,25 +392,26 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         }
 
         if (toolCalls && Array.isArray(toolCalls)) {
-          toolCalls.forEach((toolCall: ChatMessage) => {
+          toolCalls.forEach((rawToolCall) => {
+            const toolCall = rawToolCall as Record<string, unknown>
             if (toolCall.name === 'final_answer') return
-            const result = toolCall.result as ChatMessage | undefined
-            const resultData = result?.data as ChatMessage | undefined
-            const target = toolCall.target as ChatMessage | undefined
+            const result = toolCall.result as Record<string, unknown> | undefined
+            const resultData = result?.data as Record<string, unknown> | undefined
+            const target = toolCall.target as Record<string, unknown> | undefined
             events.push({
               type: 'tool_call',
-              tool_call_id: toolCall.id,
-              tool_name: target?.name || toolCall.name,
+              tool_call_id: typeof toolCall.id === 'string' ? toolCall.id : undefined,
+              tool_name: typeof target?.name === 'string' ? target.name : (typeof toolCall.name === 'string' ? toolCall.name : undefined),
               arguments: target?.args || toolCall.args,
               pending: false,
               success: result?.success !== false,
               output: result?.output || '',
               error: result?.error || undefined,
               timestamp: stepTimestamp || undefined,
-              duration: toolCall.duration,
-              duration_ms: toolCall.duration,
-              display_type: resultData?.display_type,
-              tool_data: result?.data,
+              duration: typeof toolCall.duration === 'number' ? toolCall.duration : undefined,
+              duration_ms: typeof toolCall.duration === 'number' ? toolCall.duration : undefined,
+              display_type: typeof resultData?.display_type === 'string' ? resultData.display_type : undefined,
+              tool_data: resultData,
             })
           })
         }
@@ -405,7 +427,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     }
 
     if (messageContent && messageContent.trim()) {
-      const answerEvent: ChatMessage = {
+      const answerEvent: ChatTimelineEvent = {
         type: 'answer',
         content: messageContent,
         done: true,
@@ -449,8 +471,8 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         item._eventMap = new Map()
         item._pendingToolCalls = new Map()
       } else {
-        item.agent_steps = item.agent_steps ? markRaw(item.agent_steps as object) : item.agent_steps
-        item.agentEventStream = markRaw((item.agentEventStream as unknown[]) || [])
+        item.agent_steps = item.agent_steps ? markRaw(item.agent_steps) : item.agent_steps
+        item.agentEventStream = markRaw(item.agentEventStream || [])
         item._eventMap = markRaw(new Map())
         item._pendingToolCalls = markRaw(new Map())
       }
@@ -558,8 +580,8 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     }
   }
 
-  const handleAgentChunk = (data: ChatMessage) => {
-    const dataId = data.id as string | undefined
+  const handleAgentChunk = (data: ChatStreamChunk) => {
+    const dataId = data.id
     let message = resolveActiveAssistantMessage(data)
     let created = false
 
@@ -607,21 +629,19 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       loading.value = false
     }
 
-    const responseType = data.response_type as string
-    const dataPayload = data.data as ChatMessage | undefined
-
-    switch (responseType) {
+    switch (data.response_type) {
       case 'thinking': {
-        const eventId = dataPayload?.event_id as string | undefined
+        const dataPayload = data.data
+        const eventId = dataPayload?.event_id
         log('[Thinking Event]', {
           event_id: eventId,
           done: data.done,
-          content_length: (data.content as string | undefined)?.length || 0,
+          content_length: data.content?.length || 0,
         })
         if (!message.agentEventStream) message.agentEventStream = []
         if (!message._eventMap) message._eventMap = new Map()
-        const eventMap = message._eventMap as Map<string, ChatMessage>
-        const stream = message.agentEventStream as ChatMessage[]
+        const eventMap = message._eventMap
+        const stream = message.agentEventStream
 
         if (!data.done) {
           let thinkingEvent = eventMap.get(eventId || '')
@@ -662,8 +682,8 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         // agent no longer sees the earlier rounds, and without a marker that
         // reads as the model ignoring what it was told.
         if (!message.agentEventStream) message.agentEventStream = []
-        const d = dataPayload || {}
-        ;(message.agentEventStream as ChatMessage[]).push({
+        const d = data.data || {}
+        message.agentEventStream.push({
           type: 'context_compacted',
           event_id: data.id || `compaction-${Date.now()}`,
           reason: d.reason,
@@ -680,8 +700,8 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       }
       case 'tool_approval_required': {
         if (!message.agentEventStream) message.agentEventStream = []
-        const d = dataPayload || {}
-        ;(message.agentEventStream as ChatMessage[]).push({
+        const d = data.data || {}
+        message.agentEventStream.push({
           type: 'tool_approval_required',
           pending_id: d.pending_id,
           service_name: d.service_name,
@@ -696,7 +716,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         break
       }
       case 'tool_approval_resolved': {
-        const d = dataPayload || {}
+        const d = data.data || {}
         const pid = d.pending_id
         const ev = (message.agentEventStream as ChatMessage[] | undefined)?.find(
           (e) => e.type === 'tool_approval_required' && e.pending_id === pid,
@@ -712,8 +732,8 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       }
       case 'mcp_oauth_required': {
         if (!message.agentEventStream) message.agentEventStream = []
-        const d = dataPayload || {}
-        ;(message.agentEventStream as ChatMessage[]).push({
+        const d = data.data || {}
+        message.agentEventStream.push({
           type: 'mcp_oauth_required',
           pending_id: d.pending_id,
           service_id: d.service_id,
@@ -727,13 +747,13 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         break
       }
       case 'mcp_oauth_resolved': {
-        const d = dataPayload || {}
+        const d = data.data || {}
         const pid = d.pending_id
         const sid = d.service_id
         const list = message.agentEventStream as ChatMessage[] | undefined
         // Resolve the matching card; also clear any other still-pending cards
         // for the same service (parallel tool calls dedup to a single auth).
-        list?.forEach((e) => {
+        list.forEach((e) => {
           if (e.type !== 'mcp_oauth_required' || e.resolved) return
           if (e.pending_id === pid || (sid && e.service_id === sid && d.authorized)) {
             e.resolved = true
@@ -746,10 +766,11 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         break
       }
       case 'tool_call': {
+        const dataPayload = data.data
         if (dataPayload?.tool_name === 'final_answer') break
         if (message.agentEventStream) {
           let retracted = false
-          for (const ev of message.agentEventStream as ChatMessage[]) {
+          for (const ev of message.agentEventStream) {
             if (ev.type === 'answer' && !ev.superseded && ev.content && String(ev.content).trim()) {
               ev.superseded = true
               ev.done = true
@@ -764,12 +785,12 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         if (dataPayload && (dataPayload.tool_name || dataPayload.tool_call_id)) {
           if (!message.agentEventStream) message.agentEventStream = []
           if (!message._pendingToolCalls) message._pendingToolCalls = new Map()
-          const pending = message._pendingToolCalls as Map<string, ChatMessage>
-          const stream = message.agentEventStream as ChatMessage[]
-          const incomingToolName = dataPayload.tool_name as string | undefined
+          const pending = message._pendingToolCalls
+          const stream = message.agentEventStream
+          const incomingToolName = dataPayload.tool_name
           const incomingArguments = dataPayload.arguments
           const toolCallId =
-            (dataPayload.tool_call_id as string) ||
+            dataPayload.tool_call_id ||
             (incomingToolName ? `${incomingToolName}_${Date.now()}` : null)
           if (!toolCallId) {
             console.warn('[Tool Call] Received event without identifiable tool_call_id:', dataPayload)
@@ -805,7 +826,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
             if (!toolCallEvent.timestamp) toolCallEvent.timestamp = Date.now()
             pending.set(toolCallId, toolCallEvent)
           } else {
-            const newToolCallEvent = {
+            const newToolCallEvent: ChatTimelineEvent = {
               type: 'tool_call',
               tool_call_id: toolCallId,
               tool_name: incomingToolName,
@@ -820,31 +841,33 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         break
       }
       case 'command_output': {
-        const toolCallId = dataPayload?.tool_call_id as string | undefined
+        const dataPayload = data.data
+        const toolCallId = dataPayload?.tool_call_id
         if (!toolCallId) break
-        const tool = (message.agentEventStream as ChatMessage[] | undefined)?.find(
+        const tool = message.agentEventStream?.find(
           event => event.type === 'tool_call' && event.tool_call_id === toolCallId,
         )
         // Late progress must not resurrect a completed command or attach to
         // another concurrent call just because it uses the same tool name.
-        if (tool?.pending && tool.tool_name === 'shell_exec' && !(tool.command_output as ChatMessage | undefined)?.done) {
+        if (tool?.pending && tool.tool_name === 'shell_exec' && !tool.command_output?.done) {
           tool.command_output = dataPayload
         }
         break
       }
       case 'tool_result':
       case 'error': {
+        const dataPayload = data.data
         if (dataPayload) {
-          const toolCallId = dataPayload.tool_call_id as string | undefined
-          const toolName = dataPayload.tool_name as string | undefined
-          const success = responseType !== 'error' && dataPayload.success !== false
+          const toolCallId = dataPayload.tool_call_id
+          const toolName = dataPayload.tool_name
+          const success = data.response_type !== 'error' && dataPayload.success !== false
           log('[Tool Result]', {
             tool_call_id: toolCallId,
             tool_name: toolName,
             success,
           })
-          let toolCallEvent: ChatMessage | undefined
-          const pending = message._pendingToolCalls as Map<string, ChatMessage> | undefined
+          let toolCallEvent: ChatTimelineEvent | undefined
+          const pending = message._pendingToolCalls
           if (pending) {
             if (toolCallId && pending.has(toolCallId)) {
               toolCallEvent = pending.get(toolCallId)
@@ -878,7 +901,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
           } else {
             console.warn('[Tool Result] No pending tool call found for', toolCallId || toolName)
           }
-          if (responseType === 'error' && !toolName) {
+          if (data.response_type === 'error' && !toolName) {
             const errorMsg = String(data.content || t('chat.processError'))
             message.content = errorMsg
             message.is_completed = true
@@ -889,7 +912,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
             reportError(errorMsg)
             console.error('[Chat Error]', errorMsg)
           }
-        } else if (responseType === 'error') {
+        } else if (data.response_type === 'error') {
           const errorMsg = String(data.content || t('chat.processError'))
           message.content = errorMsg
           message.is_completed = true
@@ -904,11 +927,12 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       }
       case 'answer': {
         message.thinking = false
-        const eventId = dataPayload?.event_id as string | undefined
+        const dataPayload = data.data
+        const eventId = dataPayload?.event_id
         if (!message.agentEventStream) message.agentEventStream = []
         if (!message._eventMap) message._eventMap = new Map()
-        const eventMap = message._eventMap as Map<string, ChatMessage>
-        const stream = message.agentEventStream as ChatMessage[]
+        const eventMap = message._eventMap
+        const stream = message.agentEventStream
 
         let answerEvent = eventId
           ? eventMap.get(eventId)
@@ -961,7 +985,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         break
       }
       case 'artifacts_pending': {
-        const pendingCount = Number((dataPayload as any)?.count)
+        const pendingCount = Number(data.data?.count)
         message.artifactsCollecting = true
         if (Number.isFinite(pendingCount) && pendingCount > 0) {
           message.artifactsPendingCount = pendingCount
@@ -972,12 +996,13 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         // A message the user queued mid-run was accepted into the running
         // turn. Place it under the work so far, then fork a continuation
         // assistant so later thinking/tools/answer render below it.
-        const steerId = dataPayload?.steer_id as string | undefined
+        const dataPayload = data.data
+        const steerId = dataPayload?.steer_id
         log('[Agent] User message injected, steer_id:', steerId)
         let injectedUser: ChatMessage | undefined
         let alreadyInList = false
         if (steerId) {
-          const injectedId = dataPayload?.user_message_id as string | undefined
+          const injectedId = dataPayload?.user_message_id
           // Resuming a turn replays this event from the start of the log, by
           // which point history has already loaded the persisted row. Reuse
           // it — synthesizing here would show the same message twice.
@@ -1021,9 +1046,10 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         break
       }
       case 'complete': {
+        const dataPayload = data.data
         if (dataId) replaySegments.delete(dataId)
         log('[Agent] Complete event received')
-        applyFinalArtifactContent(message, (dataPayload as any)?.final_content)
+        applyFinalArtifactContent(message, dataPayload?.final_content)
         loading.value = false
         isReplying.value = false
         message.is_completed = true
@@ -1037,17 +1063,17 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         // getMessageList which does include the artifacts JSON column).
         // botmsg.vue / AgentStreamDisplay.vue read `message.artifacts`
         // reactively to decide whether to render the download button.
-        const streamedArtifacts = (dataPayload as any)?.artifacts
+        const streamedArtifacts = dataPayload?.artifacts
         if (Array.isArray(streamedArtifacts) && streamedArtifacts.length) {
           message.artifacts = streamedArtifacts
         }
         message.artifactsCollecting = false
-        const usage = (dataPayload as any)?.usage || (data as any).usage
+        const usage = dataPayload?.usage || data.usage
         if (usage) {
           message.usage = usage
         }
         if (message.agentEventStream) {
-          ;(message.agentEventStream as ChatMessage[]).push({
+          message.agentEventStream.push({
             type: 'agent_complete',
             total_duration_ms: dataPayload?.total_duration_ms || 0,
             total_steps: dataPayload?.total_steps || 0,
@@ -1059,10 +1085,10 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       case 'stop': {
         log('[Agent] Stop event received')
         if (!message.agentEventStream) message.agentEventStream = []
-        ;(message.agentEventStream as ChatMessage[]).push({
+        message.agentEventStream.push({
           type: 'stop',
           timestamp: Date.now(),
-          reason: dataPayload?.reason || 'user_requested',
+          reason: data.data?.reason || 'user_requested',
         })
         message.is_completed = true
         loading.value = false
@@ -1077,12 +1103,12 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     scrollToBottom()
   }
 
-  const processStreamChunk = (data: ChatMessage) => {
+  const processStreamChunk = (data: ChatStreamChunk) => {
     log('[Agent Event Received]', {
       response_type: data.response_type,
       id: data.id,
       done: data.done,
-      content_length: (data.content as string | undefined)?.length || 0,
+      content_length: data.content?.length || 0,
       content_preview: data.content ? String(data.content).substring(0, 50) : '',
       data: data.data,
       session_id: data.session_id,
@@ -1091,7 +1117,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
 
     // Persistence can fail after the entire answer has streamed. Surface the
     // failure separately; the generic error path replaces the answer content.
-    if (data.response_type === 'error' && (data.data as ChatMessage | undefined)?.stage === 'message_persistence') {
+    if (data.response_type === 'error' && data.data?.stage === 'message_persistence') {
       const message = resolveActiveAssistantMessage(data)
       const errorMsg = String(data.content || t('chat.processError'))
       if (message) {
@@ -1125,14 +1151,14 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         }
       }
       if (data.assistant_message_id) {
-        currentAssistantMessageId.value = data.assistant_message_id as string
+        currentAssistantMessageId.value = data.assistant_message_id
         log('[Agent Query] Saved assistant message ID:', data.assistant_message_id)
       }
       log('[Agent Query Event]', {
-        session_id: data.session_id || (data.data as ChatMessage | undefined)?.session_id,
+        session_id: data.session_id || data.data?.session_id,
         assistant_message_id: data.assistant_message_id,
-        query: (data.data as ChatMessage | undefined)?.query,
-        request_id: (data.data as ChatMessage | undefined)?.request_id,
+        query: data.data?.query,
+        request_id: data.data?.request_id,
       })
 
       let existingMessage = replay || findLastMessage(
@@ -1142,7 +1168,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       )
       const created = !existingMessage
       if (!existingMessage) {
-        const assistantId = data.assistant_message_id as string | undefined
+        const assistantId = data.assistant_message_id
         existingMessage = {
           id: assistantId || data.id,
           assistant_message_id: assistantId,
@@ -1163,16 +1189,16 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         scrollToBottom(true)
         log('[Agent Query] Created agent placeholder message')
       } else {
-        ensureAgentMessageShell(existingMessage, data.id as string | undefined)
+        ensureAgentMessageShell(existingMessage, data.id)
         if (data.assistant_message_id) {
-          existingMessage.id = data.assistant_message_id as string
+          existingMessage.id = data.assistant_message_id
           existingMessage.assistant_message_id = data.assistant_message_id
         }
         log('[Agent Query] Continuing stream for existing message')
       }
       bindServerTurnTimestamps(
         messagesList,
-        (data.data as Record<string, unknown> | undefined) || data,
+        data.data || (data.created_at ? { created_at: data.created_at } : undefined),
         existingMessage,
       )
       onAgentQuery?.(data, existingMessage, created)
@@ -1257,7 +1283,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     })
     if (data.response_type === 'complete' && existingMessage) {
       if (existingMessage.is_completed) return
-      const metadata = data.data as ChatMessage | undefined
+      const metadata = data.data
       applyFinalArtifactContent(existingMessage, metadata?.final_content)
       if (Array.isArray(metadata?.artifacts)) existingMessage.artifacts = metadata.artifacts
       const usage = metadata?.usage || data.usage
@@ -1280,7 +1306,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       return
     }
 
-    fullContent.value += (data.content as string) || ''
+    fullContent.value += data.content || ''
     const obj: ChatMessage = {
       ...data,
       content: '',
@@ -1289,7 +1315,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       is_completed: false,
     }
 
-    if ((data.data as ChatMessage | undefined)?.is_fallback) obj.is_fallback = true
+    if (data.data && 'is_fallback' in data.data && data.data.is_fallback) obj.is_fallback = true
 
     const thinkCloseTag = '</think>'
     if (fullContent.value.includes('<think>') && !fullContent.value.includes(thinkCloseTag)) {
@@ -1312,7 +1338,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     // answer.done closes the token stream, not the persisted turn. In
     // particular the final image retry must wait for the subsequent complete.
     // Untyped legacy streams retain their original done behavior.
-    const turnDone = data.done && data.response_type !== 'answer'
+    const turnDone = Boolean(data.done) && data.response_type !== 'answer'
     if (turnDone) {
       obj.is_completed = true
       onReplyComplete?.(String(obj.content || ''))
