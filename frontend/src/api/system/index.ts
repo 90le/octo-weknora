@@ -362,11 +362,12 @@ export interface ListAllUsersResponse {
  * Returns {users, offset, limit, has_more} directly (no data wrapping).
  */
 export async function listAllUsers(
-  params?: { offset?: number; limit?: number },
+  params?: { offset?: number; limit?: number; q?: string },
 ): Promise<ListAllUsersResponse> {
   const qs = new URLSearchParams()
   if (params?.offset != null) qs.set('offset', String(params.offset))
   if (params?.limit != null) qs.set('limit', String(params.limit))
+  if (params?.q) qs.set('q', params.q)
   const suffix = qs.toString() ? `?${qs.toString()}` : ''
   const response = await get(`/api/v1/system/admin/users${suffix}`)
   return response as unknown as ListAllUsersResponse

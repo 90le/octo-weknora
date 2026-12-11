@@ -4057,7 +4057,7 @@ export default {
         colAction: '操作',
         prev: '上一页',
         next: '下一页',
-        pageCount: '{shown} 条 / 本页 {total}',
+        pageCount: '本页 {total} 条',
         enable: '启用',
         disable: '停用',
         resetPassword: '重置密码',

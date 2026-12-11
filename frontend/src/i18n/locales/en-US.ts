@@ -5147,7 +5147,7 @@ export default {
         colAction: 'Actions',
         prev: 'Previous',
         next: 'Next',
-        pageCount: '{shown} shown / {total} on page',
+        pageCount: '{total} on page',
         enable: 'Enable',
         disable: 'Disable',
         resetPassword: 'Reset password',
