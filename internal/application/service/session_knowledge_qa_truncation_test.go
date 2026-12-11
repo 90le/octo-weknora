@@ -50,19 +50,26 @@ func TestConsumeFallbackStreamTruncation(t *testing.T) {
 			ch <- types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Done: true}
 			close(ch)
 			(&sessionService{}).consumeFallbackStream(context.Background(), cm, ch, modelcontext.NewRegistry(false))
-			require.Len(t, answers, len(tt.chunks)+1, "ignore reasoning and duplicate EOF")
+			// Contract after the usage-trailer deferral: content events carry
+			// the chunks and the closing tail; exactly one Done event closes
+			// the stream last and alone carries the truncation flag.
+			require.GreaterOrEqual(t, len(answers), 1, "ignore reasoning and duplicate EOF")
 			var delivered strings.Builder
-			for i, answer := range answers {
+			for _, answer := range answers[:len(answers)-1] {
 				delivered.WriteString(answer.Content)
 				require.True(t, answer.IsFallback)
-				require.Equal(t, i == len(answers)-1, answer.Done)
-				require.Equal(t, i == len(answers)-1 && tt.truncated, answer.Truncated)
+				require.False(t, answer.Done, "content events must not close the answer")
+				require.False(t, answer.Truncated)
 			}
+			last := answers[len(answers)-1]
+			require.True(t, last.Done, "the closing event carries Done")
+			require.Equal(t, tt.truncated, last.Truncated)
 			require.NotNil(t, cm.ChatResponse)
 			require.Equal(t, delivered.String(), cm.ChatResponse.Content, "store all emitted chunks")
 			original := strings.Join(tt.chunks, "")
 			if tt.truncated && strings.TrimSpace(original) == "" {
-				require.NotEmpty(t, strings.TrimSpace(answers[len(answers)-1].Content))
+				// The fallback text rides the tail event.
+				require.NotEmpty(t, strings.TrimSpace(delivered.String()))
 			} else {
 				require.Equal(t, original, delivered.String(), "partial and natural-stop answers must be preserved")
 			}
@@ -160,4 +167,65 @@ func TestConsumeFallbackStreamStoppedDoesNotAddFixedResponse(t *testing.T) {
 	(&sessionService{}).consumeFallbackStream(ctx, cm, ch, modelcontext.NewRegistry(false))
 	require.Len(t, answers, 1)
 	require.Equal(t, "partial ", answers[0].Content)
+}
+
+// The provider reports usage on a trailing chunk that arrives after the
+// finish chunk. The closing answer event must carry it so the QA turn can
+// report token usage on its complete event.
+func TestConsumeFallbackStreamCarriesUsageOnTheClosingEvent(t *testing.T) {
+	bus := event.NewEventBus()
+	var answers []event.AgentFinalAnswerData
+	bus.On(event.EventAgentFinalAnswer, func(_ context.Context, evt event.Event) error {
+		answers = append(answers, evt.Data.(event.AgentFinalAnswerData))
+		return nil
+	})
+	cm := &types.ChatManage{}
+	cm.EventBus = bus.AsEventBusInterface()
+
+	usage := &types.TokenUsage{PromptTokens: 11, CompletionTokens: 7, TotalTokens: 18}
+	ch := make(chan types.StreamResponse, 4)
+	ch <- types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Content: "answer"}
+	// 完成分片：带 Done，但不带 usage
+	ch <- types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Done: true, FinishReason: "stop"}
+	// usage 尾部：再次 Done，这次带 usage
+	ch <- types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Done: true, Usage: usage}
+	close(ch)
+
+	(&sessionService{}).consumeFallbackStream(context.Background(), cm, ch, modelcontext.NewRegistry(false))
+
+	require.NotEmpty(t, answers)
+	last := answers[len(answers)-1]
+	require.True(t, last.Done, "last event must be the Done marker")
+	require.Equal(t, usage, last.Usage, "closing event must carry the trailing usage")
+
+	// 中间的内容事件不携带 usage，避免重复计量
+	for _, answer := range answers[:len(answers)-1] {
+		require.Nil(t, answer.Usage, "content events must not carry usage")
+		require.False(t, answer.Done)
+	}
+	require.Equal(t, "answer", cm.ChatResponse.Content)
+}
+
+// A stream without usage must not fabricate one: a typed-nil pointer reads as
+// "usage reported" downstream.
+func TestConsumeFallbackStreamOmitsAbsentUsage(t *testing.T) {
+	bus := event.NewEventBus()
+	var answers []event.AgentFinalAnswerData
+	bus.On(event.EventAgentFinalAnswer, func(_ context.Context, evt event.Event) error {
+		answers = append(answers, evt.Data.(event.AgentFinalAnswerData))
+		return nil
+	})
+	cm := &types.ChatManage{}
+	cm.EventBus = bus.AsEventBusInterface()
+
+	ch := make(chan types.StreamResponse, 3)
+	ch <- types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Content: "answer"}
+	ch <- types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Done: true, FinishReason: "stop"}
+	close(ch)
+
+	(&sessionService{}).consumeFallbackStream(context.Background(), cm, ch, modelcontext.NewRegistry(false))
+
+	last := answers[len(answers)-1]
+	require.True(t, last.Done)
+	require.Nil(t, last.Usage, "no usage received means no usage reported")
 }
