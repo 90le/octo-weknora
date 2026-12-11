@@ -1217,8 +1217,12 @@ const fetchList = (force = false) => {
   })
 }
 
-// 选中空间时请求该空间内全部知识库（含我共享的）
+// 选中空间时请求该空间内全部知识库（含我共享的）。
+// 请求代次：快速切换空间时，先发出的请求可能后落地，把新列表覆盖成旧数据。
+let spaceKbsRequestSeq = 0
+
 watch(spaceSelection, (val) => {
+  const requestSeq = ++spaceKbsRequestSeq
   // Stale URL guard: an older "协作" view used scope=shared; that view
   // was removed, so normalize back to "all" instead of letting the
   // value fall through to the per-space fetch branch (which would 404
@@ -1229,18 +1233,26 @@ watch(spaceSelection, (val) => {
   }
   if (val === 'all' || val === 'mine' || val === 'favorites' || val === 'recents' || !val) {
     spaceKbsList.value = []
+    spaceKbsLoading.value = false
     return
   }
   spaceKbsLoading.value = true
+  spaceKbsList.value = []
   listOrganizationSharedKnowledgeBases(val).then((res) => {
+    if (requestSeq !== spaceKbsRequestSeq) return
     if (res.success && res.data) {
       spaceKbsList.value = res.data
       spaceCountByOrg.value = { ...spaceCountByOrg.value, [val]: res.data.length }
     } else {
       spaceKbsList.value = []
     }
+  }).catch(() => {
+    if (requestSeq !== spaceKbsRequestSeq) return
+    spaceKbsList.value = []
   }).finally(() => {
-    spaceKbsLoading.value = false
+    if (requestSeq === spaceKbsRequestSeq) {
+      spaceKbsLoading.value = false
+    }
   })
 }, { immediate: true })
 
