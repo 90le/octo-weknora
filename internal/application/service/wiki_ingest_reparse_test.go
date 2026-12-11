@@ -32,6 +32,10 @@ func (wikiReparseChunks) ListChunksByKnowledgeIDAndTypes(
 // Route by prompt purpose because summary and citation calls run concurrently.
 type wikiReparseModel struct {
 	templateCaptureChatModel
+	// candidates and summaryLinks let a test drive the extraction and summary
+	// passes; empty values keep the fixed fixture used by the other cases.
+	candidates   string
+	summaryLinks string
 }
 
 func (m *wikiReparseModel) Chat(
