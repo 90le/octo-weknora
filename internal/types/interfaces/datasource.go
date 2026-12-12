@@ -43,6 +43,15 @@ type DataSourceService interface {
 	// UpdateDataSource updates an existing data source
 	UpdateDataSource(ctx context.Context, ds *types.DataSource) (*types.DataSource, error)
 
+	// PatchDataSourceSyncSettings writes only the selected sync settings.
+	PatchDataSourceSyncSettings(
+		ctx context.Context,
+		before, after *types.DataSource,
+		fields []string,
+	) (
+		*types.DataSource,
+		error,
+	)
 	// DeleteDataSource deletes a data source (soft delete)
 	DeleteDataSource(ctx context.Context, id string) error
 
@@ -142,6 +151,8 @@ type DataSourceRepository interface {
 	// UpdateStatus changes only the lifecycle status, leaving sync progress
 	// written by an in-flight worker intact.
 	UpdateStatus(ctx context.Context, id, status string) error
+	// PatchSyncSettings updates named settings, checking the original config when replacing resource selection.
+	PatchSyncSettings(ctx context.Context, ds *types.DataSource, expectedConfig types.JSON, fields []string) error
 
 	// UpdateSyncState updates only fields produced by a sync run.
 	UpdateSyncState(ctx context.Context, ds *types.DataSource) error

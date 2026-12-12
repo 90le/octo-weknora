@@ -116,7 +116,7 @@ func (m *finalSynthesisChat) ChatStream(
 	if len(opts.Tools) > 0 {
 		return m.mockChat.ChatStream(ctx, messages, opts)
 	}
-	if len(messages) == 0 || messages[len(messages)-1].Content != finalSynthesisNotice {
+	if opts.RuntimeNotice != finalSynthesisNotice {
 		m.summaries++
 		if m.onSummary != nil {
 			m.onSummary()
@@ -129,7 +129,6 @@ func (m *finalSynthesisChat) ChatStream(
 			FinishReason: "stop", Done: true,
 		}), nil
 	}
-	messages = messages[:len(messages)-1]
 	m.finals = append(m.finals, append([]chat.Message(nil), messages...))
 	if m.synthesize != nil {
 		return m.synthesize(ctx, messages, opts)
@@ -178,7 +177,7 @@ func TestStreamFinalAnswer_DisablesThinking(t *testing.T) {
 
 func finalSynthesisInputTokens(e *AgentEngine, messages []chat.Message, _ *chat.ChatOptions) int {
 	return e.tokenEstimator.EstimateMessages(messages) + e.tokenEstimator.EstimateMessage(
-		&chat.Message{Role: "user", Content: finalSynthesisNotice},
+		&chat.Message{Role: "system", Content: finalSynthesisNotice},
 	)
 }
 
