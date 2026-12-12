@@ -15,6 +15,7 @@ const (
 	PrincipalEmbedChannel    = "embed_channel"
 	PrincipalEmbedSession    = "embed_session"
 	PrincipalEmbedVisitor    = "embed_visitor"
+	PrincipalEmbedUser       = "embed_user"
 	PrincipalMCPEndpoint     = "mcp_endpoint"
 )
 
@@ -113,6 +114,28 @@ func EmbedVisitorIDFromContext(ctx context.Context) string {
 	return ""
 }
 
+// WithEmbedBoundVisitorID attaches the server-verified visitor id bound to an
+// ems_ session token at /exchange.
+func WithEmbedBoundVisitorID(ctx context.Context, visitorID string) context.Context {
+	visitorID = strings.TrimSpace(visitorID)
+	if visitorID == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, EmbedBoundVisitorContextKey, visitorID)
+}
+
+// EmbedBoundVisitorIDFromContext returns the server-verified visitor id bound
+// to the request's ems_ session token, or "" for anonymous/unbound requests.
+func EmbedBoundVisitorIDFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	if v, ok := ctx.Value(EmbedBoundVisitorContextKey).(string); ok {
+		return strings.TrimSpace(v)
+	}
+	return ""
+}
+
 // EmbedSessionPrincipal identifies a single embed visitor chat session.
 // MCPEndpointPrincipal identifies calls made through a workspace MCP
 // endpoint. Sessions and messages created by the ask tool are owned by it.
@@ -134,6 +157,17 @@ func EmbedSessionPrincipal(tenantID uint64, channelID, sessionID string) Princip
 func EmbedVisitorPrincipal(tenantID uint64, channelID, visitorID string) Principal {
 	return Principal{
 		Type: PrincipalEmbedVisitor,
+		ID:   fmt.Sprintf("%d:%s:%s", tenantID, strings.TrimSpace(channelID), strings.TrimSpace(visitorID)),
+	}
+}
+
+// EmbedUserPrincipal identifies one host-authenticated embed user bound to an
+// ems_ session token at /exchange. Keeping it distinct from PrincipalEmbedVisitor
+// ensures an anonymous browser sending a spoofed X-Embed-Visitor header can
+// never collide with a host-authenticated user's sessions or MCP OAuth tokens.
+func EmbedUserPrincipal(tenantID uint64, channelID, visitorID string) Principal {
+	return Principal{
+		Type: PrincipalEmbedUser,
 		ID:   fmt.Sprintf("%d:%s:%s", tenantID, strings.TrimSpace(channelID), strings.TrimSpace(visitorID)),
 	}
 }
@@ -201,7 +235,8 @@ func MCPOAuthPrincipalFromContext(ctx context.Context) Principal {
 func SessionOwnerIDFromContext(ctx context.Context) string {
 	if p, ok := PrincipalFromContext(ctx); ok {
 		switch p.Type {
-		case PrincipalAPIExternalUser, PrincipalEmbedSession, PrincipalMCPEndpoint:
+		case PrincipalAPIExternalUser, PrincipalEmbedSession, PrincipalEmbedVisitor,
+			PrincipalEmbedUser, PrincipalMCPEndpoint:
 			return p.StorageID()
 		case PrincipalAPITenant:
 			if scope, ok := TenantAPIKeyScopeFromContext(ctx); ok && scope.KeyID > 0 {
@@ -213,4 +248,78 @@ func SessionOwnerIDFromContext(ctx context.Context) string {
 	}
 	userID, _ := UserIDFromContext(ctx)
 	return userID
+}
+
+// Authentication sources recorded on sessions.owner_auth_source. The values
+// match internal/sandbox/allocation.AuthSource.
+const (
+	AuthSourceWeb             = "web"
+	AuthSourceAPITenantKey    = "api_tenant_key"
+	AuthSourceAPIPlatformKey  = "api_platform_key"
+	AuthSourceAPIDirectHeader = "api_direct_header"
+	AuthSourceAPISignedToken  = "api_signed_token"
+	AuthSourceEmbed           = "embed"
+	AuthSourceIM              = "im"
+	AuthSourceMCPEndpoint     = "mcp_endpoint"
+	AuthSourceInternal        = "internal"
+	AuthSourceUnknown         = "unknown"
+)
+
+// WithPrincipalAuthSource records how the request's principal was verified.
+func WithPrincipalAuthSource(ctx context.Context, source string) context.Context {
+	source = strings.TrimSpace(source)
+	if source == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, PrincipalAuthSourceContextKey, source)
+}
+
+// PrincipalAuthSourceFromContext returns "" when no auth middleware ran.
+func PrincipalAuthSourceFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	if v, ok := ctx.Value(PrincipalAuthSourceContextKey).(string); ok {
+		return strings.TrimSpace(v)
+	}
+	return ""
+}
+
+// StampSessionOwnerSource overwrites the owner's authentication source from
+// the verified request context. The caller's credentials only vouch for a row
+// whose owner is the caller's own owner scope; anything else (internal
+// services, a row created on someone's behalf) is recorded as internal. The
+// owner's kind is not stored: it follows from the source and user_id.
+func StampSessionOwnerSource(ctx context.Context, s *Session) {
+	if s == nil {
+		return
+	}
+	if strings.TrimSpace(s.UserID) == "" {
+		s.OwnerAuthSource = AuthSourceUnknown
+		return
+	}
+	source := PrincipalAuthSourceFromContext(ctx)
+	_, agentAction := AuditAgentActionFromContext(ctx)
+	p, ok := PrincipalFromContext(ctx)
+	if !ok || p.ActingVia != "" || agentAction || source == "" || SessionOwnerIDFromContext(ctx) != s.UserID {
+		s.OwnerAuthSource = AuthSourceInternal
+		return
+	}
+	s.OwnerAuthSource = source
+}
+
+// AuthSourceForBoundOwnerID describes an owner bound after creation (MCP ask,
+// embed backfill). Those binders only ever bind shared-entry or channel
+// owners, so the result can never qualify a session for a shared machine.
+func AuthSourceForBoundOwnerID(ownerID string) string {
+	switch {
+	case strings.HasPrefix(ownerID, PrincipalMCPEndpoint+":"):
+		return AuthSourceMCPEndpoint
+	case strings.HasPrefix(ownerID, PrincipalEmbedSession+":"),
+		strings.HasPrefix(ownerID, PrincipalEmbedVisitor+":"),
+		strings.HasPrefix(ownerID, PrincipalEmbedUser+":"):
+		return AuthSourceEmbed
+	default:
+		return AuthSourceInternal
+	}
 }

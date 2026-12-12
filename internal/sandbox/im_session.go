@@ -641,3 +641,25 @@ func (m *SessionBoundManager) ListIMSessionFiles(ctx context.Context, sessionID,
 	}
 	return out, nil
 }
+
+// resolveInspectedIMScope never creates or resumes an unverified machine.
+// All IM file and command paths must use the binding inspected for this turn.
+func (m *SessionBoundManager) resolveInspectedIMScope(
+	ctx context.Context, sc sessionScope,
+) (RemoteSandboxHandle, error) {
+	if sc.user || sc.key.IsUserScoped() {
+		return nil, types.ErrIMSandboxDenied
+	}
+	expected, err := expectedIMSandbox(ctx, sc.key.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	handle, found, err := m.lookupSessionHandleForKey(ctx, sc.key, expected)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, errors.New("octo sandbox: inspected binding unavailable")
+	}
+	return handle, nil
+}
