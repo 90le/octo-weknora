@@ -94,6 +94,7 @@ MCP 服务更新由服务层根据原配置检查端点是否变化，仓储层�
 
 | 修改目标 | 先查位置 |
 |---|---|
+| 会话侧栏扩展 | `frontend/src/components/sessionSidebarExtensions.ts` 按当前渠道提供操作区、筛选摘要和列表过滤方法。Octo 的群、子区和成员筛选状态由每个菜单实例独立维护。 |
 | Octo 工作区路由扩展 | `frontend/src/router/octoWorkspaceRoutes.ts` 集中声明渠道、知识运营、联系人和资料空间的子路由。公共路由守卫负责校验权限和部署能力。 |
 | 前端入口、路由和权限守卫 | `frontend/src/main.ts`、`frontend/src/router/index.ts`、`frontend/src/stores/` |
 | 平台外壳、菜单和设置 | `frontend/src/views/platform/index.vue`、`frontend/src/components/menu.vue`、`frontend/src/views/settings/Settings.vue`、`frontend/src/components/SettingsModalShell.vue` |
