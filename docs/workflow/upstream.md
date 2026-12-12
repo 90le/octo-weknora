@@ -128,4 +128,4 @@ python3 scripts/upstream_gap.py --through ff44a4e2e --local origin/main --list
 
 ## 身份清单在哪
 
-`scripts/check_octo_identity.py` 是产品身份的唯一清单：浏览器标题、品牌图片、六个语言文件、问答助手的自我介绍、系统提示词，以及 fork 专属的配置，逐条列出。有意改产品名或标志时，在同一个提交里改代码和这份清单。
+`scripts/check_octo_identity.py` 是产品身份的唯一清单：浏览器标题、品牌图片、六个语言入口和对应业务模块、问答助手的自我介绍、系统提示词，以及 fork 专属的配置，逐条列出。有意改产品名或标志时，在同一个提交里改代码和这份清单。
