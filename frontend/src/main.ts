@@ -13,7 +13,7 @@ import "@/components/css/chat-hljs-dark.less";
 // RecycleScroller/DynamicScroller to size their viewport correctly.
 // Without it the scroller computes 0 height and renders no items.
 import "vue-virtual-scroller/dist/vue-virtual-scroller.css";
-import i18n from "./i18n";
+import i18n, { initI18n } from "./i18n";
 import { initTheme } from "@/composables/useTheme";
 import { initFont } from "@/composables/useFont";
 import { installTDesignIconOfflineGuard } from "@/utils/tdesign-icon-offline";
@@ -49,6 +49,7 @@ async function bootstrap() {
     }
   }
 
+  await initI18n();
   app.use(router);
   app.use(i18n);
 
