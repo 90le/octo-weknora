@@ -187,3 +187,29 @@ func TestRemoteAPIVLMDisablesThinkingAndHonorsMaxTokensEnv(t *testing.T) {
 		t.Fatalf("thinking = %#v, want {\"type\":\"disabled\"}", lastRequest["thinking"])
 	}
 }
+
+func TestRemoteAPIVLMRejectsIncompleteReplyWhenRequested(t *testing.T) {
+	withVLMSSRFWhitelist(t, "127.0.0.1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"partial answer"}],"stop_reason":null}`))
+	}))
+	defer server.Close()
+
+	v, err := NewRemoteAPIVLM(&Config{
+		BaseURL: server.URL, ModelName: "claude-sonnet-4-6", APIKey: "test-key", Provider: "anthropic",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.requireComplete = true
+	content, err := v.Predict(t.Context(), [][]byte{testPNG}, "describe the image")
+	if !errors.Is(err, ErrTruncatedCompletion) || content != "" {
+		t.Fatalf("Predict (strict) = (%q, %v), want empty content and %v", content, err, ErrTruncatedCompletion)
+	}
+	v.requireComplete = false
+	content, err = v.Predict(t.Context(), [][]byte{testPNG}, "describe the image")
+	if err != nil || content != "partial answer" {
+		t.Fatalf("Predict() = (%q, %v), want partial answer", content, err)
+	}
+}

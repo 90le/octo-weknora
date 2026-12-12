@@ -59,7 +59,7 @@ func resolveBuiltinWikiFixerTenantScope(
 		logger.Warnf(ctx, "wiki fixer: KB %s not found for shared scope", secutils.SanitizeForLog(kbID))
 		return agent, 0
 	}
-	if kb.TenantID == 0 || kb.TenantID == currentTenantID {
+	if kbID == "" || kb.ID != kbID || kb.TenantID == 0 || kb.TenantID == currentTenantID {
 		return agent, 0
 	}
 
