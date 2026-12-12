@@ -120,29 +120,28 @@ export function resolveCitationChunkId(
     docTitlesMatch(doc, r.knowledge_title || '') ||
     docTitlesMatch(doc, r.knowledge_filename || ''),
   ) : []
-  const matchesDocumentHint = (ref: CitationKnowledgeRef) =>
-    (titleMatches.length ? titleMatches : candidates).includes(ref)
+  const hinted = titleMatches.length ? titleMatches : candidates
 
   const faqMatch = raw.match(/^FAQ-(\d+)$/i)
   if (faqMatch) {
     const faqRefs = list.filter((r) => r.chunk_type === 'faq')
     const hit = faqRefs[parseInt(faqMatch[1], 10) - 1]
-    if (hit?.id && matchesDocumentHint(hit)) return hit.id
+    if (hit?.id && hinted.includes(hit)) return hit.id
   }
 
   const docMatch = raw.match(/^DOC-(\d+)$/i)
   if (docMatch) {
     const docRefs = list.filter((r) => r.chunk_type !== 'faq')
     const hit = docRefs[parseInt(docMatch[1], 10) - 1]
-    if (hit?.id && matchesDocumentHint(hit)) return hit.id
+    if (hit?.id && hinted.includes(hit)) return hit.id
   }
 
   const num = parseInt(raw, 10)
   if (!Number.isNaN(num) && String(num) === raw) {
     const byPos = list[num - 1]
-    if (byPos?.id && matchesDocumentHint(byPos)) return byPos.id
-    const byChunkIndex = list.find((r) => r.chunk_index === num || r.chunk_index === num - 1)
-    if (byChunkIndex?.id && matchesDocumentHint(byChunkIndex)) return byChunkIndex.id
+    if (byPos?.id && hinted.includes(byPos)) return byPos.id
+    const byChunkIndex = hinted.find((r) => r.chunk_index === num || r.chunk_index === num - 1)
+    if (byChunkIndex?.id) return byChunkIndex.id
   }
 
   // Multiple passages can share a document title. Prefer an explicit index

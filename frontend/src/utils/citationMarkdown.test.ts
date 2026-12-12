@@ -74,3 +74,13 @@ test('a supplied knowledge base distinguishes documents that share a title', () 
   assert.equal(resolveCitationChunkId('DOC-1', { doc: 'Handbook', kbId: 'other' }, mixed), second)
   assert.equal(resolveCitationChunkId('DOC-2', { doc: 'Handbook', kbId: 'kb' }, mixed), first)
 })
+
+test('repeated chunk indices fall back within the named KB and document', () => {
+  const mixed = [
+    { ...refs[0], knowledge_base_id: 'other', chunk_index: 9 },
+    { ...refs[0], knowledge_title: 'Other', chunk_index: 9 },
+    { ...refs[0], chunk_index: 4 },
+    { ...refs[1], chunk_index: 9 },
+  ]
+  assert.equal(resolveCitationChunkId('9', { doc: 'Handbook', kbId: 'kb' }, mixed), second)
+})
