@@ -202,12 +202,11 @@ func TestRemoteAPIVLMRejectsIncompleteReplyWhenRequested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v.requireComplete = true
-	content, err := v.Predict(t.Context(), [][]byte{testPNG}, "describe the image")
+	content, err := PredictWithOptions(t.Context(), v, [][]byte{testPNG}, "describe the image",
+		&PredictOptions{RejectTruncated: true})
 	if !errors.Is(err, ErrTruncatedCompletion) || content != "" {
 		t.Fatalf("Predict (strict) = (%q, %v), want empty content and %v", content, err, ErrTruncatedCompletion)
 	}
-	v.requireComplete = false
 	content, err = v.Predict(t.Context(), [][]byte{testPNG}, "describe the image")
 	if err != nil || content != "partial answer" {
 		t.Fatalf("Predict() = (%q, %v), want partial answer", content, err)

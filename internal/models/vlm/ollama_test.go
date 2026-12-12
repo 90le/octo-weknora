@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
+	"github.com/stretchr/testify/require"
 )
 
 // A reply the model stopped because it ran out of tokens or context is

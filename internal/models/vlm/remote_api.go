@@ -54,11 +54,10 @@ func vlmHTTPTimeout() time.Duration {
 // dialect (max_tokens field, sampling restrictions, protocol) is resolved
 // exactly like it is for chat models.
 type RemoteAPIVLM struct {
-	requireComplete bool
-	modelName       string
-	modelID         string
-	chat            chat.Chat
-	temperature     float64
+	modelName   string
+	modelID     string
+	chat        chat.Chat
+	temperature float64
 }
 
 // NewRemoteAPIVLM creates a remote-API backed VLM instance.
@@ -98,11 +97,10 @@ func NewRemoteAPIVLM(config *Config) (*RemoteAPIVLM, error) {
 		return nil, err
 	}
 	return &RemoteAPIVLM{
-		requireComplete: config.RequireComplete,
-		modelName:       config.ModelName,
-		modelID:         config.ModelID,
-		chat:            client,
-		temperature:     temp,
+		modelName:   config.ModelName,
+		modelID:     config.ModelID,
+		chat:        client,
+		temperature: temp,
 	}, nil
 }
 
@@ -163,9 +161,6 @@ func (v *RemoteAPIVLM) PredictWithOptions(
 		// Non-empty partial output is still incomplete and must not be indexed
 		// as successful OCR. Returning an error also marks the model trace failed.
 		return "", fmt.Errorf("%w at %d tokens (finish_reason=length)", ErrTruncatedCompletion, maxToks)
-	}
-	if v.requireComplete && resp.FinishReason == types.FinishReasonIncomplete {
-		return "", fmt.Errorf("%w (finish_reason=%s)", ErrTruncatedCompletion, resp.FinishReason)
 	}
 	logger.Infof(ctx, "[VLM] response received, len=%d", len(content))
 	return content, nil

@@ -53,15 +53,13 @@ func PredictWithOptions(
 
 // Config holds the configuration needed to create a VLM instance.
 type Config struct {
-	// RequireComplete enables strict completion checks for connection probes.
-	RequireComplete bool
-	Source          types.ModelSource
-	BaseURL         string
-	ModelName       string
-	APIKey          string
-	ModelID         string
-	InterfaceType   string // "ollama" or "openai" (default)
-	Provider        string
+	Source        types.ModelSource
+	BaseURL       string
+	ModelName     string
+	APIKey        string
+	ModelID       string
+	InterfaceType string // "ollama" or "openai" (default)
+	Provider      string
 	// MaxConcurrency caps concurrent background calls to this model; 0 falls
 	// back to the process-wide default (see limiter.GateN).
 	MaxConcurrency int
