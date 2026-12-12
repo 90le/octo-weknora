@@ -983,8 +983,7 @@ func (e *AgentEngine) runReActIteration(
 	if err != nil {
 		if guards.truncatedToolRetryPending && ctx.Err() == nil {
 			guards.truncatedToolRetryPending = false
-			e.completeTruncatedToolCall(ctx, state, sessionID)
-			return iterOutcomeBreak, nil
+			return iterOutcomeBreak, e.completeTruncatedToolCall(ctx, state, sessionID)
 		}
 		retErr = err
 		return iterOutcomeNext, err
@@ -1165,8 +1164,7 @@ func (e *AgentEngine) runReActIteration(
 		toolCallCount = len(step.ToolCalls)
 		state.RoundSteps = append(state.RoundSteps, step)
 		if guards.truncatedToolRetryUsed || !e.withinIterationBudget(state.CurrentRound+1) {
-			e.completeTruncatedToolCall(ctx, state, sessionID)
-			return iterOutcomeBreak, nil
+			return iterOutcomeBreak, e.completeTruncatedToolCall(ctx, state, sessionID)
 		}
 		guards.truncatedToolRetryUsed = true
 		guards.truncatedToolRetryPending = true
@@ -1185,8 +1183,7 @@ func (e *AgentEngine) runReActIteration(
 			step.Thought = ""
 			step.ReasoningContent = ""
 			state.RoundSteps = append(state.RoundSteps, step)
-			e.completeTruncatedToolCall(ctx, state, sessionID)
-			return iterOutcomeBreak, nil
+			return iterOutcomeBreak, e.completeTruncatedToolCall(ctx, state, sessionID)
 		}
 	}
 
@@ -1526,7 +1523,12 @@ func isCompleteSmallRecoveryCall(response *types.ChatResponse) bool {
 	return json.Unmarshal([]byte(args), &object) == nil && object != nil
 }
 
-func (e *AgentEngine) completeTruncatedToolCall(ctx context.Context, state *types.AgentState, sessionID string) {
+func (e *AgentEngine) completeTruncatedToolCall(ctx context.Context, state *types.AgentState, sessionID string) error {
+	// A standalone turn may close with an explanation. A parent with delegated
+	// work must fail so the runtime cancels its children and retracts the draft.
+	if e.collaborationOwnsFailure(ctx) {
+		return fmt.Errorf("collaboration stopped after incomplete tool-call recovery")
+	}
 	answer := truncatedToolCallFallback(ctx)
 	logger.Warnf(ctx, "[Agent] Stopping after incomplete tool-call recovery")
 	common.PipelineWarn(ctx, "Agent", "truncated_tool_call_recovery_exhausted", map[string]interface{}{
@@ -1540,6 +1542,7 @@ func (e *AgentEngine) completeTruncatedToolCall(ctx context.Context, state *type
 		Data: event.AgentFinalAnswerData{Content: answer, Done: false, IsFallback: true},
 	})
 	e.closeAnswerStream(ctx, sessionID, answerID, false)
+	return nil
 }
 
 // runRoundTools executes the round's tool calls and reports whether the run
