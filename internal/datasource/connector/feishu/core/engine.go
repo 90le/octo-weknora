@@ -138,7 +138,11 @@ func runSync[N any](
 			time.Since(lastCheckpoint) < FeishuStreamCheckpointMaxInterval {
 			return
 		}
-		if cerr := h.Checkpoint(ctx, ops.EncodeCursor(newTimes, lastSync)); cerr != nil {
+		checkpoint := ops.EncodeCursor(newTimes, lastSync)
+		if fullRun {
+			checkpoint.ConnectorCursor[fullSyncPending] = true
+		}
+		if cerr := h.Checkpoint(ctx, checkpoint); cerr != nil {
 			logger.Warnf(ctx, "%s stream Checkpoint failed: %v", ops.LogTag(), cerr)
 		}
 		lastCheckpoint = time.Now()

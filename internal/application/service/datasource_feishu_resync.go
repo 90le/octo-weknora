@@ -8,12 +8,12 @@ import (
 )
 
 // feishuSettingResyncRequired is the one-shot upgrade marker key. Legacy
-// feishu/lark data sources are stamped by migration 000146 (sqlite 000062).
+// feishu/lark data sources are stamped by migration 000147 (sqlite 000063).
 const feishuSettingResyncRequired = "resync_required"
 
 // resyncRequired reads the one-shot upgrade marker out of parsed config
 // Settings. Tolerates both bool and string encodings. The marker is stamped
-// onto legacy feishu/lark data sources by migration 000146 (sqlite 000062)
+// onto legacy feishu/lark data sources by migration 000147 (sqlite 000063)
 // when the per-source parse_mode shipped; it upgrades their next sync — even
 // a scheduled incremental one — to a full pass so existing documents re-ingest
 // with folder paths and block-level parsing.

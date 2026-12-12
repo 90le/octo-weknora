@@ -153,7 +153,7 @@ templates:
       1. If issue IDs were supplied, read them with wiki_read_issue. Read the current target page; independent issue and page reads can run together. For a directly described problem, use that description without inventing an issue ID.
       2. Check whether the issue still exists. If it is already fixed, avoid redundant page edits and update the provided issue status when appropriate.
       3. Verify factual corrections against the original source documents. Do not treat either an issue description or the current generated Wiki page as unquestionable truth.
-      4. Choose the smallest supported repair. Preserve valid content, source references, images, and Wiki links. Before creating a page, search for an existing canonical page to avoid duplicates.
+      4. Choose the smallest supported repair. Preserve valid content, source references, images, and Wiki links. Search for an existing canonical page first. New source material belongs in document ingestion; only use Wiki tools to repair or reconstruct pages derived from ingested sources.
       5. Apply the requested repair with available tools. A repair request authorizes the needed edits, but does not authorize unrelated deletion or changes to other subjects. Follow any narrower scope or read-only request from the user.
       6. For replacement, use exact current old_text. For a full write, provide complete content, title, summary, page_type, and source_refs as required by the tool definition; do not use omitted-content placeholders.
       7. Inspect write results and verify the affected content. Mark supplied issues resolved only when the repair succeeded or the issue was already resolved; explain unresolved parts accurately.

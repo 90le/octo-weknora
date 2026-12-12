@@ -71,7 +71,7 @@ func newFeishuAPIError(statusCode int, respBody []byte) error {
 }
 
 func (e *feishuAPIError) Error() string {
-	return fmt.Sprintf("feishu api error: status=%d body=%s", e.statusCode, e.body)
+	return fmt.Sprintf("feishu api error: status=%d body=%s", e.statusCode, e.truncatedBody())
 }
 
 func (e *feishuAPIError) Unwrap() error {
@@ -1134,48 +1134,6 @@ func (c *Client) UserName(ctx context.Context, userID string) (string, error) {
 		return "", fmt.Errorf("get user %s error: code=%d msg=%s", userID, resp.Code, resp.Msg)
 	}
 	return resp.Data.User.Name, nil
-}
-
-// ErrDownloadTooLarge marks a download rejected by the size cap before the
-// body is buffered, so callers can tell "too big" from a transient failure.
-var ErrDownloadTooLarge = errors.New("download exceeds max size")
-
-// Feishu Wiki and Drive report "gone" through their own codes rather than an
-// HTTP 404, so the shared sentinel has to be matched on the API code.
-const (
-	feishuErrCodeWikiNotFound  = 131005
-	feishuErrCodeDriveNotFound = 1061003
-)
-
-type feishuAPIError struct {
-	statusCode int
-	code       int
-	body       string
-}
-
-// newFeishuAPIError keeps the API code so callers can tell a deleted node from
-// any other failure without parsing the message text.
-func newFeishuAPIError(statusCode int, respBody []byte) error {
-	var apiResp ApiResponse
-	_ = json.Unmarshal(respBody, &apiResp)
-	return &feishuAPIError{
-		statusCode: statusCode,
-		code:       apiResp.Code,
-		body:       string(respBody),
-	}
-}
-
-func (e *feishuAPIError) Error() string {
-	return fmt.Sprintf("feishu api error: status=%d body=%s", e.statusCode, e.truncatedBody())
-}
-
-// Unwrap maps the two "node is gone" codes onto the shared sentinel so the
-// sync layer can drop the document instead of retrying it forever.
-func (e *feishuAPIError) Unwrap() error {
-	if e.code == feishuErrCodeWikiNotFound || e.code == feishuErrCodeDriveNotFound {
-		return datasource.ErrResourceNotFound
-	}
-	return nil
 }
 
 // truncatedBody keeps the preview on a rune boundary: this text reaches

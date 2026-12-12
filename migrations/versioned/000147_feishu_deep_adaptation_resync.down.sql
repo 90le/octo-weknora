@@ -1,5 +1,5 @@
 -- Ported from Tencent/WeKnora migration 000122 (#3497).
--- Migration 000146 down: drop the one-shot resync marker.
+-- Migration 000147 down: drop the one-shot resync marker.
 
 UPDATE data_sources
 SET config = config #-'{settings,resync_required}'
