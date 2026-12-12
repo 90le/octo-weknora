@@ -2926,6 +2926,46 @@ export default {
         smartReasoning: '智能推理',
         indexSep: '、'
       }
+    },
+    hostApproval: {
+      titleDelete: '刪除檔案前需要你確認',
+      titleDenied: '业问 想要存取以下目錄',
+      titleGeneric: '需要你確認',
+      command: '命令',
+      cwd: '目錄',
+      grantPath: '需要存取',
+      accessWrite: '讀寫',
+      accessRead: '唯讀',
+      firstAttemptRan: '這條命令已經執行過一次並失敗，批准後會整條重新執行',
+      snippet: '攔截詳情',
+      sessionRules: '本工作階段允許後，同目錄下這類刪除不再詢問（檔名可以不同）',
+      reject: '拒絕',
+      approveOnce: '允許一次',
+      approveSession: '本工作階段允許',
+      approvedOnce: '已允許一次',
+      approvedSession: '本工作階段已允許',
+      rejectedTag: '已拒絕',
+      submitted: '已提交',
+      submitFailed: '提交失敗',
+      userRejected: '使用者拒絕',
+      titleFileWrite: '寫入工作區外的檔案',
+      fileOnly: '只授權這一個檔案',
+      writeMode: '方式',
+      writeModeOverwrite: '覆寫',
+      writeModeAppend: '附加',
+      writeModeEdit: '編輯',
+      writeBytes: '{bytes} 位元組',
+      preview: '內容',
+      previewTruncated: '只顯示前 64 KB',
+      env: '環境變數',
+      skillName: '技能',
+      stdin: '標準輸入',
+      script: '命令執行的腳本'
+    },
+    hostReview: {
+      reviewing: '自動審批中…',
+      approved: '已自動批准：{reason}',
+      denied: '自動審批已拒絕：{reason}'
     }
   },
   kbSettings: {
@@ -5499,6 +5539,8 @@ export default {
     questionMinimapAttachmentPlaceholder: '（附件）',
     referenceChunkCount: '{count}個片段',
     fallbackHint: '未從知識庫中檢索到相關內容，以上為模型直接回答',
+    branchFromHere: '從這裡分支出新對話',
+    branchFromReply: '從這則回答繼續分支',
     truncatedHint: '回答在模型單次輸出上限處被截斷，以上為截斷前已生成的內容',
     rewind: {
       tooltip: '回滾到這裡',
@@ -6840,6 +6882,18 @@ export default {
     kbDisabledByAgent: '當前智慧代理已停用知識庫功能',
     modelLockedByAgent: '當前智慧代理已鎖定模型設定',
     imageUploadDisabledByAgent: '當前智慧代理未啟用圖片上傳',
+    voiceTooltip: '按住說話（{shortcut}）',
+    voicePreparing: '麥克風準備中，按鈕變紅後再說話',
+    voiceRecording: '正在錄音，放開結束',
+    voiceReleasedEarly: '麥克風尚未就緒，請按住直到按鈕變紅再說話',
+    voiceTranscribing: '正在辨識語音…',
+    voiceUnsupported: '目前瀏覽器不支援錄音',
+    voiceInsecureContext: '語音輸入需要透過 HTTPS 或 localhost 存取',
+    voicePermissionDenied: '無法使用麥克風，請在瀏覽器中允許麥克風權限',
+    voiceDeviceError: '找不到可用的麥克風',
+    voiceDecodeError: '錄音處理失敗，請重試',
+    voiceTranscribeFailed: '語音辨識失敗，請檢查智慧代理的 ASR 模型設定',
+    voiceEmptyResult: '未辨識到語音內容',
     goToAgentSettings: '去設定智慧代理',
     messages: {
       enterContent: '請先輸入內容!',
@@ -6871,7 +6925,14 @@ export default {
     placeholderWithContext: '输入问题，将基于上方选中的知识库/文件回答',
     placeholderWebOnly: '输入问题，将结合网络搜索回答',
     placeholderKbAndWeb: '输入问题，将基于知识库和网络搜索回答',
-    placeholderAgent: '向 {name} 提问'
+    placeholderAgent: '向 {name} 提问',
+    hostApprovalMode: {
+      ask: '請求批准',
+      askHint: '刪除和工作區外的寫入都要你確認',
+      auto: '替我審批',
+      autoHint: '由模型審核額外存取，刪除仍需你確認',
+      switchFailed: '切換審批模式失敗'
+    }
   },
   manualEditor: {
     assistant: {
@@ -8421,6 +8482,10 @@ export default {
       dataExtensions: '資料與擴展',
       systemAdministration: '系統管理',
       platform: '平台'
+    },
+    hostApprovalDefault: {
+      title: '預設執行權限審批',
+      description: '設定工作區外寫入的預設審核方式，刪除仍需你確認。可在每個對話的輸入框左側切換。'
     }
   },
   agent: {
@@ -8452,6 +8517,8 @@ export default {
     toolFallback: '工具',
     stepsCompleted: '已完成 <strong>{steps}</strong> 個步驟',
     reasoningRounds: '思考 <strong>{rounds}</strong> 輪',
+    earlierSteps: '已完成 {count} 個步驟',
+    viewReasoning: '檢視思路',
     toolCalls: '呼叫 <strong>{tools}</strong> 次工具',
     durationSuffix: '耗時 <strong>{duration}</strong>',
     stepSummarySeparator: ' · ',

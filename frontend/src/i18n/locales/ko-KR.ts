@@ -3114,6 +3114,46 @@ export default {
         smartReasoning: '스마트 추론',
         indexSep: ', '
       }
+    },
+    hostApproval: {
+      titleDelete: '파일을 삭제하기 전에 확인이 필요합니다',
+      titleDenied: '业问이 다음 디렉터리에 접근하려고 합니다',
+      titleGeneric: '확인이 필요합니다',
+      command: '명령',
+      cwd: '디렉터리',
+      grantPath: '접근이 필요한 경로',
+      accessWrite: '읽기 및 쓰기',
+      accessRead: '읽기 전용',
+      firstAttemptRan: '이 명령은 이미 한 번 실행되어 실패했습니다. 승인하면 명령 전체가 다시 실행됩니다',
+      snippet: '차단 상세',
+      sessionRules: '이 세션에서 허용하면 이 디렉터리의 다음 삭제는 다시 묻지 않습니다(파일 이름은 달라도 됨)',
+      reject: '거부',
+      approveOnce: '한 번만 허용',
+      approveSession: '이 세션에서 허용',
+      approvedOnce: '한 번 허용됨',
+      approvedSession: '이 세션에서 허용됨',
+      rejectedTag: '거부됨',
+      submitted: '제출됨',
+      submitFailed: '제출 실패',
+      userRejected: '사용자가 거부함',
+      titleFileWrite: '작업 공간 밖 파일에 쓰기',
+      fileOnly: '이 파일만 허용합니다',
+      writeMode: '방식',
+      writeModeOverwrite: '덮어쓰기',
+      writeModeAppend: '추가',
+      writeModeEdit: '편집',
+      writeBytes: '{bytes}바이트',
+      preview: '내용',
+      previewTruncated: '처음 64KB만 표시',
+      env: '환경 변수',
+      skillName: '스킬',
+      stdin: '표준 입력',
+      script: '명령이 실행하는 스크립트'
+    },
+    hostReview: {
+      reviewing: '자동 검토 중…',
+      approved: '자동 승인됨: {reason}',
+      denied: '자동 검토에서 거부됨: {reason}'
     }
   },
   kbSettings: {
@@ -5687,6 +5727,8 @@ export default {
     questionMinimapAttachmentPlaceholder: '(첨부)',
     referenceChunkCount: '{count}개 청크',
     fallbackHint: '지식 베이스에서 관련 내용을 찾지 못했습니다. 위는 모델의 직접 응답입니다.',
+    branchFromHere: '여기서 새 대화 시작',
+    branchFromReply: '이 답변에서 분기하기',
     truncatedHint: '모델의 응답당 출력 한도에서 답변이 잘렸습니다. 위 내용은 잘리기 전까지 생성된 부분입니다.',
     rewind: {
       tooltip: '여기로 되돌리기',
@@ -7029,6 +7071,18 @@ export default {
     kbDisabledByAgent: '현재 에이전트가 지식베이스 기능을 비활성화했습니다.',
     modelLockedByAgent: '현재 에이전트는 모델 구성을 잠갔습니다.',
     imageUploadDisabledByAgent: '현재 에이전트에서 이미지 업로드가 활성화되지 않았습니다',
+    voiceTooltip: '길게 눌러 말하기 ({shortcut})',
+    voicePreparing: '마이크를 준비하는 중입니다. 버튼이 빨간색이 되면 말하세요',
+    voiceRecording: '녹음 중, 손을 떼면 종료됩니다',
+    voiceReleasedEarly: '마이크가 아직 준비되지 않았습니다. 버튼이 빨간색이 될 때까지 누른 채 말하세요',
+    voiceTranscribing: '음성을 인식하는 중…',
+    voiceUnsupported: '현재 브라우저는 녹음을 지원하지 않습니다',
+    voiceInsecureContext: '음성 입력은 HTTPS 또는 localhost에서만 사용할 수 있습니다',
+    voicePermissionDenied: '마이크를 사용할 수 없습니다. 브라우저에서 마이크 권한을 허용하세요',
+    voiceDeviceError: '사용 가능한 마이크가 없습니다',
+    voiceDecodeError: '녹음 처리에 실패했습니다. 다시 시도하세요',
+    voiceTranscribeFailed: '음성 인식에 실패했습니다. 에이전트의 ASR 모델 설정을 확인하세요',
+    voiceEmptyResult: '인식된 음성이 없습니다',
     goToAgentSettings: '에이전트 설정으로 이동',
     messages: {
       enterContent: '먼저 내용을 입력해주세요!',
@@ -7060,7 +7114,14 @@ export default {
     placeholderWithContext: '질문을 입력하면 위에서 선택한 지식베이스/파일을 기반으로 답변합니다',
     placeholderWebOnly: '질문을 입력하면 웹 검색을 결합하여 답변합니다',
     placeholderKbAndWeb: '질문을 입력하면 지식베이스와 웹 검색을 기반으로 답변합니다',
-    placeholderAgent: '{name} 질문하기'
+    placeholderAgent: '{name} 질문하기',
+    hostApprovalMode: {
+      ask: '승인 요청',
+      askHint: '삭제와 작업 공간 밖 쓰기는 확인합니다',
+      auto: '대신 승인',
+      autoHint: '추가 접근은 모델이 검토하며 삭제에는 사용자 승인이 필요합니다',
+      switchFailed: '승인 모드를 전환하지 못했습니다'
+    }
   },
   manualEditor: {
     assistant: {
@@ -8610,6 +8671,10 @@ export default {
       dataExtensions: '데이터 및 확장',
       systemAdministration: '시스템 관리',
       platform: '플랫폼'
+    },
+    hostApprovalDefault: {
+      title: '기본 실행 권한 승인',
+      description: '작업 공간 외부에 쓰기 위한 기본 승인 방법을 선택하세요. 삭제에는 사용자 승인이 필요합니다. 대화마다 변경할 수 있습니다.'
     }
   },
   agent: {
@@ -8641,6 +8706,8 @@ export default {
     toolFallback: '도구',
     stepsCompleted: '<strong>{steps}</strong>개 단계 완료',
     reasoningRounds: '사고 <strong>{rounds}</strong>회',
+    earlierSteps: '이전 단계 {count}개',
+    viewReasoning: '사고 과정 보기',
     toolCalls: '도구 <strong>{tools}</strong>회 호출',
     durationSuffix: '소요 시간 <strong>{duration}</strong>',
     stepSummarySeparator: ' · ',

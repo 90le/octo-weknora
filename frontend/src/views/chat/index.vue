@@ -175,6 +175,17 @@
                 </div>
             </div>
             <div v-if="chatMode === 'web'" ref="composerElement" class="chat_composer">
+                <div v-if="!embeddedMode && composerApprovals.length" class="host-approval-pop">
+                    <HostApprovalCard v-for="approval in composerApprovals" :key="approval.pending_id"
+                        :pending-id="approval.pending_id"
+                        :host="approval.host || { reason: approval.kind === 'host_command' ? 'delete' : '' }"
+                        :timeout-seconds="approval.timeout_seconds"
+                        :requested-at="approval.requested_at"
+                        :resolved="approval.resolved"
+                        :approved="approval.approved"
+                        :resolve-reason="approval.resolve_reason"
+                        :resolve-scope="approval.resolve_scope" />
+                </div>
                 <div class="input-container" :class="{ 'is-embedded': embeddedMode }">
                     <transition name="scroll-btn-fade">
                         <div v-show="userHasScrolledUp" class="scroll-to-bottom-btn" @click="onClickScrollToBottom">
@@ -267,7 +278,7 @@
         :artifacts="sessionArtifacts" :artifacts-collecting="sessionArtifactsCollecting"
         @artifact-deleted="handleArtifactDeleted" />
 </template>
-<script setup>
+<script setup lang="ts">
 import ChildAgentTabBar from './components/ChildAgentTabBar.vue';
 import ChildAgentStream from './components/ChildAgentStream.vue';
 import { createChildAgentTabs, childAgentTabsKey, childAgentTaskLookupKey, findChildAgentTask } from '@/composables/useChildAgentTabs';
@@ -276,24 +287,43 @@ import { storeToRefs } from 'pinia';
 import { inject, ref, onMounted, onBeforeMount, onUnmounted, nextTick, watch, reactive, computed, provide } from 'vue';
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import InputField from '../../components/Input-field.vue';
+import HostApprovalCard from './components/HostApprovalCard.vue';
+import {
+    clearComposerApproval,
+    isHostApprovalEvent,
+    pendingComposerApprovals,
+} from './components/hostApproval';
 import botmsg from './components/botmsg.vue';
 import usermsg from './components/usermsg.vue';
+import { useOctoSessionReply } from '@/composables/useOctoSessionReply';
 import OctoSessionOriginBar from './components/OctoSessionOriginBar.vue';
-import { getMessageList, getSession, forkSession, rewindSession, sendOctoManualReply, relayMessageToOcto } from "@/api/chat/index";
+import { getMessageList, getSession, forkSession, rewindSession } from "@/api/chat/index";
 import { getChannelArtifactChat } from "@/api/artifacts";
 import { isChannelArtifactMessage } from './channelArtifactMode';
-import { resolveForkAffordance } from './forkPoint';
+import { forkableMessageIds } from './forkPoint';
+import type { AttachmentFile } from '@/components/AttachmentUpload.vue';
+import type { ChatMessage, ChatMessageImage, ChatSessionDetail } from '@/api/chat/streamTypes';
 import { rewindSkipMessage } from './rewindNotice';
 import { rewindPrefillText, rewindBlockedByOutgoingWork, canReplaceRewindTranscript, shouldApplyRewindLocally, rewindHistoryHasMore, keepMessagesThroughRewindPoint, rewindableMessageIds, rewindHttpConflictCode, rewindConflictI18nKey } from './rewindView';
-import { getSuggestedQuestions } from "@/api/agent/index";
-import { questionOriginFromSuggestion } from '@/utils/questionOrigin';
+import { getSuggestedQuestions, type SuggestedQuestion } from "@/api/agent/index";
+import { questionOriginFromSuggestion, type SendMessageOptions } from '@/utils/questionOrigin';
 import { deleteTemporaryAttachment, uploadTemporaryAttachment } from '@/api/chat/temporary-attachments';
-import { useStream } from '../../api/chat/streame'
-import { listSteerSession, promoteSteerSession, removeSteerSession, steerSession } from '@/api/chat/steer';
+import {
+    useStream,
+    type PageContextPayload,
+} from '../../api/chat/streame';
+import {
+    listSteerSession,
+    promoteSteerSession,
+    removeSteerSession,
+    steerSession,
+    type SteerDelivery,
+    type SteerQueueItem,
+} from '@/api/chat/steer';
 import { persistedAssistantId, previewSteerMessage, discardSteerPreview, reconcileSteerMessageId } from '@/utils/steerStreamFork';
 import { resumeSuspendedRunKey } from '@/utils/suspendedRun';
 import { useMenuStore } from '@/stores/menu';
-import { useSettingsStore } from '@/stores/settings';
+import { useSettingsStore, type SessionLastRequestStatePayload } from '@/stores/settings';
 import { useBrowserConnectionStore } from '@/stores/browserConnection';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { useI18n } from 'vue-i18n';
@@ -309,15 +339,19 @@ import FollowUpSuggestions from '@/components/chat/FollowUpSuggestions.vue';
 import MessageTimestamp from '@/components/chat/MessageTimestamp.vue';
 import ChatQuestionMinimap from '@/components/chat/ChatQuestionMinimap.vue';
 import { shouldShowConversationTimestamp } from '@/utils/messageTimestamp';
+import { historyHasMoreAfterAttempt } from '@/utils/historyPagination';
 import ChatHeader from '@/components/ChatHeader.vue';
 import {
     notifySessionMutation,
     SESSION_MUTATION_EVENT,
+    type SessionMutationDetail,
 } from '@/components/sessionMutations';
 import {
     ensureMessageSuggestions,
     getMessageSuggestions,
     recordMessageSuggestionEvent,
+    type MessageSuggestionItem,
+    type MessageSuggestionSet,
 } from '@/api/message-suggestion';
 import { provideChatReferencesDrawer } from '@/composables/useChatReferencesDrawer';
 import { provideChatAttachmentPreviewDrawer } from '@/composables/useChatAttachmentPreviewDrawer';
@@ -332,6 +366,59 @@ import PendingPromptDock from './components/PendingPromptDock.vue';
 import { providePromptDock } from '@/composables/usePromptDock';
 import { collectSessionArtifacts, markSessionArtifactDeleted } from '@/utils/sessionArtifacts';
 import { isCollectingSkillArtifacts } from '@/utils/skillArtifacts';
+import type { AssistantAccessLevel } from '@/api/assistant';
+import type { ChatRequestDebugInfo } from '@/utils/chatRequestDebug';
+import type { MentionRequestItem } from '@/types/mention';
+
+interface ChatHostScope {
+    knowledgeBaseIds?: string[];
+    pageContext?: PageContextPayload | null;
+    assistantAccess?: AssistantAccessLevel;
+}
+
+interface SessionDetail extends Omit<ChatSessionDetail, 'last_request_state'> {
+    last_request_state?: SessionLastRequestStatePayload | null;
+}
+
+interface MessageListQuery {
+    session_id: string;
+    created_at: string;
+    limit: number;
+    before_id?: string;
+}
+
+interface SteerListResponse {
+    assistant_message_id?: string;
+    items?: Array<{
+        steer_id: string;
+        content?: string;
+        delivery?: string;
+        mentioned_items?: MentionRequestItem[];
+    }>;
+}
+
+interface SteerMutationResponse {
+    steer_id?: string;
+    status?: string;
+    removed?: boolean;
+}
+
+interface ForkSessionResponse {
+    data?: {
+        session_id?: string;
+    };
+}
+
+interface RewindSessionResponse {
+    data?: {
+        workspace_reset?: boolean;
+        reason?: string;
+    };
+}
+
+const normalizeRouteParam = (value: string | string[] | undefined): string =>
+    Array.isArray(value) ? (value[0] || '') : (value || '');
+
 const inheritedChildTabs = inject(childAgentTabsKey, null);
 const childTabs = inheritedChildTabs || createChildAgentTabs();
 provide(childAgentTabsKey, childTabs);
@@ -340,22 +427,35 @@ provideChatAttachmentPreviewDrawer();
 const sandboxPanel = provideChatSandboxPanel();
 const { visible: referencesDrawerVisible, panelWidth: referencesPanelWidth } = referencesDrawer;
 
-const props = defineProps({
-    session_id: { type: String, default: '' },
-    agentId: { type: String, default: '' },
-    embeddedMode: { type: Boolean, default: false },
-    // Embedded only: sent once on mount, instead of the menu store's firstQuery
-    // that belongs to the main chat.
-    initialQuery: { type: String, default: '' },
-    // Embedded only: returns { knowledgeBaseIds, pageContext } for each send,
-    // read at send time so the host can follow the page the user is on.
-    hostScope: { type: Function, default: null },
-    // Embedded only: the host's model choice (v-model:model-id), '' to
-    // follow defaultModelId.
-    modelId: { type: String, default: '' },
-    defaultModelId: { type: String, default: '' },
-});
-const emit = defineEmits(['update:modelId']);
+const props = withDefaults(
+    defineProps<{
+        session_id?: string;
+        agentId?: string;
+        embeddedMode?: boolean;
+        // Embedded only: sent once on mount, instead of the menu store's firstQuery
+        // that belongs to the main chat.
+        initialQuery?: string;
+        // Embedded only: returns { knowledgeBaseIds, pageContext } for each send,
+        // read at send time so the host can follow the page the user is on.
+        hostScope?: (() => ChatHostScope | null) | null;
+        // Embedded only: the host's model choice (v-model:model-id), '' to
+        // follow defaultModelId.
+        modelId?: string;
+        defaultModelId?: string;
+    }>(),
+    {
+        session_id: '',
+        agentId: '',
+        embeddedMode: false,
+        initialQuery: '',
+        hostScope: null,
+        modelId: '',
+        defaultModelId: '',
+    }
+);
+const emit = defineEmits<{
+    (e: 'update:modelId', id: string): void;
+}>();
 
 const usemenuStore = useMenuStore();
 const useSettingsStoreInstance = useSettingsStore();
@@ -376,9 +476,9 @@ const { firstQuery, firstMentionedItems, firstModelId, firstImageFiles, firstAtt
 const focusComposerOnMount = Boolean(props.embeddedMode ? props.initialQuery : firstQuery.value);
 const { onChunk, error, isStreaming, startStream, stopStream, lastStreamRequest } = useStream();
 /** Snapshot of the in-flight HTTP request for attaching to the next assistant message. */
-const pendingStreamDebug = ref(null);
+const pendingStreamDebug = ref<ChatRequestDebugInfo | null>(null);
 
-const buildStreamDebugPayload = () => {
+const buildStreamDebugPayload = (): ChatRequestDebugInfo | null => {
     const meta = lastStreamRequest.value;
     if (!meta) return null;
     return {
@@ -391,7 +491,7 @@ const buildStreamDebugPayload = () => {
     };
 };
 
-const attachStreamDebugToMessage = (message) => {
+const attachStreamDebugToMessage = (message: ChatMessage | null | undefined) => {
     if (!message) return;
     const payload = pendingStreamDebug.value || buildStreamDebugPayload();
     if (!payload) return;
@@ -402,19 +502,19 @@ const attachStreamDebugToMessage = (message) => {
 };
 const route = useRoute();
 const router = useRouter();
-const session_id = ref(props.session_id || route.params.chatid);
+const session_id = ref<string>(props.session_id || normalizeRouteParam(route.params.chatid));
+const currentSession = ref<SessionDetail | null>(null);
 watch(session_id, () => childTabs.reset(), { flush: 'sync' });
-const currentSession = ref(null);
 // Pending and failed sessions are locked until their access mode is known.
 const chatMode = ref(props.embeddedMode || !session_id.value ? 'web' : 'loading');
-let initialSessionLoad;
+let initialSessionLoad: Promise<void> | undefined;
 let sessionLoadVersion = 0;
 const isAutomationSession = computed(() => currentSession.value?.kind === 'automation');
 
 // 拉 session 详情，并按其 last_request_state 把输入栏状态恢复到当时的发起态。
 // 嵌入式（embeddedMode）由宿主页面注入 agent/KB，所以跳过整套恢复逻辑，
 // 避免污染宿主的 settings store。
-const loadSessionAndHydrate = async (sid) => {
+const loadSessionAndHydrate = async (sid: string) => {
     if (!sid || props.embeddedMode) {
         chatMode.value = 'web';
         return;
@@ -422,8 +522,8 @@ const loadSessionAndHydrate = async (sid) => {
     const preserveDraft = Boolean(firstQuery.value);
     const version = ++sessionLoadVersion;
     chatMode.value = 'loading';
-    let sessionRes;
-    try { sessionRes = await getSession(sid); } catch { /* Try the restricted channel endpoint below. */ }
+    let sessionRes: { success?: boolean; data?: SessionDetail } | undefined;
+    try { sessionRes = await getSession(sid) as typeof sessionRes; } catch { /* Try the restricted channel endpoint below. */ }
     if (sid !== session_id.value || version !== sessionLoadVersion) return;
     if (sessionRes?.success !== false && sessionRes?.data && (String(sessionRes.data.im_platform || '').toLowerCase() !== 'octo' || sessionRes.data.can_continue === true)) {
         currentSession.value = sessionRes.data;
@@ -450,11 +550,11 @@ const loadSessionAndHydrate = async (sid) => {
         if (sid === session_id.value && version === sessionLoadVersion) historyLoading.value = false;
     }
 };
-const inputFieldRef = ref();
+const inputFieldRef = ref<InstanceType<typeof InputField> | null>(null);
 const created_at = ref('');
 const channelBeforeId = ref('');
 const limit = ref(20);
-const messagesList = reactive([]);
+const messagesList = reactive<ChatMessage[]>([]);
 provide(childAgentTaskLookupKey, task => findChildAgentTask(messagesList, task));
 const promptDock = providePromptDock(messagesList);
 watch(promptDock.focusRequest, () => childTabs.select(''), { flush: 'sync' });
@@ -468,15 +568,21 @@ useAssistantPageContext(() => {
     if (props.embeddedMode || !asked.messageId || asked.sessionId !== props.session_id) return null;
     return { page: 'chat', chatSessionId: asked.sessionId, messageId: asked.messageId };
 });
-function handleAskAssistant(messageId) {
+function handleAskAssistant(messageId: string) {
     askedMessage.value = { sessionId: props.session_id, messageId };
     assistant.restorePageContext();
     assistant.open();
 }
 
-function forkAffordanceOf(messageId) {
+// Derive every row's fork state once per render. Asking per rendered row costs
+// two transcript scans each and re-runs on every streamed token.
+const forkableIds = computed(() =>
+    forkableMessageIds(messagesList),
+)
+
+function forkAffordanceOf(messageId?: string) {
     if (isAutomationSession.value || !messageId) return { canFork: false }
-    return resolveForkAffordance(messagesList, messageId)
+    return { canFork: forkableIds.value.has(messageId) }
 }
 
 // One pass over the transcript per render instead of two per rendered row:
@@ -486,7 +592,7 @@ const rewindableIds = computed(() => rewindableMessageIds(messagesList, {
     outgoingWork: outgoingWorkBlocksRewind.value,
 }))
 
-function canRewindMessage(messageId) {
+function canRewindMessage(messageId?: string) {
     return !isAutomationSession.value && Boolean(messageId) && rewindableIds.value.has(String(messageId))
 }
 
@@ -494,11 +600,15 @@ const FORK_PREFILL_KEY = 'weknora:fork-prefill'
 let forkInFlight = false
 const rewindInFlight = ref(false)
 const rewindLockSessionId = ref('')
+const composerApprovals = computed(() =>
+    pendingComposerApprovals.value.filter((item) => item && !item.resolved && isHostApprovalEvent(item))
+)
+
 const composerLocked = computed(() =>
     isAutomationSession.value || (rewindInFlight.value && String(session_id.value || '') === rewindLockSessionId.value)
 )
 
-function stashForkLanding(sessionId, text) {
+function stashForkLanding(sessionId: string, text: string) {
     const payload = JSON.stringify({ sessionId, text })
     try {
         sessionStorage.setItem(FORK_PREFILL_KEY, payload)
@@ -507,11 +617,11 @@ function stashForkLanding(sessionId, text) {
     }
 }
 
-function readForkLanding() {
+function readForkLanding(): { sessionId: string; text: string } | null {
     try {
         const raw = sessionStorage.getItem(FORK_PREFILL_KEY)
         if (!raw) return null
-        const parsed = JSON.parse(raw)
+        const parsed = JSON.parse(raw) as { sessionId?: unknown; text?: unknown } | null
         if (!parsed || typeof parsed !== 'object') return null
         return {
             sessionId: String(parsed.sessionId || ''),
@@ -540,7 +650,7 @@ function applyForkLanding() {
     return true
 }
 
-async function handleFork(messageId) {
+async function handleFork(messageId: string) {
     if (props.embeddedMode) return
     if (forkInFlight || composerLocked.value) return
     if (!messageId || !session_id.value) return
@@ -550,7 +660,7 @@ async function handleFork(messageId) {
 
     forkInFlight = true
     try {
-        const res = await forkSession(sourceSessionId, { message_id: messageId })
+        const res = (await forkSession(sourceSessionId, { message_id: messageId })) as ForkSessionResponse | undefined
         const data = res?.data
         if (!data?.session_id) return
 
@@ -575,7 +685,8 @@ async function handleFork(messageId) {
 
         await router.push(`/platform/chat/${data.session_id}`)
     } catch (err) {
-        if (err?.status === 409 || err?.$httpStatus === 409) {
+        const httpErr = err as { status?: number; $httpStatus?: number } | undefined
+        if (httpErr?.status === 409 || httpErr?.$httpStatus === 409) {
             MessagePlugin.warning('请等本轮回答结束后再分叉')
             return
         }
@@ -585,7 +696,7 @@ async function handleFork(messageId) {
     }
 }
 
-async function handleRewind(messageId) {
+async function handleRewind(messageId: string) {
     if (props.embeddedMode) return
     if (forkInFlight || composerLocked.value) return
     if (rewindBlockedByOutgoingWork({
@@ -603,12 +714,12 @@ async function handleRewind(messageId) {
     rewindInFlight.value = true
     rewindLockSessionId.value = sourceSessionId
     try {
-        const res = await rewindSession(sourceSessionId, { message_id: messageId })
+        const res = (await rewindSession(sourceSessionId, { message_id: messageId })) as RewindSessionResponse | undefined
         const data = res?.data
         if (!data) return
         if (!shouldApplyRewindLocally(String(session_id.value || ''), sourceSessionId)) return
 
-        let batch
+        let batch: ChatMessage[] | undefined
         let reloadFailed = false
         try {
             const history = await fetchMessageList({
@@ -643,8 +754,8 @@ async function handleRewind(messageId) {
             if (!canReplaceRewindTranscript(String(session_id.value || ''), sourceSessionId, undefined)) return
             messagesList.splice(0)
             created_at.value = ''
-            if (batch.length) {
-                created_at.value = batch[0].created_at
+            if (batch && batch.length) {
+                created_at.value = String(batch[0].created_at || '')
                 hasMoreHistory.value = rewindHistoryHasMore(batch.length, limit.value)
                 await handleMsgList(batch, false)
             } else {
@@ -669,8 +780,9 @@ async function handleRewind(messageId) {
             MessagePlugin.info(skip)
         }
     } catch (err) {
+        const httpErr = err as { status?: number; $httpStatus?: number } | undefined
         const conflictCode = rewindHttpConflictCode(err)
-        if (conflictCode || err?.status === 409 || err?.$httpStatus === 409) {
+        if (conflictCode || httpErr?.status === 409 || httpErr?.$httpStatus === 409) {
             MessagePlugin.warning(t(rewindConflictI18nKey(conflictCode)))
             return
         }
@@ -684,13 +796,13 @@ async function handleRewind(messageId) {
 const sessionArtifacts = computed(() => collectSessionArtifacts(messagesList));
 // The panel already deleted the file server side; flag it in the loaded
 // history so the computed drops it without reloading the conversation.
-function handleArtifactDeleted({ messageId, index }) {
+function handleArtifactDeleted({ messageId, index }: { messageId: string; index: number }) {
     markSessionArtifactDeleted(messagesList, messageId, index);
 }
 const sessionArtifactsCollecting = computed(() =>
     messagesList.some((message) => isCollectingSkillArtifacts(message)),
 );
-const steerQueue = ref([]);
+const steerQueue = ref<SteerQueueItem[]>([]);
 const isReplying = ref(false);
 const currentAssistantMessageId = ref(''); // 当前正在生成的 assistant message ID
 // True only while attaching to an in-flight *IM-originated* reply via continue-stream.
@@ -698,7 +810,17 @@ const currentAssistantMessageId = ref(''); // 当前正在生成的 assistant me
 // continue-stream always fails even though the answer is coming — recover by polling
 // instead of erroring. Web/api replies are left on the original error path.
 const isAttachingImStream = ref(false);
-let recoverPollTimer = null;
+
+// A session change drops the stack; continue-stream replay adds back the
+// cards that are still waiting. Clearing on every isReplying change hid a
+// card that replay had just restored.
+watch(session_id, () => {
+    clearComposerApproval();
+});
+watch(isReplying, (replying) => {
+    if (!replying) clearComposerApproval();
+});
+let recoverPollTimer: ReturnType<typeof setTimeout> | null = null;
 // True while polling to recover an in-flight IM reply we couldn't stream. Drives
 // the same "generating" typing indicator the normal reply path shows, so the wait
 // isn't a silent gap. IM-only: false everywhere else, so other flows are unchanged.
@@ -729,13 +851,13 @@ const hasMoreHistory = ref(true);
 // Prefill after THIS session's history load settles. A messagesList watch
 // would fire on the splice-to-empty that starts a session switch and then
 // get clobbered by composer reset / history mount.
-watch(historyLoading, (loading) => {
-    if (loading) return
+watch(historyLoading, (isLoading) => {
+    if (isLoading) return
     applyForkLanding()
 }, { flush: 'post' })
-let fullContent = ref('')
-const scrollContainer = ref(null)
-const composerElement = ref(null)
+const fullContent = ref('')
+const scrollContainer = ref<HTMLElement | null>(null)
+const composerElement = ref<HTMLElement | null>(null)
 const composerHeight = ref(0)
 const scrollbarGutter = ref(0)
 // Reserve space for the independent composer and keep it aligned with the
@@ -756,7 +878,7 @@ const userHasScrolledUp = ref(false)
 const SCROLL_BOTTOM_THRESHOLD = 80
 
 
-const jumpToQuestion = (id) => {
+const jumpToQuestion = (id: string) => {
     const root = scrollContainer.value
     if (!root || !id) return
     const el = root.querySelector(`[data-message-id="${CSS.escape(id)}"]`)
@@ -770,17 +892,17 @@ const jumpToQuestion = (id) => {
 
 }
 
-const handleKBEditorSuccess = (kbId) => {
+const handleKBEditorSuccess = (kbId: string) => {
     navigateToKnowledgeBaseList(kbId)
 }
 
 // ===== 推荐问题 =====
-const suggestedQuestions = ref([]);
+const suggestedQuestions = ref<SuggestedQuestion[]>([]);
 const suggestedQuestionsLoading = ref(false);
 let suggestedQuestionsFetchId = 0; // 用于取消过时的请求
-let suggestedDebounceTimer = null;
-let pendingSuggestionAttribution = null;
-let pendingSuggestionKnowledgeBaseIds = [];
+let suggestedDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingSuggestionAttribution: { suggestion_set_id: string; question_id: string } | null = null;
+let pendingSuggestionKnowledgeBaseIds: string[] = [];
 
 const cancelSuggestedQuestionsFetch = () => {
     suggestedQuestionsFetchId++;
@@ -832,8 +954,8 @@ const fetchSuggestedQuestions = async () => {
 };
 
 // The suggestion's source rides with this send only, as a retrieval hint.
-const handleSuggestedQuestionClick = (item) => {
-    const options = { questionOrigin: questionOriginFromSuggestion(item) };
+const handleSuggestedQuestionClick = (item: SuggestedQuestion) => {
+    const options: SendMessageOptions = { questionOrigin: questionOriginFromSuggestion(item) };
     if (inputFieldRef.value?.triggerSend) {
         inputFieldRef.value.triggerSend(item.question, options);
     } else {
@@ -841,121 +963,29 @@ const handleSuggestedQuestionClick = (item) => {
     }
 };
 
-const resolveAssistantMessageId = (message) => message?.assistant_message_id || message?.id;
+const resolveAssistantMessageId = (message: ChatMessage | undefined) => message?.assistant_message_id || message?.id;
 
-const octoReplyMode = ref('ai');
-const autoRelayToOcto = ref(false);
-const octoManualDraft = ref('');
-const octoManualFiles = ref([]);
-const octoFileInputRef = ref(null);
-const sendingOctoManual = ref(false);
-const relayingMsgId = ref('');
-const lastWebSentAt = ref(0);
+const {
+    octoReplyMode, autoRelayToOcto, octoManualDraft, octoManualFiles, octoFileInputRef,
+    sendingOctoManual, relayingMsgId, onOctoManualFilesPicked, removeOctoManualFile,
+    handleSendOctoManual, handleRelayToOcto, beginOctoWebTurn,
+} = useOctoSessionReply({
+    sessionId: session_id,
+    canReply: computed(() => !isAutomationSession.value && !props.embeddedMode && chatMode.value === 'web'
+        && currentSession.value?.id === session_id.value
+        && currentSession.value.im_origin?.can_reply_octo === true),
+    messagesList,
+    isReplying,
+    resolveAssistantMessageId,
+    isAwaitingInput,
+    scrollToBottom: () => scrollToBottom(),
+});
 
-const onOctoManualFilesPicked = (ev) => {
-    const picked = Array.from(ev?.target?.files || []);
-    if (ev?.target) ev.target.value = '';
-    for (const f of picked) {
-        if (octoManualFiles.value.length >= 5) {
-            MessagePlugin.warning('单次最多添加 5 个附件');
-            break;
-        }
-        if (f.size > 20 * 1024 * 1024) {
-            MessagePlugin.warning(`附件「${f.name}」超过 20MB 上限，已跳过`);
-            continue;
-        }
-        octoManualFiles.value.push(f);
-    }
-};
-
-const removeOctoManualFile = (idx) => {
-    octoManualFiles.value.splice(idx, 1);
-};
-
-const handleSendOctoManual = async () => {
-    const content = octoManualDraft.value.trim();
-    const files = [...octoManualFiles.value];
-    if ((!content && !files.length) || sendingOctoManual.value || !session_id.value) return;
-    sendingOctoManual.value = true;
-    try {
-        const res = await sendOctoManualReply(session_id.value, content, true, files);
-        if (res?.success && res?.data?.message) {
-            messagesList.push({
-                ...res.data.message,
-                role: 'assistant',
-                is_completed: true,
-                channel: 'octo_manual',
-            });
-            octoManualDraft.value = '';
-            octoManualFiles.value = [];
-            const fileCount = (res.data.sent_files || []).length;
-            const fileNote = fileCount ? `（含 ${fileCount} 个附件）` : '';
-            MessagePlugin.success(`已通过原 Bot 发送到 Octo${fileNote}`);
-            nextTick(() => scrollToBottom());
-        } else {
-            MessagePlugin.error(res?.error || '发送到 Octo 失败');
-        }
-    } catch (e) {
-        MessagePlugin.error(e?.response?.data?.error || '发送到 Octo 失败，请检查 Bot 渠道状态');
-    } finally {
-        sendingOctoManual.value = false;
-    }
-};
-
-const handleRelayToOcto = async (message, isAuto = false) => {
-    const msgId = resolveAssistantMessageId(message);
-    if (!msgId || !session_id.value || relayingMsgId.value === msgId || isAwaitingInput(message)) return;
-    if (message.channel === 'octo_relayed' || message.channel === 'octo_manual') return;
-    relayingMsgId.value = msgId;
-    try {
-        const res = await relayMessageToOcto(session_id.value, msgId, true);
-        if (res?.success) {
-            message.channel = 'octo_relayed';
-            const filesCount = (res?.data?.sent_files || []).length;
-            const fileErrs = res?.data?.file_errors || [];
-            const fileSummary = filesCount ? `（含 ${filesCount} 个附件）` : '';
-            if (fileErrs.length) {
-                MessagePlugin.warning(`正文已发回 Octo${fileSummary}，部分附件未送达：${fileErrs.join('；')}`);
-            } else {
-                MessagePlugin.success(isAuto ? `AI 完整回复已自动原路发回 Octo${fileSummary}` : `已发送到原 Octo 会话${fileSummary}`);
-            }
-        } else {
-            MessagePlugin.error(res?.error || '回传到 Octo 失败');
-        }
-    } catch (e) {
-        MessagePlugin.error(e?.response?.data?.error || '回传到 Octo 失败');
-    } finally {
-        relayingMsgId.value = '';
-    }
-};
-
-const handleAnswerRenderComplete = (message, ready) => {
+const handleAnswerRenderComplete = (message: ChatMessage, ready: boolean) => {
     message.answerFullyRendered = Boolean(ready);
 };
 
-// Trigger automatic relay ONLY after the entire multi-step Agent turn has
-// completely finished (isReplying: true -> false), so multi-paragraph text and
-// all sandbox-generated artifacts are persisted and delivered together.
-watch(isReplying, (now, prev) => {
-    if (prev && !now && autoRelayToOcto.value && currentSession.value?.im_origin?.can_reply_octo && lastWebSentAt.value > 0) {
-        for (let i = messagesList.length - 1; i >= 0; i--) {
-            const m = messagesList[i];
-            // A parked run ends the stream without producing a final answer.
-            // Stop here instead of falling through to an earlier assistant reply.
-            if (m?.role === 'assistant' && isAwaitingInput(m)) break;
-            if (m && m.role === 'assistant' && m.is_completed && !m._autoRelayed && m.channel !== 'octo_relayed' && m.channel !== 'octo_manual') {
-                const createdMs = m.created_at ? new Date(m.created_at).getTime() : Date.now();
-                if (createdMs >= lastWebSentAt.value - 10000) {
-                    m._autoRelayed = true;
-                    setTimeout(() => void handleRelayToOcto(m, true), 400);
-                }
-                break;
-            }
-        }
-    }
-});
-
-const loadFollowUpSuggestions = async (message, ensure = false, regenerate = false) => {
+const loadFollowUpSuggestions = async (message: ChatMessage, ensure = false, regenerate = false) => {
     if (isAutomationSession.value) return;
     const messageId = resolveAssistantMessageId(message);
     const targetSessionId = session_id.value;
@@ -982,17 +1012,25 @@ const loadFollowUpSuggestions = async (message, ensure = false, regenerate = fal
     }
 };
 
-const recordSuggestionEvent = (message, set, eventType, questionId = '') => {
+const recordSuggestionEvent = (
+    _message: ChatMessage,
+    set: MessageSuggestionSet | null | undefined,
+    eventType: 'impression' | 'click' | 'dismiss',
+    questionId = '',
+) => {
     if (!set?.id) return;
     void recordMessageSuggestionEvent(session_id.value, set.id, eventType, questionId).catch(() => undefined);
 };
 
-const handleFollowUpSelect = (message, item) => {
-    recordSuggestionEvent(message, message.suggestionSet, 'click', item.id);
-    pendingSuggestionAttribution = {
-        suggestion_set_id: message.suggestionSet.id,
-        question_id: item.id,
-    };
+const handleFollowUpSelect = (message: ChatMessage, item: MessageSuggestionItem) => {
+    const suggestionSet = message.suggestionSet;
+    recordSuggestionEvent(message, suggestionSet, 'click', item.id);
+    if (suggestionSet?.id) {
+        pendingSuggestionAttribution = {
+            suggestion_set_id: suggestionSet.id,
+            question_id: item.id,
+        };
+    }
     // Knowledge-backed follow-ups are generated from a specific KB. Keep that
     // authorized retrieval anchor for the immediate next request; model-backed
     // suggestions intentionally do not inherit transient @file/@tag/MCP/Skill scope.
@@ -1001,7 +1039,7 @@ const handleFollowUpSelect = (message, item) => {
     else sendMsg(item.text);
 };
 
-const dismissSuggestions = (message, set) => {
+const dismissSuggestions = (message: ChatMessage, set: MessageSuggestionSet) => {
     message.suggestionsDismissed = true;
     recordSuggestionEvent(message, set, 'dismiss');
 };
@@ -1027,16 +1065,16 @@ watch(
     { deep: true },
 );
 
-function fileToBase64(file) {
+function fileToBase64(file: File): Promise<string> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
+        reader.onload = () => resolve(String(reader.result || ''));
         reader.onerror = reject;
         reader.readAsDataURL(file);
     });
 }
 
-const getUserQuery = (index) => {
+const getUserQuery = (index: number) => {
     if (index <= 0) {
         return '';
     }
@@ -1051,13 +1089,14 @@ watch([() => route.params], async (newvalue) => {
     // The host owns an embedded view's session; the route belongs to the page behind it.
     if (props.embeddedMode) return;
     isFirstEnter.value = true;
-    if (newvalue[0].chatid) {
+    const nextChatId = normalizeRouteParam(newvalue[0].chatid);
+    if (nextChatId) {
         if (!firstQuery.value) {
             scrollLock.value = false;
         }
         messagesList.splice(0);
         steerQueue.value = [];
-        session_id.value = newvalue[0].chatid;
+        session_id.value = nextChatId;
         currentSession.value = null;
         clearCitationChunkCache();
 
@@ -1079,7 +1118,7 @@ watch([() => route.params], async (newvalue) => {
         const targetId = session_id.value;
         await loadSessionAndHydrate(targetId);
         if (targetId !== session_id.value || chatMode.value !== 'web') return;
-        let data = {
+        const data: MessageListQuery = {
             session_id: session_id.value,
             created_at: '',
             limit: limit.value
@@ -1102,9 +1141,9 @@ watch(childTabs.activeId, (active, previous) => {
     });
 });
 
-const debounce = (fn, delay) => {
-    let timer
-    return (...args) => {
+const debounce = <T extends (...args: never[]) => void>(fn: T, delay: number) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return (...args: Parameters<T>) => {
         clearTimeout(timer)
         timer = setTimeout(() => fn(...args), delay)
     }
@@ -1116,7 +1155,7 @@ const onChatScrollTop = () => {
     const { scrollTop, scrollHeight } = scrollContainer.value;
     isFirstEnter.value = false
     if (scrollTop <= 0) {
-        let data = {
+        const data: MessageListQuery = {
             session_id: session_id.value,
             created_at: created_at.value,
             before_id: channelBeforeId.value,
@@ -1132,8 +1171,8 @@ const handleScroll = () => {
     debouncedScrollTop();
 };
 
-const fetchMessageList = async (data) => {
-    if (chatMode.value !== 'channel') return getMessageList(data);
+const fetchMessageList = async (data: MessageListQuery): Promise<{ data?: ChatMessage[] } | undefined> => {
+    if (chatMode.value !== 'channel') return getMessageList(data) as Promise<{ data?: ChatMessage[] } | undefined>;
     const response = await getChannelArtifactChat(data.session_id, data.limit, data.created_at, data.before_id);
     if (!response?.success || !Array.isArray(response.data?.messages)) throw new Error('Invalid channel chat response');
     return { data: response.data.messages };
@@ -1146,15 +1185,15 @@ const fetchMessageList = async (data) => {
 const hydrateSteerQueue = async ({ onlyWhenLive = false } = {}) => {
     if (!session_id.value) return;
     try {
-        const res = await listSteerSession(session_id.value);
+        const res = (await listSteerSession(session_id.value)) as SteerListResponse | undefined;
         if (onlyWhenLive && !res?.assistant_message_id) return;
         const items = Array.isArray(res?.items) ? res.items : [];
-        steerQueue.value = items.map((item) => ({
+        steerQueue.value = items.map((item): SteerQueueItem => ({
             steer_id: item.steer_id,
             content: item.content || '',
             delivery: item.delivery === 'inject' ? 'inject' : 'after',
             mentioned_items: item.mentioned_items || [],
-            expected_assistant_message_id: res.assistant_message_id,
+            expected_assistant_message_id: res?.assistant_message_id,
         })).concat(steerQueue.value.filter(item => item.failed && !items.some(remote => remote.steer_id === item.steer_id)));
         for (const item of steerQueue.value) {
             if (item.delivery === 'inject') previewSteerMessage(messagesList, item);
@@ -1280,7 +1319,7 @@ const showGlobalTypingIndicator = computed(() =>
     shouldShowGlobalTypingIndicator(messagesList, loading.value, isImRecovering.value),
 );
 
-const getmsgList = (data, isScrollType = false, scrollHeight) => {
+const getmsgList = (data: MessageListQuery, isScrollType = false, scrollHeight?: number) => {
     const version = sessionLoadVersion;
     if (isScrollType) {
         if (historyLoadingMore.value || !hasMoreHistory.value) return;
@@ -1293,20 +1332,29 @@ const getmsgList = (data, isScrollType = false, scrollHeight) => {
         const batch = res?.data;
         if (!batch?.length) {
             if (isScrollType) {
-                hasMoreHistory.value = false;
+                hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
+                    status: 'loaded',
+                    itemCount: 0,
+                    pageSize: limit.value,
+                    cursorAdvanced: false,
+                });
             }
             return;
         }
         if (!isScrollType) {
             cancelSuggestedQuestionsFetch();
         }
-        const nextCursor = batch[0].created_at;
-        if (isScrollType && created_at.value && nextCursor === created_at.value && (chatMode.value !== 'channel' || batch[0].id === channelBeforeId.value)) {
-            hasMoreHistory.value = false;
+        const nextCursor = String(batch[0].created_at || '');
+        const cursorAdvanced = !(isScrollType && created_at.value && nextCursor === created_at.value
+            && (chatMode.value !== 'channel' || batch[0].id === channelBeforeId.value));
+        hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
+            status: 'loaded',
+            itemCount: batch.length,
+            pageSize: limit.value,
+            cursorAdvanced,
+        });
+        if (!cursorAdvanced) {
             return;
-        }
-        if (batch.length < limit.value) {
-            hasMoreHistory.value = false;
         }
         created_at.value = nextCursor;
         if (chatMode.value === 'channel') channelBeforeId.value = batch[0].id || '';
@@ -1314,8 +1362,10 @@ const getmsgList = (data, isScrollType = false, scrollHeight) => {
     }).catch((err) => {
         if (version !== sessionLoadVersion) return;
         console.error('Failed to load messages:', err);
-        if (isScrollType && chatMode.value !== 'channel') {
-            hasMoreHistory.value = false;
+        if (isScrollType) {
+            hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
+                status: 'failed',
+            });
         }
     }).finally(() => {
         if (version !== sessionLoadVersion) return;
@@ -1349,17 +1399,22 @@ const handleStopFailed = () => {
     loading.value = true;
 };
 
-const dropSteerQueueItem = (steerId) => {
+const dropSteerQueueItem = (steerId?: string) => {
     if (!steerId) return;
     const idx = steerQueue.value.findIndex((item) => item.steer_id === steerId);
     if (idx >= 0) steerQueue.value.splice(idx, 1);
 };
 
-const findSteerQueueItem = (steerId) =>
-    steerQueue.value.find((item) => item.steer_id === steerId);
+const findSteerQueueItem = (steerId?: string) =>
+    steerId ? steerQueue.value.find((item) => item.steer_id === steerId) : undefined;
 
 // Enter queues a follow-up; an explicit inject appears in the transcript immediately.
-const handleSteerMsg = async (value, mentionedItems = [], delivery = 'after', retryId = '') => {
+const handleSteerMsg = async (
+    value: string,
+    mentionedItems: MentionRequestItem[] = [],
+    delivery: SteerDelivery = 'after',
+    retryId = '',
+) => {
     if (composerLocked.value) return
     if (!session_id.value || !value?.trim()) return;
     if (!isReplying.value && !retryId) {
@@ -1383,12 +1438,15 @@ const handleSteerMsg = async (value, mentionedItems = [], delivery = 'after', re
         pending: true,
     });
     if (delivery === 'inject') {
-        const preview = previewSteerMessage(messagesList, findSteerQueueItem(clientId));
-        delete preview._steerFailed;
+        const queuedItem = findSteerQueueItem(clientId);
+        if (queuedItem) {
+            const preview = previewSteerMessage(messagesList, queuedItem);
+            delete preview._steerFailed;
+        }
         scrollToBottom(true);
     }
     try {
-        const res = await steerSession(requestSessionId, value, mentionedItems, delivery, expectedId, clientId);
+        const res = (await steerSession(requestSessionId, value, mentionedItems, delivery, expectedId, clientId)) as SteerMutationResponse | undefined;
         if (session_id.value !== requestSessionId) return;
         const serverId = res?.steer_id || clientId;
         const received = reconcileSteerMessageId(messagesList, clientId, serverId);
@@ -1437,18 +1495,19 @@ const handleSteerMsg = async (value, mentionedItems = [], delivery = 'after', re
         item.failed = true;
         const preview = messagesList.find(m => m.steer_id === clientId && m._steerPending);
         if (preview) preview._steerFailed = true;
-        if (e?.status === 409) item.expected_assistant_message_id = currentAssistantMessageId.value;
-        MessagePlugin.error(e?.message || t('input.messages.steerFailed'));
+        const httpErr = e as { status?: number; message?: string } | undefined;
+        if (httpErr?.status === 409) item.expected_assistant_message_id = currentAssistantMessageId.value;
+        MessagePlugin.error(httpErr?.message || t('input.messages.steerFailed'));
     }
 };
 
-const handleRetrySteer = async (steerId) => {
+const handleRetrySteer = async (steerId?: string) => {
     const item = findSteerQueueItem(steerId);
     if (!item || item.pending) return;
-    await handleSteerMsg(item.content, item.mentioned_items || [], item.delivery, steerId);
+    await handleSteerMsg(item.content, (item.mentioned_items as MentionRequestItem[] | undefined) || [], item.delivery, steerId);
 };
 
-const handlePromoteSteer = async (steerId) => {
+const handlePromoteSteer = async (steerId: string) => {
     if (!session_id.value || !steerId) return;
     const item = findSteerQueueItem(steerId) || steerQueue.value.find((entry) => entry.client_id === steerId);
     if (!item || item.delivery === 'inject') return;
@@ -1459,7 +1518,7 @@ const handlePromoteSteer = async (steerId) => {
     previewSteerMessage(messagesList, item);
     scrollToBottom(true);
     try {
-        const res = await promoteSteerSession(requestSessionId, item.steer_id);
+        const res = (await promoteSteerSession(requestSessionId, item.steer_id)) as SteerMutationResponse | undefined;
         if (session_id.value !== requestSessionId) return;
         if (res?.status === 'already_injected') {
             dropSteerQueueItem(item.steer_id);
@@ -1474,7 +1533,7 @@ const handlePromoteSteer = async (steerId) => {
                 return;
             }
             const content = item.content;
-            const mentions = item.mentioned_items || [];
+            const mentions = (item.mentioned_items as MentionRequestItem[] | undefined) || [];
             dropSteerQueueItem(steerId);
             discardSteerPreview(messagesList, steerId);
             await sendMsg(content, '', mentions);
@@ -1487,13 +1546,14 @@ const handlePromoteSteer = async (steerId) => {
         if (!findSteerQueueItem(steerId)) return;
         item.delivery = 'after';
         discardSteerPreview(messagesList, steerId);
-        MessagePlugin.error(e?.message || t('input.messages.steerPromoteFailed'));
+        const httpErr = e as { message?: string } | undefined;
+        MessagePlugin.error(httpErr?.message || t('input.messages.steerPromoteFailed'));
     } finally {
         item.promoting = false;
     }
 };
 
-const handleRemoveSteer = async (steerId) => {
+const handleRemoveSteer = async (steerId?: string) => {
     if (!steerId) return;
     const item = findSteerQueueItem(steerId);
     if (!item) return;
@@ -1501,7 +1561,7 @@ const handleRemoveSteer = async (steerId) => {
     item.promoting = true;
     try {
         if (session_id.value) {
-            const res = await removeSteerSession(session_id.value, item.steer_id);
+            const res = (await removeSteerSession(session_id.value, item.steer_id)) as SteerMutationResponse | undefined;
             if (res?.status === 'already_injected') {
                 MessagePlugin.info(t('input.messages.steerAlreadyInjected'));
                 dropSteerQueueItem(steerId);
@@ -1521,7 +1581,8 @@ const handleRemoveSteer = async (steerId) => {
         dropSteerQueueItem(steerId);
     } catch (e) {
         console.error('[Steer] Failed to remove queued message:', e);
-        MessagePlugin.error(e?.message || t('input.messages.steerRemoveFailed'));
+        const httpErr = e as { message?: string } | undefined;
+        MessagePlugin.error(httpErr?.message || t('input.messages.steerRemoveFailed'));
     } finally {
         if (findSteerQueueItem(steerId)) item.promoting = false;
     }
@@ -1529,23 +1590,23 @@ const handleRemoveSteer = async (steerId) => {
 
 let attachingSteerFollowUp = false;
 
-const flushSteerAfterTurn = async (completedAssistantId) => {
+const flushSteerAfterTurn = async (completedAssistantId: string) => {
     const awaiting = steerQueue.value.filter((item) => item.awaitingIdleSend);
     if (awaiting.length) {
         const batch = awaiting.slice();
         for (const item of batch) discardSteerPreview(messagesList, item.steer_id);
         steerQueue.value = steerQueue.value.filter((item) => !item.awaitingIdleSend);
         const first = batch[0];
-        await sendMsg(first.content, '', first.mentioned_items || []);
+        await sendMsg(first.content, '', (first.mentioned_items as MentionRequestItem[] | undefined) || []);
         for (const rest of batch.slice(1)) {
-            await handleSteerMsg(rest.content, rest.mentioned_items || [], rest.delivery || 'after');
+            await handleSteerMsg(rest.content, (rest.mentioned_items as MentionRequestItem[] | undefined) || [], rest.delivery || 'after');
         }
         return;
     }
     void attachSteerFollowUp(completedAssistantId);
 };
 
-const attachSteerFollowUp = async (completedAssistantId) => {
+const attachSteerFollowUp = async (completedAssistantId: string) => {
     const queued = steerQueue.value.filter(item => !item.failed);
     if (!queued.length || attachingSteerFollowUp || !session_id.value) return;
     const sessionId = session_id.value;
@@ -1558,18 +1619,18 @@ const attachSteerFollowUp = async (completedAssistantId) => {
     try {
         for (let attempt = 0; attempt < 40; attempt++) {
             if (sessionChanged()) return;
-            const res = await getMessageList({ session_id: sessionId, limit: 30, created_at: '' });
+            const res = (await getMessageList({ session_id: sessionId, limit: 30, created_at: '' })) as { data?: ChatMessage[] } | undefined;
             if (sessionChanged()) return;
             const batch = res?.data || [];
             const newAssistant = [...batch].reverse().find((m) =>
                 m.role === 'assistant' && !m.is_completed && !isAwaitingInput(m) && m.id && m.id !== completedAssistantId
             );
-            if (newAssistant) {
+            if (newAssistant && newAssistant.id) {
                 // The follow-up run persists its query under its own
                 // request_id, so the new user rows are identified exactly.
                 // Matching on message text instead would attach the wrong
                 // bubble whenever the user sends the same thing twice.
-                const claimed = new Set();
+                const claimed = new Set<string>();
                 for (const persisted of batch) {
                     if (persisted.role !== 'user' || !persisted.id) continue;
                     if (persisted.request_id !== newAssistant.request_id) continue;
@@ -1578,10 +1639,10 @@ const attachSteerFollowUp = async (completedAssistantId) => {
                         (q) => q.content === persisted.content && !claimed.has(q.steer_id)
                     );
                     if (queuedMatch) claimed.add(queuedMatch.steer_id);
-                    const userRow = {
+                    const userRow: ChatMessage = {
                         ...persisted,
                         mentioned_items: queuedMatch?.mentioned_items?.length
-                            ? queuedMatch.mentioned_items
+                            ? (queuedMatch.mentioned_items as MentionRequestItem[])
                             : persisted.mentioned_items,
                     };
                     const preview = queuedMatch && messagesList.find(m => m.steer_id === queuedMatch.steer_id && m._steerPending);
@@ -1633,14 +1694,22 @@ const attachSteerFollowUp = async (completedAssistantId) => {
     }
 };
 
-const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = [], attachmentFiles = [], options = {}) => {
+const sendMsg = async (
+    value: string,
+    modelId = '',
+    mentionedItems: MentionRequestItem[] = [],
+    imageFiles: File[] = [],
+    attachmentFiles: AttachmentFile[] = [],
+    options: SendMessageOptions = {},
+) => {
     if (chatMode.value !== 'web') return;
     if (!props.embeddedMode && !currentSession.value) {
         await loadSessionAndHydrate(session_id.value);
         if (!currentSession.value || chatMode.value !== 'web') return;
     }
     if (composerLocked.value) return
-    lastWebSentAt.value = Date.now();
+    const sendSession = session_id.value;
+    const sendVersion = sessionLoadVersion;
     const reasoningEffort = props.embeddedMode ? undefined : (useSettingsStoreInstance.reasoningEffortOverride || undefined);
     stopStream();
     prepareForNewOutgoingMessage();
@@ -1657,12 +1726,12 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
     // the VLM) and are sent as attachment_ids. The inline base64 `images`
     // payload is kept only for the embedded/public API path. A base64 fallback
     // is used per-image if the async upload fails.
-    let imageAttachments = [];
-    let userImages = [];
-    const imageAttachmentIds = [];
+    const imageAttachments: Array<{ data: string }> = [];
+    const userImages: ChatMessageImage[] = [];
+    const imageAttachmentIds: string[] = [];
     if (imageFiles && imageFiles.length > 0) {
         for (const file of imageFiles) {
-            let dataURI;
+            let dataURI: string;
             try {
                 dataURI = await fileToBase64(file);
             } catch (e) {
@@ -1707,9 +1776,10 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         } catch (error) {
             console.error('[Attachment] Temporary document upload failed:', error);
             await Promise.all(localAttachments
-                .filter(attachment => attachment.documentId)
+                .filter((attachment): attachment is AttachmentFile & { documentId: string } => Boolean(attachment.documentId))
                 .map(attachment => deleteTemporaryAttachment(session_id.value, attachment.documentId).catch(() => undefined)));
-            MessagePlugin.error(error?.message || t('chat.attachmentParseFailed'));
+            const uploadErr = error as { message?: string } | undefined;
+            MessagePlugin.error(uploadErr?.message || t('chat.attachmentParseFailed'));
             loading.value = false;
             isReplying.value = false;
             return;
@@ -1719,7 +1789,7 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
     // Send any successfully uploaded attachment (parsing may still be running);
     // the backend waits for readiness and reports progress on the timeline.
     const attachmentIds = (attachmentFiles || [])
-        .filter(attachment => attachment.documentId && attachment.status !== 'failed')
+        .filter((attachment): attachment is AttachmentFile & { documentId: string } => Boolean(attachment.documentId) && attachment.status !== 'failed')
         .map(attachment => attachment.documentId);
     attachmentIds.push(...imageAttachmentIds);
     // Embedded public routes do not expose the authenticated session upload API;
@@ -1727,16 +1797,16 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
     const legacyAttachmentFiles = props.embeddedMode
         ? (attachmentFiles || []).filter(attachment => !attachment.documentId)
         : [];
-    let attachmentUploads = [];
+    const attachmentUploads: Array<{ data: string; file_name: string; file_size: number }> = [];
     if (legacyAttachmentFiles.length > 0) {
         try {
             for (const attachment of legacyAttachmentFiles) {
                 const reader = new FileReader();
-                const base64Promise = new Promise((resolve, reject) => {
+                const base64Promise = new Promise<string>((resolve, reject) => {
                     reader.onload = () => {
-                        const result = reader.result;
+                        const result = String(reader.result || '');
                         // Extract base64 content (remove data:...;base64, prefix)
-                        const base64 = result.split(',')[1];
+                        const base64 = result.split(',')[1] || '';
                         resolve(base64);
                     };
                     reader.onerror = reject;
@@ -1757,14 +1827,17 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         }
     }
 
+    // Attachment uploads can finish after the user has left and reopened the session.
+    if (sendSession !== session_id.value || sendVersion !== sessionLoadVersion || chatMode.value !== 'web') return;
     // 将@提及的知识库和文件信息存入用户消息
     messagesList.push({ content: value, role: 'user', mentioned_items: mentionedItems, images: userImages, attachments: attachmentFiles.map(a => ({ id: a.documentId, file_name: a.name, file_size: a.size, file_type: '.' + a.name.split('.').pop()?.toLowerCase() })), channel: 'web', created_at: new Date().toISOString() });
+    beginOctoWebTurn(messagesList[messagesList.length - 1]);
     userHasScrolledUp.value = false;
     scrollToBottom(true);
 
     // Get agent mode status from settings store (prefer selectedAgentId for builtins)
     const agentEnabled = props.embeddedMode
-        ? (props.agentId && props.agentId !== 'builtin-quick-answer')
+        ? Boolean(props.agentId && props.agentId !== 'builtin-quick-answer')
         : useSettingsStoreInstance.isAgentStreamMode;
 
     // Get web search status from settings store. The embedded assistant has no
@@ -1850,7 +1923,7 @@ const recoverIncompleteMessage = () => {
         if (session_id.value !== targetSession) { isReplying.value = false; isImRecovering.value = false; return; } // navigated away
         attempts++;
         try {
-            const res = await getMessageList({ session_id: targetSession, limit: limit.value, created_at: '' });
+            const res = (await getMessageList({ session_id: targetSession, limit: limit.value, created_at: '' })) as { data?: ChatMessage[] } | undefined;
             const target = (res?.data || []).find((m) => m.id === targetMessageId);
             if (target && target.is_completed) {
                 created_at.value = '';
@@ -1883,7 +1956,7 @@ const recoverIncompleteMessage = () => {
 // the same assistant message. The resumed stream may not exist yet when the
 // answer returns, so attaching retries briefly.
 let attachingResumedRun = false;
-const resumeSuspendedRun = async (pendingId) => {
+const resumeSuspendedRun = async (pendingId: string) => {
     const sessionId = session_id.value;
     const message = findLastMessage((m) => m.role === 'assistant' && (m.agentEventStream || []).some(
         (e) => isPromptCard(e) && e.pending_id === pendingId,
@@ -1976,9 +2049,9 @@ onChunk((data) => {
     processStreamChunk(data);
 });
 
-const handleSessionMutation = (event) => {
+const handleSessionMutation = (event: Event) => {
     if (chatMode.value !== 'web') return;
-    const detail = event.detail;
+    const detail = (event as CustomEvent<SessionMutationDetail>).detail;
     if (detail?.sessionId !== session_id.value) return;
 
     if (detail.patch) {
@@ -2071,6 +2144,7 @@ onUnmounted(() => {
     activitySessionId.value = '';
     window.removeEventListener(SESSION_MUTATION_EVENT, handleSessionMutation);
     if (recoverPollTimer) { clearTimeout(recoverPollTimer); recoverPollTimer = null; }
+    clearComposerApproval();
 });
 // An embedded view outlives the page behind it: a route change must not stop
 // its stream or restore the main chat's defaults.
@@ -2262,6 +2336,14 @@ onBeforeRouteUpdate((to, from, next) => {
         content: '';
         flex: 0 0 var(--chat-composer-height, 0px);
     }
+}
+
+.host-approval-pop {
+    width: 100%;
+    max-width: 800px;
+    margin: 0 auto 8px;
+    padding: 0 16px;
+    box-sizing: border-box;
 }
 
 .chat_composer {

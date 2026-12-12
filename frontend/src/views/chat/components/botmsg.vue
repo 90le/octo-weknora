@@ -18,7 +18,7 @@
                 <RagPipelineProgress :session="session" :embedded-mode="embeddedMode" />
                 <AgentStreamDisplay v-if="session.isAgentMode" :session="session" :session-id="sessionId"
                     :user-query="userQuery" :rag-mode="true" :follow-up-loading="followUpLoading"
-                    :embedded-mode="embeddedMode" :read-only="readOnly" :channel-artifact="channelArtifact"
+                    :embedded-mode="embeddedMode" :read-only="readOnly" :channel-artifact="channelArtifact" defer-tool-approvals
                     :can-fork="canFork"
                     :can-rewind="canRewind"
                     @fork="emit('fork', $event)"
@@ -35,7 +35,7 @@
                 <docInfo v-if="session.knowledge_references?.length" :session="session"></docInfo>
                 <AgentStreamDisplay :session="session" :session-id="sessionId" :user-query="userQuery"
                     v-if="session.isAgentMode" :follow-up-loading="followUpLoading"
-                    :embedded-mode="embeddedMode" :read-only="readOnly" :channel-artifact="channelArtifact"
+                    :embedded-mode="embeddedMode" :read-only="readOnly" :channel-artifact="channelArtifact" defer-tool-approvals
                     :can-fork="canFork"
                     :can-rewind="canRewind"
                     @fork="emit('fork', $event)"
@@ -146,8 +146,8 @@
         />
     </div>
 </template>
-<script setup>
-import { onMounted, onBeforeUnmount, watch, computed, ref, reactive, nextTick, onUpdated } from 'vue';
+<script setup lang="ts">
+import { onMounted, onBeforeUnmount, watch, computed, ref, nextTick, onUpdated } from 'vue';
 import 'katex/dist/katex.min.css';
 import docInfo from './docInfo.vue';
 import deepThink from './deepThink.vue';
@@ -159,11 +159,20 @@ import ChatRequestInfoButton from '@/components/ChatRequestInfoButton.vue';
 import ChatCitationFloat from '@/components/ChatCitationFloat.vue';
 import picturePreview from '@/components/picture-preview.vue';
 import ChatArtifactsDrawer from './ChatArtifactsDrawer.vue';
+import type { ArtifactMeta } from '@/api/chat';
+import type { ChatMessage } from '@/api/chat/streamTypes';
 import { isCollectingSkillArtifacts } from '@/utils/skillArtifacts';
 import { useArtifactArriveMotion } from '@/composables/useArtifactArriveMotion';
 import { useChatSandboxPanel } from '@/composables/useChatSandboxPanel';
 import { persistedAssistantId } from '@/utils/steerStreamFork';
-import { sanitizeMarkdownHTML, safeMarkdownToHTML, createSafeImage, isValidImageURL, hydrateProtectedFileImages } from '@/utils/security';
+import {
+    sanitizeMarkdownHTML,
+    safeMarkdownToHTML,
+    createSafeImage,
+    isValidImageURL,
+    hydrateProtectedFileImages,
+} from '@/utils/security';
+import type { ProtectedFileAccessContext } from '@/utils/protectedFileAccess';
 import { useProtectedImageRecovery } from '@/composables/useProtectedImageRecovery';
 import {
     artifactIndexFromEventTarget,
@@ -188,7 +197,6 @@ import {
 } from '@/utils/chatMarkdownRenderer';
 import {
     createMermaidCodeRenderer,
-    ensureMermaidInitialized,
     renderMermaidInContainer,
     enhanceMarkdownContainer,
 } from '@/utils/mermaidShared';
@@ -196,75 +204,61 @@ import { refreshMarkdownEnhancements } from '@/utils/markdownEnhancements';
 import { useChatCitationPopover } from '@/composables/useChatCitationPopover';
 import { useTypewriter } from '@/composables/useTypewriter';
 import { vStableHtml } from '@/directives/stableHtml';
-import { SKILL_ICON } from '@/types/mention';
+import { SKILL_ICON, type MentionRequestItem } from '@/types/mention';
 
-ensureMermaidInitialized();
-
-const mentionTagClass = (item) => {
+const mentionTagClass = (item: MentionRequestItem): string => {
     if (item.type === 'kb') return item.kb_type === 'faq' ? 'faq-tag' : 'kb-tag';
     return `${item.type || 'file'}-tag`;
 };
 
-const mentionTagIcon = (item) => {
+const mentionTagIcon = (item: MentionRequestItem): string => {
     if (item.type === 'tag') return 'tag';
     if (item.type === 'mcp') return 'tools';
     if (item.type === 'skill') return SKILL_ICON;
     return 'file';
 };
 
-const emit = defineEmits(['scroll-bottom', 'render-complete-change', 'fork', 'rewind', 'ask-assistant'])
+const emit = defineEmits<{
+    (e: 'scroll-bottom'): void;
+    (e: 'render-complete-change', ready: boolean): void;
+    (e: 'fork', messageId: string): void;
+    (e: 'rewind', messageId: string): void;
+    (e: 'ask-assistant', messageId: string): void;
+}>();
 const { t } = useI18n()
 const uiStore = useUIStore();
-let parentMd = ref()
-let reviewUrl = ref('')
-let reviewImg = ref(false)
-let isImgLoading = ref(false);
-const props = defineProps({
-    readOnly: { type: Boolean, default: false },
-    channelArtifact: { type: Boolean, default: false },
-    // 必填项
-    content: {
-        type: String,
-        required: false
-    },
-    session: {
-        type: Object,
-        required: false
-    },
-    userQuery: {
-        type: String,
-        required: false,
-        default: ''
-    },
-    isFirstEnter: {
-        type: Boolean,
-        required: false
-    },
-    embeddedMode: {
-        type: Boolean,
-        default: false
-    },
-    sessionId: {
-        type: String,
-        default: ''
-    },
-    followUpLoading: {
-        type: Boolean,
-        default: false
-    },
-    canFork: {
-        type: Boolean,
-        default: false
-    },
-    canRewind: {
-        type: Boolean,
-        default: false
-    },
-    canAskAssistant: {
-        type: Boolean,
-        default: false
+const parentMd = ref<HTMLElement | null>(null)
+const reviewUrl = ref('')
+const reviewImg = ref(false)
+const isImgLoading = ref(false);
+const props = withDefaults(
+    defineProps<{
+        readOnly?: boolean;
+        channelArtifact?: boolean;
+        content?: string;
+        session?: ChatMessage;
+        userQuery?: string;
+        isFirstEnter?: boolean;
+        embeddedMode?: boolean;
+        sessionId?: string;
+        followUpLoading?: boolean;
+        canFork?: boolean;
+        canRewind?: boolean;
+        canAskAssistant?: boolean;
+    }>(),
+    {
+        session: () => ({}),
+        readOnly: false,
+        channelArtifact: false,
+        userQuery: '',
+        embeddedMode: false,
+        sessionId: '',
+        followUpLoading: false,
+        canFork: false,
+        canRewind: false,
+        canAskAssistant: false,
     }
-});
+);
 // The popover evaluates sessionId during setup, so it must follow defineProps.
 const { float: citationFloat, rebind: rebindCitations, cancelClose: cancelCitationClose, scheduleClose: scheduleCitationClose } = useChatCitationPopover(parentMd, {
     getKnowledgeReferences: () => props.session?.knowledge_references,
@@ -273,7 +267,7 @@ const { float: citationFloat, rebind: rebindCitations, cancelClose: cancelCitati
 
 const canFork = computed(() => props.canFork === true && !props.embeddedMode)
 const canRewind = computed(() => props.canRewind === true && !props.embeddedMode)
-const forkTooltip = '从这条回答继续分叉'
+const forkTooltip = computed(() => t('chat.branchFromReply'))
 const rewindTooltip = computed(() => t('chat.rewind.tooltip'))
 const emitFork = () => {
     const messageId = persistedAssistantId(props.session) || props.session?.id
@@ -309,19 +303,25 @@ const showRequestInfo = computed(() => !!(props.session?.request_id || props.ses
 // `hasArtifacts` and only renders when the assistant message actually
 // recorded a file. In the main app this opens the sandbox panel's artifacts
 // tab. Embedded chat still uses ChatArtifactsDrawer.
-//
-// NOTE: this file's <script setup> block is plain JS (no lang="ts"), so we
-// stay away from TypeScript-only syntax like `as any[]`.
 const showArtifactDrawer = ref(false);
 const sandboxPanel = useChatSandboxPanel();
-const artifactList = computed(() => {
+const artifactList = computed<(ArtifactMeta & { url?: string })[]>(() => {
     const raw = props.session && props.session.artifacts;
     const list = Array.isArray(raw) ? raw : [];
     // Enrich each entry with its position so the download endpoint can
     // resolve it. Server responses already include `index` when they come
     // via listMessageArtifacts; SSE payloads that land through Message.Artifacts
     // omit it. Normalising here keeps ChatArtifactsDrawer index-agnostic.
-    return list.map((a, i) => ({ index: i, ...a }));
+    return list.map((a, i): ArtifactMeta & { url?: string } => ({
+        ...a,
+        index: a.index ?? i,
+        file_name: a.file_name,
+        file_type: a.file_type ?? '',
+        file_size: a.file_size ?? 0,
+        source_path: a.source_path ?? '',
+        mod_time: a.mod_time ?? '',
+        created_at: a.created_at ?? '',
+    }));
 });
 // Deleted files stay in artifactList on purpose: the inline renderer needs the
 // tombstone to tell "you deleted this" apart from "this handle belongs to some
@@ -340,8 +340,8 @@ const messageIdForArtifacts = computed(() => {
 });
 // Set when the drawer is opened by clicking an inline artifact card, so it
 // lands directly on that file's preview instead of the list.
-const artifactPreviewIndex = ref(null);
-function openArtifactDrawer(previewIndex = null) {
+const artifactPreviewIndex = ref<number | null>(null);
+function openArtifactDrawer(previewIndex: number | null = null) {
     if (!hasArtifacts.value) return;
     if (sandboxPanel && !props.embeddedMode && !props.readOnly && !props.channelArtifact) {
         if (previewIndex == null) {
@@ -366,7 +366,7 @@ const artifactRefContext = computed(() => {
 
 // Shared replies must authorize files through the persisted message, just as
 // AgentStreamDisplay does. The default embed plane still takes precedence.
-const protectedFileAccess = computed(() => {
+const protectedFileAccess = computed<ProtectedFileAccessContext | undefined>(() => {
     const messageId = persistedAssistantId(props.session);
     if (!props.sessionId || !messageId) return undefined;
     return { mode: 'message', sessionId: props.sessionId, messageId };
@@ -378,7 +378,7 @@ const artifactRefLabels = computed(() => ({
     deletedHint: t('agent.artifactDrawer.inlineDeleted'),
 }));
 
-const preview = (url) => {
+const preview = (url: string) => {
     nextTick(() => {
         reviewUrl.value = url;
         reviewImg.value = true
@@ -498,7 +498,6 @@ const handleAddToKnowledge = () => {
     const question = (props.userQuery || '').trim();
     const manualContent = buildManualMarkdown(question, content);
     const manualTitle = formatManualTitle(question);
-    ``
     uiStore.openManualEditor({
         mode: 'create',
         preferredKbIds: collectManualPreferredKbIds(props.session?.knowledge_references),
@@ -511,7 +510,7 @@ const handleAddToKnowledge = () => {
 };
 
 // 处理 markdown-content 中图片的点击事件
-const handleMarkdownImageClick = (e) => {
+const handleMarkdownImageClick = (e: MouseEvent) => {
     const target = e.target;
     const artifactIndex = artifactIndexFromEventTarget(target);
     if (artifactIndex !== null) {
@@ -520,7 +519,7 @@ const handleMarkdownImageClick = (e) => {
         openArtifactDrawer(artifactIndex);
         return;
     }
-    if (target && target.tagName === 'IMG') {
+    if (target instanceof Element && target.tagName === 'IMG') {
         const src = target.getAttribute('src');
         if (src) {
             e.preventDefault();

@@ -3114,6 +3114,46 @@ export default {
         smartReasoning: '智能推理',
         indexSep: '、'
       }
+    },
+    hostApproval: {
+      titleDelete: '删除文件前需要你确认',
+      titleDenied: '业问 想要访问以下目录',
+      titleGeneric: '需要你确认',
+      command: '命令',
+      cwd: '目录',
+      grantPath: '需要访问',
+      accessWrite: '读写',
+      accessRead: '只读',
+      firstAttemptRan: '这条命令已经执行过一次并失败，批准后会整条重新执行',
+      snippet: '拦截详情',
+      sessionRules: '本会话允许后，同目录下这类删除不再询问（文件名可以不同）',
+      reject: '拒绝',
+      approveOnce: '允许一次',
+      approveSession: '本会话允许',
+      approvedOnce: '已允许一次',
+      approvedSession: '本会话已允许',
+      rejectedTag: '已拒绝',
+      submitted: '已提交',
+      submitFailed: '提交失败',
+      userRejected: '用户拒绝',
+      titleFileWrite: '写入工作区外的文件',
+      fileOnly: '只授权这一个文件',
+      writeMode: '方式',
+      writeModeOverwrite: '覆盖',
+      writeModeAppend: '追加',
+      writeModeEdit: '编辑',
+      writeBytes: '{bytes} 字节',
+      preview: '内容',
+      previewTruncated: '只显示前 64 KB',
+      env: '环境变量',
+      skillName: '技能',
+      stdin: '标准输入',
+      script: '命令运行的脚本'
+    },
+    hostReview: {
+      reviewing: '自动审批中…',
+      approved: '已自动批准：{reason}',
+      denied: '自动审批已拒绝：{reason}'
     }
   },
   kbSettings: {
@@ -5687,6 +5727,8 @@ export default {
     questionMinimapAttachmentPlaceholder: '（附件）',
     referenceChunkCount: '{count}个片段',
     fallbackHint: '未从知识库中检索到相关内容，以上为模型直接回答',
+    branchFromHere: '从这里分叉出新会话',
+    branchFromReply: '从这条回答继续分叉',
     truncatedHint: '回答在模型单次输出上限处被截断，以上为截断前已生成的内容',
     rewind: {
       tooltip: '回滚到这里',
@@ -7028,6 +7070,18 @@ export default {
     kbDisabledByAgent: '当前智能体已禁用知识库功能',
     modelLockedByAgent: '当前智能体已锁定模型配置',
     imageUploadDisabledByAgent: '当前智能体未启用图片上传',
+    voiceTooltip: '按住说话（{shortcut}）',
+    voicePreparing: '麦克风准备中，按钮变红后再说话',
+    voiceRecording: '正在录音，松开结束',
+    voiceReleasedEarly: '麦克风还没准备好，请按住直到按钮变红再说话',
+    voiceTranscribing: '正在识别语音…',
+    voiceUnsupported: '当前浏览器不支持录音',
+    voiceInsecureContext: '语音输入需要 HTTPS 或 localhost 访问',
+    voicePermissionDenied: '无法使用麦克风，请在浏览器中允许麦克风权限',
+    voiceDeviceError: '未找到可用的麦克风',
+    voiceDecodeError: '录音处理失败，请重试',
+    voiceTranscribeFailed: '语音识别失败，请检查智能体的 ASR 模型配置',
+    voiceEmptyResult: '未识别到语音内容',
     goToAgentSettings: '去设置智能体',
     messages: {
       enterContent: '请先输入内容!',
@@ -7059,7 +7113,14 @@ export default {
     placeholderWithContext: '输入问题，将基于上方选中的知识库/文件回答',
     placeholderWebOnly: '输入问题，将结合网络搜索回答',
     placeholderKbAndWeb: '输入问题，将基于知识库和网络搜索回答',
-    placeholderAgent: '向 {name} 提问'
+    placeholderAgent: '向 {name} 提问',
+    hostApprovalMode: {
+      ask: '请求批准',
+      askHint: '删除和工作区外的写入都要你确认',
+      auto: '替我审批',
+      autoHint: '由模型审核额外访问，删除仍需你确认',
+      switchFailed: '切换审批模式失败'
+    }
   },
   manualEditor: {
     assistant: {
@@ -8609,6 +8670,10 @@ export default {
       dataExtensions: '数据与扩展',
       systemAdministration: '系统管理',
       platform: '平台'
+    },
+    hostApprovalDefault: {
+      title: '默认执行权限审批',
+      description: '设置工作区外写入的默认审核方式，删除仍需你确认。可以在每个会话的输入框左侧切换。'
     }
   },
   agent: {
@@ -8640,6 +8705,8 @@ export default {
     toolFallback: '工具',
     stepsCompleted: '已完成 <strong>{steps}</strong> 个步骤',
     reasoningRounds: '思考 <strong>{rounds}</strong> 轮',
+    earlierSteps: '已完成 {count} 个步骤',
+    viewReasoning: '查看思路',
     toolCalls: '调用 <strong>{tools}</strong> 次工具',
     durationSuffix: '耗时 <strong>{duration}</strong>',
     stepSummarySeparator: ' · ',
