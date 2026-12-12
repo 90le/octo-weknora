@@ -53,6 +53,8 @@
 
 ### 修复（第四批：文档解析）
 
+- **文档解析失败处理**：Anydoc 识别出加密文件时提示先解除密码保护，不再反复重试。PaddleOCR-VL 云端上传遵守配置的超时，Octo 编排可设置远程视觉模型的补全预算（上游 `b1650a3b2`、`f4859f7fb`、`71c073ac0`）。
+
 - **解析器不返回结果时不再 panic**：读取器报告成功但 `result` 为空时，后续第一次字段访问就会崩；现在当作解析失败处理。
 - **解析失败时点名引擎并给出上游错误**：`mineru`、`anydoc`、`paddleocr_vl` 这类在本进程内调用外部 API 的引擎，失败信息以前仍然让人“查看 DocReader 日志”——而 DocReader 容器里根本没有这次请求的痕迹。现在只有真正跑在 DocReader 容器里的引擎（`builtin`、`markitdown`）才给那句话。
 - **GBK / UTF-16 文本文件正确解码**：中文 Windows 记事本存的 txt、Excel 存的 CSV，以前按 UTF-8 直接入库，得到的是非法字节。现在按 docreader 同样的顺序解码：UTF-16（带 BOM）、UTF-8、GB18030、Windows-1252、Latin-1。

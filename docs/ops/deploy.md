@@ -41,6 +41,8 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 
 ### 解析器镜像
 
+应用容器通过 `WEKNORA_PADDLEOCR_VL_CLOUD_TIMEOUT` 分别限制 PaddleOCR-VL 云端上传和轮询时间，默认各 `600s`，两者仍受外层解析时限约束。远程视觉模型的单次补全预算可通过 `VLM_MAX_TOKENS` 设置为正整数，默认 5000。修改后重新创建应用容器。
+
 文档解析服务（`docreader`）是独立 gRPC 服务，使用独立镜像（与 `app` 内嵌的 `anydoc` 不同）。以仓库根目录为构建上下文（需复制 `packages/`、`docreader/` 与 `LICENSE`）：
 
 ```sh
