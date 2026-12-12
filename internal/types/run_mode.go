@@ -69,5 +69,6 @@ func CanManageHostApprovals(ctx context.Context) bool {
 	}
 	_, api := TenantAPIKeyScopeFromContext(ctx)
 	p, ok := ctx.Value(PrincipalContextKey).(Principal)
-	return !api && ok && p.Valid() && p.Type == PrincipalWebUser && p.ActingVia == ""
+	_, dispatched := AuditAgentActionFromContext(ctx)
+	return !api && !dispatched && ok && p.Valid() && p.Type == PrincipalWebUser && p.ActingVia == ""
 }

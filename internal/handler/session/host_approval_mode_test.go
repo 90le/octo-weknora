@@ -148,11 +148,12 @@ func TestHostApprovalModeRejectsDelegatedAndUnattendedIdentities(t *testing.T) {
 	delegated := web
 	delegated.ActingVia = "automation"
 	for name, ctx := range map[string]context.Context{
-		"missing":   context.Background(),
-		"delegated": types.WithPrincipal(context.Background(), delegated),
-		"IM":        types.WithIMKnowledgeScope(direct, nil),
-		"API":       types.WithTenantAPIKeyScope(direct, types.TenantAPIKeyScope{FullAccess: true}),
-		"embedded":  types.WithPrincipal(direct, types.Principal{Type: types.PrincipalEmbedVisitor, ID: "visitor"}),
+		"missing":    context.Background(),
+		"delegated":  types.WithPrincipal(context.Background(), delegated),
+		"dispatched": types.WithAuditAgentAction(direct, types.AuditAgentAction{AgentID: "assistant"}),
+		"IM":         types.WithIMKnowledgeScope(direct, nil),
+		"API":        types.WithTenantAPIKeyScope(direct, types.TenantAPIKeyScope{FullAccess: true}),
+		"embedded":   types.WithPrincipal(direct, types.Principal{Type: types.PrincipalEmbedVisitor, ID: "visitor"}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			modes := &fakeHostModes{modes: map[string]string{}}
