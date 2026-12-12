@@ -97,6 +97,7 @@ docker build --network=host \
 
 ## 4. 数据库迁移与运行时安全红线
 
+- Go 构建时嵌入 PostgreSQL 与 SQLite 的版本化 SQL。应用内迁移读取编译时嵌入的脚本，独立迁移工具仍读取镜像内同一提交的迁移目录。生产须保持 `AUTO_MIGRATE=false`，禁止通过 `ALLOW_MIGRATION_FAILURE` 绕过启动失败。
 - **迁移守卫不生效**：生产设置 `AUTO_MIGRATE=false` 并由独立 `migrate` 工具执行迁移，应用内置启动守卫不会运行；切换前后必须手工完成同等级预检、备份与 `schema_migrations` 回读。
 - PostgreSQL 检索器仅在显式设置 `AUTO_MIGRATE=true` 时，才会在首次写入或检索某个向量维度后检查并按需创建 HNSW 索引。生产环境保持 `false`，避免请求触发后台建索引。
 - **严禁自动清理 dirty**：`AUTO_RECOVER_DIRTY=false` 必须保持关闭；发现 dirty、未知或冲突的 schema 状态立即中止，查明半完成迁移后再手工处理。
@@ -105,6 +106,8 @@ docker build --network=host \
 - **PostgreSQL 连接**：应用与独立迁移服务共用 `DB_SSLMODE`，可选 `disable`（默认）、`require`、`verify-ca` 或 `verify-full`。若启用证书验证，请为两个容器都提供相应的根证书。运行脚本时，`DB_URL` 中显式指定的 `sslmode` 优先。
 - **外部依赖实测**：Embedding 适配器（`deploy/octo/`）须配置独立上游端点并实测真实向量生成与检索；启用 Neo4j 时须确认 APOC 提供图谱写入/重处理/删除所需过程（HTTP 200 不代表可用）。
 - **四层验收分离**：源码检查、自动化测试、隔离环境验收与真实环境验收必须分开记录；未验证组合写入 [发布记录](releases.md) 与 [验收台账](acceptance.md)。
+
+嵌入授权缓存使用签名并检查到期时间。所有实例应同时升级且使用相同的 `SYSTEM_SIGNING_KEY`，未单独配置时使用有效的 `SYSTEM_AES_KEY`。升级或轮换密钥后，宿主应重新交换短期授权。旧版未签名记录不再接受。
 
 ## 5. Compose 编排模板
 

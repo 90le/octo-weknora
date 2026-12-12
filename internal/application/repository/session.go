@@ -3,9 +3,11 @@ package repository
 import (
 	"context"
 	stderrors "errors"
+	"fmt"
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -45,14 +47,21 @@ func (r *sessionRepository) HasOctoSessionMapping(
 	return count > 0, err
 }
 
-// Create creates a new session
+// Create creates a new session. A canonical web owner is locked first so the
+// insert cannot land between account deletion's session list and the user
+// row's soft-delete. A deleted owner returns errWebUserDeleted.
 func (r *sessionRepository) Create(ctx context.Context, session *types.Session) (*types.Session, error) {
-	session.CreatedAt = time.Now()
-	session.UpdatedAt = time.Now()
-	if err := r.db.WithContext(ctx).Create(session).Error; err != nil {
+	now := time.Now().UTC()
+	session.CreatedAt = now
+	session.UpdatedAt = now
+	if err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockLiveWebUser(tx, session.UserID); err != nil {
+			return err
+		}
+		return tx.Create(session).Error
+	}); err != nil {
 		return nil, err
 	}
-	// Return the session with generated ID
 	return session, nil
 }
 
@@ -187,7 +196,7 @@ func (r *sessionRepository) QueryPaged(
 	ctx context.Context, q *types.SessionListQuery,
 ) ([]*types.SessionListItem, int64, error) {
 	// Dialect-aware bits so the same query works on Postgres and SQLite (Lite build).
-	isPostgres := r.db.Dialector.Name() == "postgres"
+	isPostgres := dialect.IsPostgres(r.db)
 	titleLikeExpr := "LOWER(s.title) LIKE LOWER(?) ESCAPE ?"
 	if isPostgres {
 		titleLikeExpr = "s.title ILIKE ? ESCAPE ?"
@@ -328,7 +337,7 @@ func (r *sessionRepository) QueryPaged(
 func (r *sessionRepository) SetPinned(
 	ctx context.Context, tenantID uint64, userID string, id string, pinned bool,
 ) (int64, error) {
-	now := time.Now()
+	now := time.Now().UTC()
 	updates := map[string]interface{}{
 		"is_pinned":  pinned,
 		"updated_at": now,
@@ -351,7 +360,7 @@ func (r *sessionRepository) SetPinned(
 
 // Update updates a session
 func (r *sessionRepository) Update(ctx context.Context, session *types.Session, userID string) (int64, error) {
-	session.UpdatedAt = time.Now()
+	session.UpdatedAt = time.Now().UTC()
 	res := applySessionUserScope(r.db.WithContext(ctx).
 		Model(&types.Session{}).
 		Where("tenant_id = ? AND id = ?", session.TenantID, session.ID), userID).
@@ -369,10 +378,45 @@ func (r *sessionRepository) SetOwnerID(ctx context.Context, tenantID uint64, id,
 		Model(&types.Session{}).
 		Where("tenant_id = ? AND id = ?", tenantID, id).
 		Updates(map[string]interface{}{
-			"user_id":    ownerID,
-			"updated_at": time.Now(),
+			"user_id":           ownerID,
+			"owner_auth_source": types.AuthSourceForBoundOwnerID(ownerID),
+			"updated_at":        time.Now().UTC(),
 		})
 	return res.RowsAffected, res.Error
+}
+
+// ListByExactOwnerAndDescription returns normal sessions strictly matching
+// tenant_id, non-empty user_id, and description, ordered newest first.
+// Unlike applySessionUserScope, this NEVER falls back to ownerless rows.
+func (r *sessionRepository) ListByExactOwnerAndDescription(
+	ctx context.Context, tenantID uint64, ownerID, description string, limit int,
+) ([]*types.EmbedVisitorSessionItem, error) {
+	ownerID = strings.TrimSpace(ownerID)
+	description = strings.TrimSpace(description)
+	if tenantID == 0 || ownerID == "" || description == "" {
+		return []*types.EmbedVisitorSessionItem{}, nil
+	}
+	if limit <= 0 {
+		limit = 30
+	}
+	items := make([]*types.EmbedVisitorSessionItem, 0)
+	err := r.db.WithContext(ctx).
+		Table("sessions AS s").
+		Select(`s.id, s.title, s.created_at, s.updated_at,
+			EXISTS (
+				SELECT 1 FROM messages m
+				WHERE m.session_id = s.id AND m.deleted_at IS NULL
+			) AS has_messages`).
+		Where("s.tenant_id = ? AND s.user_id = ? AND s.user_id <> '' "+
+			"AND s.description = ? AND s.kind = '' AND s.deleted_at IS NULL",
+			tenantID, ownerID, description).
+		Order("s.updated_at DESC, s.id DESC").
+		Limit(limit).
+		Scan(&items).Error
+	if err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 // UpdateLastRequestState writes only the agent_config column (used here to
@@ -383,7 +427,7 @@ func (r *sessionRepository) UpdateLastRequestState(
 	ctx context.Context, tenantID uint64, userID string, sessionID string,
 	state *types.SessionLastRequestState,
 ) (int64, error) {
-	now := time.Now()
+	now := time.Now().UTC()
 	var stateValue interface{}
 	if state != nil {
 		v, err := state.Value()
@@ -447,8 +491,26 @@ func (r *sessionRepository) DeleteAllByTenantID(
 func (r *sessionRepository) CreateForked(
 	ctx context.Context, session *types.Session, messages []*types.Message,
 ) error {
+	return r.CreateForkedWithAssignment(ctx, session, messages, nil, nil)
+}
+
+// CreateForkedWithAssignment additionally records the fork's inherited
+// sandbox assignment in the same transaction, so a user-mode branch can never
+// exist without its placement. A nil assignment is CreateForked.
+//
+// The canonical web user is locked before the session row, and the machine
+// row is locked inside InsertSandboxAssignmentTx after that insert. If this
+// session already has an assignment, the insert fails and this transaction's
+// session row is rolled back.
+func (r *sessionRepository) CreateForkedWithAssignment(
+	ctx context.Context, session *types.Session, messages []*types.Message,
+	assignment *types.SessionSandboxAssignment, machine *types.SandboxUserMachine,
+) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		now := time.Now()
+		if err := lockLiveWebUser(tx, session.UserID); err != nil {
+			return err
+		}
+		now := time.Now().UTC()
 		session.CreatedAt = now
 		session.UpdatedAt = now
 		// Session.BeforeCreate would overwrite the ID the fork service already
@@ -457,14 +519,26 @@ func (r *sessionRepository) CreateForked(
 		if err := tx.Session(&gorm.Session{SkipHooks: true}).Create(session).Error; err != nil {
 			return err
 		}
-		if len(messages) == 0 {
+		if len(messages) > 0 {
+			if err := tx.Session(&gorm.Session{SkipHooks: true}).
+				CreateInBatches(messages, 100).Error; err != nil {
+				return err
+			}
+			if err := insertMessageArtifacts(tx, messages); err != nil {
+				return err
+			}
+		}
+		if assignment == nil {
 			return nil
 		}
-		if err := tx.Session(&gorm.Session{SkipHooks: true}).
-			CreateInBatches(messages, 100).Error; err != nil {
+		created, err := InsertSandboxAssignmentTx(tx, assignment, machine)
+		if err != nil {
 			return err
 		}
-		return insertMessageArtifacts(tx, messages)
+		if !created {
+			return fmt.Errorf("fork %s already has a sandbox assignment", session.ID)
+		}
+		return nil
 	})
 }
 
@@ -520,7 +594,7 @@ func (r *sessionRepository) ListUnconsumedForks(
 }
 
 func forkBootstrapJSONText(db *gorm.DB, key string) string {
-	if db.Name() == "postgres" {
+	if dialect.IsPostgres(db) {
 		return "fork_bootstrap ->> '" + key + "'"
 	}
 	return "json_extract(fork_bootstrap, '$." + key + "')"
@@ -590,6 +664,8 @@ func (r *sessionRepository) CreateForkSnapshotLease(
 	}
 	if lease.CreatedAt.IsZero() {
 		lease.CreatedAt = time.Now().UTC()
+	} else {
+		lease.CreatedAt = lease.CreatedAt.UTC()
 	}
 	return r.db.WithContext(ctx).Create(lease).Error
 }
@@ -609,7 +685,7 @@ func (r *sessionRepository) ListStaleForkSnapshotLeases(
 ) ([]*types.ForkSnapshotLease, error) {
 	var leases []*types.ForkSnapshotLease
 	if err := r.db.WithContext(ctx).
-		Where("created_at <= ?", olderThan).
+		Where("created_at <= ?", olderThan.UTC()).
 		Find(&leases).Error; err != nil {
 		return nil, err
 	}

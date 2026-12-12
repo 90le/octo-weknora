@@ -120,6 +120,18 @@ def rules():
                ['name: "业问助手"', 'name: "Octo Assistant"', 'name: "業問助手"'])
     yield Rule("identity", "工作区助手身份", "config/prompt_templates/agent_system_prompt.yaml", "contains",
                ["You are the 业问 (Octo) assistant from Miaozhen."])
+    yield Rule("identity", "助手引导标志", "frontend/src/config/contextualGuides.ts", "contains",
+               ["octo:assistant-entry-guide-done:v1"])
+    yield Rule("identity", "助手引导中文标题", "frontend/src/i18n/locales/zh-CN.ts", "contains",
+               ["认识 业问 助手"])
+    yield Rule("identity", "助手引导英文标题", "frontend/src/i18n/locales/en-US.ts", "contains",
+               ["Meet the Octo Assistant"])
+    for locale, label in (
+        ("zh-CN", "让业问助手按计划"),
+        ("zh-TW", "讓業問助手按排程"),
+        ("en-US", "Have the Octo assistant run tasks"),
+    ):
+        yield Rule("identity", f"自动化执行助手 {locale}", f"frontend/src/i18n/locales/{locale}.ts", "contains", [label])
     yield Rule("identity", "浏览器标签标题", "frontend/index.html", "contains", [f"<title>{TITLE}</title>"])
     yield Rule("identity", "嵌入页标题和图标", "frontend/embed.html", "contains", [f"<title>{TITLE}</title>", "/brand/yewen-favicon.svg"])
     for asset in BRAND_ASSETS:
@@ -134,6 +146,7 @@ def rules():
     for locale, floor in LOCALES.items():
         embed = Path(locale).parent / "embed" / Path(locale).name
         yield Rule("identity", f"嵌入页目录授权品牌（{embed.stem}）", embed.as_posix(), "contains", ['"titleDenied": "业问'])
+        yield Rule("identity", f"本机目录授权品牌（{embed.stem}）", locale, "contains", ["titleDenied: '业问"])
         yield Rule("identity", f"界面文案里的产品名（{Path(locale).stem}）", locale, "count", (NAME, floor))
         yield Rule("identity", f"界面文案里的 Octo 字样（{Path(locale).stem}）", locale, "count", (r"\bOcto\b", 4))
         yield Rule("identity", f"默认会话标题（{Path(locale).stem}）", locale, "contains", ["defaultChatTitle: '业问'"])
@@ -152,6 +165,13 @@ def rules():
     yield Rule("fork", "独立的版本线（主版本号）", "VERSION", "major-at-least", 1)
     yield Rule("fork", "桌面版关于框的仓库地址", "cmd/desktop/main.go", "contains", ['const weknoraGitHubRepo = "90le/octo-weknora"'])
     yield Rule("fork", "桌面版更新检查的仓库地址", "cmd/desktop/update.go", "contains", ['https://api.github.com/repos/"+weknoraGitHubRepo+"/releases/latest'])
+    yield Rule(
+        "fork", "远端沙箱分配及私网端点独立选择", "deploy/octo/compose.yaml", "contains",
+        [
+            "WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS=${WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS:-false}",
+            "WEKNORA_SANDBOX_USER_ALLOCATION=${WEKNORA_SANDBOX_USER_ALLOCATION:-disabled}",
+        ],
+    )
     quota = ".github/workflows/pr-rate-limit.yml"
     yield Rule("fork", "贡献频率规则只做本地模拟测试", quota, "contains", [
         "  pull_request:", "  contents: read", "persist-credentials: false",
@@ -165,6 +185,10 @@ def rules():
             yield Rule("fork", f"{Path(workflow).name} 的 {job} 作业只在上游仓库运行", workflow, "job-if", job)
     for workflow in FORK_WORKFLOWS:
         yield Rule("fork", f"fork 自己的工作流 {Path(workflow).name}", workflow, "exists", None)
+    yield Rule(
+        "fork", "站点账号登记册默认关闭", "deploy/octo/compose.yaml", "contains",
+        ["OCTO_CREDENTIAL_VAULT=${OCTO_CREDENTIAL_VAULT:-disabled}"],
+    )
     for directory in OCTO_DIRECTORIES:
         yield Rule("fork", f"Octo 专属目录 {directory}", directory, "exists", None)
     for anchor in MIGRATION_ANCHORS:

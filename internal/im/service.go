@@ -490,6 +490,7 @@ func withIMIdentity(ctx context.Context, channel *IMChannel, msg *IncomingMessag
 	if msg != nil {
 		principalID := fmt.Sprintf("%d:%s:%s:%s", tenantID, channel.ID, msg.Platform, msg.UserID)
 		ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalIMUser, ID: principalID})
+		ctx = types.WithPrincipalAuthSource(ctx, types.AuthSourceIM)
 	}
 	ctx = context.WithValue(ctx, types.TenantRoleContextKey, types.TenantRoleViewer)
 	// IM bots have no live client that can complete an in-conversation MCP OAuth
@@ -1349,10 +1350,7 @@ func (s *Service) StartChannel(channel *IMChannel) error {
 func (s *Service) startChannelInternal(channel *IMChannel, factory AdapterFactory) error {
 	// Build the message handler that delegates to HandleMessage with this channel's config
 	msgHandler := func(msgCtx context.Context, msg *IncomingMessage) error {
-		if channel.Platform == "octo" {
-			msg.octoIdentity = append([]byte(nil), channel.Credentials...)
-			msg.octoIdentityGeneration = channel.OwnerIdentityGeneration
-		}
+		channel.snapshotAdapterIdentity(msg)
 		return s.HandleMessage(msgCtx, msg, channel.ID)
 	}
 
@@ -1842,8 +1840,7 @@ func sameChannelRuntimeConfig(cached, fresh *IMChannel) bool {
 		cached.Locale == fresh.Locale &&
 		cached.KnowledgeBaseID == fresh.KnowledgeBaseID &&
 		cached.SessionMode == fresh.SessionMode &&
-		(cached.Platform != "octo" || cached.OwnerIdentityGeneration == fresh.OwnerIdentityGeneration) &&
-		equalChannelRuntimeCredentials(cached.Platform, cached.Credentials, fresh.Credentials)
+		cached.sameRuntimeIdentity(fresh)
 }
 
 func equalChannelCredentials(left, right Credentials) bool {
@@ -1945,16 +1942,8 @@ func (s *Service) HandleMessage(ctx context.Context, msg *IncomingMessage, chann
 	if scopeErr != nil {
 		return scopeErr
 	}
-	msg.executionScope = scope
-	if channel.Platform == "octo" && msg.octoIdentity == nil {
-		msg.octoIdentity = append([]byte(nil), channel.Credentials...)
-		msg.octoIdentityGeneration = channel.OwnerIdentityGeneration
-	}
-	if scope != nil && scope.SenderName != "" {
-		msg.UserName = scope.SenderName
-	}
-	if channel.Platform == "octo" && channel.SessionMode == string(SessionModeThread) {
-		return fmt.Errorf("Octo requires per-user sessions within each group or subarea")
+	if err := channel.applyExecutionScope(msg, scope); err != nil {
+		return err
 	}
 	threadID := ""
 	if channel.SessionMode == string(SessionModeThread) {
@@ -2148,7 +2137,7 @@ func (s *Service) HandleMessage(ctx context.Context, msg *IncomingMessage, chann
 		return nil
 	}
 
-	if pos > 0 && channel.Platform != "octo" {
+	if pos > 0 && channel.shouldNotifyQueue() {
 		logger.Infof(ctx, "[IM] Enqueued: user=%s pos=%d depth=%d", msg.UserID, pos, s.qaQueue.Metrics().Depth)
 		// In multi-instance mode the local queue position does not reflect global
 		// depth, so use a generic "queued" hint instead of an exact number.
@@ -2185,18 +2174,15 @@ func emptyIncomingMessageReply(msg *IncomingMessage) (string, bool) {
 	if msg.Extra != nil {
 		rawType = strings.ToLower(strings.TrimSpace(msg.Extra["raw_msgtype"]))
 	}
+	if hint, ok := msg.platformEmptyHint(rawType); ok {
+		return hint, true
+	}
 	switch rawType {
 	case "audio":
-		if msg.Platform == "octo" {
-			return "收到的是语音文件，小丘暂不能直接处理。请先用 Octo 转成文字再发送。", true
-		}
 		return "未能识别这条语音中的文字内容。请改用纯文本发送，或再说一遍。", true
 	case "video":
 		return "暂不支持视频消息。请改用纯文本发送；图片或文件请单独发送。", true
 	default:
-		if msg.Platform == "octo" && msg.Extra["octo_addressed"] == "true" {
-			return "请补充你想问的问题，或附上图片／文件。", true
-		}
 		return "未能识别这条消息中的文字内容。请改用纯文本发送；图片或文件请单独发送。", true
 	}
 }
@@ -2217,8 +2203,7 @@ func (s *Service) executeQARequest(req *qaRequest) {
 	}); ok {
 		defer lifecycle.ExecutionFinished(req.ctx, req.msg)
 	}
-	if req.channel != nil && req.channel.Platform == "octo" && req.scope != nil && req.session != nil &&
-		(req.scope.AllowFileDelivery || req.scope.AllowSandboxShell || req.scope.AllowSandboxSkills) {
+	if req.needsSessionTurnLock() {
 		entered := false
 		err := s.withIMSessionTurnLock(req.ctx, req.session, func(lockedCtx context.Context) error {
 			entered = true
@@ -2689,7 +2674,7 @@ func imInitialSessionTitle(msg *IncomingMessage, identityTitle func(*IncomingMes
 // QueryPaged) relies on this one-mapping-per-session property; if this ever
 // re-maps an existing session, that JOIN needs a one-row-per-session guard.
 func (s *Service) resolveUserSession(ctx context.Context, msg *IncomingMessage, tenantID uint64, agentID string, imChannelID string) (*ChannelSession, error) {
-	if msg.Platform == "octo" && msg.octoIdentity != nil {
+	if msg.hasOctoIdentity() {
 		return s.resolveOctoIdentitySession(ctx, msg, tenantID, agentID, imChannelID)
 	}
 	var cs ChannelSession
@@ -2697,10 +2682,7 @@ func (s *Service) resolveUserSession(ctx context.Context, msg *IncomingMessage, 
 		query := s.db.WithContext(ctx).Where(
 			"platform = ? AND user_id = ? AND chat_id = ? AND tenant_id = ? AND agent_id = ? AND deleted_at IS NULL",
 			string(msg.Platform), msg.UserID, msg.ChatID, tenantID, agentID)
-		if msg.Platform == "octo" {
-			return query.Where("im_channel_id = ?", imChannelID)
-		}
-		return query.Where("thread_id = ''")
+		return msg.Platform.scopeUserSession(query, imChannelID)
 	}
 	result := lookup().First(&cs)
 
@@ -3345,11 +3327,7 @@ loop:
 
 	outCtx := imOutboundContext(ctx)
 	answer = sanitizeOctoGitHubLineLinks(outCtx, answer)
-	if finalErr == nil && !wasFallback && qaCtx.Err() == nil {
-		answer = s.finishIMArtifactTurn(ctx, assistantMsg, answer)
-	} else if guarded, _ := ctx.Value(imOctoArtifactGuardKey{}).(bool); guarded {
-		answer = imUnconfirmedArtifactAnswer(answer)
-	}
+	answer = s.finalizeIMArtifacts(ctx, assistantMsg, answer, finalErr == nil && !wasFallback && qaCtx.Err() == nil)
 	parts.Answer = answer
 	finalDisplay := s.formatIMStreamFinal(outCtx, parts, []*types.SearchResult(assistantMsg.KnowledgeReferences),
 		fileResolver)
@@ -3691,11 +3669,7 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 	}
 	answer = octoGuardStoredAnswer(ctx, answer, assistantMsg)
 	answer = sanitizeOctoGitHubLineLinks(ctx, answer)
-	if qaError == nil && !wasFallback {
-		answer = s.finishIMArtifactTurn(ctx, assistantMsg, answer)
-	} else if guarded, _ := ctx.Value(imOctoArtifactGuardKey{}).(bool); guarded {
-		answer = imUnconfirmedArtifactAnswer(answer)
-	}
+	answer = s.finalizeIMArtifacts(ctx, assistantMsg, answer, qaError == nil && !wasFallback)
 
 	// Update assistant message with the full answer (including citation tags for web rendering).
 	answer = appendSandboxUnavailableNotice(ctx, answer)
@@ -3789,16 +3763,7 @@ func (s *Service) ListChannelsByTenant(ctx context.Context, tenantID uint64) ([]
 	for i := range rows {
 		rows[i].RuntimeStatus = s.channelRuntimeStatus(rows[i].ID, rows[i].Enabled)
 		statuses[rows[i].ID] = rows[i].RuntimeStatus
-		if rows[i].Platform == "octo" && role.HasPermission(types.TenantRoleAdmin) {
-			cfg, err := ParseCredentials(rows[i].Credentials)
-			if err == nil {
-				p, err := ReadOctoPrivatePolicy(&IMChannel{KnowledgeBaseID: rows[i].KnowledgeID}, cfg)
-				if err == nil {
-					summary := p.summary()
-					rows[i].PrivateAccess = &summary
-				}
-			}
-		}
+		rows[i].attachPrivateSummary(role)
 		rows[i].Credentials = nil
 		rows[i].BotIdentity = sanitizeBotIdentityForResponse(rows[i].BotIdentity)
 	}
@@ -3828,7 +3793,7 @@ func (s *Service) CreateChannel(channel *IMChannel) error {
 	if err := s.db.Create(channel).Error; err != nil {
 		return err
 	}
-	if channel.Platform == "octo" {
+	if channel.isOcto() {
 		if err := s.db.First(channel, "id = ?", channel.ID).Error; err != nil {
 			return err
 		}
@@ -3895,41 +3860,10 @@ func (s *Service) UpdateChannel(channel *IMChannel) error {
 	if err := channel.BeforeSave(s.db); err != nil {
 		return err
 	}
-	var before *IMChannel
-	if channel.Platform == "octo" {
-		var err error
-		before, err = s.GetChannelByIDAndTenant(channel.ID, channel.TenantID)
-		if err != nil {
+	if channel.isOcto() {
+		restart, err := s.updateOctoChannel(channel)
+		if err != nil || !restart {
 			return err
-		}
-		if !before.UpdatedAt.Equal(channel.UpdatedAt) {
-			return ErrOctoPrivatePreview
-		}
-		cols := []string{
-			"name", "agent_id", "enabled", "mode", "output_mode", "locale", "knowledge_base_id",
-			"bot_identity", "session_mode", "updated_at",
-		}
-		// Credentials are written only by a save that changes them. A row this
-		// request could not decrypt (rotated key), or one rotated concurrently,
-		// must not be replaced with whatever the request happened to load.
-		if !bytes.Equal(before.Credentials, channel.Credentials) {
-			cols = append(cols, "credentials")
-		}
-		write := s.db.Model(channel).Where("tenant_id = ? AND updated_at = ?", channel.TenantID, before.UpdatedAt).
-			Select(cols).Updates(channel)
-		if write.Error != nil {
-			return write.Error
-		}
-		if write.RowsAffected != 1 {
-			return ErrOctoPrivatePreview
-		}
-		if err := s.db.First(channel, "id = ?", channel.ID).Error; err != nil {
-			return err
-		}
-		if sameChannelRuntimeConfig(before, channel) {
-			if !channel.Enabled || s.channelRuntimeStatus(channel.ID, channel.Enabled).State != "stopped" {
-				return nil
-			}
 		}
 	} else {
 		now := time.Now()

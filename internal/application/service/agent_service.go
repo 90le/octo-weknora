@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/agent"
 	"github.com/Tencent/WeKnora/internal/agent/approval"
+	"github.com/Tencent/WeKnora/internal/agent/hostreview"
 	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/agent/skills"
 	"github.com/Tencent/WeKnora/internal/agent/tools"
@@ -197,6 +198,8 @@ func (s *agentKnowledgeBaseSnapshot) resolve(
 
 // agentService implements agent-related business logic
 type agentService struct {
+	background            *BackgroundWork
+	shellJobs             shellJobSource
 	browserSkill          *browserskill.Manager
 	userRepo              interfaces.UserRepository
 	graphRepo             interfaces.RetrieveGraphRepository
@@ -222,6 +225,7 @@ type agentService struct {
 	toolApprovalGate      approval.MCPApproval
 	customAgentService    interfaces.CustomAgentService
 	operationDispatcher   operations.Dispatcher
+	collaboration         *AgentCollaboration
 	sandboxMgr            sandbox.Manager
 	sandboxResolver       sandbox.TenantSandboxResolver
 	sandboxPinner         *SessionSandboxPinner
@@ -266,12 +270,17 @@ func NewAgentService(
 	userRepo interfaces.UserRepository,
 	graphRepo interfaces.RetrieveGraphRepository,
 	connectorRegistry *datasource.ConnectorRegistry,
+	backgroundWork *BackgroundWork,
+	shellJobs *ShellJobService,
 	operationDispatcher *operations.HandlerDispatcher,
 	customAgentService interfaces.CustomAgentService,
+	collaboration *AgentCollaboration,
 ) interfaces.AgentService {
 	svc := &agentService{
 		customAgentService:   customAgentService,
 		operationDispatcher:  operationDispatcher,
+		background:           backgroundWork,
+		shellJobs:            shellJobs,
 		browserSkill:         browserSkill,
 		userRepo:             userRepo,
 		graphRepo:            graphRepo,
@@ -307,6 +316,10 @@ func NewAgentService(
 		svc.hostSkillInstaller = hostSandbox.SkillInstaller
 		svc.hostSkillsRoot = hostSandbox.SkillTree.Root()
 		svc.hostSkillVersionsRoot = hostSandbox.SkillTree.VersionsRoot()
+	}
+	svc.collaboration = collaboration
+	if collaboration != nil {
+		collaboration.artifactFiles = svc.collaborationArtifactFiles
 	}
 	return svc
 }
@@ -360,8 +373,12 @@ func (s *agentService) CreateAgentEngine(
 	// Register the shell first: file discovery needs a separate tool only
 	// when no shell is available. File access still follows the sandbox
 	// capability independently of the existing SkillsEnabled execution gate.
-	s.registerSandboxShellIfAllowed(ctx, toolRegistry, sessionID, config)
-	s.registerSandboxFileTools(ctx, toolRegistry, sessionID, config)
+	var hostApprovals tools.HostApprovals
+	if types.RunModeFromContext(ctx).Attended() && types.CanManageHostApprovals(ctx) {
+		hostApprovals = s.hostApprovals(chatModel)
+	}
+	s.registerSandboxShellIfAllowed(ctx, toolRegistry, sessionID, config, hostApprovals)
+	s.registerSandboxFileTools(ctx, toolRegistry, sessionID, config, hostApprovals)
 	s.registerWebPageFiles(ctx, toolRegistry, config, sessionID, assistantMessageID)
 	attachmentReader := s.registerAttachmentReader(ctx, toolRegistry, config, sessionID)
 	s.registerKnowledgeResourceReader(ctx, toolRegistry, config, sessionID)
@@ -392,7 +409,8 @@ func (s *agentService) CreateAgentEngine(
 		s.resolvePinnedSkillInfos(config),
 	)
 	engine.SetQuestionOrigin(s.resolveQuestionOriginInfo(ctx, config.QuestionOrigin, config.SearchTargets, kbInfos))
-	engine.SetPageContext(s.resolvePageContextInfo(ctx, config.PageContext, config.SearchTargets, kbInfos))
+	engine.SetPageContext(s.resolvePageContextInfo(
+		ctx, config.PageContext, config.SearchTargets, kbInfos, config.OperationsAgentID != ""))
 	engine.SetAssistantName(config.AssistantName)
 
 	// Non-vision chat models use the configured VLM to describe tool images.
@@ -454,8 +472,17 @@ func (s *agentService) CreateAgentEngine(
 		toolRegistry.RegisterTool(tools.NewBrowserSkillTool(s.browserSkill, scope, sessionID, instructions))
 	}
 
+	if s.collaboration != nil {
+		if err := s.collaboration.attach(ctx, engine, toolRegistry, config, sessionID, assistantMessageID); err != nil {
+			return nil, err
+		}
+	}
+	s.attachBackgroundWork(ctx, engine, toolRegistry, sessionID, assistantMessageID)
 	toolRegistry.BindSession(sessionID)
 	engine.SetWorkspaceLayout(s.lookupSessionWorkspaceLayout(ctx, sessionID, config))
+	if !types.HasIMKnowledgeScope(ctx) {
+		engine.SetDesktopEnabled(s.lookupSessionDesktopEnabled(ctx, sessionID, config))
+	}
 
 	return engine, nil
 }
@@ -471,10 +498,17 @@ func (s *agentService) registerMCPTools(
 		tenantID = tid
 	}
 	if tenantID == 0 || s.mcpServiceService == nil || s.mcpManager == nil {
+		config.MCPSelectionMode = "none"
+		config.MCPServices = nil
 		return
 	}
 
+	// Freeze "all" to the services resolved for this turn. A child must not
+	// silently gain services added after its parent started.
 	mcpMode := config.MCPSelectionMode
+	config.MCPSelectionMode = "selected"
+	selectedIDs := append([]string(nil), config.MCPServices...)
+	config.MCPServices = nil
 	if mcpMode == "" {
 		// An unset mode means "none": an agent that never configured MCP
 		// services must not reach every enabled service in the tenant.
@@ -491,11 +525,11 @@ func (s *agentService) registerMCPTools(
 	var err error
 
 	if mcpMode == "selected" {
-		if len(config.MCPServices) == 0 {
+		if len(selectedIDs) == 0 {
 			logger.Infof(ctx, "MCP services disabled by agent config (mode: selected, no services)")
 			return
 		}
-		mcpServices, err = s.mcpServiceService.ListMCPServicesByIDs(ctx, tenantID, config.MCPServices)
+		mcpServices, err = s.mcpServiceService.ListMCPServicesByIDs(ctx, tenantID, selectedIDs)
 		if err != nil {
 			logger.Warnf(ctx, "Failed to list selected MCP services: %v", err)
 			return
@@ -513,6 +547,7 @@ func (s *agentService) registerMCPTools(
 	for _, svc := range mcpServices {
 		if svc != nil && svc.Enabled {
 			enabledServices = append(enabledServices, svc)
+			config.MCPServices = append(config.MCPServices, svc.ID)
 		}
 	}
 	if len(enabledServices) > 0 {
@@ -568,6 +603,19 @@ func (s *agentService) resolveKBAndDocInfos(
 	return kbInfos, selectedDocs
 }
 
+// hostApprovals is what Lite host tools use to ask about local actions: the
+// gate for the user and a reviewer on this agent's own chat model for auto.
+func (s *agentService) hostApprovals(chatModel chat.Chat) tools.HostApprovals {
+	out := tools.HostApprovals{}
+	if gate, ok := s.toolApprovalGate.(tools.HostApproval); ok {
+		out.Gate = gate
+	}
+	if chatModel != nil && s.messageService != nil {
+		out.Reviewer = hostreview.New(chatModel, s.messageService)
+	}
+	return out
+}
+
 // registerSandboxFileTools registers list_sandbox_files / read_file /
 // write_sandbox_file / edit_sandbox_file.
 //
@@ -610,18 +658,31 @@ func (s *agentService) registerOperationTools(
 	// lets the model tell the user why instead of failing at the router.
 	operationAccess := operations.Access{
 		Role:        types.CallerFromContext(ctx).Role,
+		SystemAdmin: types.IsSystemAdminFromContext(ctx),
 		EnforceRole: s.cfg != nil && s.cfg.Tenant.IsRBACEnforced() && !access.IsCrossTenantSuperuser(ctx, s.cfg),
 		Level:       config.AssistantAccess,
 	}
 	catalog := operations.Builtin()
 	toolRegistry.RegisterTool(tools.NewFindOperationsTool(catalog, operationAccess))
-	toolRegistry.RegisterTool(tools.NewRunOperationTool(tools.OperationsRuntime{
+	runtime := tools.OperationsRuntime{
 		Catalog:    catalog,
 		Dispatcher: s.operationDispatcher,
 		Gate:       gate,
 		Identity:   identity,
 		Access:     operationAccess,
-	}))
+	}
+	toolRegistry.RegisterTool(tools.NewRunOperationTool(runtime))
+	// Opening a page changes nothing; the user saves any form themselves.
+	toolRegistry.RegisterTool(tools.NewOpenPageTool(runtime))
+	// Filling the page saves nothing either, but read-only runs only look.
+	if actor, ok := s.toolApprovalGate.(approval.PageActor); ok && actor != nil {
+		toolRegistry.RegisterTool(tools.NewViewPageTool(runtime, actor))
+		toolRegistry.RegisterTool(tools.NewReadPageTool(actor))
+		toolRegistry.RegisterTool(tools.NewSelectTabTool(actor))
+		if operationAccess.Level != types.AssistantAccessReadOnly {
+			toolRegistry.RegisterTool(tools.NewFillPageTool(actor))
+		}
+	}
 }
 
 // registerProductDocTools gives a granted run the documentation bundled with
@@ -648,6 +709,7 @@ func (s *agentService) registerSandboxFileTools(
 	toolRegistry *tools.ToolRegistry,
 	sessionID string,
 	config *types.AgentConfig,
+	hostApprovals tools.HostApprovals,
 ) {
 	if config != nil && config.SkillInstallMode() {
 		logger.Infof(ctx, "Skipping session file tools in skill install mode")
@@ -672,9 +734,10 @@ func (s *agentService) registerSandboxFileTools(
 		grant, scoped := types.IMSandboxGrantFromContext(ctx)
 		if !types.HasIMKnowledgeScope(ctx) || (scoped && grant.AllowShell) {
 			toolRegistry.RegisterTool(tools.NewWriteSandboxFileTool(
-				store, types.AgentRoundMaxCompletionTokensFor(config.MaxCompletionTokens, config.SandboxConfigID),
-			))
-			toolRegistry.RegisterTool(tools.NewEditSandboxFileTool(store))
+				store,
+				types.AgentRoundMaxCompletionTokensFor(config.MaxCompletionTokens, config.SandboxConfigID),
+			).WithHostApprovals(hostApprovals))
+			toolRegistry.RegisterTool(tools.NewEditSandboxFileTool(store).WithHostApprovals(hostApprovals))
 		}
 		logger.Infof(ctx, "Registered sandbox file primitives (listing is a no-shell fallback)")
 	} else {
@@ -756,6 +819,7 @@ func (s *agentService) registerSandboxShellIfAllowed(
 	toolRegistry *tools.ToolRegistry,
 	sessionID string,
 	config *types.AgentConfig,
+	hostApprovals tools.HostApprovals,
 ) {
 	if config == nil {
 		return
@@ -779,7 +843,7 @@ func (s *agentService) registerSandboxShellIfAllowed(
 		!config.SkillsEnabled && !config.SkillInstallMode() {
 		return
 	}
-	s.registerSandboxShellTool(ctx, toolRegistry, sandboxMgr, config)
+	s.registerSandboxShellTool(ctx, toolRegistry, sandboxMgr, config, hostApprovals)
 }
 
 // resolveOpts is every resolve option this run is entitled to. Only the
@@ -834,6 +898,22 @@ func (s *agentService) lookupSessionWorkspaceLayout(
 	}
 	mgr, err := s.resolveWorkspaceSandbox(ctx, sessionID, config)
 	return sessionWorkspaceLayout(ctx, sessionID, mgr, err, s.hostSandbox, configID)
+}
+
+// lookupSessionDesktopEnabled reports whether the session's sandbox
+// configuration has the desktop switched on. A failed or empty resolution
+// means no desktop section in the prompt.
+func (s *agentService) lookupSessionDesktopEnabled(
+	ctx context.Context,
+	sessionID string,
+	config *types.AgentConfig,
+) bool {
+	mgr, err := s.resolveWorkspaceSandbox(ctx, sessionID, config)
+	if err != nil || mgr == nil {
+		return false
+	}
+	reporter, ok := mgr.(sandbox.SessionDesktopPromptReporter)
+	return ok && reporter.DesktopEnabledForPrompt()
 }
 
 // sessionWorkspaceLayout is the layout prompts and attachment staging share.
@@ -954,6 +1034,11 @@ func (s *agentService) initializeSkillsManager(
 				shell.WithSkillEnvironment(skillsManager)
 			}
 			shellEnabled = true
+		}
+	}
+	if tool, err := toolRegistry.GetTool(tools.ToolShellExecAsync); err == nil {
+		if async, ok := tool.(*tools.ShellExecAsyncTool); ok {
+			async.WithSkillEnvironment(skillsManager)
 		}
 	}
 	if config.SkillsEnabled || skills.InstructionSourceFromContext(ctx) != nil {
@@ -1234,6 +1319,7 @@ func (s *agentService) registerSandboxShellTool(
 	toolRegistry *tools.ToolRegistry,
 	sandboxMgr sandbox.Manager,
 	config *types.AgentConfig,
+	hostApprovals tools.HostApprovals,
 ) {
 	if config.SkillInstallMode() {
 		executor := sessionSandboxInstallShellExecutor(sandboxMgr)
@@ -1269,9 +1355,11 @@ func (s *agentService) registerSandboxShellTool(
 			))
 		} else {
 			resolver := s.userEnvResolver(ctx, config)
-			toolRegistry.RegisterTool(
-				tools.NewShellExecTool(executor, resolver).WithEnvCapture(s.skillEnvCapture(config)),
-			)
+			shell := tools.NewShellExecTool(executor, resolver).
+				WithEnvCapture(s.skillEnvCapture(config)).
+				WithHostApprovals(hostApprovals)
+			toolRegistry.RegisterTool(shell)
+			s.registerShellExecAsync(ctx, toolRegistry, executor, resolver, config)
 		}
 		logger.Infof(ctx, "Registered shell_exec tool")
 	} else {
@@ -1649,7 +1737,8 @@ func (s *agentService) registerTools(
 			if toolToRegister.Name() != toolName {
 				logger.Warnf(ctx, "Tool name mismatch: expected %s, got %s", toolName, toolToRegister.Name())
 			}
-			if risk, writes := assistantWriteToolRisk[toolName]; writes && config.OperationsAgentID != "" {
+			confirms := config.OperationsAgentID != "" || config.AssistantAccess != types.AssistantAccessAutoWrite
+			if risk, writes := assistantWriteToolRisk[toolName]; writes && confirms {
 				gate, _ := s.toolApprovalGate.(approval.BuiltinApproval)
 				toolToRegister = tools.NewConfirmedTool(toolToRegister, risk,
 					operations.Access{Level: config.AssistantAccess}, gate)
@@ -1939,7 +2028,7 @@ func (s *agentService) knowledgeBaseName(
 // find. Parts that fail to resolve are dropped individually.
 func (s *agentService) resolvePageContextInfo(
 	ctx context.Context, page *types.PageContext, targets types.SearchTargets,
-	kbInfos []*agent.KnowledgeBaseInfo,
+	kbInfos []*agent.KnowledgeBaseInfo, assistant bool,
 ) *agent.PageContextInfo {
 	if page == nil {
 		return nil
@@ -1954,13 +2043,136 @@ func (s *agentService) resolvePageContextInfo(
 			info.Agent = &agent.PageContextAgent{ID: a.ID, Name: a.Name}
 		}
 	}
-	kbID := page.KnowledgeBaseID
-	if kbID == "" || !targets.ContainsKB(kbID) {
-		if info.Agent == nil {
-			return nil
-		}
-		return info
+	if assistant {
+		s.resolveAssistantPageContext(ctx, page, info)
+		info.Title = page.Title
+		info.View = page.View
+		info.Selection = page.Selection
 	}
+	if kbID := page.KnowledgeBaseID; kbID != "" && targets.ContainsKB(kbID) {
+		s.resolveKnowledgeBasePageContext(ctx, page, targets, kbInfos, info)
+	}
+	if info.Empty() {
+		return nil
+	}
+	return info
+}
+
+// Bounds on the chat exchange quoted into a page context.
+const (
+	pageContextQuestionRunes   = 600
+	pageContextAnswerRunes     = 2000
+	pageContextMaxReferences   = 10
+	pageContextQuestionLookups = 4
+)
+
+// resolveAssistantPageContext adds the page identifier and the settings and
+// chat resources only the assistant is shown. Each is dropped unless the
+// caller can read it.
+func (s *agentService) resolveAssistantPageContext(
+	ctx context.Context, page *types.PageContext, info *agent.PageContextInfo,
+) {
+	info.Page, info.Section = page.Page, page.Section
+	tenantID := types.CallerFromContext(ctx).TenantID
+	if page.ModelID != "" && s.modelService != nil {
+		if m, err := s.modelService.GetModelByID(ctx, page.ModelID); err == nil && m != nil {
+			name := m.DisplayName
+			if name == "" {
+				name = m.Name
+			}
+			info.Model = &agent.PageContextModel{
+				ID: m.ID, Name: name, Type: string(m.Type), Source: string(m.Source), IsBuiltin: m.IsBuiltin,
+			}
+		} else {
+			logger.Infof(ctx, "Page context model %s dropped: not visible", secutils.SanitizeForLog(page.ModelID))
+		}
+	}
+	if page.MCPServiceID != "" && s.mcpServiceService != nil && tenantID != 0 {
+		svc, err := s.mcpServiceService.GetMCPServiceByID(ctx, tenantID, page.MCPServiceID)
+		if err == nil && svc != nil {
+			info.MCPService = &agent.PageContextMCPService{
+				ID: svc.ID, Name: svc.Name, Transport: string(svc.TransportType), Enabled: svc.Enabled,
+			}
+		} else {
+			logger.Infof(ctx, "Page context MCP service %s dropped: not visible",
+				secutils.SanitizeForLog(page.MCPServiceID))
+		}
+	}
+	if page.SessionID != "" && page.MessageID != "" && s.messageService != nil {
+		info.Message = s.pageContextMessage(ctx, page.SessionID, page.MessageID)
+	}
+}
+
+// pageContextMessage loads the chosen message through the message service,
+// which enforces the caller's read access to its session, and quotes the
+// question it answered.
+func (s *agentService) pageContextMessage(
+	ctx context.Context, sessionID, messageID string,
+) *agent.PageContextMessage {
+	msg, err := s.messageService.GetMessage(ctx, sessionID, messageID)
+	if err != nil || msg == nil {
+		logger.Infof(ctx, "Page context message %s dropped: not readable", secutils.SanitizeForLog(messageID))
+		return nil
+	}
+	out := &agent.PageContextMessage{
+		SessionID: sessionID, MessageID: msg.ID, Role: msg.Role, AgentID: msg.AgentID,
+	}
+	if msg.Role == "user" {
+		out.Question = truncatePageContextText(msg.Content, pageContextQuestionRunes)
+		return out
+	}
+	out.Answer = truncatePageContextText(msg.Content, pageContextAnswerRunes)
+	for _, ref := range msg.KnowledgeReferences {
+		if ref == nil || ref.KnowledgeID == "" {
+			continue
+		}
+		if len(out.References) == pageContextMaxReferences {
+			break
+		}
+		if slices.ContainsFunc(out.References, func(r *agent.PageContextReference) bool {
+			return r.KnowledgeID == ref.KnowledgeID
+		}) {
+			continue
+		}
+		title := ref.KnowledgeTitle
+		if title == "" {
+			title = ref.KnowledgeFilename
+		}
+		out.References = append(out.References, &agent.PageContextReference{
+			KnowledgeID: ref.KnowledgeID, KnowledgeBaseID: ref.KnowledgeBaseID, Title: title,
+		})
+	}
+	earlier, err := s.messageService.GetMessagesBySessionBeforeTime(
+		ctx, sessionID, msg.CreatedAt, pageContextQuestionLookups)
+	if err != nil {
+		return out
+	}
+	for i := len(earlier) - 1; i >= 0; i-- {
+		if m := earlier[i]; m != nil && m.Role == "user" && m.RequestID == msg.RequestID {
+			out.Question = truncatePageContextText(m.Content, pageContextQuestionRunes)
+			break
+		}
+	}
+	return out
+}
+
+func truncatePageContextText(s string, limit int) string {
+	s = strings.TrimSpace(s)
+	runes := []rune(s)
+	if len(runes) <= limit {
+		return s
+	}
+	return string(runes[:limit]) + "…"
+}
+
+// resolveKnowledgeBasePageContext adds the open knowledge base, after the
+// caller checked this turn's search targets reach it, with its document and
+// Wiki resources.
+func (s *agentService) resolveKnowledgeBasePageContext(
+	ctx context.Context, page *types.PageContext, targets types.SearchTargets,
+	kbInfos []*agent.KnowledgeBaseInfo, info *agent.PageContextInfo,
+) {
+	kbID := page.KnowledgeBaseID
 	info.KnowledgeBaseID = kbID
 	info.KnowledgeBaseName = s.knowledgeBaseName(ctx, kbID, kbInfos)
 	if page.KnowledgeID != "" {
@@ -1973,11 +2185,11 @@ func (s *agentService) resolvePageContextInfo(
 		}
 	}
 	if s.wikiPageService == nil {
-		return info
+		return
 	}
 	scopes := tools.NewWikiScopesFromSearchTargets(targets, []string{kbID})
 	if len(scopes) == 0 {
-		return info
+		return
 	}
 	scope := scopes[0]
 	// Cache page lookups because the open page and several issue references
@@ -2022,7 +2234,6 @@ func (s *agentService) resolvePageContextInfo(
 			info.WikiIssues = kept
 		}
 	}
-	return info
 }
 
 // pageContextIssues keeps the requested issues that exist in kbID, in the

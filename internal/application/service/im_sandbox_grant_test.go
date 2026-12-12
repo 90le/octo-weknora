@@ -39,7 +39,7 @@ func TestScopedIMDoesNotTouchGlobalSandboxTurnHolder(t *testing.T) {
 	gate := NewSessionBusyGate()
 	svc := &sessionService{sandboxMgr: holder, busyGate: gate}
 	ctx := types.WithIMKnowledgeScope(context.Background(), []string{"kb"})
-	release, err := svc.holdSandboxTurn(ctx, "s-1", "")
+	_, release, err := svc.holdSandboxTurn(ctx, "s-1", "")
 	require.NoError(t, err)
 	require.Zero(t, holder.begins)
 	_, err = gate.TryLockRewind("s-1")

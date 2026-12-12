@@ -65,15 +65,19 @@ test('artifact count is a top-right overlay instead of t-badge', () => {
   assert.doesNotMatch(agentStream, /<t-badge/)
 })
 
-test('artifact toolbar opens the sandbox panel artifacts tab', () => {
+test('artifact toolbar supports the sandbox panel and session-local drawer', () => {
   assert.match(botMessage, /sandboxPanel.open\('artifacts'/)
   assert.match(agentStream, /sandboxPanel.open\('artifacts'/)
   assert.match(botMessage, /v-if="hasArtifacts && \(embeddedMode \|\| readOnly \|\| channelArtifact\)"/)
-  assert.match(agentStream, /v-if="hasArtifacts && \(embeddedMode \|\| readOnly \|\| channelArtifact\)/)
+  // Child and standalone viewers also need a drawer. Routing behavior and
+  // child session identity are covered by AgentStreamDisplay.artifacts.test.
+  assert.match(agentStream, /v-if="hasArtifacts && useArtifactDrawer/)
+  assert.match(agentStream, /if \(sandboxPanel && !useArtifactDrawer\.value\)/)
   for (const component of [botMessage, agentStream]) {
     assert.match(component, /:channel-artifact="channelArtifact \|\| readOnly"/)
-    assert.match(component, /!props\.readOnly && !props\.channelArtifact/)
   }
+    assert.match(botMessage, /!props\.readOnly && !props\.channelArtifact/)
+  assert.match(agentStream, /props\.readOnly \|\| props\.channelArtifact/)
 })
 
 test('artifact toolbar uses a folder icon and replaces it while collecting', () => {
@@ -117,7 +121,7 @@ test('follow-up suggestions wait until the answer is fully rendered', () => {
   )
   assert.match(
     chatView,
-    /<FollowUpSuggestions v-if="chatMode === 'web' && session\.answerFullyRendered && !session\.steerForked && !session\.suggestionsDismissed"/,
+    /<FollowUpSuggestions v-if="chatMode === 'web' && !isAutomationSession && session\.answerFullyRendered && !session\.steerForked && !session\.suggestionsDismissed"/,
   )
   assert.match(botMessage, /emit\('render-complete-change', ready\)/)
   assert.match(agentStream, /emit\('render-complete-change', ready\)/)

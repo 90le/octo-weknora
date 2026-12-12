@@ -1,18 +1,27 @@
 package container
 
 import (
+	"database/sql"
 	"path/filepath"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/database"
 	"github.com/stretchr/testify/require"
 )
 
 func TestInitDatabaseRefusesFailedAutoMigration(t *testing.T) {
 	t.Setenv("DB_DRIVER", "sqlite")
-	t.Setenv("DB_PATH", filepath.Join(t.TempDir(), "startup.db"))
+	path := filepath.Join(t.TempDir(), "startup.db")
+	t.Setenv("DB_PATH", path)
 	t.Setenv("AUTO_MIGRATE", "true")
-	// The package test directory has no migrations/sqlite directory. This
-	// exercises initDatabase's real migration failure path without a server.
+	// Migrations are embedded, so an empty working directory is valid.
+	// A malformed history table must still prevent serving an unknown schema.
+	seed, err := sql.Open("sqlite3", path)
+	require.NoError(t, err)
+	_, err = seed.Exec("CREATE TABLE schema_migrations (unexpected_column TEXT)")
+	require.NoError(t, seed.Close())
+	require.NoError(t, err)
+
 	db, err := initDatabase(nil)
 	require.Nil(t, db)
 	require.ErrorContains(t, err, "database auto-migration failed; startup refused")
@@ -25,7 +34,5 @@ func TestInitDatabaseAllowsExternallyManagedSchema(t *testing.T) {
 	db, err := initDatabase(nil)
 	require.NoError(t, err)
 	require.NotNil(t, db)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	require.NoError(t, sqlDB.Close())
+	require.NoError(t, database.CloseDB(db))
 }

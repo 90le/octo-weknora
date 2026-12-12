@@ -26,6 +26,16 @@ upstream_gap = _load("upstream_gap")
 
 
 class UpstreamGapTests(unittest.TestCase):
+    def test_qualified_citations_only_accept_the_upstream_repository(self):
+        full = "abcdef01" * 5
+        messages = (
+            f"Port Tencent/WeKnora@{full}\n"
+            "(`Tencent/WeKnora@123abcd`), 7654321. "
+            "other/WeKnora@deadbee Tencent/WeKnora@123abc "
+            f"Tencent/WeKnora@{full}0 Tencent/WeKnora@abc1234-extra"
+        )
+        self.assertEqual(upstream_gap.citation_candidates(messages), {full, "123abcd", "7654321"})
+
     def test_frozen_comparison_does_not_fetch_or_use_head(self):
         with patch.object(upstream_gap, "git", side_effect=["upstream-id", "local-id"]) as git:
             self.assertEqual(upstream_gap.select_tips("frozen", "origin/main"), ("upstream-id", "local-id"))

@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package docreader;
+
+option go_package = "github.com/Tencent/WeKnora/docreader/proto";
+
+// LegacyExcel is optional. An older reader returns UNIMPLEMENTED, and the
+// caller must not run a local converter in its place.
+service LegacyExcel {
+  rpc Convert(LegacyXLS) returns (ConvertedXLSX) {}
+}
+
+message LegacyXLS {
+  bytes content = 1;
+}
+
+message ConvertedXLSX {
+  bytes content = 1;
+}

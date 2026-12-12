@@ -19,7 +19,8 @@ func TestMigrationFailureStopsWithoutAutoRetry(t *testing.T) {
 	chdirAndRestore(t, root)
 	path := filepath.Join(root, "db.sqlite")
 	err := RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
-		SQLiteDBPath: path, AutoRecoverDirty: true, StopOnMigrationError: true,
+		MigrationsDir: migrations,
+		SQLiteDBPath:  path, AutoRecoverDirty: true, StopOnMigrationError: true,
 	})
 	require.ErrorContains(t, err, "automatic retry disabled")
 	db, err := sql.Open("sqlite3", path)

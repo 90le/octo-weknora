@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/golang-migrate/migrate/v4"
+	sqlite3migrate "github.com/golang-migrate/migrate/v4/database/sqlite3"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,6 +30,8 @@ var versionedSQLiteTables = []string{
 	"octo_scope_bindings",
 	"memory_extraction_sessions",
 	"task_pending_ops",
+	"wiki_ingest_plans",
+	"wiki_ingest_page_progress", "wiki_ingest_results",
 	"task_dead_letters",
 	"datasource_restart_recovery_runs",
 	"github_document_sync_runs", "github_document_sync_items",
@@ -49,11 +53,30 @@ var versionedSQLiteTables = []string{
 	"tenant_user_env_vars",
 	"agent_prompts",
 	"agent_run_suspensions",
+	"credential_vault_items",
+	"agent_collaborations",
+	"agent_grants",
+	"automations",
+	"automation_runs",
+	"notifications",
+	"session_sandbox_assignments",
+	"sandbox_user_machines",
 }
 
 // versionedSQLiteColumns maps each existing table to the columns that the
 // versioned migrations add and the SQLite baseline was missing.
 var versionedSQLiteColumns = map[string][]string{
+	// 000078: durable Wiki plans, page receipts and the worker fencing token.
+	"wiki_ingest_results": {"checkpoint", "model_calls", "reported_calls", "tokens"},
+	"wiki_ingest_plans":   {"source_attempt", "payload", "lock_waits"},
+	"task_pending_ops":    {"claim_epoch"},
+	"wiki_ingest_page_progress": {
+		"attempts", "correction", "handed_off", "applied", "effects_done", "page_id",
+		"page_version", "changed", "old_out_links", "new_out_links",
+	},
+
+	"automations":           {"model_id"},                                                  // 000076
+	"automation_runs":       {"execution_duration_ms"},                                     // 000075
 	"model_catalog_configs": {"version", "overlay", "history", "updated_by", "updated_at"}, // 000031
 	"octo_scopes":           {"allow_public_web", "member_questions_enabled"},
 	"octo_connections":      {"verified_identity"},                        // 000045
@@ -71,16 +94,18 @@ var versionedSQLiteColumns = map[string][]string{
 		"parent_session_id", "forked_from_message_id", "fork_bootstrap", // 000097
 		"sandbox_config_tenant_id", // 000027
 		"host_workspace_dir",       // 000029
+		"owner_auth_source",        // 000071
 	},
-	"tenant_invitations": {"token", "accepted_count"},                                   // 000054
-	"embed_channels":     {"allow_memory"},                                              // 000060
-	"im_channels":        {"locale"},                                                    // 000030
-	"chunks":             {"source_locators"},                                           // 000033
-	"mcp_oauth_tokens":   {"principal_type", "principal_id"},                            // 000064
-	"mcp_tool_approvals": {"enabled"},                                                   // 000091
-	"mcp_services":       {"usage_instructions"},                                        // 000092
-	"message_artifacts":  {"deleted_at"},                                                // 000107
-	"data_sources":       {"restart_recovery_lease_id", "restart_recovery_lease_until"}, // 000046
+	"tenant_invitations":          {"token", "accepted_count"},                                   // 000054
+	"embed_channels":              {"allow_memory"},                                              // 000060
+	"im_channels":                 {"locale"},                                                    // 000030
+	"chunks":                      {"source_locators"},                                           // 000033
+	"mcp_oauth_tokens":            {"principal_type", "principal_id"},                            // 000064
+	"mcp_tool_approvals":          {"enabled", "risk", "observed_risk"},                          // 000091, 000151
+	"mcp_services":                {"usage_instructions"},                                        // 000092
+	"message_artifacts":           {"deleted_at"},                                                // 000107
+	"data_sources":                {"restart_recovery_lease_id", "restart_recovery_lease_until"}, // 000046
+	"session_sandbox_assignments": {"released_at", "cleanup_due_at"},                             // 000072
 	"tenant_skills": {
 		"envs", "served", "catalog_id", "install_session_id", "install_message_id",
 	}, // 000028
@@ -92,7 +117,7 @@ var versionedSQLiteColumns = map[string][]string{
 	"octo_report_schedules":   {"sender_channel_id", "delivery_targets_json", "scope_filter_json"},
 }
 
-const expectedSQLiteMigrationVersion = 65
+const expectedSQLiteMigrationVersion = 82
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
@@ -105,6 +130,7 @@ func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	version, dirty := sqliteMigrationState(t, db)
 	require.Equal(t, expectedSQLiteMigrationVersion, version)
 	require.False(t, dirty)
+	assertSQLiteMatchesPostgresSchema(t, db)
 
 	for _, table := range versionedSQLiteTables {
 		require.Truef(t, sqliteTableExists(t, db, table), "SQLite migrations must create table %s", table)
@@ -151,7 +177,7 @@ func TestSQLiteMigrationsUpgradeForkLiteNumbering(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "fork-080.db")
 	opts := MigrationOptions{SQLiteDBPath: dbPath}
 
-	chdirAndRestore(t, buildForkLiteMigrationRoot(t, repoRoot))
+	opts.MigrationsDir = filepath.Join(buildForkLiteMigrationRoot(t, repoRoot), "migrations", "sqlite")
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
 
 	db := openSQLiteDB(t, dbPath)
@@ -164,13 +190,14 @@ func TestSQLiteMigrationsUpgradeForkLiteNumbering(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
-	chdirAndRestore(t, repoRoot)
+	opts.MigrationsDir = ""
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
 
 	db = openSQLiteDB(t, dbPath)
 	version, dirty = sqliteMigrationState(t, db)
 	require.Equal(t, expectedSQLiteMigrationVersion, version)
 	require.False(t, dirty)
+	assertSQLiteMatchesPostgresSchema(t, db)
 
 	for _, table := range versionedSQLiteTables {
 		require.Truef(t, sqliteTableExists(t, db, table), "upgraded Lite DB must have table %s", table)
@@ -232,10 +259,12 @@ func TestSQLiteMigrationsUpgradeV4PreservesData(t *testing.T) {
 	// can prove the new migrations upgrade an existing Lite database without
 	// replaying the baseline.
 	legacyRoot := copySQLiteMigrationsV4(t, repoRoot)
-	chdirAndRestore(t, legacyRoot)
 
 	dbPath := filepath.Join(t.TempDir(), "upgrade.db")
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}))
 
 	db := openSQLiteDB(t, dbPath)
 	versionBefore, dirtyBefore := sqliteMigrationState(t, db)
@@ -291,10 +320,12 @@ func TestSQLiteMigrationsUpgradeV16AddsSessionForkColumns(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
 
 	legacyRoot := copySQLiteMigrationsThrough(t, repoRoot, 16)
-	chdirAndRestore(t, legacyRoot)
 
 	dbPath := filepath.Join(t.TempDir(), "upgrade-v16.db")
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}))
 
 	db := openSQLiteDB(t, dbPath)
 	versionBefore, dirtyBefore := sqliteMigrationState(t, db)
@@ -321,6 +352,53 @@ func TestSQLiteMigrationsUpgradeV16AddsSessionForkColumns(t *testing.T) {
 		)
 	}
 	require.True(t, sqliteColumnExists(t, db, "messages", "sandbox_checkpoint"))
+}
+
+// The allocation migration must come back off cleanly: both tables disappear,
+// and applying it again restores them including the partial indexes.
+func TestSQLiteSandboxAllocationMigrationRollsBack(t *testing.T) {
+	repoRoot := sqliteRepoRoot(t)
+	chdirAndRestore(t, repoRoot)
+
+	dbPath := filepath.Join(t.TempDir(), "down.db")
+	sqlDB, err := sql.Open("sqlite3", dbPath)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	driver, err := sqlite3migrate.WithInstance(sqlDB, &sqlite3migrate.Config{})
+	require.NoError(t, err)
+	m, err := migrate.NewWithDatabaseInstance("file://migrations/sqlite", "sqlite3", driver)
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = m.Close() })
+
+	// Pin this test to the allocation migration even after newer migrations land.
+	const allocationVersion = 72
+	require.NoError(t, m.Migrate(allocationVersion))
+	version, dirty := sqliteMigrationState(t, sqlDB)
+	require.Equal(t, allocationVersion, version)
+	require.False(t, dirty)
+	for _, table := range []string{"session_sandbox_assignments", "sandbox_user_machines"} {
+		require.Truef(t, sqliteTableExists(t, sqlDB, table), "up must create %s", table)
+	}
+	require.True(t, sqliteIndexExists(t, sqlDB, "idx_session_sandbox_assignments_live_machine"))
+	require.True(t, sqliteIndexExists(t, sqlDB, "idx_session_sandbox_assignments_cleanup_due"))
+	require.True(t, sqliteIndexExists(t, sqlDB, "idx_sandbox_user_machines_empty"))
+	require.NoError(t, m.Steps(-1))
+	version, dirty = sqliteMigrationState(t, sqlDB)
+	require.Equal(t, allocationVersion-1, version)
+	require.False(t, dirty)
+	for _, table := range []string{"session_sandbox_assignments", "sandbox_user_machines"} {
+		require.Falsef(t, sqliteTableExists(t, sqlDB, table), "down must drop %s", table)
+	}
+	require.True(t, sqliteColumnExists(t, sqlDB, "sessions", "owner_auth_source"),
+		"rolling back the allocation tables keeps the owner source of 000071")
+
+	require.NoError(t, m.Steps(1))
+	version, dirty = sqliteMigrationState(t, sqlDB)
+	require.Equal(t, allocationVersion, version)
+	require.False(t, dirty)
+	require.True(t, sqliteTableExists(t, sqlDB, "session_sandbox_assignments"))
+	require.True(t, sqliteTableExists(t, sqlDB, "sandbox_user_machines"))
+	require.True(t, sqliteIndexExists(t, sqlDB, "idx_session_sandbox_assignments_live_machine"))
 }
 
 func sqliteRepoRoot(t *testing.T) string {
@@ -510,9 +588,11 @@ func copySQLiteMigrationsThrough(t *testing.T, repoRoot string, maxVersion int) 
 func TestSQLiteSessionKindBackfillAndRollback(t *testing.T) {
 	const sessionKindVersion = 65
 	repoRoot := sqliteRepoRoot(t)
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, sessionKindVersion-1))
 	dbPath := filepath.Join(t.TempDir(), "session-kind.db")
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: stageSQLiteMigrationsUpTo(t, sessionKindVersion-1),
+	}))
 	db := openSQLiteDB(t, dbPath)
 	configs := []any{
 		nil, "invalid JSON", `{"agent_id":"builtin-weknora-assistant"}`, `{}`, `null`, `[]`,
@@ -522,8 +602,10 @@ func TestSQLiteSessionKindBackfillAndRollback(t *testing.T) {
 		_, err := db.Exec("INSERT INTO sessions (id, tenant_id, agent_config) VALUES (?, 1, ?)", fmt.Sprint(i), config)
 		require.NoError(t, err)
 	}
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, sessionKindVersion))
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: stageSQLiteMigrationsUpTo(t, sessionKindVersion),
+	}))
 	for i := range configs {
 		var kind string
 		require.NoError(t, db.QueryRow("SELECT kind FROM sessions WHERE id = ?", fmt.Sprint(i)).Scan(&kind))

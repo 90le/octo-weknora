@@ -300,7 +300,7 @@ func TestSyncLogRepositoryFindRunningSyncLogsHonoursActivityLease(t *testing.T) 
 	for _, row := range rows {
 		require.NoError(t, repo.Create(ctx, row))
 	}
-	cutoff := now.Add(-window)
+	cutoff := now.Add(-window).In(time.FixedZone("UTC+8", 8*60*60))
 
 	found, err := repo.FindRunningSyncLogs(ctx, &cutoff)
 	require.NoError(t, err)
@@ -318,7 +318,7 @@ func TestSyncLogRepositoryFailRunningSyncLogIfStaleIsCompareAndSet(t *testing.T)
 	ctx := context.Background()
 	window := types.DataSourceSyncStaleWindow
 	now := time.Now().UTC()
-	cutoff := now.Add(-window)
+	cutoff := now.Add(-window).In(time.FixedZone("UTC+8", 8*60*60))
 
 	log := &types.SyncLog{
 		ID: "log-cas", DataSourceID: "ds-1", Status: types.SyncLogStatusRunning,
@@ -337,7 +337,7 @@ func TestSyncLogRepositoryFailRunningSyncLogIfStaleIsCompareAndSet(t *testing.T)
 	// Once the lease really is stale the write lands and records the outcome.
 	require.NoError(t, db.Model(&types.SyncLog{}).Where("id = ?", log.ID).
 		Update("updated_at", now.Add(-window-time.Minute)).Error)
-	applied, err = repo.FailRunningSyncLogIfStale(ctx, log.ID, &cutoff, "stale reason", now)
+	applied, err = repo.FailRunningSyncLogIfStale(ctx, log.ID, &cutoff, "stale reason", now.In(cutoff.Location()))
 	require.NoError(t, err)
 	assert.True(t, applied)
 
@@ -346,6 +346,9 @@ func TestSyncLogRepositoryFailRunningSyncLogIfStaleIsCompareAndSet(t *testing.T)
 	assert.Equal(t, types.SyncLogStatusFailed, stored.Status)
 	assert.Equal(t, "stale reason", stored.ErrorMessage)
 	require.NotNil(t, stored.FinishedAt)
+	var raw string
+	require.NoError(t, db.Raw("SELECT CAST(finished_at AS TEXT) FROM sync_logs WHERE id = ?", log.ID).Scan(&raw).Error)
+	requireRawUTCTimestamp(t, raw, "sync_logs.finished_at")
 }
 
 func TestSyncLogRepositoryFailRunningSyncLogIfStaleLeavesTerminalRows(t *testing.T) {
