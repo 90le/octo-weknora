@@ -148,6 +148,13 @@ def rules():
     yield Rule("fork", "独立的版本线（主版本号）", "VERSION", "major-at-least", 1)
     yield Rule("fork", "桌面版关于框的仓库地址", "cmd/desktop/main.go", "contains", ['const weknoraGitHubRepo = "90le/octo-weknora"'])
     yield Rule("fork", "桌面版更新检查的仓库地址", "cmd/desktop/update.go", "contains", ['https://api.github.com/repos/"+weknoraGitHubRepo+"/releases/latest'])
+    yield Rule(
+        "fork", "远端沙箱分配及私网端点独立选择", "deploy/octo/compose.yaml", "contains",
+        [
+            "WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS=${WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS:-false}",
+            "WEKNORA_SANDBOX_USER_ALLOCATION=${WEKNORA_SANDBOX_USER_ALLOCATION:-disabled}",
+        ],
+    )
     for workflow, jobs in GUARDED_JOBS.items():
         for job in jobs:
             yield Rule("fork", f"{Path(workflow).name} 的 {job} 作业只在上游仓库运行", workflow, "job-if", job)
