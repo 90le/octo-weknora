@@ -45,8 +45,8 @@ func TestCitedKnowledgeReferencesFromRealSearchAndWikiToolResultShapes(t *testin
 				"display_type": tc.displayType,
 				tc.resultKey:   []map[string]interface{}{tc.row},
 			}})
-			require.Contains(t, modelText, `id="c1"`)
-			answer := r.DecodeOutputText(`Answer. <ref id="c1"/>`)
+			require.Contains(t, modelText, `id="chunk://1"`)
+			answer := r.DecodeOutputText(`Answer. <ref id="chunk://1"/>`)
 			refs := r.CitedKnowledgeReferences(answer)
 			require.Len(t, refs, 1)
 			require.Equal(t, tc.row["chunk_id"], refs[0].ID)

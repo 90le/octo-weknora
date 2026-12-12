@@ -89,7 +89,7 @@ func TestGroundingUsesRegistryInsteadOfConfiguration(t *testing.T) {
 				"read its fixed-snapshot file and lines",
 				"locate likely files with tree",
 				"at most 12 original lines",
-				"narrow read's <ref id=\"wN\"/>",
+				"narrow read's <ref id=\"url://N\"/>",
 				"github_release_lookup is available",
 			},
 			[]string{"Available knowledge tools:", "web_search is available"},
