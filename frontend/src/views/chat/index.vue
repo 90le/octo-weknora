@@ -139,7 +139,7 @@
                                     @rewind="handleRewind"
                                     @render-complete-change="(ready) => handleAnswerRenderComplete(session, ready)">
                                 </botmsg>
-                                <div v-if="!embeddedMode && currentSession?.im_origin?.can_reply_octo && session.is_completed" class="octo-msg-bar">
+                                <div v-if="!embeddedMode && currentSession?.im_origin?.can_reply_octo && session.is_completed && !isAwaitingInput(session)" class="octo-msg-bar">
                                     <span v-if="session.channel === 'octo_manual'" class="octo-msg-tag manual">
                                         Bot 人工直复 · 已送达 Octo
                                     </span>
@@ -217,6 +217,7 @@
                             </t-button>
                         </div>
                     </div>
+                    <PendingPromptDock v-if="octoReplyMode !== 'manual' || !currentSession?.im_origin?.can_reply_octo" :embedded-mode="embeddedMode" />
                     <InputField v-show="octoReplyMode !== 'manual' || !currentSession?.im_origin?.can_reply_octo" ref="inputFieldRef" :auto-focus="focusComposerOnMount" :compact="!embeddedMode"
                         @send-msg="(query, modelId, mentionedItems, imageFiles, attachmentFiles, options) => sendMsg(query, modelId, mentionedItems, imageFiles, attachmentFiles, options)"
                         @steer-msg="(query, mentionedItems, delivery) => handleSteerMsg(query, mentionedItems, delivery)"
@@ -256,7 +257,7 @@
 <script setup lang="ts">
 import { makeSteerClientId } from '@/utils/steerId';
 import { storeToRefs } from 'pinia';
-import { ref, onMounted, onBeforeMount, onUnmounted, nextTick, watch, reactive, computed } from 'vue';
+import { ref, onMounted, onBeforeMount, onUnmounted, nextTick, watch, reactive, computed, provide } from 'vue';
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import InputField from '../../components/Input-field.vue';
 import botmsg from './components/botmsg.vue';
@@ -287,6 +288,7 @@ import {
     type SteerQueueItem,
 } from '@/api/chat/steer';
 import { persistedAssistantId, previewSteerMessage, discardSteerPreview, reconcileSteerMessageId } from '@/utils/steerStreamFork';
+import { resumeSuspendedRunKey } from '@/utils/suspendedRun';
 import { useMenuStore } from '@/stores/menu';
 import { useSettingsStore, type SessionLastRequestStatePayload } from '@/stores/settings';
 import { useBrowserConnectionStore } from '@/stores/browserConnection';
@@ -295,7 +297,7 @@ import { useI18n } from 'vue-i18n';
 import { useUIStore } from '@/stores/ui';
 import KnowledgeBaseEditorModal from '@/views/knowledge/KnowledgeBaseEditorModal.vue';
 import { useKnowledgeBaseCreationNavigation } from '@/hooks/useKnowledgeBaseCreationNavigation';
-import { useChatStreamHandler } from '@/composables/useChatStreamHandler';
+import { useChatStreamHandler, isAwaitingInput, isPromptCard } from '@/composables/useChatStreamHandler';
 import { useStickyBottomOnResize } from '@/composables/useStickyBottomOnResize';
 import { clearCitationChunkCache } from '@/utils/citationChunkCache';
 import ChatReferencesDrawer from '@/components/ChatReferencesDrawer.vue';
@@ -323,6 +325,8 @@ import { useSessionActivityStore } from '@/stores/sessionActivity';
 import { provideChatSandboxPanel } from '@/composables/useChatSandboxPanel';
 import SandboxSidePanel from '@/components/chat/SandboxSidePanel.vue';
 import BrowserTaskPreview from './components/BrowserTaskPreview.vue';
+import PendingPromptDock from './components/PendingPromptDock.vue';
+import { providePromptDock } from '@/composables/usePromptDock';
 import { collectSessionArtifacts, markSessionArtifactDeleted } from '@/utils/sessionArtifacts';
 import { isCollectingSkillArtifacts } from '@/utils/skillArtifacts';
 import type { ChatRequestDebugInfo } from '@/utils/chatRequestDebug';
@@ -507,6 +511,7 @@ const created_at = ref('');
 const channelBeforeId = ref('');
 const limit = ref(20);
 const messagesList = reactive<ChatMessage[]>([]);
+providePromptDock(messagesList);
 
 function forkAffordanceOf(messageId?: string) {
     if (!messageId) return { canFork: false }
@@ -896,6 +901,7 @@ const {
     messagesList,
     isReplying,
     resolveAssistantMessageId,
+    isAwaitingInput,
     scrollToBottom: () => scrollToBottom(),
 });
 
@@ -907,6 +913,7 @@ const loadFollowUpSuggestions = async (message: ChatMessage, ensure = false, reg
     const messageId = resolveAssistantMessageId(message);
     const targetSessionId = session_id.value;
     if (chatMode.value !== 'web' || !messageId || !targetSessionId || message.suggestionsDismissed) return;
+    if (isAwaitingInput(message)) return;
     message.suggestionLoading = true;
     try {
         let response = ensure
@@ -1141,6 +1148,7 @@ const {
     handleMsgList,
     processStreamChunk,
     prepareForNewOutgoingMessage,
+    prepareResumedMessage,
     markInFlightAssistantStopped,
 } = useChatStreamHandler({
     messagesList,
@@ -1170,9 +1178,12 @@ const {
         // that absorbed a mid-run message ends with the injected user bubble
         // in some orderings, and keying off that row would skip the resume
         // entirely, leaving a running agent with no visible output.
-        const lastMessage = findLastMessage(
+        const unfinished = findLastMessage(
             (message) => message.role === 'assistant' && !message.is_completed
         );
+        // A parked turn has no live stream. Do not fall back to an older
+        // unfinished assistant while waiting for the user to answer.
+        const lastMessage = isAwaitingInput(unfinished) ? undefined : unfinished;
         const locallyRunning = isReplying.value || isImRecovering.value;
         // History reload can finish after sendMsg already marked this session
         // running. Do not clear that marker just because the snapshot's last
@@ -1534,7 +1545,7 @@ const attachSteerFollowUp = async (completedAssistantId: string) => {
             if (sessionChanged()) return;
             const batch = res?.data || [];
             const newAssistant = [...batch].reverse().find((m) =>
-                m.role === 'assistant' && !m.is_completed && m.id && m.id !== completedAssistantId
+                m.role === 'assistant' && !m.is_completed && !isAwaitingInput(m) && m.id && m.id !== completedAssistantId
             );
             if (newAssistant && newAssistant.id) {
                 // The follow-up run persists its query under its own
@@ -1857,8 +1868,48 @@ const recoverIncompleteMessage = () => {
 };
 
 // Watch for stream errors and show message
+// Answering a suspended prompt resumes its run on the server; follow it on
+// the same assistant message. The resumed stream may not exist yet when the
+// answer returns, so attaching retries briefly.
+let attachingResumedRun = false;
+const resumeSuspendedRun = async (pendingId: string) => {
+    const sessionId = session_id.value;
+    const message = findLastMessage((m) => m.role === 'assistant' && (m.agentEventStream || []).some(
+        (e) => isPromptCard(e) && e.pending_id === pendingId,
+    ));
+    if (!message || !sessionId || isReplying.value) return;
+    const resumeId = persistedAssistantId(message);
+    prepareResumedMessage(message, pendingId);
+    isReplying.value = true;
+    currentAssistantMessageId.value = resumeId;
+    attachingResumedRun = true;
+    try {
+        for (let attempt = 0; attempt < 10; attempt++) {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            if (session_id.value !== sessionId) return;
+            await startStream({
+                session_id: sessionId,
+                query: resumeId,
+                method: 'GET',
+                url: '/api/v1/sessions/continue-stream',
+            });
+            if (!error.value) return;
+        }
+    } finally {
+        attachingResumedRun = false;
+    }
+    if (error.value && session_id.value === sessionId) {
+        MessagePlugin.error(error.value);
+        isReplying.value = false;
+        loading.value = false;
+        currentAssistantMessageId.value = '';
+    }
+};
+provide(resumeSuspendedRunKey, resumeSuspendedRun);
+
 watch(error, (newError) => {
     if (!newError) return;
+    if (attachingResumedRun) return;
     // A failed attach to an in-flight IM reply isn't a real error — the answer is
     // produced on the IM side and never streams here. Recover quietly by polling to
     // completion instead of flashing a "stream failed" toast. Web/api replies fall

@@ -35,6 +35,7 @@ function setup(t, manualResponse) {
   const state = {
     sessionId: vue.ref('a'), canReply: vue.ref(true), messagesList: vue.reactive([]), isReplying: vue.ref(false),
     resolveAssistantMessageId: message => message.assistant_message_id || message.id,
+    isAwaitingInput: message => message.run_state === 'awaiting_input',
     scrollToBottom() {},
   }
   const reply = scope.run(() => api.useOctoSessionReply(state))
@@ -131,4 +132,21 @@ test('a late manual response cannot mutate a different session or clear its draf
   await s.handleRelayToOcto(s.messagesList[0])
   await s.handleSendOctoManual()
   assert.equal(s.calls.length, 1)
+})
+
+test('a suspended run blocks automatic and explicit relay until its final answer', async t => {
+  const s = setup(t)
+  s.autoRelayToOcto.value = true
+  await s.start()
+  s.messagesList.push(answer(), { ...answer(), run_state: 'awaiting_input' })
+  await s.finish()
+  await s.handleRelayToOcto(s.messagesList.at(-1))
+  assert.equal(s.timers.size, 0)
+  assert.equal(s.calls.length, 0)
+  s.isReplying.value = true
+  await vue.nextTick()
+  s.messagesList.at(-1).run_state = ''
+  await s.finish()
+  await s.runTimers()
+  assert.deepEqual(s.calls, [['a', 'message', true]])
 })

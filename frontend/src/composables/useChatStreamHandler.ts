@@ -73,6 +73,74 @@ function mergeToolCallArguments(previous: unknown, incoming: unknown): Record<st
   return { ...prev, ...next }
 }
 
+const AWAITING_INPUT = 'awaiting_input'
+
+const PROMPT_CARD_TYPES = new Set(['tool_approval_required', 'agent_prompt_required'])
+
+/** Whether e is the card of a prompt the user answers (approval, question). */
+export function isPromptCard(e: ChatMessage | ChatTimelineEvent | undefined): boolean {
+  return PROMPT_CARD_TYPES.has(String(e?.type || ''))
+}
+
+export function isAwaitingInput(message: ChatMessage | undefined): boolean {
+  return message?.run_state === AWAITING_INPUT
+}
+
+/** Rebuilds the card of the prompt a suspended run waits on, from history. */
+export function pendingPromptEvents(prompt: unknown): ChatTimelineEvent[] {
+  const p = prompt as Record<string, any> | undefined
+  if (!p?.id) return []
+  const request = (p.request || {}) as Record<string, any>
+  const createdAt = Date.parse(String(p.created_at || ''))
+  const requestedAt = Number.isNaN(createdAt) ? undefined : Math.floor(createdAt / 1000)
+  if (p.kind === 'ask_user') {
+    return [{
+      type: 'agent_prompt_required',
+      pending_id: p.id,
+      kind: p.kind,
+      request,
+      tool_call_id: p.tool_call_id,
+      requested_at: requestedAt,
+      suspendable: true,
+      suspended: true,
+      expires_at: p.expires_at,
+      resolved: false,
+    }]
+  }
+  if (p.kind !== 'tool_approval') return []
+  return [{
+    type: 'tool_approval_required',
+    pending_id: p.id,
+    service_name: request.service_name,
+    mcp_tool_name: request.mcp_tool_name,
+    description: request.description,
+    args_json: request.args === undefined ? '' : JSON.stringify(request.args),
+    tool_call_id: p.tool_call_id,
+    requested_at: requestedAt,
+    suspendable: true,
+    suspended: true,
+    expires_at: p.expires_at,
+    resolved: false,
+  }]
+}
+
+/** The card of an ask_user call that finished, from the stored tool result. */
+function askUserHistoryCard(toolCallId: string, data: Record<string, unknown>): ChatTimelineEvent {
+  return {
+    type: 'agent_prompt_required',
+    pending_id: `history-${toolCallId}`,
+    kind: 'ask_user',
+    request: data.question as Record<string, unknown> | undefined,
+    tool_call_id: toolCallId,
+    resolved: true,
+    answered: Boolean(data.answered),
+    response: data.answer,
+    resolve_reason: typeof data.reason === 'string' ? data.reason : undefined,
+    timed_out: Boolean(data.timed_out),
+    canceled: Boolean(data.canceled),
+  }
+}
+
 export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
   const { t } = useI18n()
   const {
@@ -136,7 +204,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     message.is_completed = true
     if (message.isAgentMode) {
       if (!message.agentEventStream) message.agentEventStream = []
-      const stream = message.agentEventStream as ChatMessage[]
+      const stream = message.agentEventStream as ChatTimelineEvent[]
       if (!stream.some((e) => e.type === 'stop')) {
         stream.push({
           type: 'stop',
@@ -153,9 +221,19 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       if (msg.role === 'assistant' && !msg.is_completed) {
         markAssistantStopped(msg)
       }
+      if (msg.role === 'assistant' && isAwaitingInput(msg)) abandonPendingPrompts(msg)
     }
     fullContent.value = ''
     currentAssistantMessageId.value = ''
+  }
+
+  /** A new message supersedes the prompt a suspended run waits on. */
+  const abandonPendingPrompts = (msg: ChatMessage) => {
+    const stream = (msg.agentEventStream as ChatTimelineEvent[] | undefined) || []
+    msg.agentEventStream = stream.map((e) =>
+      isPromptCard(e) && !e.resolved ? { ...e, resolved: true, abandoned: true } : e,
+    )
+    msg.run_state = ''
   }
 
   /** Mark the assistant row being stopped without clearing its id (stop API still needs it). */
@@ -398,6 +476,10 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
             const result = toolCall.result as Record<string, unknown> | undefined
             const resultData = result?.data as Record<string, unknown> | undefined
             const target = toolCall.target as Record<string, unknown> | undefined
+            if (resultData?.display_type === 'ask_user') {
+              events.push(askUserHistoryCard(String(toolCall.id || ''), resultData))
+              return
+            }
             events.push({
               type: 'tool_call',
               tool_call_id: typeof toolCall.id === 'string' ? toolCall.id : undefined,
@@ -450,6 +532,26 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     return events
   }
 
+  /**
+   * Readies a suspended message to stream again after its prompt was answered
+   * and the server resumed the run. The resumed stream carries only new events,
+   * so the timeline built from history stays and the blocked tool call is
+   * dropped: the resumed run reports it afresh.
+   */
+  const prepareResumedMessage = (message: ChatMessage, pendingId: string) => {
+    const stream = (message.agentEventStream as ChatTimelineEvent[] | undefined) || []
+    const card = stream.find((e) => isPromptCard(e) && e.pending_id === pendingId)
+    const blockedCall = card?.tool_call_id
+    message.agentEventStream = stream.filter((e) => {
+      if (e.type === 'agent_complete' || e.type === 'stop') return false
+      return !(blockedCall && e.type === 'tool_call' && e.tool_call_id === blockedCall)
+    })
+    message._eventMap = new Map()
+    message._pendingToolCalls = new Map()
+    message.run_state = ''
+    message.is_completed = false
+  }
+
   const handleMsgList = async (
     data: ChatMessage[],
     isScrollType = false,
@@ -465,6 +567,9 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       if (item.id) existingIds.add(item.id)
 
       item.isAgentMode = false
+      // A run awaiting input has ended for now: nothing streams until its
+      // prompt is answered, so it renders as settled.
+      const awaiting = isAwaitingInput(item)
       const willContinueStream = preserveIncompleteStreamReactive && !item.is_completed
       if (willContinueStream) {
         item.agentEventStream = item.agentEventStream || []
@@ -493,6 +598,16 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         if (agentStepsAreTruncated(item.agent_steps as unknown[])) item.truncated = true
       }
 
+      if (awaiting) {
+        item.isAgentMode = true
+        item.hideContent = true
+        item.agentEventStream = markRaw(
+          (item.agentEventStream as ChatTimelineEvent[])
+            .filter((e) => e.type !== 'agent_complete')
+            .concat(pendingPromptEvents(item.pending_prompt)),
+        )
+        item.is_completed = true
+      }
       restoreQuickAnswerFlags(item)
 
       if (item.content) {
@@ -623,7 +738,8 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       (data.response_type === 'thinking' ||
         data.response_type === 'answer' ||
         data.response_type === 'tool_call' ||
-        data.response_type === 'tool_approval_required')
+        data.response_type === 'tool_approval_required' ||
+        data.response_type === 'agent_prompt_required')
     ) {
       log('[Agent Chunk] Closing loading for continued stream')
       loading.value = false
@@ -709,16 +825,68 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
           description: d.description,
           args_json: d.args_json,
           timeout_seconds: d.timeout_seconds,
+          hot_wait_seconds: d.hot_wait_seconds,
+          suspendable: d.suspendable,
           requested_at: d.requested_at,
           tool_call_id: d.tool_call_id,
           resolved: false,
         })
         break
       }
+      case 'agent_prompt_required': {
+        if (!message.agentEventStream) message.agentEventStream = []
+        const d = data.data || {}
+        ;(message.agentEventStream as ChatTimelineEvent[]).push({
+          type: 'agent_prompt_required',
+          pending_id: d.pending_id,
+          kind: d.kind,
+          request: d.request,
+          timeout_seconds: d.timeout_seconds,
+          hot_wait_seconds: d.hot_wait_seconds,
+          suspendable: d.suspendable,
+          requested_at: d.requested_at,
+          tool_call_id: d.tool_call_id,
+          resolved: false,
+        })
+        break
+      }
+      case 'agent_prompt_resolved': {
+        const d = data.data || {}
+        const ev = (message.agentEventStream as ChatTimelineEvent[] | undefined)?.find(
+          (e) => e.type === 'agent_prompt_required' && e.pending_id === d.pending_id,
+        )
+        if (ev) {
+          ev.resolved = true
+          ev.answered = d.answered
+          ev.response = d.response
+          ev.resolve_reason = d.reason
+          ev.timed_out = d.timed_out
+          ev.canceled = d.canceled
+        }
+        break
+      }
+      case 'run_suspended': {
+        // The run ended waiting on this prompt; answering it resumes the run.
+        const d = data.data || {}
+        const card = (message.agentEventStream as ChatTimelineEvent[] | undefined)?.find(
+          (e) => isPromptCard(e) && e.pending_id === d.pending_id,
+        )
+        if (card) {
+          card.suspended = true
+          card.expires_at = d.expires_at
+        }
+        message.run_state = AWAITING_INPUT
+        break
+      }
+      case 'run_resumed': {
+        message.run_state = ''
+        message.is_completed = false
+        break
+      }
       case 'tool_approval_resolved': {
         const d = data.data || {}
         const pid = d.pending_id
-        const ev = (message.agentEventStream as ChatMessage[] | undefined)?.find(
+        const ev = (message.agentEventStream as ChatTimelineEvent[] | undefined)?.find(
           (e) => e.type === 'tool_approval_required' && e.pending_id === pid,
         )
         if (ev) {
@@ -750,7 +918,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         const d = data.data || {}
         const pid = d.pending_id
         const sid = d.service_id
-        const list = message.agentEventStream as ChatMessage[] | undefined
+        const list = message.agentEventStream as ChatTimelineEvent[] | undefined
         // Resolve the matching card; also clear any other still-pending cards
         // for the same service (parallel tool calls dedup to a single auth).
         list.forEach((e) => {
@@ -1072,7 +1240,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         if (usage) {
           message.usage = usage
         }
-        if (message.agentEventStream) {
+        if (message.agentEventStream && !isAwaitingInput(message)) {
           message.agentEventStream.push({
             type: 'agent_complete',
             total_duration_ms: dataPayload?.total_duration_ms || 0,
@@ -1164,7 +1332,9 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       let existingMessage = replay || findLastMessage(
         (item) =>
           item.role === 'assistant' &&
-          (item.id === data.id || item.request_id === data.id),
+          (item.id === data.id ||
+            item.request_id === data.id ||
+            (!!data.assistant_message_id && item.id === data.assistant_message_id)),
       )
       const created = !existingMessage
       if (!existingMessage) {
@@ -1213,7 +1383,11 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       data.response_type === 'reflection' ||
       data.response_type === 'artifacts_pending' ||
       data.response_type === 'context_compacted' ||
-      data.response_type === 'user_message_injected'
+      data.response_type === 'user_message_injected' ||
+      data.response_type === 'run_suspended' ||
+      data.response_type === 'run_resumed' ||
+      data.response_type === 'agent_prompt_required' ||
+      data.response_type === 'agent_prompt_resolved'
 
     const activeAssistant = getTrailingIncompleteAssistant()
     const isCurrentlyAgentMode = activeAssistant?.isAgentMode === true
@@ -1360,6 +1534,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     handleMsgList,
     processStreamChunk,
     prepareForNewOutgoingMessage,
+    prepareResumedMessage,
     markInFlightAssistantStopped,
   }
 }

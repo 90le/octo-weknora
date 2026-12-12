@@ -119,8 +119,8 @@ function extractGoWireLiteralResponseTypes(): string[] {
 test('frontend BACKEND_STREAM_RESPONSE_TYPES matches every Go ResponseType constant in internal/types', () => {
   const backendTypes = extractBackendResponseTypes()
   assert.ok(
-    backendTypes.length >= 22,
-    `expected at least 22 Go ResponseType constants in internal/types/chat.go, found ${backendTypes.length}`,
+    backendTypes.length >= 26,
+    `expected at least 26 Go ResponseType constants in internal/types/chat.go, found ${backendTypes.length}`,
   )
 
   const backendSet = new Set(backendTypes)
@@ -340,6 +340,40 @@ test('typed agent SSE lifecycle dispatches core events end to end', () => {
       },
     },
     {
+      response_type: 'agent_prompt_required',
+      id: 'req-1',
+      data: {
+        pending_id: 'prompt-1',
+        kind: 'ask_user',
+        suspendable: true,
+        request: { question: 'Proceed?', options: ['Yes', 'No'] },
+      },
+    },
+    {
+      response_type: 'run_suspended',
+      id: 'req-1',
+      data: {
+        pending_id: 'prompt-1',
+        kind: 'ask_user',
+        expires_at: null,
+      },
+    },
+    {
+      response_type: 'agent_prompt_resolved',
+      id: 'req-1',
+      data: {
+        pending_id: 'prompt-1',
+        kind: 'ask_user',
+        answered: true,
+        response: { selected: ['Yes'] },
+      },
+    },
+    {
+      response_type: 'run_resumed',
+      id: 'req-1',
+      data: { pending_id: 'prompt-1' },
+    },
+    {
       response_type: 'artifacts_pending',
       id: 'req-1',
       data: { count: 1 },
@@ -374,6 +408,7 @@ test('typed agent SSE lifecycle dispatches core events end to end', () => {
   assert.equal(msg.id, 'msg-1')
   assert.equal(msg.isAgentMode, true)
   assert.equal(msg.is_completed, true)
+  assert.equal(msg.run_state, '')
   assert.equal(msg.content, 'Stream complete.')
   assert.equal(msg.knowledge_references?.length, 1)
   assert.equal(msg.knowledge_references?.[0].knowledge_title, 'SSE Spec')
@@ -389,6 +424,11 @@ test('typed agent SSE lifecycle dispatches core events end to end', () => {
   assert.equal(toolEvent?.success, true)
   assert.equal(toolEvent?.output, 'ok\n')
   assert.equal(toolEvent?.command_output?.output, 'ok\n')
+
+  const promptEvent = timeline.find((e) => e.type === 'agent_prompt_required')
+  assert.equal(promptEvent?.resolved, true)
+  assert.equal(promptEvent?.answered, true)
+  assert.equal(promptEvent?.suspended, true)
 
   assert.equal(f.isReplying.value, false)
   assert.equal(f.loading.value, false)

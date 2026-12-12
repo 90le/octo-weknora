@@ -15,11 +15,12 @@ interface Options {
     isReplying: Readonly<Ref<boolean>>;
     messagesList: ChatMessage[];
     resolveAssistantMessageId: (message: ChatMessage) => string | undefined;
+    isAwaitingInput: (message: ChatMessage) => boolean;
     scrollToBottom: () => void;
 }
 
 export function useOctoSessionReply({
-    sessionId, canReply, isReplying, messagesList, resolveAssistantMessageId, scrollToBottom,
+    sessionId, canReply, isReplying, messagesList, resolveAssistantMessageId, isAwaitingInput, scrollToBottom,
 }: Options) {
     const octoReplyMode = ref('ai');
     const autoRelayToOcto = ref(false);
@@ -112,7 +113,7 @@ export function useOctoSessionReply({
     };
 
     const handleRelayToOcto = async (message: ChatMessage, isAuto = false) => {
-        if (!canReply.value || !messagesList.includes(message) || !message.is_completed || message.role !== 'assistant') return;
+        if (!canReply.value || !messagesList.includes(message) || !message.is_completed || message.role !== 'assistant' || isAwaitingInput(message)) return;
         const target = sessionId.value;
         const visit = generation;
         const msgId = resolveAssistantMessageId(message);
@@ -151,11 +152,17 @@ export function useOctoSessionReply({
     // A failed upload must not relay an older assistant message from the history.
     watch(isReplying, (now, prev) => {
         if (!prev || now) return;
-        const start = webTurn ? messagesList.indexOf(webTurn) : -1;
+        const anchor = webTurn;
         webTurn = undefined;
+        const start = anchor ? messagesList.indexOf(anchor) : -1;
         if (start < 0 || !autoRelayToOcto.value || !canReply.value) return;
         for (let i = messagesList.length - 1; i > start; i--) {
             const message = messagesList[i];
+            // A suspended run is not a final response. Do not fall back to an earlier bubble.
+            if (message.role === 'assistant' && isAwaitingInput(message)) {
+                webTurn = anchor;
+                return;
+            }
             if (message.role !== 'assistant' || !message.is_completed) continue;
             if (message.channel === 'octo_relayed' || message.channel === 'octo_manual') continue;
             const visit = generation;

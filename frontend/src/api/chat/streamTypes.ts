@@ -107,6 +107,10 @@ export const BACKEND_STREAM_RESPONSE_TYPES = [
   'steer',
   'user_message_injected',
   'context_compacted',
+  'run_suspended',
+  'run_resumed',
+  'agent_prompt_required',
+  'agent_prompt_resolved',
   'install_prompt',
 ] as const
 
@@ -130,10 +134,6 @@ export const UPSTREAM_STREAM_RESPONSE_TYPES = [
   'work_started',
   'work_event',
   'work_finished',
-  'run_suspended',
-  'run_resumed',
-  'agent_prompt_required',
-  'agent_prompt_resolved',
   'collaboration_status',
   'heartbeat',
 ] as const

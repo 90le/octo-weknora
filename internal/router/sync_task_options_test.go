@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/require"
 )
@@ -234,4 +235,29 @@ func TestSyncTaskExecutorRecoversPanickingFinalFailureHook(t *testing.T) {
 	// An unrecovered panic in the executor goroutine would kill the test
 	// binary; give it a moment to surface before declaring success.
 	time.Sleep(100 * time.Millisecond)
+}
+
+func TestSyncTaskExecutorShutdownCancelsWaitingEnrichment(t *testing.T) {
+	e := newSyncTaskExecutorWithLimits(map[string]int{types.WorkerPoolEnrichment: 1})
+	release, err := e.acquireLimiter(context.Background(), types.TypeChunkExtract)
+	require.NoError(t, err)
+	defer release()
+	started := make(chan struct{}, 1)
+	e.RegisterHandler(types.TypeChunkExtract, func(context.Context, *asynq.Task) error {
+		started <- struct{}{}
+		return nil
+	})
+	task := asynq.NewTask(types.TypeChunkExtract, nil, asynq.TaskID("pending"))
+	info, err := e.Enqueue(task)
+	require.NoError(t, err)
+	require.Equal(t, "pending", info.ID)
+	_, err = e.Enqueue(task)
+	require.ErrorIs(t, err, asynq.ErrTaskIDConflict)
+	_, err = e.Enqueue(task, asynq.Queue("other"))
+	require.NoError(t, err)
+	e.StopWithin(2 * time.Second)
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	require.Empty(t, e.pendingIDs, "waiting tasks must release their task IDs on shutdown")
+	require.Empty(t, started, "no job should start while the only limiter slot is held")
 }
