@@ -43,7 +43,10 @@ func TestOctoPrivateSaveRepairsKnowledgeWhenLegacyBindingWasDeleted(t *testing.T
 			"dm_knowledge_base_ids":["removed"],"allowed_bot_uids":["for-group"]}`),
 	}
 	require.NoError(t, db.Create(channel).Error)
-	service := im.NewService(db, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	service := im.NewService(
+		db, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil,
+	)
 	t.Cleanup(service.Stop)
 	handler := NewIMHandler(service)
 	r := gin.New()
