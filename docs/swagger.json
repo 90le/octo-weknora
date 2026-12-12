@@ -18443,7 +18443,7 @@
         },
         "/system/admin/users": {
             "get": {
-                "description": "Retrieve a paginated list of every user across tenants (SystemAdmin only).\nSupports `offset` (default 0) and `limit` (default 50, max 200).\nPassword/hashes are never serialised — only the redacted UserInfo shape.",
+                "description": "Retrieve a paginated list of every user across tenants (SystemAdmin only).\nSupports `offset` (default 0), `limit` (default 50, max 200), and optional `q`.\n`q` performs case-insensitive substring matching against username or email.\nPassword/hashes are never serialised — only the redacted UserInfo shape.",
                 "produces": [
                     "application/json"
                 ],
@@ -18452,6 +18452,12 @@
                 ],
                 "summary": "List all platform users",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by username or email",
+                        "name": "q",
+                        "in": "query"
+                    },
                     {
                         "type": "integer",
                         "default": 0,
