@@ -26,6 +26,7 @@ CLI history before v0.3 is recorded in the project root
   (a directly-executable argv array — no shell-splitting or quoting).
 
 ### Added
+- `session list --assistant` lists assistant history with the usual pagination and time filters. Ordinary chats remain the default.
 - `chat` / `session ask --reference` includes indexed citations, while
   `--verbose` includes reasoning, tools, and lifecycle events. MCP `chat` /
   `session_ask` expose the same controls through `reference` / `verbose` inputs.
