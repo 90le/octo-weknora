@@ -1,6 +1,7 @@
 -- Upstream Tencent/WeKnora #4250, original migration 000119.
 DO $$ BEGIN RAISE NOTICE '[Migration 000147] Creating agent_prompts and agent_run_suspensions...'; END $$;
 
+-- Include upstream 000138 (fd53741ed3e4e478b7643a8599eda19e6e2fd2fa) principal widths at creation.
 -- One row per human-in-the-loop prompt raised by an agent run: a tool
 -- approval, an in-conversation OAuth authorization, a question for the user.
 -- The row, not process memory, is the source of truth for the answer so any
@@ -8,7 +9,7 @@ DO $$ BEGIN RAISE NOTICE '[Migration 000147] Creating agent_prompts and agent_ru
 CREATE TABLE IF NOT EXISTS agent_prompts (
     id VARCHAR(36) PRIMARY KEY,
     tenant_id BIGINT NOT NULL,
-    user_id VARCHAR(64) NOT NULL DEFAULT '',
+    user_id VARCHAR(512) NOT NULL DEFAULT '',
     session_id VARCHAR(36) NOT NULL,
     assistant_message_id VARCHAR(36) NOT NULL DEFAULT '',
     request_id VARCHAR(128) NOT NULL DEFAULT '',
@@ -19,7 +20,7 @@ CREATE TABLE IF NOT EXISTS agent_prompts (
     response JSONB,
     status VARCHAR(32) NOT NULL,
     close_reason TEXT NOT NULL DEFAULT '',
-    resolved_by VARCHAR(64) NOT NULL DEFAULT '',
+    resolved_by VARCHAR(512) NOT NULL DEFAULT '',
     resolved_at TIMESTAMPTZ,
     owner_instance VARCHAR(64) NOT NULL DEFAULT '',
     lease_until TIMESTAMPTZ,
