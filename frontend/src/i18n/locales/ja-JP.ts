@@ -7212,6 +7212,7 @@ export default {
     },
     operations: {
       names: {
+        artifact: { list: '生成ファイルの一覧を取得' },
         data_source: {
           list: "データソース一覧を取得",
           get: "データソース詳細を取得",

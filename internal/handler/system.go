@@ -1948,6 +1948,7 @@ type RuntimeQueuesResponse struct {
 	WikiConcurrency       int                        `json:"wiki_concurrency"`  // compatibility field
 	Pools                 []RuntimeWorkerPool        `json:"pools" extensions:"x-agent"`
 	Queues                []types.QueueStat          `json:"queues" extensions:"x-agent"`
+	WikiBacklog           *RuntimeWikiBacklog        `json:"wiki_backlog,omitempty"`
 	ModelLimiterAvailable bool                       `json:"model_limiter_available" extensions:"x-agent"`
 	Models                []modellimiter.RuntimeStat `json:"models" extensions:"x-agent"`
 	Timestamp             int64                      `json:"timestamp" extensions:"x-agent"`

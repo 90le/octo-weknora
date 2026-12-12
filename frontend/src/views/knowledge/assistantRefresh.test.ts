@@ -16,6 +16,7 @@ test('refreshes data source controls after assistant changes and stops on unmoun
     '@/utils/cronHumanize': {},
     '@/composables/useConnectorLabel': { useConnectorLabel: () => ({ connectorLabel: (type: string) => type }) },
     '@/api/datasource': { listDataSources },
+    '@/api/source-snapshot': { listSourceSnapshots: async () => [] },
   }, { kbId: 'kb' })
   await flush()
   listDataSources.mock.resetCalls()
