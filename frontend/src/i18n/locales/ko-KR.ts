@@ -2488,6 +2488,7 @@ export default {
     },
     operations: {
       names: {
+        artifact: { list: '생성된 파일 목록 조회' },
         data_source: {
           list: "데이터 소스 목록 조회",
           get: "데이터 소스 상세 조회",

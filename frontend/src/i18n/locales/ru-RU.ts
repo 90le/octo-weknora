@@ -2488,6 +2488,7 @@ export default {
     },
     operations: {
       names: {
+        artifact: { list: 'Показать созданные файлы' },
         data_source: {
           list: "Получить список источников данных",
           get: "Получить сведения об источнике данных",
