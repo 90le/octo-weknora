@@ -50,6 +50,11 @@ func (h *SystemHandler) SetRuntimeWikiDeps(
 	h.runtimeDB = db
 	h.runtimeRedis = redisClient
 	h.runtimeTaskEnqueuer = taskEnqueuer
+	if db != nil {
+		h.documentProgress = service.NewDocumentProgressService(db, taskEnqueuer)
+	} else {
+		h.documentProgress = nil
+	}
 }
 
 func (h *SystemHandler) runtimeWikiBacklog(ctx context.Context) *RuntimeWikiBacklog {

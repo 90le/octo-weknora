@@ -156,6 +156,9 @@ jobs:
           exit 1
 
       - name: Run Go client tests against the image
+        env:
+          DOCREADER_TEST_OFFICE_IMAGE: "true"
+          DOCREADER_REQUIRE_LIVE_TESTS: "true"
         run: go test ./docreader/client ./docreader/proto
 
       # The unit tests above run on the runner host, outside Docker. This step

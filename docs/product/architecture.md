@@ -105,6 +105,10 @@ MCP 服务更新由服务层根据原配置检查端点是否变化，仓储层�
 
 共享知识库图片依据实际输出中的资源引用、当前知识库授权和有效资源绑定校验访问范围。Wiki 的输出预算同时约束可作为证据的图片。浏览器按知识库、消息或嵌入会话请求受保护图片，登出或切换工作区时清理缓存，并丢弃前一身份的延迟响应。
 
+Wiki 页面读写与后台自动生成分别判定。旧知识库未设置 `wiki_config.auto_generate` 时保持原来的自动生成行为，显式关闭后禁止自动生成和从任务台启动生成。
+
+系统管理员的资料进度查询与 Wiki 启动共用现有运行队列依赖。单份资料以知识库和文档为范围领取待办，普通批次仍使用知识库级并发上限。Lite 模式在延迟和重试期间按队列保留任务 ID。
+
 ## 改动去哪里找
 
 | 修改目标 | 先查位置 |
@@ -124,6 +128,7 @@ MCP 服务更新由服务层根据原配置检查端点是否变化，仓储层�
 | Octo 与其他 IM | `internal/im/`、`internal/im/octo/`、`internal/octointegration/`、`internal/octobusiness/` |
 | 配置、持久化与迁移 | `config/`、`internal/config/`、`internal/database/`、`migrations/` |
 | 解析服务 | `docreader/`、`third_party/anydoc-go/`、`internal/infrastructure/docparser/`；不能仅凭 HTTP 健康断言所有格式都能解析 |
+| 旧版 Excel 转换扩展 | 数据分析通过可选接口 `LegacyExcelConverter` 使用当前知识服务绑定的 gRPC 解析器。转换复用既有认证、输入限额、无网 Office 沙箱和压缩包校验。应用只在转换成功后向 DuckDB 提供临时 .xlsx 文件，用完删除。旧解析器和未声明此接口的传输方式保持拒绝，不在应用进程中直接读取旧版二进制工作簿。 |
 | 解析器构建信息 | 设置页通过 `/system/info` 读取后端在一秒内从当前 gRPC 解析器取得的构建版本和提交号。服务不可用或不支持 `GetInfo` 时其余状态仍可查看 |
 | 对外能力 | `mcp-server/`、`internal/mcp/`、`internal/mcpserver/`、`cli/`、`client/` |
 | 测试与 CI | 邻近的 `*_test.go`、`*.test.ts`、`*.test.mjs`，以及 `tests/`、`scripts/`、`.github/workflows/` |
