@@ -70,6 +70,11 @@ func TestRuntimeWikiBacklogAndRecoverStalled(t *testing.T) {
 	require.Len(t, backlog.KnowledgeBases, 1)
 	require.Equal(t, "Case KB", backlog.KnowledgeBases[0].KBName)
 
+	raw, err := json.Marshal(RuntimeQueuesResponse{WikiBacklog: backlog, WorkersError: true})
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"wiki_backlog":`)
+	require.Contains(t, string(raw), `"workers_error":true`)
+
 	// Recover stalled claims via HTTP handler.
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)

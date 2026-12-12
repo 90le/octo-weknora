@@ -129,6 +129,12 @@ func (f *fakeEmbedChannelService) IssuePreviewSession(
 	return "", 0, nil
 }
 
+func (f *fakeEmbedChannelService) EmbedFileScope(
+	context.Context, *types.EmbedChannel,
+) types.EmbedFileScope {
+	return types.EmbedFileScope{}
+}
+
 func (f *fakeEmbedChannelService) EmbedDisplayTitle(ctx context.Context, ch *types.EmbedChannel) string {
 	return ""
 }
@@ -549,4 +555,8 @@ func TestEmbedAuthHostAllowlist(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (f *fakeTenantService) UpdateTenantProfile(context.Context, uint64, *string, *string) (*types.Tenant, error) {
+	panic("unexpected UpdateTenantProfile call")
 }

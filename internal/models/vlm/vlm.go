@@ -38,17 +38,28 @@ type PredictOptions struct {
 	RejectTruncated bool
 }
 
+// PredictWithOptions passes per-action preferences through capable adapters.
+// Existing third-party adapters can still implement the smaller VLM interface.
+func PredictWithOptions(
+	ctx context.Context, model VLM, images [][]byte, prompt string, opts *PredictOptions,
+) (string, error) {
+	if tuned, ok := model.(interface {
+		PredictWithOptions(context.Context, [][]byte, string, *PredictOptions) (string, error)
+	}); ok {
+		return tuned.PredictWithOptions(ctx, images, prompt, opts)
+	}
+	return model.Predict(ctx, images, prompt)
+}
+
 // Config holds the configuration needed to create a VLM instance.
 type Config struct {
-	// RequireComplete enables strict completion checks for connection probes.
-	RequireComplete bool
-	Source          types.ModelSource
-	BaseURL         string
-	ModelName       string
-	APIKey          string
-	ModelID         string
-	InterfaceType   string // "ollama" or "openai" (default)
-	Provider        string
+	Source        types.ModelSource
+	BaseURL       string
+	ModelName     string
+	APIKey        string
+	ModelID       string
+	InterfaceType string // "ollama" or "openai" (default)
+	Provider      string
 	// MaxConcurrency caps concurrent background calls to this model; 0 falls
 	// back to the process-wide default (see limiter.GateN).
 	MaxConcurrency int

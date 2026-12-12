@@ -14,9 +14,9 @@ import (
 )
 
 const (
-	wikiProgressSQLiteBaseVersion = 63
-	wikiProgressSQLiteVersion     = 64
-	wikiProgressPostgresMigration = "000148_wiki_ingest_progress"
+	wikiProgressSQLiteBaseVersion = 77
+	wikiProgressSQLiteVersion     = 78
+	wikiProgressPostgresMigration = "000162_wiki_ingest_progress"
 )
 
 // TestSQLiteWikiIngestProgressMigrationRoundTrip upgrades a real main schema,
