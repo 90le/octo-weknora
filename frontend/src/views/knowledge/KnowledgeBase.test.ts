@@ -180,6 +180,23 @@ test('a pending rebuild does not reload another folder or KB after navigation or
   assert.equal(f.hook.getKnowled.mock.callCount(), 0)
 })
 
+test('batch assistant actions include only explicitly selected IDs and disable single-document comparison', async t => {
+  const f = await setup(t, (key, params) => JSON.stringify({ key, params }))
+  f.hook.cardList.value = ['selected-a', 'selected-b', 'unselected'].map(id => ({ id, parse_status: 'completed' }))
+  await flush()
+  f.vm.selectedIds = new Set(['selected-a', 'selected-b'])
+  const actions = f.vm.selectedDocumentAssistantActions
+  for (const action of actions) {
+    const params = JSON.parse(action.query).params
+    assert.equal(params.kb, 'kb')
+    assert.deepEqual(JSON.parse(params.ids), ['selected-a', 'selected-b'])
+  }
+  assert.equal(actions.find((action: any) => action.key === 'compare').disabled, false)
+  f.vm.selectedIds = new Set(['selected-a'])
+  assert.equal(f.vm.selectedDocumentAssistantActions.find((action: any) => action.key === 'compare').disabled, true)
+  assert.deepEqual(JSON.parse(JSON.parse(actions[0].query).params.ids), ['selected-a', 'selected-b'])
+})
+
 test('refreshes files and folders for the open KB and ignores unrelated areas and KBs', async t => {
   const f = await setup(t)
   f.emit(change('knowledge.create_manual', { knowledge_base_id: ['other'] }))

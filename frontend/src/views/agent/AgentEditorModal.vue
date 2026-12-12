@@ -203,6 +203,10 @@
                   :placeholder="systemPromptPlaceholder" :autosize="{ minRows: 10, maxRows: 25 }"
                   @input="handlePromptInput" class="system-prompt-textarea" />
                 <div class="textarea-actions">
+                  <AssistantActionButton class="prompt-assistant-action"
+                    :label="$t(formData.config.system_prompt?.trim() ? 'assistant.actions.refinePrompt' : 'assistant.actions.writePrompt')"
+                    :query="$t(formData.config.system_prompt?.trim() ? 'assistant.prompts.refinePrompt' : 'assistant.prompts.writePrompt')"
+                    :selection="{ field: $t('agent.editor.systemPrompt'), text: formData.config.system_prompt || '' }" />
                   <PromptTemplateSelector type="agentSystemPrompt" position="inline"
                     :hasKnowledgeBase="hasKnowledgeBase" @select="handleSystemPromptTemplateSelect"
                     @reset-default="handleAgentSystemPromptResetDefault" />
@@ -214,6 +218,10 @@
                   :placeholder="systemPromptPlaceholder" :autosize="{ minRows: 10, maxRows: 25 }"
                   @input="handlePromptInput" class="system-prompt-textarea" />
                 <div class="textarea-actions">
+                  <AssistantActionButton class="prompt-assistant-action"
+                    :label="$t(formData.config.system_prompt?.trim() ? 'assistant.actions.refinePrompt' : 'assistant.actions.writePrompt')"
+                    :query="$t(formData.config.system_prompt?.trim() ? 'assistant.prompts.refinePrompt' : 'assistant.prompts.writePrompt')"
+                    :selection="{ field: $t('agent.editor.systemPrompt'), text: formData.config.system_prompt || '' }" />
                   <PromptTemplateSelector type="systemPrompt" position="inline"
                     :hasKnowledgeBase="hasKnowledgeBase" @select="handleSystemPromptTemplateSelect"
                     @reset-default="handleSystemPromptTemplateSelect" />
@@ -1911,6 +1919,7 @@ import { MessagePlugin } from 'tdesign-vue-next';
 import { useModalShell } from '@/composables/useModalShell'
 import { useAssistantPageContext } from '@/composables/useAssistantPageContext'
 import SettingsModalShell from '@/components/SettingsModalShell.vue'
+import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
 import {
   createAgent,
   updateAgent,
