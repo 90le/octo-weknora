@@ -38,7 +38,7 @@
 
 提交前应确认需求来源或缺陷的复现步骤，逐项复核自动生成的代码，列出实际测试及其限制。相关变更按主题归并，避免为同一个问题重复开 PR。
 
-上游贡献频率规则只在 `Tencent/WeKnora` 运行。普通贡献者在滚动 24 小时内最多提交 3 个 PR，同时最多保留 20 个打开的 PR。Octo 通过仓库条件禁用自动评论和关闭操作。维护规则时运行 `node --test .github/scripts/pr-rate-limit.test.mjs`，测试使用内存中的模拟仓库。
+上游贡献频率规则只在 `Tencent/WeKnora` 运行。普通贡献者在滚动 24 小时内最多提交 3 个 PR，同时最多保留 20 个打开的 PR。Octo 在脚本或工作流变更时仅使用只读权限运行模拟测试，不评论或关闭真实 PR。维护规则时运行 `node --test .github/scripts/pr-rate-limit.test.mjs`，测试使用内存中的模拟仓库。
 
 - PR 标题遵循 Conventional Commits（模板见 `.github/pull_request_template.md`）。
 - 检查项（`main` 受保护：改动只能经 PR 进入，`Docs check` 和 `Octo identity guard` 是必需检查；其余检查要通过才合并，因路径过滤而没有触发的检查除外）：
