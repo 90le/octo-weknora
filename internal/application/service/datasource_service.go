@@ -460,11 +460,16 @@ func (s *DataSourceService) ValidateConnection(ctx context.Context, dsID string)
 		return err
 	}
 
-	// Clear error if it was previously in error state
+	// Clear error if it was previously in error state and re-register its cron
+	// schedule (mirrors the sync-recovery path so peers restore scheduling too).
 	if ds.Status == types.DataSourceStatusError {
 		ds.Status = types.DataSourceStatusActive
 		ds.ErrorMessage = ""
-		_ = s.dsRepo.Update(ctx, ds)
+		if uerr := s.dsRepo.Update(ctx, ds); uerr == nil && s.scheduler != nil {
+			if serr := s.scheduler.AddOrUpdate(ds); serr != nil {
+				logger.Warnf(ctx, "failed to restore cron after connection validation for ds=%s: %v", ds.ID, serr)
+			}
+		}
 	}
 
 	return nil
@@ -621,6 +626,7 @@ func (s *DataSourceService) manualSync(ctx context.Context, dsID, approval strin
 		Initiator:              types.TaskInitiatorFromContext(ctx),
 		Trigger:                "manual",
 		ApprovedDeletionDigest: approval,
+		Language:               types.LanguageFromContextOrDefault(ctx),
 	}
 	langfuse.InjectTracing(ctx, payload)
 
@@ -737,6 +743,9 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 		return err
 	}
 	ctx = payload.Initiator.Apply(ctx)
+	if payload.Language != "" {
+		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
+	}
 	taskID, _ := asynq.GetTaskID(ctx)
 	ctx = withKBActivityTask(ctx, taskID, payload.Trigger)
 
@@ -2011,7 +2020,7 @@ func (s *DataSourceService) validateDataSourceConfig(ctx context.Context, ds *ty
 }
 
 // ingestItem writes a single FetchedItem into the knowledge base.
-// If a knowledge item with the same external_id already exists, it is deleted first (update = delete + re-create).
+// Existing datasource items are replaced atomically at the knowledge-row boundary.
 //
 // Routing logic:
 //   - Has Content bytes → CreateKnowledgeFromFile (走完整的文档解析 pipeline)
@@ -2069,18 +2078,15 @@ func (s *DataSourceService) ingestItem(
 		metadata["source_url"] = sourceURL
 	}
 
-	// Check if a knowledge item with this external_id already exists → delete it first (update)
-	isUpdate := false
+	// Existing items are replaced through a short DB transaction. Validation and
+	// file storage must succeed before the previous row or resources are retired.
 	if item.ExternalID != "" {
 		repo := s.knowledgeService.GetRepository()
-		// Scope the lookup to items owned by this data source so identical
-		// external IDs from two data sources cannot collide or overwrite each
-		// other during updates.
 		existing, err := repo.FindByDataSourceExternalID(ctx, ds.TenantID, ds.KnowledgeBaseID, ds.ID, item.ExternalID)
 		if err != nil {
-			logger.Warnf(ctx, "failed to check existing knowledge for external_id=%s: %v", item.ExternalID, err)
-			// Non-fatal: proceed with creation (may produce duplicate)
-		} else if existing != nil {
+			return false, fmt.Errorf("check existing datasource knowledge: %w", err)
+		}
+		if existing != nil {
 			// Conflict strategy "skip" (跳过已存在): the item already exists in
 			// the KB, so leave it untouched and report the conflict as a skip
 			// via the shared DuplicateKnowledgeError path (Tencent/WeKnora#4640 —
@@ -2099,15 +2105,13 @@ func (s *DataSourceService) ingestItem(
 					Knowledge: existing,
 				}
 			}
-			logger.Infof(ctx, "found existing knowledge %s for external_id=%s, deleting for update", existing.ID, item.ExternalID)
-			if err := s.knowledgeService.DeleteKnowledge(ctx, existing.ID); err != nil {
-				logger.Warnf(ctx, "failed to delete existing knowledge %s: %v", existing.ID, err)
-			} else {
-				if herr := repo.HardDeleteKnowledge(ctx, ds.TenantID, existing.ID); herr != nil {
-					logger.Warnf(ctx, "failed to hard-delete replaced knowledge %s: %v", existing.ID, herr)
-				}
-				isUpdate = true
+			_, err := s.knowledgeService.ReplaceKnowledgeFromDataSource(
+				ctx, existing.ID, item, metadata, tagIDs, channel)
+			var dupErr *types.DuplicateKnowledgeError
+			if err == nil || (errors.As(err, &dupErr) && dupIsSameNode(dupErr, item)) {
+				s.sweepStaleSubtree(ctx, ds, item)
 			}
+			return err == nil, err
 		}
 	}
 
@@ -2115,7 +2119,7 @@ func (s *DataSourceService) ingestItem(
 	if len(item.Content) > 0 {
 		fh, err := bytesToFileHeader(item.Content, item.FileName)
 		if err != nil {
-			return isUpdate, fmt.Errorf("build file header: %w", err)
+			return false, fmt.Errorf("build file header: %w", err)
 		}
 		if _, err := s.knowledgeService.CreateKnowledgeFromFile(
 			ctx,
@@ -2135,10 +2139,10 @@ func (s *DataSourceService) ingestItem(
 				// subtree so children removed from the doc do not linger.
 				s.sweepStaleSubtree(ctx, ds, item)
 			}
-			return isUpdate, err
+			return false, err
 		}
 		s.sweepStaleSubtree(ctx, ds, item)
-		return isUpdate, nil
+		return false, nil
 	}
 
 	// Case 2: only a remote URL — let WeKnora handle downloading and parsing
@@ -2163,7 +2167,7 @@ func (s *DataSourceService) ingestItem(
 				// subtree so children removed from the doc do not linger.
 				s.sweepStaleSubtree(ctx, ds, item)
 			}
-			return isUpdate, err
+			return false, err
 		}
 		// URL-created knowledge has no metadata, so a later deletion could
 		// never find it. Attach the datasource keys on fresh creation only;
@@ -2171,7 +2175,7 @@ func (s *DataSourceService) ingestItem(
 		if created != nil {
 			metadataBytes, mErr := json.Marshal(metadata)
 			if mErr != nil {
-				return isUpdate, fmt.Errorf("marshal datasource metadata: %w", mErr)
+				return false, fmt.Errorf("marshal datasource metadata: %w", mErr)
 			}
 			created.Metadata = types.JSON(metadataBytes)
 			// Only the metadata column: the processing task is already
@@ -2181,14 +2185,14 @@ func (s *DataSourceService) ingestItem(
 			if uErr := s.knowledgeService.GetRepository().UpdateKnowledgeColumn(
 				ctx, created.ID, "metadata", created.Metadata,
 			); uErr != nil {
-				return isUpdate, fmt.Errorf("attach datasource metadata: %w", uErr)
+				return false, fmt.Errorf("attach datasource metadata: %w", uErr)
 			}
 		}
 		s.sweepStaleSubtree(ctx, ds, item)
-		return isUpdate, nil
+		return false, nil
 	}
 
-	return isUpdate, fmt.Errorf("item has neither content nor URL")
+	return false, fmt.Errorf("item has neither content nor URL")
 }
 
 // dupIsSameNode reports whether a duplicate-content error means the parent still
