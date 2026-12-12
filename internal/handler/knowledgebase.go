@@ -836,7 +836,37 @@ type UpdateKnowledgeBaseRequest struct {
 	// VLMConfig updates the knowledge base's multimodal (vision) config.
 	// Optional: nil means "no change", mirroring how CreateKnowledgeBase
 	// accepts a top-level vlm_config.
-	VLMConfig *types.VLMConfig `json:"vlm_config"`
+	VLMConfig             *types.VLMConfig `json:"vlm_config"`
+	questionModelProvided bool
+}
+
+// UnmarshalJSON retains whether an older client supplied the question-model binding.
+func (r *UpdateKnowledgeBaseRequest) UnmarshalJSON(data []byte) error {
+	type plain UpdateKnowledgeBaseRequest
+	if err := json.Unmarshal(data, (*plain)(r)); err != nil {
+		return err
+	}
+	var payload struct {
+		Config struct {
+			Questions map[string]json.RawMessage `json:"question_generation_config"`
+		} `json:"config"`
+	}
+	if err := json.Unmarshal(data, &payload); err != nil {
+		return err
+	}
+	_, r.questionModelProvided = payload.Config.Questions["model_id"]
+	return nil
+}
+
+func questionModelBindingChanged(kb *types.KnowledgeBase, next *types.QuestionGenerationConfig) bool {
+	if next == nil {
+		return false
+	}
+	previous := ""
+	if kb.QuestionGenerationConfig != nil {
+		previous = kb.QuestionGenerationConfig.ModelID
+	}
+	return strings.TrimSpace(next.ModelID) != strings.TrimSpace(previous)
 }
 
 // UpdateKnowledgeBase godoc
@@ -883,15 +913,20 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 		c.Error(apperrors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
 		return
 	}
+	if !req.questionModelProvided && req.Config != nil && req.Config.QuestionGenerationConfig != nil &&
+		currentKB.QuestionGenerationConfig != nil {
+		req.Config.QuestionGenerationConfig.ModelID = currentKB.QuestionGenerationConfig.ModelID
+	}
 	if err := validateKnowledgeBaseSettingsUpdate(c, currentKB, req.Config, req.VLMConfig); err != nil {
 		_ = c.Error(err)
 		return
 	}
 	if req.Config != nil {
 		probe := &types.KnowledgeBase{
-			ChunkingConfig: req.Config.ChunkingConfig,
-			WikiConfig:     req.Config.WikiConfig,
-			ProfileConfig:  req.Config.ProfileConfig,
+			QuestionGenerationConfig: req.Config.QuestionGenerationConfig,
+			ChunkingConfig:           req.Config.ChunkingConfig,
+			WikiConfig:               req.Config.WikiConfig,
+			ProfileConfig:            req.Config.ProfileConfig,
 		}
 		if req.Config.ImageProcessingConfig != nil {
 			probe.ImageProcessingConfig = *req.Config.ImageProcessingConfig
@@ -932,7 +967,8 @@ func validateKnowledgeBaseSettingsUpdate(
 	c *gin.Context, kb *types.KnowledgeBase, cfg *types.KnowledgeBaseConfig, vlm *types.VLMConfig,
 ) error {
 	settings := vlm != nil || cfg != nil && (cfg.EmbeddingModelID != nil || cfg.SummaryModelID != nil ||
-		cfg.StorageBackendID != nil || cfg.ASRConfig != nil)
+		cfg.StorageBackendID != nil || cfg.ASRConfig != nil ||
+		questionModelBindingChanged(kb, cfg.QuestionGenerationConfig))
 	if !settings {
 		return nil
 	}
@@ -1281,6 +1317,7 @@ func (h *KnowledgeBaseHandler) PatchKnowledgeBase(c *gin.Context) {
 	if update.Config != nil || update.VLM != nil {
 		probe := &types.KnowledgeBase{ChunkingConfig: currentKB.ChunkingConfig, VLMConfig: currentKB.VLMConfig}
 		if update.Config != nil {
+			probe.QuestionGenerationConfig = update.Config.QuestionGenerationConfig
 			probe.ChunkingConfig = update.Config.ChunkingConfig
 			probe.WikiConfig = update.Config.WikiConfig
 			probe.ProfileConfig = update.Config.ProfileConfig
