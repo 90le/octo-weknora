@@ -57,6 +57,8 @@ docker build --network=host \
 
 ## 3. 替换与持久存储边界
 
+应用容器可设置 `WEKNORA_AGENT_MCP_DIRECTORY_MAX_AGE` 指定 MCP 工具目录的刷新间隔，默认 1 小时，接受 Go 时长或秒数。负数关闭按时长刷新。服务版本、说明或工具定义变化仍可触发刷新。
+
 - **替换边界**：仅重建受影响的容器（`app`、`frontend`，有变更时加上 `docreader`），保留既有卷挂载、网络、密钥、Embedding 适配器、PostgreSQL 与解析器配置。**禁止执行 `docker compose down -v`。** 公共 Octo 知识助理仅由原生 WeKnora IM 接收，不读取其他 Bot/运行时配置、凭据或工作区。
 - **持久化目录**：应用数据、源码快照（`DATASOURCE_SNAPSHOT_DIR`）、Git 缓存、解析临时目录（`TMPDIR`）、构建缓存与私有发布证据必须位于持久数据卷内；`TMPDIR` 必须解析到持久卷挂载路径内。
 - **磁盘与文件系统**：不要只因外盘空间更大就迁移容器运行时，目标文件系统必须兼容 OverlayFS；切流期间严禁格式化活跃数据卷或大范围 prune 镜像/卷。完整镜像构建前容器快照所在文件系统建议保留 ≥20 GiB 可用空间，低于 10 GiB 停止构建；用 `df` 核对物理可用空间，不轻信 `docker system df` 的逻辑可回收统计。若缺少支持 OverlayFS 的本地目录而采用预分配 ext4 loop 镜像，须预先规划内外容量监控、离线备份、完整停服、失败闭环先挂载后启动 containerd 及重启校验。
