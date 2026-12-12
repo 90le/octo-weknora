@@ -82,6 +82,35 @@ def _run_step(name: str, cmd: list[str], cwd: Path = ROOT, extra_env: dict[str, 
     }
 
 
+def gofmt_batches(paths: list[str], max_bytes: int = 60000):
+    """Keep the quoted command below the Windows UTF-16 command line limit."""
+    # Leave room for the executable path, flags and terminating NUL.
+    batch = []
+    size = 0
+    for path in paths:
+        quoted = subprocess.list2cmdline([path])
+        length = len((" " + quoted).encode("utf-16-le", errors="surrogatepass"))
+        if batch and size + length > max_bytes:
+            yield batch
+            batch = []
+            size = 0
+        batch.append(path)
+        size += length
+    if batch:
+        yield batch
+
+
+def check_go_format(paths: list[str]) -> list[dict]:
+    results = []
+    for batch in gofmt_batches(paths):
+        result = _run_step("gofmt -l", ["gofmt", "-l", *batch])
+        if result["status"] == "PASS" and result["output"]:
+            result["status"] = "FAIL"
+            result["output"] = "Unformatted Go files:\n" + result["output"]
+        results.append(result)
+    return results
+
+
 def collect_checks(changed: list[str], env_info: dict, run_all: bool, run_tests: bool, base: str) -> tuple[list[dict], list[str]]:
     py = env_info["python"]
     results: list[dict] = []
@@ -139,11 +168,7 @@ def collect_checks(changed: list[str], env_info: dict, run_all: bool, run_tests:
     changed_go = [p for p in changed if p.endswith(".go") and (ROOT / p).is_file()]
     if changed_go:
         if env_info["go"]:
-            gofmt_res = _run_step("gofmt -l", ["gofmt", "-l", *changed_go])
-            if gofmt_res["status"] == "PASS" and gofmt_res["output"]:
-                gofmt_res["status"] = "FAIL"
-                gofmt_res["output"] = "Unformatted Go files:\n" + gofmt_res["output"]
-            results.append(gofmt_res)
+            results.extend(check_go_format(changed_go))
         else:
             deferred.append("Go formatting / vet / build (go toolchain unavailable locally)")
 
