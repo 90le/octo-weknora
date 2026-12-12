@@ -79,7 +79,7 @@ var versionedSQLiteColumns = map[string][]string{
 	"im_channels":        {"locale"},                                                    // 000030
 	"chunks":             {"source_locators"},                                           // 000033
 	"mcp_oauth_tokens":   {"principal_type", "principal_id"},                            // 000064
-	"mcp_tool_approvals": {"enabled", "risk", "observed_risk"},                          // 000091, 000150
+	"mcp_tool_approvals": {"enabled", "risk", "observed_risk"},                          // 000091, 000151
 	"mcp_services":       {"usage_instructions"},                                        // 000092
 	"message_artifacts":  {"deleted_at"},                                                // 000107
 	"data_sources":       {"restart_recovery_lease_id", "restart_recovery_lease_until"}, // 000046
@@ -510,8 +510,9 @@ func copySQLiteMigrationsThrough(t *testing.T, repoRoot string, maxVersion int) 
 }
 
 func TestSQLiteSessionKindBackfillAndRollback(t *testing.T) {
+	const sessionKindVersion = 65
 	repoRoot := sqliteRepoRoot(t)
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, 38))
+	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, sessionKindVersion-1))
 	dbPath := filepath.Join(t.TempDir(), "session-kind.db")
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
 	db := openSQLiteDB(t, dbPath)
@@ -523,7 +524,7 @@ func TestSQLiteSessionKindBackfillAndRollback(t *testing.T) {
 		_, err := db.Exec("INSERT INTO sessions (id, tenant_id, agent_config) VALUES (?, 1, ?)", fmt.Sprint(i), config)
 		require.NoError(t, err)
 	}
-	chdirAndRestore(t, repoRoot)
+	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, sessionKindVersion))
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
 	for i := range configs {
 		var kind string
@@ -535,7 +536,7 @@ func TestSQLiteSessionKindBackfillAndRollback(t *testing.T) {
 		}
 	}
 	require.True(t, sqliteIndexExists(t, db, "idx_sessions_tenant_kind_user_updated"))
-	down, err := os.ReadFile(filepath.Join(repoRoot, "migrations/sqlite/000039_session_kind.down.sql"))
+	down, err := os.ReadFile(filepath.Join(repoRoot, "migrations", "sqlite", fmt.Sprintf("%06d_session_kind.down.sql", sessionKindVersion)))
 	require.NoError(t, err)
 	_, err = db.Exec(string(down))
 	require.NoError(t, err)
