@@ -56,6 +56,7 @@ export const TOOL_CAPABILITY_REQUIREMENTS: Record<string, ToolRequirement> = {
   github_release_lookup: { consumesFiles: false },
   octo_knowledge_operations: { consumesFiles: false },
   todo_write: {},
+  ask_user: {},
 
   // ---- RAG / chunk retrieval (need at least one chunk-indexed KB) ----
   // We use vector|keyword as the canonical "has RAG chunks" signal. FAQ KBs

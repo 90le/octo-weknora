@@ -1093,7 +1093,7 @@ func TestCreateWikiPageWaitsForKnowledgeBaseDeletionPostgres(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}))
 	kb := makeKB(nil)
 	require.NoError(t, db.Create(kb).Error)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(types.WithExecutionTenant(context.Background(), kb.TenantID), 5*time.Second)
 	defer cancel()
 	deleting := db.WithContext(ctx).Begin()
 	require.NoError(t, deleting.Error)
