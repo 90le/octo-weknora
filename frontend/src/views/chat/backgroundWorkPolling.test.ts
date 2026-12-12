@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import test from 'node:test'
+import ts from 'typescript'
 import { createBackgroundWorkPoller } from '../../utils/backgroundWork.ts'
 
 test('chat page retries its first failed background query and stops after a confirmed empty list', async (t) => {
@@ -52,11 +53,11 @@ test('channel and unresolved sessions clear work, stop polling and cannot cancel
     const backgroundItems = { value: ['old'] }
     const workOutputVisible = { value: true }
     const viewingWorkId = { value: 'old' }
-    await runInNewContext(source.slice(start, end) + `
+    await runInNewContext(ts.transpile(source.slice(start, end) + `
       }, { flush: 'post' });
       startBackgroundWork()
       Promise.all([refreshBackgroundWork(), onCancelWork('old')])
-    `, {
+    `, { target: ts.ScriptTarget.ESNext }), {
       watch: (_sources: unknown, fn: (next: string[]) => void) => fn(['s2', mode]),
       session_id: { value: 's2' }, chatMode: { value: mode },
       backgroundItems, viewingWorkId, workOutputVisible,
