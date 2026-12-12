@@ -1,3 +1,4 @@
+import { octoWorkspaceRoutes } from './octoWorkspaceRoutes'
 import { createRouter, createWebHistory } from 'vue-router'
 import { defineComponent } from 'vue'
 import type { RouteLocationNormalized } from 'vue-router'
@@ -111,60 +112,7 @@ const router = createRouter({
           component: SettingsRouteOutlet,
           meta: { requiresInit: true, requiresAuth: true }
         },
-        {
-          path: "channels",
-          name: "knowledgeChannels",
-          component: () => import("../views/integrations/OctoWorkspace.vue"),
-          meta: { requiresInit: true, requiresAuth: true, requiresWorkspaceAdmin: true, knowledgeOperations: true, requiredCapability: 'integrations.im' }
-        },
-        {
-          path: "channels/octo",
-          name: "octoGroups",
-          component: () => import("../views/integrations/OctoWorkspace.vue"),
-          meta: { requiresInit: true, requiresAuth: true, requiresWorkspaceAdmin: true, knowledgeOperations: true, requiredCapability: 'integrations.im' }
-        },
-        {
-          path: "issues",
-          name: "knowledgeIssues",
-          component: () => import("../views/integrations/OctoIssuesPage.vue"),
-          meta: { requiresInit: true, requiresAuth: true, requiresWorkspaceAdmin: true, knowledgeOperations: true }
-        },
-        {
-          path: "issues/overview",
-          name: "knowledgeOperations",
-          component: () => import("../views/integrations/OctoIssuesPage.vue"),
-          meta: { requiresInit: true, requiresAuth: true, requiresWorkspaceAdmin: true, knowledgeOperations: true }
-        },
-        {
-          path: "issues/quality",
-          name: "knowledgeQuality",
-          component: () => import("../views/integrations/OctoIssuesPage.vue"),
-          meta: { requiresInit: true, requiresAuth: true, requiresWorkspaceAdmin: true, knowledgeOperations: true }
-        },
-        {
-          path: "issues/reports",
-          name: "knowledgeReports",
-          component: () => import("../views/integrations/OctoIssuesPage.vue"),
-          meta: { requiresInit: true, requiresAuth: true, requiresWorkspaceAdmin: true, knowledgeOperations: true }
-        },
-        {
-          path: "issues/:issueId",
-          name: "knowledgeIssueDetail",
-          component: () => import("../views/integrations/OctoIssuesPage.vue"),
-          meta: { requiresInit: true, requiresAuth: true, requiresWorkspaceAdmin: true, knowledgeOperations: true }
-        },
-        {
-          path: "knowledge-bases/:kbId/contacts",
-          name: "knowledgeContacts",
-          component: () => import("../views/integrations/KnowledgeContactsPage.vue"),
-          meta: { requiresInit: true, requiresAuth: true, requiresWorkspaceAdmin: true, knowledgeOperations: true }
-        },
-        {
-          path: "storage-spaces",
-          name: "storageSpaces",
-          component: () => import("../views/storage-spaces/StorageSpacesPage.vue"),
-          meta: { requiresInit: true, requiresAuth: true, requiresSystemAdmin: true, knowledgeOperations: true }
-        },
+        ...octoWorkspaceRoutes,
         {
           path: "knowledge-bases",
           name: "knowledgeBaseList",
