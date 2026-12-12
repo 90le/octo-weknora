@@ -150,6 +150,7 @@ DOC_RESOURCE_FILES = {
     "docs/swagger.json",
     "docs/swagger.yaml",
     "docs/swagger_contract_test.go",
+    "docs/swagger_sync_test.go",
     # Ported from upstream with their commits: swag reads this override file,
     # and the design note arrived with the Confluence table fix.
     "docs/swag.overrides",
