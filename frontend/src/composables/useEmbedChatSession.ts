@@ -21,7 +21,7 @@ import { buildQueryWithHostContext, stripHostContextFromQuery } from '@/utils/em
 import { fileToDataURI } from '@/utils/embedFile'
 import { historyHasMoreAfterAttempt } from '@/utils/historyPagination'
 import { useI18n } from 'vue-i18n'
-import { useChatStreamHandler, isPromptCard } from '@/composables/useChatStreamHandler'
+import { useChatStreamHandler, isPromptCard, type ChatMessage } from '@/composables/useChatStreamHandler'
 import { resumeSuspendedRunKey } from '@/utils/suspendedRun'
 import { useStickyBottomOnResize } from '@/composables/useStickyBottomOnResize'
 
@@ -38,8 +38,8 @@ export function useEmbedChatSession(options: {
   hostContext?: Ref<Record<string, unknown>>
   onMessagesChange?: (has: boolean) => void
   onSessionTitle?: (title: string) => void
-  onTurnComplete?: (message: Record<string, unknown>) => void
-  onMessagesLoaded?: (messages: Record<string, unknown>[]) => void
+  onTurnComplete?: (message: ChatMessage) => void
+  onMessagesLoaded?: (messages: ChatMessage[]) => void
 }) {
   const { t } = useI18n()
   const { onChunk, error, startStream, stopStream } = useStream()
@@ -48,7 +48,7 @@ export function useEmbedChatSession(options: {
     !!(options.agentId && options.agentId !== 'builtin-quick-answer')
 
   const limit = ref(20)
-  const messagesList = reactive<Record<string, unknown>[]>([])
+  const messagesList = reactive<ChatMessage[]>([])
   watch(
     () => messagesList.length,
     (len) => options.onMessagesChange?.(len > 0),
@@ -202,7 +202,7 @@ export function useEmbedChatSession(options: {
       options.sessionSig.value,
     )
       .then(async (res) => {
-        const batch = res?.data as Record<string, unknown>[] | undefined
+        const batch = res?.data as ChatMessage[] | undefined
         if (!batch?.length) {
           // No (more) server history. Crucially this also covers the initial
           // load of a brand-new session: leaving hasMoreHistory true here would
@@ -401,7 +401,7 @@ export function useEmbedChatSession(options: {
 
   onChunk((data) => {
     if (data.response_type === 'session_title') {
-      const title = String(data.content || (data.data as { title?: string })?.title || '').trim()
+      const title = String(data.content || data.data?.title || '').trim()
       if (title) {
         options.onSessionTitle?.(title)
       }

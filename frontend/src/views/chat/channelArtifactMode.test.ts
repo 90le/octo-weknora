@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isChannelArtifactMessage } from './channelArtifactMode.js'
+import { isChannelArtifactMessage } from './channelArtifactMode.ts'
 
 test('artifact routing follows message origin while keeping restricted channel access', () => {
   assert.equal(isChannelArtifactMessage('web', 'octo', 'im'), true)
