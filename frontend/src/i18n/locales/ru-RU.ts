@@ -2814,7 +2814,7 @@ export default {
     },
     hostApproval: {
       titleDelete: 'Подтвердите удаление файлов',
-      titleDenied: 'WeKnora хочет получить доступ к следующему каталогу',
+      titleDenied: '业问 хочет получить доступ к следующему каталогу',
       titleGeneric: 'Нужно ваше подтверждение',
       command: 'Команда',
       cwd: 'Каталог',
