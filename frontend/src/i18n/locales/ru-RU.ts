@@ -3065,6 +3065,7 @@ export default {
     descriptionPlaceholder: 'Введите описание сервиса',
     transportType: 'Тип транспорта',
     serviceUrl: 'URL сервиса',
+    endpointChangeWarning: 'При изменении URL или транспорта сохранённые ключи, токены и заголовки запросов удаляются. Введите их заново после сохранения. При наличии разрешений OAuth создайте новый сервис.',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'Включить сервис',
     authConfig: 'Аутентификация',
