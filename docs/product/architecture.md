@@ -61,7 +61,7 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 
 ## 渠道和工作区扩展
 
-在 `internal/container/product_extensions.go` 集中注册业问的工作区路由和 IM 生命周期。工作区路由使用原有的鉴权分组和 RBAC 守卫，在 API Key 策略校验前挂载。IM 扩展在加载渠道前注册适配器与会话桥，加载后启动报告任务，关闭时先逆序停止扩展，再关闭 IM 服务。
+在 `internal/container/product_extensions.go` 集中注册业问的工作区路由和 IM 生命周期。工作区路由使用原有的鉴权分组和 RBAC 守卫，在 API Key 策略校验前挂载。IM 扩展在加载渠道前注册适配器与会话桥，加载后启动报告任务，关闭时先逆序停止扩展，再关闭 IM 服务。报告发送处理器在同一个装配入口声明一次，通过 `productTasks` 同时接入标准队列与 Lite 执行器。
 
 扩展通过编译期依赖注入接入。组内顺序不固定，扩展之间不能依赖注册顺序。新增模块应在扩展文件中声明构造函数和依赖，保留原有服务端权限检查。授权、草稿过滤和沙箱隔离始终由核心服务执行。
 
@@ -153,4 +153,5 @@ OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重
 - **会话与角色隔离**：群、子区、私聊身份与会话范围独立；子区继承仅继承查询权；主群“汇总子区问题”使用独立问题读取范围，不扩大知识检索或子区写权限。「本区成员可提问」按 Bot 和区域独立配置；普通 Bot 须在提问白名单中；群主/管理员维护还须具备当前区域知识维护授权，缺少可验证 `bot_admin` 时不猜测管理员身份。
 - **7 项知识业务工具**：`octo_configuration`、`octo_contacts`、`octo_knowledge_documents`、`octo_issues`、`octo_knowledge_preview`、`octo_knowledge_confirm`、`octo_report` 共用 `internal/octobusiness/` 业务服务与 `internal/octointegration/` 鉴权，参数不得自报身份或发送目标。
 - **消息与附件可靠性**：入站先落 `octo_message_inbox` 再入队；报告走独立查询与内存文件投递，上传通过 Octo 官方预签名 GET → 存储 PUT → 原生消息流程（不带 Bot Token/Cookie、不跟重定向），上传前后复核权限。
+- **新空间配额** `tenantService.CreateTenant` 统一填充默认配额，手动创建与注册入口共用同一规则。平台管理员批量更新现有空间时复用相同的配额解析逻辑。
 - **配置与目录**：业务配置在原生 Vue/TDesign 页面完成；旧 `DATASOURCE_LOCAL_ROOTS` 只一次性导入数据库，运行不双读；禁用目录仅阻止后续同步与读取，不删除源目录或已入库 RAG 副本。
