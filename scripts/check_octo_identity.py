@@ -158,6 +158,13 @@ def rules():
     yield Rule("fork", "独立的版本线（主版本号）", "VERSION", "major-at-least", 1)
     yield Rule("fork", "桌面版关于框的仓库地址", "cmd/desktop/main.go", "contains", ['const weknoraGitHubRepo = "90le/octo-weknora"'])
     yield Rule("fork", "桌面版更新检查的仓库地址", "cmd/desktop/update.go", "contains", ['https://api.github.com/repos/"+weknoraGitHubRepo+"/releases/latest'])
+    yield Rule(
+        "fork", "远端沙箱分配及私网端点独立选择", "deploy/octo/compose.yaml", "contains",
+        [
+            "WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS=${WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS:-false}",
+            "WEKNORA_SANDBOX_USER_ALLOCATION=${WEKNORA_SANDBOX_USER_ALLOCATION:-disabled}",
+        ],
+    )
     quota = ".github/workflows/pr-rate-limit.yml"
     yield Rule("fork", "贡献频率规则只做本地模拟测试", quota, "contains", [
         "  pull_request:", "  contents: read", "persist-credentials: false",
