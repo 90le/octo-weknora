@@ -1178,9 +1178,12 @@ const {
         // that absorbed a mid-run message ends with the injected user bubble
         // in some orderings, and keying off that row would skip the resume
         // entirely, leaving a running agent with no visible output.
-        const lastMessage = findLastMessage(
-            (message) => message.role === 'assistant' && !message.is_completed && !isAwaitingInput(message)
+        const unfinished = findLastMessage(
+            (message) => message.role === 'assistant' && !message.is_completed
         );
+        // A parked turn has no live stream. Do not fall back to an older
+        // unfinished assistant while waiting for the user to answer.
+        const lastMessage = isAwaitingInput(unfinished) ? undefined : unfinished;
         const locallyRunning = isReplying.value || isImRecovering.value;
         // History reload can finish after sendMsg already marked this session
         // running. Do not clear that marker just because the snapshot's last
