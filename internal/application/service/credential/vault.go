@@ -37,7 +37,8 @@ func OwnerFromContext(ctx context.Context) (Owner, error) {
 	}
 	p, ok := ctx.Value(types.PrincipalContextKey).(types.Principal)
 	_, apiKey := types.TenantAPIKeyScopeFromContext(ctx)
-	if !ok || !p.Valid() || apiKey || types.HasIMKnowledgeScope(ctx) ||
+	_, dispatched := types.AuditAgentActionFromContext(ctx)
+	if !ok || !p.Valid() || apiKey || dispatched || types.HasIMKnowledgeScope(ctx) ||
 		p.Type != types.PrincipalWebUser || p.ActingVia != "" {
 		return Owner{}, apperrors.NewForbiddenError("only a signed-in user can use saved credentials")
 	}

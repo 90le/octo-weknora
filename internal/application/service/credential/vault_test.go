@@ -117,6 +117,11 @@ func TestVaultRejectsDelegatedAndIMOwners(t *testing.T) {
 	user := types.Principal{Type: types.PrincipalWebUser, ID: "u1"}
 	_, err := OwnerFromContext(types.WithIMKnowledgeScope(types.WithPrincipal(base, user), nil))
 	require.Equal(t, http.StatusForbidden, httpStatus(t, err))
+	direct := types.WithPrincipal(base, user)
+	_, err = OwnerFromContext(types.WithAuditAgentAction(direct, types.AuditAgentAction{AgentID: "assistant"}))
+	require.Equal(t, http.StatusForbidden, httpStatus(t, err))
+	_, err = OwnerFromContext(types.WithTenantAPIKeyScope(direct, types.TenantAPIKeyScope{FullAccess: true}))
+	require.Equal(t, http.StatusForbidden, httpStatus(t, err))
 	user.ActingVia = "automation"
 	_, err = OwnerFromContext(types.WithPrincipal(base, user))
 	require.Equal(t, http.StatusForbidden, httpStatus(t, err))
