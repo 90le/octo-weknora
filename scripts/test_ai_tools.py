@@ -8,6 +8,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import call, patch
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 
@@ -21,6 +22,30 @@ def _load(name: str):
 
 ai_context = _load("ai_context")
 ai_verify = _load("ai_verify")
+upstream_gap = _load("upstream_gap")
+
+
+class UpstreamGapTests(unittest.TestCase):
+    def test_frozen_comparison_does_not_fetch_or_use_head(self):
+        with patch.object(upstream_gap, "git", side_effect=["upstream-id", "local-id"]) as git:
+            self.assertEqual(upstream_gap.select_tips("frozen", "origin/main"), ("upstream-id", "local-id"))
+            self.assertEqual(git.call_args_list, [
+                call("rev-parse", "--verify", "--end-of-options", "frozen^{commit}"),
+                call("rev-parse", "--verify", "--end-of-options", "origin/main^{commit}"),
+            ])
+
+    def test_live_comparison_fetches_upstream(self):
+        with patch.object(upstream_gap, "git", side_effect=["", "tip", "local"]) as git:
+            self.assertEqual(upstream_gap.select_tips(None, "HEAD"), ("tip", "local"))
+            self.assertEqual(git.call_args_list[0], call("fetch", "upstream"))
+
+    def test_same_title_cannot_retire_distinct_patches(self):
+        upstream = {"a": "lint", "b": "lint", "c": "unique", "d": "port (#9876)"}
+        local = {"x": "lint", "y": "unique"}
+        missing, same, cited = upstream_gap.match_commits(upstream, local, {"b"}, {"9876"})
+        self.assertEqual(missing, [("a", "lint")])
+        self.assertEqual(same, [("c", "unique")])
+        self.assertEqual(cited, [("b", "lint"), ("d", "port (#9876)")])
 
 
 class AiContextTests(unittest.TestCase):

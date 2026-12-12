@@ -80,6 +80,8 @@ const (
 	ErrorBodyTooLarge       ErrorCode = "body_too_large"
 	ErrorUnsupportedContent ErrorCode = "unsupported_content"
 	ErrorSnapshotExpired    ErrorCode = "snapshot_expired"
+	// ErrorProviderAuth means the fetch provider rejected WeKnora's credentials, not the page.
+	ErrorProviderAuth ErrorCode = "provider_auth_failed"
 )
 
 // FetchError carries stable, machine-readable failure details.
@@ -342,11 +344,26 @@ func (f *Fetcher) pinnedDialContext() func(context.Context, string, string) (net
 				return nil, fmt.Errorf("connection blocked: %s resolves to restricted IP %s", host, ip)
 			}
 		}
-		pinnedAddress := net.JoinHostPort(ips[0].String(), port)
-		if f.dialContext != nil {
-			return f.dialContext(ctx, network, pinnedAddress)
+		// Try validated addresses without a second DNS lookup. A broken IPv6 route
+		// must not prevent reaching the same public host over IPv4.
+		var lastErr error
+		for _, ip := range ips {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			dialCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			dial := f.dialContext
+			if dial == nil {
+				dial = (&net.Dialer{KeepAlive: 30 * time.Second}).DialContext
+			}
+			conn, err := dial(dialCtx, network, net.JoinHostPort(ip.String(), port))
+			cancel()
+			if err == nil {
+				return conn, nil
+			}
+			lastErr = err
 		}
-		return (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext(ctx, network, pinnedAddress)
+		return nil, lastErr
 	}
 }
 

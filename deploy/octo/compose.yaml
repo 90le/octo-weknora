@@ -56,6 +56,7 @@ services:
       - OCTO_PRESERVE_DELETING_KNOWLEDGE=${OCTO_PRESERVE_DELETING_KNOWLEDGE:-true}
       # Octo 沙箱跑在独立虚拟机上，本编排里应用内 Docker 沙箱始终关闭。
       - WEKNORA_SANDBOX_DOCKER_ENABLED=${WEKNORA_SANDBOX_DOCKER_ENABLED:-false}
+      - WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS=${WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS:-false}
       # ---- 运行时 ----
       - GIN_MODE=${GIN_MODE:-release}
       - TZ=${TZ:-Asia/Shanghai}
@@ -118,6 +119,7 @@ services:
       # ---- 外部地址（可选；需要独立反向代理配合，本模板不含）----
       - APP_EXTERNAL_URL=${APP_EXTERNAL_URL:-}
       - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-}
+      - WEKNORA_AGENT_MCP_DIRECTORY_MAX_AGE=${WEKNORA_AGENT_MCP_DIRECTORY_MAX_AGE:-}
       # ---- 首次自举（可选）：启动时把该 email 的用户提为系统管理员 ----
       - WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL=${WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL:-}
     healthcheck:
