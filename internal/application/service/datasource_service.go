@@ -460,11 +460,16 @@ func (s *DataSourceService) ValidateConnection(ctx context.Context, dsID string)
 		return err
 	}
 
-	// Clear error if it was previously in error state
+	// Clear error if it was previously in error state and re-register its cron
+	// schedule (mirrors the sync-recovery path so peers restore scheduling too).
 	if ds.Status == types.DataSourceStatusError {
 		ds.Status = types.DataSourceStatusActive
 		ds.ErrorMessage = ""
-		_ = s.dsRepo.Update(ctx, ds)
+		if uerr := s.dsRepo.Update(ctx, ds); uerr == nil && s.scheduler != nil {
+			if serr := s.scheduler.AddOrUpdate(ds); serr != nil {
+				logger.Warnf(ctx, "failed to restore cron after connection validation for ds=%s: %v", ds.ID, serr)
+			}
+		}
 	}
 
 	return nil
@@ -621,6 +626,7 @@ func (s *DataSourceService) manualSync(ctx context.Context, dsID, approval strin
 		Initiator:              types.TaskInitiatorFromContext(ctx),
 		Trigger:                "manual",
 		ApprovedDeletionDigest: approval,
+		Language:               types.LanguageFromContextOrDefault(ctx),
 	}
 	langfuse.InjectTracing(ctx, payload)
 
@@ -737,6 +743,9 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 		return err
 	}
 	ctx = payload.Initiator.Apply(ctx)
+	if payload.Language != "" {
+		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
+	}
 	taskID, _ := asynq.GetTaskID(ctx)
 	ctx = withKBActivityTask(ctx, taskID, payload.Trigger)
 

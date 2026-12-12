@@ -643,10 +643,10 @@ func TestSchemaParityDetectsDrift(t *testing.T) {
 
 	t.Run("detects stale exemption once parity is restored", func(t *testing.T) {
 		exempt := defaultSchemaParityExemptions()
-		exempt.PostgresOnlyColumns["sessions"] = map[string]string{"kind": "no longer PG-only"}
+		exempt.PostgresOnlyColumns["sessions"] = map[string]string{"id": "no longer PG-only"}
 		diffs := compareSchemas(basePG, baseSQLite, exempt)
 		require.NotEmpty(t, diffs)
-		require.Contains(t, diffs[0], "stale PostgresOnlyColumns exemption: sessions.kind")
+		require.Contains(t, diffs[0], "stale PostgresOnlyColumns exemption: sessions.id")
 	})
 
 	t.Run("end-to-end AST parser detects new PG migration column drift", func(t *testing.T) {

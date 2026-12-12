@@ -78,7 +78,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/im/dingtalk"
 	"github.com/Tencent/WeKnora/internal/im/feishu"
 	"github.com/Tencent/WeKnora/internal/im/mattermost"
-	octoIM "github.com/Tencent/WeKnora/internal/im/octo"
 	"github.com/Tencent/WeKnora/internal/im/qqbot"
 	"github.com/Tencent/WeKnora/internal/im/slack"
 	"github.com/Tencent/WeKnora/internal/im/telegram"
@@ -94,8 +93,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/models/limiter" // register built-in vendors
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
-	"github.com/Tencent/WeKnora/internal/octobusiness"
-	"github.com/Tencent/WeKnora/internal/octointegration"
 	"github.com/Tencent/WeKnora/internal/router"
 	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/storageallowlist"
@@ -139,6 +136,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(initRedisClient))
 	must(container.Provide(initAntsPool))
 
+	// Register core infrastructure cleanups first so LIFO Cleanup() closes
+	// Database and Redis last, after every worker and scheduler has stopped.
+	must(container.Invoke(registerDatabaseCleanup))
+	must(container.Invoke(registerRedisCleanup))
 	must(container.Invoke(registerLangfuseCleanup))
 
 	// Register goroutine pool cleanup handler
@@ -151,12 +152,16 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// External service clients
 	logger.Debugf(ctx, "[Container] Registering external service clients...")
 	must(container.Provide(initDocReaderClient))
+	must(container.Invoke(registerDocReaderCleanup))
 	must(container.Provide(docparser.NewImageResolver))
 	must(container.Provide(initOllamaService))
 	must(container.Provide(initNeo4jClient))
-	must(container.Provide(stream.NewStreamManager))
+	must(container.Invoke(registerNeo4jCleanup))
+	must(container.Provide(stream.NewStreamManagerWithRedis))
+	must(container.Invoke(registerStreamManagerCleanup))
 	logger.Debugf(ctx, "[Container] Initializing DuckDB...")
 	must(container.Provide(NewDuckDB))
+	must(container.Invoke(registerDuckDBCleanup))
 	logger.Debugf(ctx, "[Container] DuckDB registered")
 
 	// Data repositories layer
@@ -305,7 +310,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewStorageBackendRepository))
 	must(container.Provide(repository.NewResourceRepository))
 	must(container.Provide(repository.NewTemporaryDocumentRepository))
-	must(container.Provide(service.NewResourceCatalog))
+	must(container.Provide(service.NewResourceCatalogWithStorage))
 	// TenantStoreOwnership adapter used by the retriever factory functions
 	// to verify that a resolved VectorStore belongs to the caller's tenant.
 	must(container.Provide(retriever.NewVectorStoreRepoOwnership))
@@ -446,9 +451,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewSandboxDesktopService))
 
 	logger.Debugf(ctx, "[Container] Registering task enqueuer...")
+	must(container.Provide(router.NewAsynqController))
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
 	if redisAvailable {
 		must(container.Provide(router.NewAsyncqClient, dig.As(new(interfaces.TaskEnqueuer))))
+		must(container.Invoke(registerTaskEnqueuerCleanup))
 		// Dedicated pools guarantee capacity for each stage. The shared pool
 		// additionally subscribes to core/enrichment queues to provide elastic
 		// borrowing while post-process and maintenance remain hard-isolated.
@@ -612,9 +619,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	// Data source handler
 	must(container.Provide(handler.NewDataSourceHandler))
-	must(container.Provide(octointegration.NewHandler))
-	must(container.Provide(service.NewOctoBusiness))
-	must(container.Provide(octobusiness.NewHandler))
+	registerProductExtensions(container)
 	// Wiki page handler
 	must(container.Provide(service.NewWikiGenerationService))
 	must(container.Invoke(func(svc *service.WikiGenerationService, rdb *redis.Client) {
@@ -646,6 +651,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		must(container.Invoke(router.RunAsynqServer))
 	} else {
 		must(container.Invoke(router.RegisterSyncHandlers))
+		must(container.Invoke(registerSyncTaskExecutorCleanup))
 	}
 	// Wiki operation rows are durable, while their wake-up triggers may be
 	// lost across a process restart (always in Lite mode, and in Redis mode if
@@ -821,6 +827,7 @@ func initRedisClient() (*redis.Client, error) {
 
 	_, err = client.Ping(context.Background()).Result()
 	if err != nil {
+		_ = client.Close()
 		return nil, fmt.Errorf("连接Redis失败: %w", err)
 	}
 
@@ -1178,7 +1185,10 @@ func initFileService(cfg *config.Config, catalog interfaces.ResourceCatalog) (in
 	if err != nil {
 		return nil, err
 	}
-	return file.NewResourceCatalogFileService(inner, catalog), nil
+	if _, dummy := inner.(*file.DummyFileService); dummy {
+		return file.NewResourceCatalogFileService(inner, catalog), nil
+	}
+	return file.NewGlobalResourceCatalogFileService(inner, catalog), nil
 }
 
 func initRawFileService(_ *config.Config) (interfaces.FileService, error) {
@@ -1696,6 +1706,87 @@ func initAntsPool(cfg *config.Config) (*ants.Pool, error) {
 	return ants.NewPool(poolSizeInt, ants.WithPreAlloc(true))
 }
 
+func registerDatabaseCleanup(db *gorm.DB, cleaner interfaces.ResourceCleaner) {
+	if db == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("Database", func() error {
+		return database.CloseDB(db)
+	})
+}
+
+func registerRedisCleanup(rdb *redis.Client, cleaner interfaces.ResourceCleaner) {
+	if rdb == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("Redis", func() error {
+		return rdb.Close()
+	})
+}
+
+func registerDocReaderCleanup(reader interfaces.DocumentReader, cleaner interfaces.ResourceCleaner) {
+	if reader == nil || cleaner == nil {
+		return
+	}
+	if closer, ok := reader.(io.Closer); ok {
+		cleaner.RegisterWithName("DocReader", func() error {
+			return closer.Close()
+		})
+	}
+}
+
+func registerNeo4jCleanup(driver neo4j.Driver, cleaner interfaces.ResourceCleaner) {
+	if driver == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("Neo4j", func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), cleanupStepTimeout)
+		defer cancel()
+		return driver.Close(ctx)
+	})
+}
+
+func registerStreamManagerCleanup(streams interfaces.StreamManager, cleaner interfaces.ResourceCleaner) {
+	if streams == nil || cleaner == nil {
+		return
+	}
+	if closer, ok := streams.(io.Closer); ok {
+		cleaner.RegisterWithName("StreamManager", func() error {
+			return closer.Close()
+		})
+	}
+}
+
+func registerDuckDBCleanup(duckDB *sql.DB, cleaner interfaces.ResourceCleaner) {
+	if duckDB == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("DuckDB", func() error {
+		return duckDB.Close()
+	})
+}
+
+func registerTaskEnqueuerCleanup(enqueuer interfaces.TaskEnqueuer, cleaner interfaces.ResourceCleaner) {
+	if enqueuer == nil || cleaner == nil {
+		return
+	}
+	if closer, ok := enqueuer.(io.Closer); ok {
+		cleaner.RegisterWithName("AsynqClient", func() error {
+			return closer.Close()
+		})
+	}
+}
+
+func registerSyncTaskExecutorCleanup(exec *router.SyncTaskExecutor, cleaner interfaces.ResourceCleaner) {
+	if exec == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("SyncTaskExecutor", func() error {
+		exec.StopWithin(cleanupStepTimeout)
+		return nil
+	})
+}
+
 // registerPoolCleanup registers the goroutine pool for cleanup
 // Ensures proper cleanup of the goroutine pool when application shuts down
 // Parameters:
@@ -1864,13 +1955,11 @@ func registerWebSearchProviders(registry *infra_web_search.Registry) {
 // wires the process-lifetime shutdown hook. Each platform's factory lives in
 // its own subpackage to keep this file focused on wiring.
 func registerIMService(
-	imService *imPkg.Service, cleaner interfaces.ResourceCleaner, db *gorm.DB,
-	business *octobusiness.Service, queue interfaces.TaskEnqueuer,
+	imService *imPkg.Service, cleaner interfaces.ResourceCleaner,
 	artifacts *service.ArtifactCollector, systemHandler *handler.SystemHandler,
-	sessionHandler *session.Handler, models interfaces.ModelService,
+	extensions imExtensions,
 ) {
 	systemHandler.SetIMRuntime(imService)
-	sessionHandler.SetOctoSessionBridge(imService.OctoSessionBridge())
 	imService.ConfigureArtifactCollector(artifacts)
 	imService.RegisterAdapterFactory("wecom", wecom.NewFactory())
 	imService.RegisterAdapterFactory("feishu", feishu.NewFactory(feishu.RegionFeishu))
@@ -1883,19 +1972,16 @@ func registerIMService(
 	imService.RegisterAdapterFactory("wechat", wechat.NewFactory())
 	imService.RegisterAdapterFactory("qqbot", qqbot.NewFactory())
 	imService.RegisterAdapterFactory("yunzhijia", yunzhijia.NewFactory())
-	imService.RegisterAdapterFactory("octo", octoIM.NewFactory(db, business))
+	extensions.register(imService)
 
 	// Load and start all enabled channels from database
 	if err := imService.LoadAndStartChannels(); err != nil {
 		logger.Warnf(context.Background(), "[IM] Failed to load channels from database: %v", err)
 	}
 
-	imService.ConfigureOctoReports(business)
-	if err := business.StartReports(context.Background(), queue, models); err != nil {
-		logger.Errorf(context.Background(), "Octo reports unavailable: %v", err)
-	}
+	extensions.start(imService)
 	cleaner.RegisterWithName("IMService", func() error {
-		business.StopReports()
+		extensions.stop()
 		imService.Stop()
 		return nil
 	})
@@ -1969,7 +2055,12 @@ func initConnectorRegistry(roots *localFolderConnector.Registry) (*datasource.Co
 }
 
 // startDataSourceScheduler starts the data source cron scheduler and registers cleanup.
-func startDataSourceScheduler(scheduler *datasource.Scheduler, cleaner interfaces.ResourceCleaner) {
+func startDataSourceScheduler(
+	scheduler *datasource.Scheduler,
+	rdb *redis.Client,
+	cleaner interfaces.ResourceCleaner,
+) {
+	scheduler.WithRedis(rdb)
 	if err := scheduler.Start(context.Background()); err != nil {
 		logger.Warnf(context.Background(), "[Container] data source scheduler start failed: %v", err)
 	}
