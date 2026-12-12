@@ -977,6 +977,7 @@ const channelLabelMap: Record<string, string> = {
   gitlab: 'knowledgeBase.channelGitLab',
   github: 'knowledgeBase.channelGitHub',
   seafile: 'knowledgeBase.channelSeafile',
+  nextcloud: 'knowledgeBase.channelNextcloud',
   confluence: 'knowledgeBase.channelConfluence',
   // Drive (云盘) connectors get their own channel so Drive docs show
   // "飞书云盘" / "Lark 云盘", distinct from the wiki connector's "飞书".
@@ -2149,7 +2150,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           </div>
 
           <div v-else-if="viewMode === 'preview'">
-            <DocumentPreview :knowledgeId="details.id" :fileType="details.file_type" :fileName="details.title"
+            <DocumentPreview :knowledgeId="details.id" :knowledgeBaseId="props.kbId" :fileType="details.file_type" :fileName="details.title"
               :sourceUrl="details.channel === 'github' ? details.source : undefined"
               :active="viewMode === 'preview'" />
           </div>

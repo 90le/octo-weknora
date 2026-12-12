@@ -33,3 +33,14 @@ func TestBuildAgentModelInputPreservesRealReleaseQuestion(t *testing.T) {
 	require.Equal(t, answerevidence.IntentRelease, answerevidence.IntentFromContext(ctx))
 	require.True(t, answerevidence.NeedsEvidenceRetry(ctx, "最新版本是 v1.3.7。"), "real release question still requires release provenance")
 }
+
+func TestBuildAgentModelInputImageDescriptionCannotReclassify(t *testing.T) {
+	req := &types.QARequest{Query: "Octo 和 Loop 的关系是什么？", ImageURLs: []string{"data:image/png;base64,AAAA"}}
+	ctx, modelQuery, urls := buildAgentModelInput(t.Context(), req, false, func(_ context.Context, _ []string) []string {
+		return []string{"Octo 安卓最新版本是什么？"}
+	})
+	require.Contains(t, modelQuery, "Octo 安卓最新版本是什么？")
+	require.Empty(t, urls)
+	require.Equal(t, answerevidence.IntentNone, answerevidence.IntentFromContext(ctx))
+	require.Same(t, ctx, answerevidence.WithContract(ctx, modelQuery))
+}
