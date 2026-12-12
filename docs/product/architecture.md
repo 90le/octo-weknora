@@ -104,6 +104,8 @@ OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重
 
 ### 已落地核心机制
 
+- **会话内人工确认**：网页会话通过 `internal/agent/hitl/` 持久化工具审批、授权与问题。恢复时重新核对会话与助手权限，保留已完成步骤的证据，已执行的调用不再重放。独立的 Octo 群内维护确认仍校验原发起人、操作编号、资源版本和有效期。
+
 - **多来源组合证据与受控回答**：每轮严格区分原始用户问题、原生引用、`GROUP.md`／`THREAD.md`、附件与历史摘要，后者不得扩大后端硬性证据类别或授权。基于 `internal/answerevidence/` 组合已发布文档 RAG、经审核 Wiki、固定提交源码快照与正式 GitHub Release 元数据，支持回答已核实部分并显式声明边界。
 - **GitHub 对象缓存与断点续接同步**：服务端使用私有 Git 缓存读取固定提交（支持同租户、同规范仓库、同凭据指纹的可选开关 `DATASOURCE_GITHUB_SHARED_GIT_CACHE`），提供同步前范围预览、可断点续接文档计划、错峰 6 小时定时与卡片健康摘要，详见 [数据源与来源读取](datasources.md)。
 - **通用会话产物与隔离沙箱**：会话产物登记、独立无网 Docker 沙箱（资源限额与锁屏障见 [IM 沙箱](im-sandbox.md)，镜像构建见 [沙箱镜像构建说明](../../deploy/octo/SANDBOX-ARTIFACTS.md)）、原会话投递与旧 `allow_generated_files` 兼容路径已在代码落地；能力边界见 [能力清单](../../internal/im/octo/CAPABILITIES.md)。
