@@ -420,11 +420,11 @@ func (m *SessionBoundManager) Execute(ctx context.Context, cfg *ExecuteConfig) (
 	}
 	if !sc.user {
 		sessCfg := *cfg
-		sessCfg.Env = browserEnvForSession(ctx, cfg.Env, sc.key.SessionID, sc.layout)
+		sessCfg.Env = m.browserEnvForSession(ctx, cfg.Env, sc.key.SessionID, sc.layout)
 		return m.ephemeral.ExecuteOnHandle(ctx, handle, &sessCfg)
 	}
 	userCfg := *cfg
-	userCfg.Env = browserEnvForSession(ctx, withSessionEnv(cfg.Env, sc.layout), sc.key.SessionID, sc.layout)
+	userCfg.Env = m.browserEnvForSession(ctx, withSessionEnv(cfg.Env, sc.layout), sc.key.SessionID, sc.layout)
 	return m.ephemeral.ExecuteOnHandleIn(ctx, handle, &userCfg, sc.layout.Root, userScriptDir(sc.layout))
 }
 
@@ -1246,7 +1246,7 @@ func (m *SessionBoundManager) execShellCommandWithOutputSnapshot(
 	if sc.user {
 		env = withSessionEnv(opts.Env, sc.layout)
 	}
-	env = browserEnvForSession(ctx, env, sc.key.SessionID, sc.layout)
+	env = m.browserEnvForSession(ctx, env, sc.key.SessionID, sc.layout)
 
 	start := time.Now()
 	execResult, execErr := m.client.Exec(ctx, handle, RemoteExecRequest{
@@ -1384,7 +1384,7 @@ func (m *SessionBoundManager) OpenSessionTerminal(
 		// owner; a client-supplied PID could attach another session's shell.
 		opts.AttachPID = 0
 	}
-	opts.Envs = browserEnvForSession(ctx, opts.Envs, sc.key.SessionID, sc.layout)
+	opts.Envs = m.browserEnvForSession(ctx, opts.Envs, sc.key.SessionID, sc.layout)
 	// The PTY outlives this call: admit it on a context detached from the
 	// HTTP request; heldTerminalSession releases it on Close.
 	opCtx, release, err := m.admitUser(context.WithoutCancel(ctx), sc, "pty")
@@ -2530,7 +2530,7 @@ func (s sessionScope) allowsPath(p string) bool {
 // number lives only inside the sandbox, so the model cannot be told it ahead
 // of time, and an unset DISPLAY makes X clients fail closed rather than open
 // the shared :0 screen. A seat is claimed only where screen intent exists:
-// agent-browser --headed, the Desktop tab connect (ensure.sh), or the model
+// a desktop connection (ensure.sh) or an explicitly authorized tool
 // running wk-display claim itself. This prefix never claims; it pins the
 // shell to the seat the session already holds and refreshes that seat's
 // idleness clock (mtime), so a session that nobody watches runs headless and
@@ -2553,13 +2553,20 @@ func WithSessionDisplay(command string) string {
 }
 
 // IM commands have isolated workspaces and never receive desktop metadata.
-func browserEnvForSession(
+func (m *SessionBoundManager) browserEnvForSession(
 	ctx context.Context, env map[string]string, sessionID string, layout WorkspaceLayout,
 ) map[string]string {
 	if types.HasIMKnowledgeScope(ctx) {
 		return env
 	}
-	return withBrowserEnv(env, sessionID, layout)
+	out := withBrowserEnv(env, sessionID, layout)
+	if sessionID != "" && layout.BrowserRoot != "" && m.DesktopEnabledForPrompt() {
+		// XFCE has its own XDG_RUNTIME_DIR. Pin the socket directory to the
+		// same session in both processes, independent of XDG preferences.
+		out["AGENT_BROWSER_SOCKET_DIR"] = path.Join(layout.BrowserRoot, "run")
+		out["AGENT_BROWSER_SESSION"] = "main"
+	}
+	return out
 }
 
 // withBrowserEnv overlays the session identity and browser state root. Unlike

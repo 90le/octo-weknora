@@ -1909,8 +1909,8 @@ func TestDesktopEnsureStyleExecCarriesTheSessionIdentity(t *testing.T) {
 func TestIMNeverReceivesADesktopOrBrowserRoot(t *testing.T) {
 	ctx := types.WithIMKnowledgeScope(ownerCtx(), nil)
 	env := map[string]string{"KEEP": "1"}
-	require.Equal(t, env, browserEnvForSession(ctx, env, userSessionA, RemoteWorkspaceLayout()))
 	mgr, client := newSessionManagerDesktopTestHarness(t)
+	require.Equal(t, env, mgr.browserEnvForSession(ctx, env, userSessionA, RemoteWorkspaceLayout()))
 	_, err := mgr.OpenSessionDesktop(ctx, userSessionA, RemoteDesktopOptions{Token: "3"})
 	require.ErrorIs(t, err, ErrDesktopUnsupported)
 	require.False(t, client.dialed)
@@ -1928,4 +1928,23 @@ func TestSharedMachineCannotFallBackToALegacyDesktop(t *testing.T) {
 		require.ErrorIs(t, err, ErrDesktopUnsupported)
 		require.False(t, client.dialed)
 	}
+}
+
+func TestDesktopBrowserSocketBelongsToOnlyOneSession(t *testing.T) {
+	mgr, _ := newSessionManagerDesktopTestHarness(t)
+	ctx := ownerCtx()
+	a, err := UserWorkspaceLayout(userSessionA)
+	require.NoError(t, err)
+	b, err := UserWorkspaceLayout(userSessionB)
+	require.NoError(t, err)
+	given := map[string]string{"AGENT_BROWSER_SOCKET_DIR": "/tmp/other", "AGENT_BROWSER_SESSION": "other"}
+	first := mgr.browserEnvForSession(ctx, given, userSessionA, a)
+	second := mgr.browserEnvForSession(ctx, given, userSessionB, b)
+	require.Equal(t, a.BrowserRoot+"/run", first["AGENT_BROWSER_SOCKET_DIR"])
+	require.Equal(t, b.BrowserRoot+"/run", second["AGENT_BROWSER_SOCKET_DIR"])
+	require.NotEqual(t, first["AGENT_BROWSER_SOCKET_DIR"], second["AGENT_BROWSER_SOCKET_DIR"])
+	require.Equal(t, "main", first["AGENT_BROWSER_SESSION"])
+	require.Equal(t, "/tmp/other", given["AGENT_BROWSER_SOCKET_DIR"])
+	off, _ := newSessionManagerDesktopHarness(t, false)
+	require.NotContains(t, off.browserEnvForSession(ctx, nil, userSessionA, a), "AGENT_BROWSER_SOCKET_DIR")
 }
