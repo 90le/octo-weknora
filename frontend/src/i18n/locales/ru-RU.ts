@@ -5621,6 +5621,8 @@ export default {
     questionMinimapAttachmentPlaceholder: '(Вложение)',
     referenceChunkCount: '{count} фрагмент(ов)',
     fallbackHint: 'В базе знаний не найдено релевантного содержимого. Выше представлен прямой ответ модели.',
+    branchFromHere: 'Начать новый разговор отсюда',
+    branchFromReply: 'Создать ветку от этого ответа',
     truncatedHint: 'Ответ обрезан на лимите вывода модели за один ответ. Выше — то, что было создано до обрыва.',
     rewind: {
       tooltip: 'Откатить сюда',
@@ -8523,6 +8525,8 @@ export default {
     toolFallback: 'Инструмент',
     stepsCompleted: 'Выполнено <strong>{steps}</strong> шаг(ов)',
     reasoningRounds: '<strong>{rounds}</strong> раунд(ов) рассуждений',
+    earlierSteps: 'Предыдущие шаги: {count}',
+    viewReasoning: 'Показать рассуждения',
     toolCalls: '<strong>{tools}</strong> вызов(ов) инструментов',
     durationSuffix: '<strong>{duration}</strong>',
     stepSummarySeparator: ' · ',
