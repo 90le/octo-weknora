@@ -53,6 +53,15 @@ var onceLayouts = []string{
 func parseOnce(at string, loc *time.Location) (time.Time, error) {
 	for _, layout := range onceLayouts {
 		if parsed, err := time.ParseInLocation(layout, at, loc); err == nil {
+			// ParseInLocation can normalize a missing wall-clock hour during
+			// a daylight-saving transition. Match the editor and reject the gap.
+			// Explicit RFC3339 offsets already identify an unambiguous instant.
+			if layout != time.RFC3339Nano && layout != time.RFC3339 {
+				wall, err := time.Parse(layout, at)
+				if err != nil || wall.Format(layout) != parsed.Format(layout) {
+					return time.Time{}, invalid("local time %q does not exist in %s", at, loc)
+				}
+			}
 			return parsed.UTC(), nil
 		}
 	}

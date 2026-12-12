@@ -101,6 +101,28 @@ func TestOnceNormalizationPreservesInstant(t *testing.T) {
 	require.Equal(t, *s.Next(from), *roundTrip.Next(from))
 }
 
+func TestOneShotWallClockMatchesEditor(t *testing.T) {
+	trigger := types.AutomationTrigger{Type: types.AutomationTriggerOnce, Timezone: "America/New_York"}
+	for _, at := range []string{"2026-03-08 02:30", "2026-03-08T02:30:00.123"} {
+		trigger.At = at
+		_, err := Parse(trigger)
+		require.ErrorIs(t, err, ErrInvalidTrigger)
+	}
+	for _, at := range []string{"2026-03-08 01:30", "2026-03-08 03:30:00.123"} {
+		trigger.At = at
+		_, err := Parse(trigger)
+		require.NoError(t, err)
+	}
+	for _, at := range []string{"2026-11-01T01:30:00-04:00", "2026-11-01T01:30:00-05:00"} {
+		trigger.At = at
+		s, err := Parse(trigger)
+		require.NoError(t, err)
+		expected, err := time.Parse(time.RFC3339, at)
+		require.NoError(t, err)
+		require.Equal(t, expected.UTC().Format(time.RFC3339), s.Trigger().At)
+	}
+}
+
 func TestCheckInterval(t *testing.T) {
 	from := time.Date(2026, 10, 19, 0, 0, 0, 0, time.UTC)
 	for expr, ok := range map[string]bool{
