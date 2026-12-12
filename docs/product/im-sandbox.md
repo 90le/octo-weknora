@@ -2,6 +2,8 @@
 
 Octo 渠道的 `allow_sandbox_shell`、`allow_sandbox_skills` 和 `allow_file_delivery` 是独立的显式布尔开关，缺省均为 `false`。旧 `allow_generated_files` 只保留原 Markdown 授权，不授权终端、Skill、联网或通用文件投递。Agent 还必须选择同租户的 Docker 沙箱；Skill 仅限 Agent 选择的已安装、已启用、摘要可验证的包。shell-only 不要求 Skill 镜像或已安装 Skill。
 
+IM 服务在渠道授权通过后应用 `internal/im/octo_channel_policy.go` 中的平台规则。Octo 消息保留收件时的机器人身份快照，会话按渠道和用户隔离。任一沙箱或通用文件投递权限开启时，都要对该会话的本轮处理加锁。身份校验和会话锁没有可配置的跳过选项。
+
 本文描述代码的现状。数值以 `internal/sandbox/` 为准（`im_policy.go`、`im_docker_budget.go`、`im_session.go`），改动这些数值时同步更新本文。
 
 ## 镜像与部署
@@ -20,6 +22,8 @@ OCTO_IM_SANDBOX_CLEAN_IMAGE_ID=sha256:<64位本地镜像ID>
 例如在隔离 Docker VM 上用 `docker image inspect local/octo-sandbox:documents-<tag> --format '{{.Id}}'` 取得该标签当前的本地 ID；将输出填入 WeKnora 的部署环境，再按既有发布流程重启服务。不要把标签本身填入该变量。目标守护进程必须已有该镜像，IM 路径不会自动从仓库拉取；未配置、未审计或不可用时拒绝执行。当前生产使用的镜像 ID 见 [运维手册](../ops/runbook.md) 列出的私有资料与 [发布记录](../ops/releases.md)。
 
 ## 边界与限制
+
+Octo IM 不参与 Web 的用户级沙箱共享。进入 IM 上下文后不读取用户共享机器缓存，文件和命令操作都必须匹配本轮已经检查的会话与容器。检查失败时不自动创建替代容器。
 
 - 仅在确实需要访问私网沙箱端点的可信环境中设置 `WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS=true`，并在对应沙箱配置中允许私网端点。默认关闭，升级前检查已有配置，缺少部署许可的存量私网配置也会被拒绝。此开关不授予 IM 容器联网能力。更换服务商、地址、代理或注入请求头的适用范围后，需重新输入相应的密钥。
 - 每容器的硬上限是 CPU 2 核、内存 3 GiB、PIDs 384。管理员配置更低的值会保留，调高不能突破这些上限。这些是单容器的上限；同时运行多少个容器由沙箱虚拟机的准入插件按数量限制（见 [日常维护](../ops/maintenance.md#沙箱)），没有 CPU、内存或并发总量的统一护栏。

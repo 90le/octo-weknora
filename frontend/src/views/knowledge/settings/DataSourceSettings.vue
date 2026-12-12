@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useConnectorLabel } from '@/composables/useConnectorLabel'
@@ -25,6 +25,7 @@ import { canPreviewRestartRecoveryForSource } from './datasourceRestartRecoveryS
 import { githubSourceHealth, type GitHubHealthView } from './githubSourceHealth'
 import { useAuthStore } from '@/stores/auth'
 import { listSourceSnapshots, type SourceSummary } from '@/api/source-snapshot'
+import { useAssistantDataChange } from '@/utils/assistantDataChange'
 
 const props = defineProps<{ kbId: string }>()
 const emit = defineEmits<{ (e: 'count', value: number): void }>()
@@ -85,6 +86,10 @@ async function loadList(silent = false) {
   try {
     const res = await listDataSources(props.kbId)
     dataSources.value = res?.data || res || []
+    if (editingDs.value) {
+      const updated = dataSources.value.find(d => d.id === editingDs.value?.id)
+      if (updated) editingDs.value = updated
+    }
     emit('count', dataSources.value.length)
 
     if (dataSources.value.some(ds => ds.type === 'local_folder' && ds.config?.settings?.mode === 'source')) {
@@ -287,6 +292,11 @@ function onGitHubBulkSaved() {
 }
 
 onMounted(loadList)
+watch(logsVisible, (open, wasOpen) => {
+  if (!open && wasOpen) void loadList(true)
+})
+
+useAssistantDataChange(() => { void loadList(true) }, { areas: ['data_source'] })
 onBeforeUnmount(stopPolling)
 </script>
 

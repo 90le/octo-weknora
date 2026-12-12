@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 	"net/http"
 	"strconv"
@@ -57,7 +58,9 @@ type MessageHandler struct {
 	StorageResolver interfaces.StorageBackendResolver
 	// Prompts supplies the pending prompt of messages awaiting input. May be
 	// nil, in which case such messages carry none.
-	Prompts interfaces.AgentPromptRepository
+	Prompts               interfaces.AgentPromptRepository
+	DelegatedPrompts      func(context.Context, string) (map[string][]*types.PendingPromptView, error)
+	CollaborationStatuses func(context.Context, string, []string) (map[string]json.RawMessage, error)
 }
 
 // NewMessageHandler creates a new message handler instance with the required service
@@ -81,41 +84,64 @@ func NewMessageHandler(
 	}
 }
 
-// attachPendingPrompts sets PendingPrompt on messages awaiting input. Only
+// attachPendingPrompts restores timeline history and the current open prompt. Only
 // prompts raised for the caller are shown; the messages themselves were
 // already scoped to the caller's session.
 func (h *MessageHandler) attachPendingPrompts(ctx context.Context, sessionID string, messages []*types.Message) {
+	ids := make([]string, 0, len(messages))
+	for _, m := range messages {
+		ids = append(ids, m.ID)
+	}
+	if h.CollaborationStatuses != nil {
+		if rows, err := h.CollaborationStatuses(ctx, sessionID, ids); err == nil {
+			for _, m := range messages {
+				m.CollaborationStatus = rows[m.ID]
+			}
+		}
+	}
+	if h.DelegatedPrompts != nil {
+		if rows, err := h.DelegatedPrompts(ctx, sessionID); err == nil {
+			for _, m := range messages {
+				m.DelegatedPrompts = rows[m.ID]
+			}
+		}
+	}
 	if h.Prompts == nil {
 		return
 	}
-	awaiting := false
-	for _, m := range messages {
-		awaiting = awaiting || m.RunState == types.MessageRunStateAwaitingInput
+	var rows []*types.AgentPrompt
+	var err error
+	// Load only the prompts of this page; history covers every prompt status.
+	if byPage, ok := h.Prompts.(interface {
+		ListByMessages(context.Context, string, []string, []string) ([]*types.AgentPrompt, error)
+	}); ok {
+		rows, err = byPage.ListByMessages(ctx, sessionID, ids, types.AgentPromptHistoryStatuses)
+	} else {
+		rows, err = h.Prompts.ListBySession(ctx, sessionID, types.AgentPromptHistoryStatuses)
 	}
-	if !awaiting {
-		return
-	}
-	rows, err := h.Prompts.ListBySession(ctx, sessionID, []string{types.AgentPromptSuspended})
 	if err != nil {
-		logger.Warnf(ctx, "list pending prompts of session %s: %v", sessionID, err)
+		logger.Warnf(ctx, "list prompts of session %s: %v", sessionID, err)
 		return
 	}
 	principal, _ := types.PrincipalFromContext(ctx)
 	caller := principal.StorageID()
-	byMessage := make(map[string]*types.AgentPrompt, len(rows))
-	for _, p := range rows {
-		if p.UserID == "" || p.UserID == caller {
-			byMessage[p.AssistantMessageID] = p
-		}
-	}
+	tenantID := types.CallerFromContext(ctx).TenantID
+	byMessage := make(map[string]*types.Message, len(messages))
 	for _, m := range messages {
-		p := byMessage[m.ID]
-		if p == nil || m.RunState != types.MessageRunStateAwaitingInput {
+		m.PromptHistory, m.PendingPrompt = nil, nil
+		byMessage[m.ID] = m
+	}
+	for _, p := range rows {
+		m := byMessage[p.AssistantMessageID]
+		if m == nil || p.TenantID != tenantID || (p.UserID != "" && p.UserID != caller) {
 			continue
 		}
-		m.PendingPrompt = &types.PendingPromptView{
-			ID: p.ID, Kind: p.Kind, ToolCallID: p.ToolCallID,
-			Request: p.Request, ExpiresAt: p.ExpiresAt, CreatedAt: p.CreatedAt,
+		if p.Kind != types.AgentPromptKindToolApproval && p.Kind != types.AgentPromptKindAskUser {
+			continue
+		}
+		m.PromptHistory = append(m.PromptHistory, p.TimelineView())
+		if p.IsOpen() && m.RunState == types.MessageRunStateAwaitingInput {
+			m.PendingPrompt = p.TimelineView()
 		}
 	}
 }
@@ -142,14 +168,16 @@ func (h *MessageHandler) resolveResourceRewriter(c *gin.Context) (*storageurl.Re
 // @Tags         消息
 // @Accept       json
 // @Produce      json
-// @Param        session_id     path      string  true   "会话ID"
-// @Param        limit          query     int     false  "返回数量"  default(20)
-// @Param        before_time    query     string  false  "在此时间之前的消息（RFC3339Nano格式）"
+// @Param        session_id     path      string  true   "会话ID"  extensions(x-agent)
+// @Param        limit          query     int     false  "返回数量"  default(20)  minimum(1)  extensions(x-agent,x-agent-maximum=20)
+// @Param        before_time    query     string  false  "在此时间之前的消息（RFC3339Nano格式）"  extensions(x-agent)
 // @Param        resource_urls  query     string  false  "文件引用形式，public 返回可加载直链"  Enums(handle, public)  default(handle)
 // @Success      200            {object}  handler.DataResponse{data=[]types.Message}  "消息列表"
 // @Failure      400          {object}  errors.AppError         "请求参数错误"
 // @Security     Bearer
 // @Security     ApiKeyAuth
+// @x-agent      {"id":"message.list","risk":"read"}
+// @x-agent-hint "The latest messages of one of the user's conversations, oldest first. For earlier ones, pass the created_at of the first message as before_time."
 // @Router       /messages/{session_id}/load [get]
 func (h *MessageHandler) LoadMessages(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -322,6 +350,8 @@ func (h *MessageHandler) DeleteMessage(c *gin.Context) {
 // @Failure      400      {object}  errors.AppError         "请求参数错误"
 // @Security     Bearer
 // @Security     ApiKeyAuth
+// @x-agent      {"id":"message.search","risk":"probe","root":"data.items","max_items":20}
+// @x-agent-hint "Finds exchanges in the user's own past conversations by what was said, each with its session_id. Matching is by meaning only when message indexing is on (see message.chat_history_stats); otherwise words must appear verbatim, so retry with the user's exact wording before concluding nothing matches."
 // @Router       /messages/search [post]
 func (h *MessageHandler) SearchMessages(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -350,14 +380,15 @@ func (h *MessageHandler) SearchMessages(c *gin.Context) {
 	request.Limit = clampMessagesPageSize(request.Limit)
 
 	params := &types.MessageSearchParams{
-		Query:      secutils.SanitizeForLog(request.Query),
+		Query:      request.Query,
 		Mode:       types.MessageSearchMode(request.Mode),
 		Limit:      request.Limit,
 		SessionIDs: request.SessionIDs,
 	}
 
 	logger.Infof(ctx, "Searching messages with params: query=%s, mode=%s, limit=%d, session_ids=%v",
-		params.Query, params.Mode, params.Limit, params.SessionIDs)
+		secutils.SanitizeForLog(params.Query), secutils.SanitizeForLog(string(params.Mode)), params.Limit,
+		secutils.SanitizeForLogArray(params.SessionIDs))
 
 	result, err := h.MessageService.SearchMessages(ctx, params)
 	if err != nil {
@@ -376,11 +407,11 @@ func (h *MessageHandler) SearchMessages(c *gin.Context) {
 // SearchMessagesRequest defines the request structure for searching messages
 type SearchMessagesRequest struct {
 	// Query text for search
-	Query string `json:"query" binding:"required"`
+	Query string `json:"query" binding:"required" extensions:"x-agent"`
 	// Search mode: "keyword", "vector", "hybrid" (default: "hybrid")
 	Mode string `json:"mode"`
 	// Maximum number of results to return (default: 20)
-	Limit int `json:"limit"`
+	Limit int `json:"limit" minimum:"1" extensions:"x-agent,x-agent-maximum=20"`
 	// Filter by specific session IDs (optional)
 	SessionIDs []string `json:"session_ids"`
 }
@@ -394,6 +425,8 @@ type SearchMessagesRequest struct {
 // @Success      200  {object}  handler.DataResponse{data=types.ChatHistoryKBStats}  "统计信息"
 // @Security     Bearer
 // @Security     ApiKeyAuth
+// @x-agent      {"id":"message.chat_history_stats","risk":"read"}
+// @x-agent-hint "Whether the workspace indexes conversations for search by meaning, and how many messages are indexed. When it is off, message.search only matches exact words; the setting is under settings section chathistory."
 // @Router       /messages/chat-history-stats [get]
 func (h *MessageHandler) GetChatHistoryKBStats(c *gin.Context) {
 	ctx := c.Request.Context()

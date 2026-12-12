@@ -41,7 +41,7 @@ func NewWikiWritePageTool(
 				"properties": {
 					"knowledge_base_id": {
 						"type": "string",
-						"description": "Optional bN handle from search/read results to disambiguate the slug."
+						"description": "Optional kb://N handle from search/read results to disambiguate the slug."
 					},
 					"slug": {
 						"type": "string",
@@ -66,12 +66,15 @@ func NewWikiWritePageTool(
 					"aliases": {
 						"type": "array",
 						"items": {"type": "string"},
-						"description": "A list of aliases for the page (optional). If provided, these will COMPLETELY REPLACE the existing aliases of the page."
+						"description": "A list of aliases for the page (optional). If provided, `+
+				`these will COMPLETELY REPLACE the existing aliases of the page."
 					},
 					"source_refs": {
 						"type": "array",
 						"items": {"type": "string"},
-						"description": "A list of short dN source document IDs that contributed to this page. If provided, these will COMPLETELY REPLACE the existing source_refs of the page."
+						"description": "A list of doc://N `+
+				`source document handles that contributed to this page. If provided, these `+
+				`will COMPLETELY REPLACE the existing source_refs of the page."
 					}
 				},
 				"required": ["slug", "title", "summary", "content", "page_type"]
@@ -271,6 +274,7 @@ func (t *wikiWritePageTool) Execute(ctx context.Context, args json.RawMessage) (
 		Output:  output,
 		Data: map[string]interface{}{
 			"display_type": "wiki_write_page",
+			"data_change":  wikiDataChange("write_page", kbID),
 			"action":       action,
 			"slug":         params.Slug,
 			"title":        params.Title,
@@ -312,4 +316,9 @@ func normalizeAndValidateWikiSlug(raw string) (string, error) {
 // namespace (summary/…).
 func isSummaryNamespace(slug string) bool {
 	return strings.HasPrefix(slug, types.WikiPageTypeSummary+"/")
+}
+
+// ApprovalGrant scopes a session-wide approval to the run's knowledge bases.
+func (t *wikiWritePageTool) ApprovalGrant(ctx context.Context, _ json.RawMessage) (string, string) {
+	return wikiApprovalGrant(ctx, t.Name(), t.kbIDs)
 }

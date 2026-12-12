@@ -33,7 +33,7 @@ func NewWikiDeletePageTool(
 				"properties": {
 					"knowledge_base_id": {
 						"type": "string",
-						"description": "Optional bN handle from search/read results to disambiguate the slug."
+						"description": "Optional kb://N handle from search/read results to disambiguate the slug."
 					},
 					"slug": {
 						"type": "string",
@@ -129,6 +129,7 @@ func (t *wikiDeletePageTool) Execute(ctx context.Context, args json.RawMessage) 
 		Output:  outputMsg,
 		Data: map[string]interface{}{
 			"display_type":   "wiki_delete_page",
+			"data_change":    wikiDataChange("delete_page", kbID),
 			"slug":           params.Slug,
 			"title":          existingPage.Title,
 			"updated_count":  updatedCount,

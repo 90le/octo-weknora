@@ -4,9 +4,7 @@ import { marked } from "marked";
 import markedKatex from 'marked-katex-extension';
 import 'katex/dist/katex.min.css';
 
-import hljs from "highlight.js";
-import "highlight.js/styles/github.css";
-import mermaid from "mermaid";
+import { highlightCode } from "@/utils/highlight";
 import { onMounted, ref, nextTick, onUnmounted, watch, computed } from "vue";
 import {
   downKnowledgeDetails, deleteGeneratedQuestion, getChunkByIdOnly, previewKnowledgeFile,
@@ -25,6 +23,7 @@ import { diffWikiLines, type WikiDiffLine } from '@/utils/wikiLineDiff';
 import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/stores/auth';
 import { useAssistantStore } from '@/stores/assistant';
+import AssistantActionsButton from '@/components/assistant/AssistantActionsButton.vue';
 import DocumentPreview from '@/components/document-preview.vue';
 import { resolveRepositoryHTMLLinks } from '@/utils/repositoryLinks';
 import DocumentFileIcon from '@/views/knowledge/components/DocumentFileIcon.vue';
@@ -214,39 +213,18 @@ const showSummarySection = computed(() =>
 
 // Mermaid 初始化计数器，用于生成唯一ID
 let mermaidRenderCount = 0;
-
-// 初始化 Mermaid
-mermaid.initialize({
-  startOnLoad: false,
-  theme: 'default',
-  securityLevel: 'strict',
-  fontFamily: 'PingFang SC, Microsoft YaHei, sans-serif',
-  flowchart: {
-    useMaxWidth: true,
-    htmlLabels: true,
-    curve: 'basis'
-  },
-  sequence: {
-    useMaxWidth: true,
-    diagramMarginX: 8,
-    diagramMarginY: 8,
-    actorMargin: 50,
-    width: 150,
-    height: 65
-  },
-  gantt: {
-    useMaxWidth: true,
-    leftPadding: 75,
-    gridLineStartPadding: 35,
-    barHeight: 20,
-    barGap: 4,
-    topPadding: 50
-  }
-});
 const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canDownloadKB", "parse_status", "kbId"]);
 const sourceUrl = computed(() => documentSourceUrl(props.details));
 const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange"]);
 const assistant = useAssistantStore();
+const readingAssistantActions = computed(() => {
+  const source = JSON.stringify({ knowledge_base_id: props.kbId, knowledge_id: props.details?.id });
+  return [
+    { key: 'summary', label: t('assistant.actions.readSummary'), query: t('assistant.prompts.readSummary', { source }) },
+    { key: 'steps', label: t('assistant.actions.readSteps'), query: t('assistant.prompts.readSteps', { source }) },
+    { key: 'faq', label: t('assistant.actions.extractFaq'), query: t('assistant.prompts.extractFaq', { source }) },
+  ];
+});
 
 const applySummaryState = (summaryStatus?: string, description?: string) => {
   if (typeof summaryStatus === 'string' && summaryStatus) {
@@ -698,21 +676,8 @@ renderer.code = function ({ text, lang }) {
     return `<div class="mermaid" id="${id}">${text}</div>`;
   }
 
-  let detectedLang = lang;
-  let highlighted = '';
-  if (lang && hljs.getLanguage(lang)) {
-    try {
-      highlighted = hljs.highlight(text, { language: lang }).value;
-    } catch (e) {
-      highlighted = hljs.highlightAuto(text).value;
-      detectedLang = hljs.highlightAuto(text).language || lang;
-    }
-  } else {
-    const auto = hljs.highlightAuto(text);
-    highlighted = auto.value;
-    detectedLang = auto.language || lang;
-  }
-  const displayLang = detectedLang || 'Code';
+  const { html: highlighted, language: detectedLang } = highlightCode(text, lang);
+  const displayLang = lang || detectedLang || 'Code';
   return `
     <div class="code-block-wrapper">
       <div class="code-block-header">
@@ -856,6 +821,8 @@ const renderMermaidDiagrams = async () => {
     const mermaidElements = getMarkdownRenderRoot()?.querySelectorAll('.mermaid');
     console.log('[Mermaid] Found mermaid elements:', mermaidElements?.length);
     if (mermaidElements && mermaidElements.length > 0) {
+      const { getInitializedMermaid } = await import('@/utils/mermaidShared');
+      const mermaid = await getInitializedMermaid();
       await mermaid.run({
         nodes: mermaidElements
       });
@@ -1614,12 +1581,9 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                 <t-icon name="chart-line" size="16px" />
               </template>
             </t-button>
-            <t-button v-if="details.id" class="header-action-btn" size="small" variant="text" shape="square"
-              theme="default" :title="$t('assistant.askAboutDocument', { name: assistant.displayName || $t('assistant.title') })" @click="assistant.open()">
-              <template #icon>
-                <t-icon name="compass" size="16px" />
-              </template>
-            </t-button>
+            <AssistantActionsButton v-if="details.id" icon-only
+              :label="$t('assistant.askAboutDocument', { name: assistant.displayName || $t('assistant.title') })"
+              :actions="readingAssistantActions" />
           </div>
         </div>
       </template>

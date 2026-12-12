@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -147,12 +148,33 @@ func (r *userRepository) DeleteUser(ctx context.Context, id string) error {
 	return r.db.WithContext(ctx).Where("id = ?", id).Delete(&types.User{}).Error
 }
 
+// DeleteUserRetiringSessions locks the web user, retires every session visible
+// under that lock, and soft-deletes the user in the same transaction. A user
+// row that is already soft-deleted is still held for the re-read; its sessions
+// are retired and the call returns nil.
+func (r *userRepository) DeleteUserRetiringSessions(ctx context.Context, id string, at time.Time) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		err := lockLiveWebUser(tx, id)
+		if err != nil && !errors.Is(err, errWebUserDeleted) {
+			return err
+		}
+		ids, err := ownerSessionIDs(tx, id)
+		if err != nil {
+			return err
+		}
+		if _, err := RetireSessionsTx(tx, ids, at); err != nil {
+			return err
+		}
+		return tx.Where("id = ?", id).Delete(&types.User{}).Error
+	})
+}
+
 // applyUserKeywordFilter adds a dialect-aware, LIKE-escaped substring match
 // against username or email.
 func applyUserKeywordFilter(db *gorm.DB, keyword string) *gorm.DB {
 	userLike := "LOWER(username) LIKE LOWER(?) ESCAPE ?"
 	mailLike := "LOWER(email) LIKE LOWER(?) ESCAPE ?"
-	if db.Name() == "postgres" {
+	if dialect.IsPostgres(db) {
 		userLike = "username ILIKE ? ESCAPE ?"
 		mailLike = "email ILIKE ? ESCAPE ?"
 	}
@@ -223,7 +245,7 @@ func (r *userRepository) ListSystemAdmins(ctx context.Context, offset, limit int
 // revocation: all admin rows by ID, then the target user. SQLite has no row
 // locks, so acquire its writer lock before reading the administrator set.
 func lockSystemAdmins(tx *gorm.DB) ([]types.User, error) {
-	if tx.Name() == "sqlite" {
+	if dialect.IsSQLite(tx) {
 		if err := tx.Model(&types.User{}).Where("is_system_admin = ?", true).
 			UpdateColumn("is_system_admin", true).Error; err != nil {
 			return nil, err
@@ -235,12 +257,10 @@ func lockSystemAdmins(tx *gorm.DB) ([]types.User, error) {
 }
 
 func lockUserRows(tx *gorm.DB) *gorm.DB {
-	switch tx.Name() {
-	case "postgres", "mysql":
+	if dialect.IsPostgres(tx) {
 		return tx.Clauses(clause.Locking{Strength: "UPDATE"})
-	default:
-		return tx
 	}
+	return tx
 }
 
 func activeSystemAdminCount(admins []types.User) int {
@@ -280,7 +300,7 @@ func (r *userRepository) SetUserActive(ctx context.Context, userID, actorID stri
 			}
 		}
 		user.IsActive = active
-		user.UpdatedAt = time.Now()
+		user.UpdatedAt = time.Now().UTC()
 		if err := tx.Model(&user).Updates(map[string]any{
 			"is_active": active, "updated_at": user.UpdatedAt,
 		}).Error; err != nil {
@@ -394,6 +414,11 @@ func NewAuthTokenRepository(db *gorm.DB) interfaces.AuthTokenRepository {
 
 // CreateToken creates an auth token
 func (r *authTokenRepository) CreateToken(ctx context.Context, token *types.AuthToken) error {
+	if token != nil {
+		token.ExpiresAt = normalizeTimeUTC(token.ExpiresAt)
+		token.CreatedAt = normalizeTimeUTC(token.CreatedAt)
+		token.UpdatedAt = normalizeTimeUTC(token.UpdatedAt)
+	}
 	return r.db.WithContext(ctx).Create(token).Error
 }
 
@@ -432,6 +457,11 @@ func (r *authTokenRepository) GetTokensByUserID(ctx context.Context, userID stri
 
 // UpdateToken updates a token
 func (r *authTokenRepository) UpdateToken(ctx context.Context, token *types.AuthToken) error {
+	if token != nil {
+		token.ExpiresAt = normalizeTimeUTC(token.ExpiresAt)
+		token.CreatedAt = normalizeTimeUTC(token.CreatedAt)
+		token.UpdatedAt = normalizeTimeUTC(token.UpdatedAt)
+	}
 	return r.db.WithContext(ctx).Save(token).Error
 }
 
@@ -442,7 +472,7 @@ func (r *authTokenRepository) DeleteToken(ctx context.Context, id string) error 
 
 // DeleteExpiredTokens deletes all expired tokens
 func (r *authTokenRepository) DeleteExpiredTokens(ctx context.Context) error {
-	return r.db.WithContext(ctx).Where("expires_at < NOW()").Delete(&types.AuthToken{}).Error
+	return r.db.WithContext(ctx).Where("expires_at < ?", time.Now().UTC()).Delete(&types.AuthToken{}).Error
 }
 
 // RevokeTokensByUserID revokes all tokens for a user

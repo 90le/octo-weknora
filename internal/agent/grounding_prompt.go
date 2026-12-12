@@ -58,7 +58,7 @@ func formatGroundingGuidance(names []string) string {
 			"when evidence is sufficient, but inspect other authorized repositories when the question needs them. A directory listing or search match " +
 			"is navigation, not proof. A broad source_browse.read can explore context; to cite a specific code claim, " +
 			"read the exact supporting window of at most 12 original lines (unless an existing current-turn read already does), " +
-			"then put that narrow read's <ref id=\"wN\"/> handle beside the claim. Do not cite a broad exploratory handle " +
+			"then put that narrow read's <ref id=\"url://N\"/> handle beside the claim. Do not cite a broad exploratory handle " +
 			"or handwrite a GitHub line link/range. Use document retrieval alongside code when the question also asks about product behavior; " +
 			"do not infer one repository's implementation from another's README.\n")
 	}

@@ -92,6 +92,16 @@ func WithIMSandboxGrant(ctx context.Context, grant IMSandboxGrant) context.Conte
 	return context.WithValue(ctx, imSandboxGrantKey{}, grant)
 }
 
+// IsIMSandboxTurn checks the source of a turn, independently of whether it
+// can execute anything. An incomplete or explicitly masked IM grant cannot
+// turn an IM request into a Web request eligible for background work.
+func IsIMSandboxTurn(ctx context.Context) bool {
+	return HasIMKnowledgeScope(ctx) ||
+		ctx.Value(imSandboxRequestsKey{}) != nil ||
+		ctx.Value(imSandboxPolicyKey{}) != nil ||
+		ctx.Value(imSandboxGrantKey{}) != nil
+}
+
 // IMSandboxGrantFromContext returns a grant and whether its required fields are present.
 func IMSandboxGrantFromContext(ctx context.Context) (IMSandboxGrant, bool) {
 	grant, ok := ctx.Value(imSandboxGrantKey{}).(IMSandboxGrant)

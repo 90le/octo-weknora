@@ -50,6 +50,7 @@ import FAQEntryManager from './components/FAQEntryManager.vue';
 import DocumentListView from './components/DocumentListView.vue';
 import DocumentCardView from './components/DocumentCardView.vue';
 import DocumentBatchBar from './components/DocumentBatchBar.vue';
+import AssistantActionsButton from '@/components/assistant/AssistantActionsButton.vue';
 import KbUploadSourceDropdown from './components/KbUploadSourceDropdown.vue';
 import KbFolderTree from './components/KbFolderTree.vue';
 import BatchTagDialog from './components/BatchTagDialog.vue';
@@ -490,6 +491,8 @@ useAssistantPageContext(() => {
   if (!kbId.value) return null;
   const docOpen = isCardDetails.value && !!details.id;
   return {
+    page: 'knowledge_base',
+    section: kbInfo.value?.id === kbId.value && isFAQ.value ? 'faq' : undefined,
     knowledgeBaseId: kbId.value,
     knowledgeBaseName: kbInfo.value?.id === kbId.value ? kbInfo.value?.name : undefined,
     chatModelId: kbInfo.value?.id === kbId.value ? kbInfo.value?.summary_model_id || undefined : undefined,
@@ -538,6 +541,17 @@ watch(viewMode, (v) => {
 // Multi-select state — shared between grid and list views.
 // Vue 3.5 tracks Set#add/delete natively, so direct mutation is reactive.
 const selectedIds = ref<Set<string>>(new Set());
+const selectedDocumentAssistantActions = computed(() => {
+  const scope = { kb: kbId.value, ids: JSON.stringify([...selectedIds.value]) };
+  return [
+    { key: 'summarize', label: t('assistant.actions.summarizeSelected'), query: t('assistant.prompts.summarizeDocuments', scope) },
+    { key: 'compare', label: t('assistant.actions.compareDocuments'), query: t('assistant.prompts.compareDocuments', scope), disabled: selectedIds.value.size < 2 },
+    ...(canMutateKnowledge.value ? [
+      { key: 'tags', label: t('assistant.actions.suggestTags'), query: t('assistant.prompts.tagDocuments', scope) },
+      { key: 'folders', label: t('assistant.actions.organizeDocuments'), query: t('assistant.prompts.organizeDocuments', scope) },
+    ] : []),
+  ];
+});
 let lastSelectedIndex = -1;
 const batchDeleting = ref(false);
 const batchReparsing = ref(false);
@@ -1692,27 +1706,75 @@ useAssistantDataChange((changes) => {
   const targetKbId = kbId.value;
   if (!targetKbId) return;
   const relevant = changes.filter(change => change.ids.knowledgeBaseIds.includes(targetKbId)
-    || (change.area === 'knowledge' && change.ids.knowledgeIds.some(id =>
+    || (['knowledge', 'chunk'].includes(change.area) && change.ids.knowledgeIds.some(id =>
       cardList.value.some(item => item.id === id) || (isCardDetails.value && details.id === id)))
     // ID-only operations may affect a document outside the loaded folder or page.
     || (change.area === 'knowledge' && change.ids.knowledgeBaseIds.length === 0));
   if (!relevant.length) return;
+  if (relevant.some(change => change.operation === 'knowledge_base.delete')) {
+    MessagePlugin.warning(t('knowledgeBase.assistantDeleted'));
+    handleNavigateToKbList();
+    return;
+  }
   if (isCardDetails.value && relevant.some(change => change.ids.knowledgeIds.includes(details.id))) {
     if (relevant.some(change => change.ids.knowledgeIds.includes(details.id)
-      && ['knowledge.delete', 'knowledge.batch_delete'].includes(change.operation))) {
+      && LEAVING_OPERATIONS.includes(change.operation))) {
       closeDoc();
     } else {
       getCardDetails({ id: details.id });
     }
   }
-  resetPage();
-  if (relevant.some(change => change.area === 'knowledge_base')) {
-    void loadKnowledgeBaseInfo(targetKbId, true);
-  } else {
+  const reload = () => {
+    if (!isCurrentKb(targetKbId)) return;
+    resetPage();
     void loadKnowledgeFiles(targetKbId);
     void loadFolderTree(targetKbId);
+    void loadTags(targetKbId, true);
+  };
+  if (relevant.some(change => change.area === 'knowledge_base')) {
+    resetPage();
+    void loadKnowledgeBaseInfo(targetKbId, true);
+  } else {
+    reload();
   }
-}, { areas: ['knowledge_base', 'knowledge'] });
+  // Deletes and moves only start here; the list changes once they finish.
+  const loaded = new Set(cardList.value.map(item => item.id));
+  const leaving = new Set<string>();
+  const arriving = new Set<string>();
+  for (const change of relevant) {
+    if (!LEAVING_OPERATIONS.includes(change.operation) && change.operation !== 'knowledge.move') continue;
+    for (const id of change.ids.knowledgeIds) {
+      if (change.operation === 'knowledge.move' && !loaded.has(id)) arriving.add(id);
+      else leaving.add(id);
+    }
+  }
+  if (leaving.size || arriving.size) void settleThenReload(targetKbId, [...leaving], [...arriving], reload);
+}, { areas: ['knowledge_base', 'knowledge', 'chunk'] });
+
+const LEAVING_OPERATIONS = ['knowledge.delete', 'knowledge.batch_delete', 'knowledge.move'];
+
+const settleThenReload = async (
+  targetKbId: string, leaving: string[], arriving: string[], reload: () => void,
+) => {
+  const isActive = () => isCurrentKb(targetKbId);
+  const fetchRows = async (ids: string[]) => {
+    const query = new URLSearchParams();
+    ids.forEach(id => query.append('ids', id));
+    return await batchQueryKnowledge(query.toString(), targetKbId) as any;
+  };
+  try {
+    if (leaving.length) await waitForKnowledgeDeletion(leaving, fetchRows, { isActive });
+    for (let i = 0; arriving.length && i < 30 && isActive(); i++) {
+      const res = await fetchRows(arriving);
+      const present = new Set(((res?.data ?? []) as KnowledgeCard[]).map(row => row.id));
+      if (arriving.every(id => present.has(id))) break;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+  } catch {
+    // Reload whatever the server shows now.
+  }
+  reload();
+};
 
 const openCardDetails = (item: KnowledgeCard) => {
   isCardDetails.value = true;
@@ -2857,7 +2919,13 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   :show-move-to-folder="canEdit" :folder-options="folderOptions"
                   @cancel="handleBatchCancel" @delete="confirmBatchDelete" @reparse="confirmBatchReparse"
                   @batch-tag="handleBatchTag" @download="handleBatchDownload" @select-loaded="toggleSelectAll(true)"
-                  @move-to-folder="(path: string) => moveKnowledgeIntoFolder(Array.from(selectedIds), path)" />
+                  @move-to-folder="(path: string) => moveKnowledgeIntoFolder(Array.from(selectedIds), path)">
+                  <template #assistant>
+                    <AssistantActionsButton v-if="selectedIds.size" :label="$t('assistant.actions.processSelected')"
+                      :actions="selectedDocumentAssistantActions"
+                      :disabled="batchDeleting || batchReparsing || batchTagging || batchDownloading" />
+                  </template>
+                </DocumentBatchBar>
               </div>
             </div>
           </div>
