@@ -66,6 +66,17 @@ def select_tips(through, local):
     return resolve_commit(through or "upstream/main"), resolve_commit(local)
 
 
+def citation_candidates(messages):
+    """Collect bare and upstream-qualified hashes for Git object verification."""
+    candidates = set()
+    for token in messages.split():
+        token = token.strip("`'\"()[],.;:")
+        token = token.removeprefix("Tencent/WeKnora@")
+        if re.fullmatch(r"[0-9a-f]{7,40}", token):
+            candidates.add(token)
+    return candidates
+
+
 def match_commits(upstream, local, cited, cited_refs):
     """Repeated titles alone cannot identify which patch was ported."""
     counts = Counter(upstream.values())
@@ -121,11 +132,7 @@ def main():
     # Only tokens that resolve to a commit count: prose is full of long hex
     # strings that are not commit ids (digests, test fixtures, numeric ids), and
     # a prefix match against one of those would retire an unrelated commit.
-    candidates = set()
-    for token in messages.split():
-        token = token.strip("`'\"()[],.;:")
-        if 7 <= len(token) <= 40 and all(c in "0123456789abcdef" for c in token):
-            candidates.add(token)
+    candidates = citation_candidates(messages)
     cited = set()
     if candidates:
         # One call rather than one per token: `--batch-check` answers for every
