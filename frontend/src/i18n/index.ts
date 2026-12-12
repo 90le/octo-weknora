@@ -104,6 +104,7 @@ const i18n = createI18n({
 const loadedLocales = new Set<SupportedMainLocale>()
 const inflightLoads = new Map<SupportedMainLocale, Promise<SupportedMainLocale>>()
 const embedSeedMessages = new Map<SupportedMainLocale, Record<string, unknown>>()
+let embedControlledLocale: SupportedMainLocale | null = null
 
 function mergePlainRecords(
   base: Record<string, unknown>,
@@ -162,16 +163,14 @@ export async function loadLocaleMessages(rawLocale: string): Promise<SupportedMa
 export function syncEmbedSharedLocale(rawLocale: string): SupportedMainLocale {
   const target = normalizeMainLocale(rawLocale)
   languageSwitchSeq++
+  embedControlledLocale = target
   i18n.global.locale.value = target
-  void loadLocaleMessages(target).catch(() => {
-    // Non-fatal on embed: seeded EMBED_MESSAGES remain available offline.
-  })
   return target
 }
 
 export function seedEmbedLocaleMessages(
   bundles: Partial<Record<SupportedMainLocale, Record<string, unknown>>>,
-  activeLocale: string,
+  activeLocale?: string,
 ): SupportedMainLocale {
   for (const locale of SUPPORTED_MAIN_LOCALES) {
     const seed = bundles[locale]
@@ -184,13 +183,17 @@ export function seedEmbedLocaleMessages(
       i18n.global.setLocaleMessage(locale, seed as never)
     }
   }
-  return syncEmbedSharedLocale(activeLocale)
+  if (activeLocale) {
+    return syncEmbedSharedLocale(activeLocale)
+  }
+  return normalizeMainLocale(i18n.global.locale.value)
 }
 
 let languageSwitchSeq = 0
 
 export async function setI18nLanguage(rawLocale: string): Promise<SupportedMainLocale> {
   const seq = ++languageSwitchSeq
+  embedControlledLocale = null
   const target = await loadLocaleMessages(rawLocale)
   if (seq !== languageSwitchSeq) {
     return normalizeMainLocale(i18n.global.locale.value)
@@ -203,6 +206,7 @@ export async function setI18nLanguage(rawLocale: string): Promise<SupportedMainL
 let bootstrapPromise: Promise<SupportedMainLocale> | null = null
 
 export function initI18n(): Promise<SupportedMainLocale> {
+  embedControlledLocale = null
   if (!bootstrapPromise) {
     const active = normalizeMainLocale(i18n.global.locale.value || savedLocale)
     const seq = languageSwitchSeq
@@ -224,7 +228,7 @@ export function initI18n(): Promise<SupportedMainLocale> {
 watch(
   () => i18n.global.locale.value,
   (next) => {
-    if (next && !isEmbedSurface()) {
+    if (next && !isEmbedSurface() && next !== embedControlledLocale) {
       void loadLocaleMessages(next).catch(() => {})
     }
   },
