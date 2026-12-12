@@ -51,6 +51,8 @@ var versionedSQLiteTables = []string{
 	"tenant_user_env_vars",
 	"agent_prompts",
 	"agent_run_suspensions",
+	"agent_collaborations",
+	"agent_grants",
 	"session_sandbox_assignments",
 	"sandbox_user_machines",
 }
@@ -60,17 +62,18 @@ var versionedSQLiteTables = []string{
 var versionedSQLiteColumns = map[string][]string{
 	"model_catalog_configs": {"version", "overlay", "history", "updated_by", "updated_at"}, // 000031
 	"octo_scopes":           {"allow_public_web", "member_questions_enabled"},
-	"octo_connections":      {"verified_identity"},                   // 000045
-	"octo_card_events":      {"event_key", "event_id", "state"},      // 000050
-	"memory_subjects":       {"extraction_state"},                    // 000094
-	"memory_items":          {"replaces_id"},                         // 000094
-	"tenants":               {"api_principal_config"},                // 000064
-	"users":                 {"is_system_admin"},                     // 000053
-	"knowledges":            {"pending_subtasks_count", "profile"},   // 000056, 000101
-	"knowledge_bases":       {"profile_config", "generated_profile"}, // 000101
+	"octo_connections":      {"verified_identity"},                        // 000045
+	"octo_card_events":      {"event_key", "event_id", "state"},           // 000050
+	"memory_subjects":       {"extraction_state"},                         // 000094
+	"memory_items":          {"replaces_id"},                              // 000094
+	"tenants":               {"api_principal_config", "assistant_config"}, // 000064
+	"users":                 {"is_system_admin"},                          // 000053
+	"knowledges":            {"pending_subtasks_count", "profile"},        // 000056, 000101
+	"knowledge_bases":       {"profile_config", "generated_profile"},      // 000101
 	// 000034/085/097/105/147
 	"messages": {"attachments", "usage", "sandbox_checkpoint", "context_checkpoint", "run_state"},
 	"sessions": {
+		"kind",
 		"parent_session_id", "forked_from_message_id", "fork_bootstrap", // 000097
 		"sandbox_config_tenant_id", // 000027
 		"host_workspace_dir",       // 000029
@@ -81,7 +84,7 @@ var versionedSQLiteColumns = map[string][]string{
 	"im_channels":                 {"locale"},                                                    // 000030
 	"chunks":                      {"source_locators"},                                           // 000033
 	"mcp_oauth_tokens":            {"principal_type", "principal_id"},                            // 000064
-	"mcp_tool_approvals":          {"enabled"},                                                   // 000091
+	"mcp_tool_approvals":          {"enabled", "risk", "observed_risk"},                          // 000091, 000150
 	"mcp_services":                {"usage_instructions"},                                        // 000092
 	"message_artifacts":           {"deleted_at"},                                                // 000107
 	"data_sources":                {"restart_recovery_lease_id", "restart_recovery_lease_until"}, // 000046
@@ -557,4 +560,41 @@ func copySQLiteMigrationsThrough(t *testing.T, repoRoot string, maxVersion int) 
 	}
 	require.Greater(t, copied, 0)
 	return dest
+}
+
+func TestSQLiteSessionKindBackfillAndRollback(t *testing.T) {
+	repoRoot := sqliteRepoRoot(t)
+	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, 38))
+	dbPath := filepath.Join(t.TempDir(), "session-kind.db")
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	db := openSQLiteDB(t, dbPath)
+	configs := []any{
+		nil, "invalid JSON", `{"agent_id":"builtin-weknora-assistant"}`, `{}`, `null`, `[]`,
+		`{"agent_id":"another-agent"}`, `{"agent_id":`,
+	}
+	for i, config := range configs {
+		_, err := db.Exec("INSERT INTO sessions (id, tenant_id, agent_config) VALUES (?, 1, ?)", fmt.Sprint(i), config)
+		require.NoError(t, err)
+	}
+	chdirAndRestore(t, repoRoot)
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	for i := range configs {
+		var kind string
+		require.NoError(t, db.QueryRow("SELECT kind FROM sessions WHERE id = ?", fmt.Sprint(i)).Scan(&kind))
+		if i == 2 {
+			require.Equal(t, "assistant", kind)
+		} else {
+			require.Empty(t, kind)
+		}
+	}
+	require.True(t, sqliteIndexExists(t, db, "idx_sessions_tenant_kind_user_updated"))
+	down, err := os.ReadFile(filepath.Join(repoRoot, "migrations/sqlite/000039_session_kind.down.sql"))
+	require.NoError(t, err)
+	_, err = db.Exec(string(down))
+	require.NoError(t, err)
+	require.False(t, sqliteColumnExists(t, db, "sessions", "kind"))
+	require.False(t, sqliteIndexExists(t, db, "idx_sessions_tenant_kind_user_updated"))
+	var count int
+	require.NoError(t, db.QueryRow("SELECT COUNT(*) FROM sessions").Scan(&count))
+	require.Equal(t, len(configs), count)
 }
