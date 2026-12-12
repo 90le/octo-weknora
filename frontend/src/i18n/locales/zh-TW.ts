@@ -2228,6 +2228,11 @@ export default {
       loadFailed: '載入失敗',
       noKbForWiki: '無法識別關聯的知識庫，無法打開 Wiki'
     },
+    entityLink: {
+      kb: '知識庫',
+      doc: '文件',
+      chunk: '片段'
+    },
     tools: {
       searchKnowledge: '知識庫檢索',
       grepChunks: '搜尋關鍵字',
@@ -3993,8 +3998,8 @@ export default {
         label: '應用到所有現有空間',
         tooltip: '儲存的值預設只對之後新建的空間生效；點擊此按鈕將當前值同步寫入所有現有空間。',
         confirmBtn: '應用',
-        confirmBody: '將把所有現有空間的存儲配額覆蓋為 {value} GB。如有空間被運維單獨調整過的配額，也會一併被覆蓋。是否繼續？',
-        success: '已將 {count} 個空間的存儲配額更新為 {gb} GB',
+        confirmBody: '將把所有現有空間的存儲配額覆蓋為 {value} {unit}。如有空間被運維單獨調整過的配額，也會一併被覆蓋。是否繼續？',
+        success: '已將 {count} 個空間的存儲配額更新為 {value} {unit}',
         failed: '應用到所有空間失敗'
       },
       userList: {
@@ -4156,6 +4161,7 @@ export default {
           max_owned_per_user: '每個非超管使用者透過自助建立可擁有的最大空間數。每次建立空間時實時讀取，修改後立即生效。0 表示使用內建預設值 10；負數表示完全關閉限制（不建議在公開部署使用）。',
           self_service_creation_enabled: '是否允許非超管使用者主動建立空間。關閉後，普通使用者只能透過邀請加入已有空間；跨空間超管仍可建立。修改後立即生效。',
           default_storage_quota_gb: '新建空間時預設分配的存儲配額（GB），包含向量、原文、文字、索引等。僅在建立時讀取，修改後只對之後新建的空間生效，不會回寫已存在的空間。0 或負數表示使用內建預設值 10GB。',
+          default_storage_quota_mb: '包括註冊自動建立的個人空間。正數優先於 GB 設定；0 或負數沿用 GB 設定。每個設定按資料庫、環境變數、內建預設值的順序讀取，僅影響之後新建的空間。',
           auto_create_api_key: '為新空間自動生成 full_access API Key，並在建立回應中返回明文 token。僅用於相容依賴舊行為的集成；預設關閉，建議透過 API Key 管理顯式建立。',
           auto_accept_invitation: '開啟後，空間管理員透過電子信箱邀請已註冊使用者時，對方會立即成為成員，不再經過收件匣確認。關閉時保持「發出邀請 → 被邀請人確認」流程。修改後立即生效。'
         },
@@ -4187,6 +4193,7 @@ export default {
           max_owned_per_user: '每使用者最大空間數',
           self_service_creation_enabled: '允許使用者自助建立空間',
           default_storage_quota_gb: '新空間預設存儲配額 (GB)',
+          default_storage_quota_mb: '新空間預設存儲配額 (MB)',
           auto_create_api_key: '建立空間時自動生成 API Key',
           auto_accept_invitation: '邀請已註冊使用者時自動加入'
         },
@@ -4858,6 +4865,13 @@ export default {
         imageAttrsOcrConditionsDesc: '當觀察到的屬性滿足以下條件時，對圖片進行 OCR',
         imageAttrsOcrOnUnobserved: '圖片屬性觀察失敗時仍執行 OCR',
         imageAttrsOcrOnUnobservedDesc: '當模型未能正確觀察到圖片屬性時，預設仍執行 OCR 兜底，以免漏掉正文文字；關閉則跳過。（採用 4B 等小參數視覺模型，或自定義的圖片解析提示語與系統提示語衝突時，可能造成觀察失敗；8B 及以上模型的失敗概率很低，不建議關閉）',
+        imagePipelineSectionLabel: '圖片解析方案',
+        imagePipelineSectionDescription: '多模態解析開啟後，可以根據需要選擇圖片的解析方案',
+        imagePipelineLabel: '選擇解析方案',
+        imagePipelinePlaceholder: '請選擇解析方案',
+        imagePipelineLoading: '正在讀取流水線…',
+        imagePipelineLoadError: '讀取流水線失敗',
+        imagePipelineValidateError: '無法校驗當前設定，儲存時後端會再次檢查。',
         imagePipelineKbNote: '預設跟隨知識庫設定，可針對本次任務調整'
       },
       tableMetadataInstructions: {
@@ -6736,6 +6750,14 @@ export default {
     baseUrlLabel: '實例地址',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: '請輸入 API 金鑰',
+    clients: {
+      label: '搜尋與網頁讀取',
+      search: '搜尋',
+      fetch: '網頁讀取',
+      viaApi: '{name} API',
+      local: '內建網頁讀取器',
+      help: '搜尋結果由該引擎回傳；智慧體讀取網頁內文時使用上方的網頁讀取方式。'
+    },
     toasts: {
       providerCreated: '搜尋引擎設定已建立',
       providerUpdated: '搜尋引擎設定已更新',
@@ -8974,5 +8996,50 @@ export default {
     immutable: '登记后不能修改资料空间与目录。需要更换来源时，请登记一个新目录。',
     disableTitle: '停用这个目录？',
     disableBody: '使用“{name}”的后续同步批次与源码查询将停止。已入库的文档仍保留，不会因此下架或删除；原始文件保持不变。'
-  }
+  },
+  imagePipeline: {
+    errors: {
+      noActionEnabled: '至少開啟一個解析動作，否則多模態不會處理任何內容。',
+    },
+    default: {
+      name: '傳統',
+      description: '使用者根據任務需要手動選擇解析動作開關。',
+      enable_caption: {
+        label: '圖片描述',
+        description: '讓模型為每張圖片生成一句內容描述，作為圖片的說明文字。',
+      },
+      enable_ocr: {
+        label: '文字辨識',
+        description: '提取圖片中出現的文字。',
+      },
+      caption: {
+        thinking: {
+          label: '圖片描述時開啟思考',
+          description: '讓模型在寫描述前先思考。一般情況下不需要開啟思考，開啟之後不僅更慢，還可能造成大模型思考內容過長截斷正文輸出造成任務失敗。請僅在確認有必要的情況下開啟。',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: '文字辨識時開啟思考',
+          description: '讓模型在提取文字前先思考。一般情況下不需要開啟思考，開啟之後不僅更慢，還可能造成大模型思考內容過長截斷正文輸出造成任務失敗。請僅在確認有必要的情況下開啟。',
+        },
+      },
+    },
+    smartocr: {
+      name: '智能模式',
+      caption: {
+        thinking: {
+          label: '描述時開啟思考',
+          description: '讓模型在描述圖片並觀察屬性前先思考。一般情況下不需要開啟思考，開啟之後不僅更慢，還可能造成大模型思考內容過長截斷正文輸出造成任務失敗。請僅在確認有必要的情況下開啟。',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: '文字辨識時開啟思考',
+          description: '讓模型在提取文字前先思考。一般情況下不需要開啟思考，開啟之後不僅更慢，還可能造成大模型思考內容過長截斷正文輸出造成任務失敗。請僅在確認有必要的情況下開啟。',
+        },
+      },
+      description: '先觀察圖片特徵並進行圖片描述，再根據圖片特徵決定是否呼叫 OCR 對圖片進行辨識，以節省模型呼叫次數並提升解析速度。',
+    },
+  },
 }

@@ -382,6 +382,7 @@ func TestIMAgentQAEndToEndShellAndRevocation(t *testing.T) {
 	image := "sha256:" + strings.Repeat("a", 64)
 	t.Setenv(sandbox.IMTrustedImageEnv, image)
 	t.Setenv(sandbox.DockerBackendEnabledEnv, "true")
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	sandbox.ClearDockerBackendEnabledOverride()
 	t.Cleanup(sandbox.ClearDockerBackendEnabledOverride)
 	daemon, host, certs := startIMQADocker(t, image)

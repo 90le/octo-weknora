@@ -2416,6 +2416,11 @@ export default {
       loadFailed: '로드 실패',
       noKbForWiki: '연결된 지식베이스를 식별할 수 없어 Wiki를 열 수 없습니다'
     },
+    entityLink: {
+      kb: '지식베이스',
+      doc: '문서',
+      chunk: '청크'
+    },
     tools: {
       searchKnowledge: '지식베이스 검색',
       grepChunks: '텍스트 패턴 검색',
@@ -4181,8 +4186,8 @@ export default {
         label: '모든 기존 워크스페이스에 적용',
         tooltip: '저장한 값은 기본적으로 새로 생성되는 워크스페이스에만 적용됩니다. 이 버튼을 누르면 현재 값을 모든 기존 워크스페이스에도 덮어씁니다.',
         confirmBtn: '적용 확인',
-        confirmBody: '모든 기존 워크스페이스의 저장 용량을 {value} GB로 덮어씁니다. 운영팀이 개별로 조정한 워크스페이스의 용량도 함께 덮어쓰여집니다. 계속하시겠습니까?',
-        success: '{count}개 워크스페이스의 저장 용량을 {gb} GB로 갱신했습니다',
+        confirmBody: '모든 기존 워크스페이스의 저장 용량을 {value} {unit}로 덮어씁니다. 운영팀이 개별로 조정한 워크스페이스의 용량도 함께 덮어쓰여집니다. 계속하시겠습니까?',
+        success: '{count}개 워크스페이스의 저장 용량을 {value} {unit}로 갱신했습니다',
         failed: '모든 워크스페이스에 적용 실패'
       },
       userList: {
@@ -4344,6 +4349,7 @@ export default {
           max_owned_per_user: '슈퍼유저가 아닌 사용자가 셀프 서비스로 소유할 수 있는 최대 워크스페이스 수입니다. 워크스페이스 생성 시마다 읽으며 저장 즉시 적용됩니다. 0은 내장 기본값 10을 사용하고, 음수는 제한을 완전히 해제합니다(공개 배포에는 권장하지 않음).',
           self_service_creation_enabled: '비슈퍼유저가 공간을 직접 만들 수 있는지 설정합니다. 비활성화하면 일반 사용자는 초대로만 기존 공간에 참여할 수 있으며, 크로스 워크스페이스 슈퍼유저는 계속 만들 수 있습니다.',
           default_storage_quota_gb: '신규 워크스페이스 생성 시 기본으로 할당되는 저장 용량(GB)으로, 벡터·원본·텍스트·인덱스 등을 포함합니다. 생성 시에만 읽으며, 변경은 이후 생성되는 워크스페이스에만 적용되고 기존 워크스페이스에는 소급되지 않습니다. 0 또는 음수는 내장 기본값 10GB를 사용합니다.',
+          default_storage_quota_mb: '가입 시 생성되는 개인 공간에도 적용됩니다. 양수는 GB 설정보다 우선하며 0 이하는 GB 설정을 사용합니다. 각 설정은 데이터베이스, 환경 변수, 기본값 순으로 적용되며 새 공간에만 영향을 줍니다.',
           auto_create_api_key: '신규 워크스페이스에 full_access API Key를 자동 생성하고 생성 응답에 평문 token을 반환합니다. 기존 동작에 의존하는 연동에만 사용하세요. 기본값은 비활성화입니다.',
           auto_accept_invitation: '켜면 워크스페이스 관리자가 이메일로 가입된 사용자를 초대할 때 상대가 바로 멤버가 되며, 받은편지함에서 수락할 필요가 없습니다. 끄면 「초대 발송 → 상대가 수락」 흐름을 유지합니다. 저장 즉시 적용됩니다.'
         },
@@ -4375,6 +4381,7 @@ export default {
           max_owned_per_user: '사용자당 최대 워크스페이스 수',
           self_service_creation_enabled: '사용자 공간 직접 생성 허용',
           default_storage_quota_gb: '신규 워크스페이스 기본 저장 용량 (GB)',
+          default_storage_quota_mb: '신규 워크스페이스 기본 저장 용량 (MB)',
           auto_create_api_key: '신규 워크스페이스 API Key 자동 생성',
           auto_accept_invitation: '등록된 사용자 초대 시 자동 가입'
         },
@@ -5042,6 +5049,14 @@ export default {
         imageVectorModelUnsupported: '현재 임베딩 모델은 이미지 입력을 선언하지 않아 이미지 벡터가 생성되거나 검색되지 않습니다',
         imageAttrsSchemaLabel: '관찰 가능한 이미지 속성',
         imageAttrsSchemaDescription: '모델은 아래 속성(백엔드 레지스트리 정의)을 관찰해 OCR 정책을 결정합니다',
+        imagePipelineSectionLabel: '이미지 분석 방식',
+        imagePipelineSectionDescription:
+          '멀티모달 분석이 켜져 있으면 이미지의 분석 방식을 필요에 따라 선택할 수 있습니다.',
+        imagePipelineLabel: '분석 방식',
+        imagePipelinePlaceholder: '분석 방식 선택',
+        imagePipelineLoading: '파이프라인을 불러오는 중…',
+        imagePipelineLoadError: '파이프라인을 불러오지 못했습니다',
+          imagePipelineValidateError: '현재 설정을 검증할 수 없습니다. 저장 시 백엔드가 다시 검사합니다.',
         imageAttrsOcrConditions: '관찰된 속성 조건에 따라 OCR 실행',
         imageAttrsOcrConditionsDesc: '관찰된 속성이 아래 조건을 충족하면 해당 이미지에 OCR을 실행합니다',
         imageAttrsOcrOnUnobserved: '이미지 속성 관찰에 실패해도 OCR 실행',
@@ -6924,6 +6939,14 @@ export default {
     baseUrlLabel: '인스턴스 URL',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: 'API 키를 입력하세요',
+    clients: {
+      label: '검색 및 페이지 읽기',
+      search: '검색',
+      fetch: '페이지 읽기',
+      viaApi: '{name} API',
+      local: '내장 페이지 리더',
+      help: '검색 결과는 이 프로바이더에서 가져오며, 에이전트는 위의 방식으로 페이지 본문을 읽습니다.'
+    },
     toasts: {
       providerCreated: '검색 엔진 프로바이더가 생성되었습니다',
       providerUpdated: '검색 엔진 프로바이더가 업데이트되었습니다',
@@ -8973,6 +8996,56 @@ export default {
           description: '아니오 —— 사진, 삽화, 아이콘, 장식'
         }
       }
+    }
+  },
+  // 파이프라인 패널의 오버레이 문구: 파이프라인 id와 필드 key로 색인합니다
+  // (둘 다 백엔드 레지스트리가 제공하며 여기서는 번역만 합니다). 여기서
+  // 다루지 않은 부분은 백엔드 자체 문구로 폴백되므로, 새 파이프라인이 키
+  // 이름 그대로 표시되는 일은 없습니다.
+  imagePipeline: {
+    errors: {
+      noActionEnabled: '분석 동작을 하나 이상 켜세요. 모두 꺼져 있으면 아무것도 처리되지 않습니다.',
+    },
+    default: {
+      name: '수동',
+      description: '작업에 맞게 분석 동작 스위치를 직접 켜거나 끕니다.',
+      enable_caption: {
+        label: '이미지 설명',
+        description: '각 이미지에 대한 한 줄 설명을 생성해 캡션으로 저장합니다.'
+      },
+      enable_ocr: {
+        label: '문자 인식',
+        description: '이미지 속에 나타나는 텍스트를 추출합니다.'
+      },
+      caption: {
+        thinking: {
+          label: '설명 시 사고 사용',
+          description: '설명을 쓰기 전에 모델이 먼저 추론하도록 합니다. 일반적으로 사고는 필요하지 않습니다. 켜면 분석이 느려질 뿐 아니라 사고가 너무 길어져 본문이 잘려서 작업이 실패할 수 있습니다. 꼭 필요하다고 판단될 때만 켜세요.',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: 'OCR 시 사고 사용',
+          description: '텍스트를 추출하기 전에 모델이 먼저 추론하도록 합니다. 일반적으로 사고는 필요하지 않습니다. 켜면 분석이 느려질 뿐 아니라 사고가 너무 길어져 본문이 잘려서 작업이 실패할 수 있습니다. 꼭 필요하다고 판단될 때만 켜세요.',
+        },
+      }
+    },
+    smartocr: {
+      name: '스마트',
+      caption: {
+        thinking: {
+          label: '설명 시 사고 사용',
+          description: '이미지를 설명하고 속성을 보고하기 전에 모델이 먼저 추론하도록 합니다. 일반적으로 사고는 필요하지 않습니다. 켜면 분석이 느려질 뿐 아니라 사고가 너무 길어져 본문이 잘려서 작업이 실패할 수 있습니다. 꼭 필요하다고 판단될 때만 켜세요.',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: '문자 인식 시 사고 사용',
+          description: '텍스트를 추출하기 전에 모델이 먼저 추론하도록 합니다. 일반적으로 사고는 필요하지 않습니다. 켜면 분석이 느려질 뿐 아니라 사고가 너무 길어져 본문이 잘려서 작업이 실패할 수 있습니다. 꼭 필요하다고 판단될 때만 켜세요.',
+        },
+      },
+      description:
+        '먼저 이미지 특징을 관찰하여 설명을 생성하고, 그 특징을 바탕으로 OCR 실행 여부를 결정합니다. 모델 호출을 절약하고 분석 속도를 높입니다.'
     }
   }
 }

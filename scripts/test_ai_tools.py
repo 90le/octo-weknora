@@ -8,6 +8,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import call, patch
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 
@@ -21,6 +22,30 @@ def _load(name: str):
 
 ai_context = _load("ai_context")
 ai_verify = _load("ai_verify")
+upstream_gap = _load("upstream_gap")
+
+
+class UpstreamGapTests(unittest.TestCase):
+    def test_frozen_comparison_does_not_fetch_or_use_head(self):
+        with patch.object(upstream_gap, "git", side_effect=["upstream-id", "local-id"]) as git:
+            self.assertEqual(upstream_gap.select_tips("frozen", "origin/main"), ("upstream-id", "local-id"))
+            self.assertEqual(git.call_args_list, [
+                call("rev-parse", "--verify", "--end-of-options", "frozen^{commit}"),
+                call("rev-parse", "--verify", "--end-of-options", "origin/main^{commit}"),
+            ])
+
+    def test_live_comparison_fetches_upstream(self):
+        with patch.object(upstream_gap, "git", side_effect=["", "tip", "local"]) as git:
+            self.assertEqual(upstream_gap.select_tips(None, "HEAD"), ("tip", "local"))
+            self.assertEqual(git.call_args_list[0], call("fetch", "upstream"))
+
+    def test_same_title_cannot_retire_distinct_patches(self):
+        upstream = {"a": "lint", "b": "lint", "c": "unique", "d": "port (#9876)"}
+        local = {"x": "lint", "y": "unique"}
+        missing, same, cited = upstream_gap.match_commits(upstream, local, {"b"}, {"9876"})
+        self.assertEqual(missing, [("a", "lint")])
+        self.assertEqual(same, [("c", "unique")])
+        self.assertEqual(cited, [("b", "lint"), ("d", "port (#9876)")])
 
 
 class AiContextTests(unittest.TestCase):
@@ -79,6 +104,30 @@ class AiContextTests(unittest.TestCase):
 
 
 class AiVerifyTests(unittest.TestCase):
+    def test_large_port_checks_every_go_file_once(self):
+        paths = [f"internal/含 空格/📝/file_{i:04d}.go" for i in range(1800)]
+        batches = list(ai_verify.gofmt_batches(paths))
+        self.assertGreater(len(batches), 1)
+        self.assertEqual([p for batch in batches for p in batch], paths)
+        for batch in batches:
+            command = subprocess.list2cmdline(["gofmt", "-l", *batch])
+            self.assertLess(len(command.encode("utf-16-le")), 65534)
+        self.assertEqual(list(ai_verify.gofmt_batches([])), [])
+
+    def test_gofmt_preserves_early_format_errors_and_later_command_failures(self):
+        responses = [
+            {"status": "PASS", "output": "a.go"},
+            {"status": "PASS", "output": ""},
+            {"status": "FAIL", "output": "invalid syntax"},
+        ]
+        with patch.object(ai_verify, "gofmt_batches", return_value=[["a.go"], ["b.go"], ["c.go"]]), \
+                patch.object(ai_verify, "_run_step", side_effect=responses) as run:
+            results = ai_verify.check_go_format(["a.go", "b.go", "c.go"])
+        self.assertEqual(run.call_count, 3)
+        self.assertEqual([r["status"] for r in results], ["FAIL", "PASS", "FAIL"])
+        self.assertIn("a.go", results[0]["output"])
+        self.assertEqual(results[2]["output"], "invalid syntax")
+
     def test_environment_detection_and_bash_probe(self):
         env_info = ai_verify.detect_environment()
         self.assertIn("cgo", env_info)
