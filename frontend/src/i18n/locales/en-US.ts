@@ -1,4 +1,35 @@
 export default {
+  assistantSettings: {
+    title: 'Assistant',
+    description: 'Choose where {name} opens from, how it opens and how far it may act.',
+    introTitle: 'The assistant can only do what you can',
+    introDescription: 'It acts as you, so it sees and changes exactly what your workspace role allows. The access level only narrows that further; it never widens it.',
+    personalGroup: 'Your preferences',
+    accessLabel: 'Access level',
+    accessDescription: 'Whether the assistant asks you before it changes anything. You can also switch it below the assistant input box.',
+    accessCeilingHint: 'Your workspace admin capped it at "{level}".',
+    entryLabel: 'Entry point',
+    entryDescription: 'Whichever you pick, the command palette ({shortcut}) can always open the assistant.',
+    entries: {
+      sidebar: 'Sidebar',
+      launcher: 'Page edge',
+      palette: 'Command palette only'
+    },
+    layoutLabel: 'Layout',
+    layoutDescription: 'Docked narrows the page beside it; floating hovers over it. Narrow windows always float.',
+    layouts: {
+      docked: 'Docked',
+      floating: 'Floating'
+    },
+    workspaceGroup: 'Workspace',
+    adminOnly: 'Admins only',
+    nameLabel: 'Assistant name',
+    nameDescription: 'The name every member sees. Leave it empty for the default.',
+    ceilingLabel: 'Highest access level',
+    ceilingDescription: 'The highest level members may pick. With "Read only" the assistant changes nothing in this workspace.',
+    saved: 'Saved',
+    saveFailed: 'Could not save: {message}'
+  },
   storageSpaces: {
     addSource: 'Add source',
     fileStatusTitle: 'File status',
@@ -1545,6 +1576,8 @@ export default {
       enabled: 'Agent enabled'
     },
     editor: {
+      assistantChanged: 'The assistant changed this agent. Reopen it to see the latest settings.',
+      assistantDeleted: 'The assistant deleted this agent.',
       reasoningEffortUnsupported: 'The selected model cannot think; every option except "Off" is ignored.',
       reasoningEffortAlwaysOn: 'The selected model always reasons and cannot be switched off; only the effort level can be changed.',
       createTitle: 'Create Agent',
@@ -3192,6 +3225,7 @@ export default {
     description: 'Write knowledge in Markdown with live preview'
   },
   input: {
+    modelFollowDefault: 'Follow default',
     addModel: 'Add Model',
     placeholder: 'Ask a question or describe a task…',
     agentMode: 'Smart Reasoning',
@@ -3216,8 +3250,8 @@ export default {
     notConfigured: 'Not configured',
     sharedAgentModelLabel: 'Model from shared agent',
     noModel: 'No available models',
-    modelAuto: 'Auto',
-    modelAutoHint: 'Uses the current knowledge base\'s chat model, or the system default if it has none',
+    modelAuto: 'Default',
+    modelAutoHint: 'The current knowledge base\'s chat model, or the first available chat model outside a knowledge base or when it has none',
     stopGeneration: 'Stop Generation',
     send: 'Send',
     steerCurrent: 'Supplement current task',
@@ -3526,7 +3560,7 @@ export default {
       systemActor: 'System',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
-      viaAssistant: 'Via WeKnora Assistant',
+      viaAssistant: 'Via Octo Assistant',
       knowledgeBase: 'Knowledge base',
       countItems: '{count} items',
       titleWithCount: '{title} and {count} more',
@@ -6647,12 +6681,41 @@ export default {
     videoNotSupported: 'Your browser does not support video playback'
   },
   assistant: {
-    title: 'WeKnora Assistant',
+    history: 'Conversation history',
+    untitledConversation: 'Untitled conversation',
+    historyEmpty: 'No conversations yet',
+    historyFailed: 'Failed to load conversation history',
+    loadMore: 'Load more',
+    agentWelcomeDesc: 'Check this agent’s configuration, change its model or see which knowledge bases it can search.',
+    resize: 'Resize assistant',
+    layout: {
+        dock: 'Dock to the side',
+        float: 'Float over the page',
+      },
+    access: {
+        title: 'Access level',
+        capped: 'Not allowed by your workspace admin',
+        levels: {
+        read_only: {
+          label: 'Read only',
+          desc: 'Looks, never changes anything'
+        },
+        confirm: {
+          label: 'Ask first',
+          desc: 'Asks you before every change or deletion'
+        },
+        auto_write: {
+          label: 'Auto',
+          desc: 'Makes recoverable changes directly; still asks before deleting'
+        }
+      }
+    },
+    title: 'Octo Assistant',
     newConversation: 'New conversation',
     welcomeTitle: 'How can I help?',
-    welcomeDesc: 'Ask how WeKnora works, or have me check and handle document parsing, knowledge base activity and Wiki issues in your workspace. I ask before anything like a deletion.',
+    welcomeDesc: 'Ask how Octo works, or have me check and handle document parsing, knowledge base activity and Wiki issues in your workspace, or create and configure agents. Whether I ask before a change depends on the access level below the input box.',
     startFailed: 'Failed to start the assistant. Please try again.',
-    askAboutDocument: 'Ask WeKnora Assistant',
+    askAboutDocument: 'Ask {name}',
     context: {
       currentPage: 'Current page',
       detach: 'Don\'t include the current page',
@@ -6660,13 +6723,17 @@ export default {
       detachedTip: 'Click to include the current page: {path}'
     },
     starters: {
+      agentConfig: 'Check this agent’s configuration',
+      agentModel: 'Change its model',
+      agentKnowledge: 'Which knowledge bases can it search?',
+      agents: 'Which agents do I have, and which models do they use?',
       wikiIssues: 'What issues are open on this page?',
       wikiSummary: 'Summarize this Wiki page',
       documentStatus: 'How did this document parse?',
       documentSummary: 'Summarize this document',
       failedDocuments: 'Which documents in this knowledge base failed to parse?',
       recentActivity: 'What changed in this knowledge base recently?',
-      formats: 'Which document formats does WeKnora support?',
+      formats: 'Which document formats does Octo support?',
       createWiki: 'How do I create a Wiki knowledge base?'
     }
   },
@@ -6704,7 +6771,7 @@ export default {
       organizations: 'Open shared spaces',
       settings: 'Open settings',
       productTour: 'Product tour',
-      assistant: 'Open WeKnora Assistant'
+      assistant: 'Open {name}'
     },
     empty: {
       noResults: 'No matches found',
@@ -6831,6 +6898,35 @@ export default {
     }
   },
   agentStream: {
+    operations: {
+      found: '{count} available',
+      unavailableCount: '{count} unavailable',
+      empty: 'No matching operations',
+      unavailableHeading: 'Unavailable',
+      parameters: 'Parameters',
+      required: 'Required',
+      enum: 'Values',
+      range: 'Range {min}–{max}',
+      risk: {
+        read: 'Read',
+        write: 'Write',
+        destructive: 'Destructive'
+      },
+      truncated: 'Result truncated',
+      emptyResult: 'No data returned',
+      failed: 'Operation failed',
+      meta: 'Details'
+    },
+    weknoraDocs: {
+      pages: '{count} pages',
+      hits: '{count} matching sections',
+      empty: 'No matching documentation',
+      outline: 'Outline',
+      content: 'Content',
+      truncated: 'The page continues',
+      failed: 'Could not read the page',
+      openDoc: 'Open in docs'
+    },
     askUser: {
       title: 'Question for you',
       selectPlaceholder: 'Select',
@@ -6876,7 +6972,47 @@ export default {
       invalidJson: 'Arguments must be valid JSON',
       submitted: 'Submitted',
       submitFailed: 'Submit failed',
-      userRejected: 'User rejected'
+      userRejected: 'User rejected',
+      detail: {
+        type: 'Type',
+        embeddingModel: 'Embedding model',
+        summaryModel: 'Summary model',
+        captionModel: 'Caption model',
+        speechModel: 'Speech model',
+        storage: 'Storage',
+        indexes: 'Indexes',
+        name: 'Name',
+        title: 'Title',
+        status: 'Status',
+        summary: 'Summary',
+        model: 'Model',
+        mode: 'Mode',
+        url: 'URL',
+        from: 'From',
+        to: 'To',
+        folder: 'Folder',
+        page: 'Page',
+        version: 'Version',
+        documents: 'Documents',
+        knowledgeBases: 'Knowledge bases',
+        mcpServices: 'MCP services',
+        skills: 'Skills',
+        webSearch: 'Web search',
+        multiTurn: 'Multi-turn conversation'
+      },
+      value: {
+        document: 'Document',
+        faq: 'FAQ',
+        wiki: 'Wiki',
+        on: 'On',
+        off: 'Off',
+        vector: 'Vector',
+        keyword: 'Keyword',
+        graph: 'Graph',
+        quickAnswer: 'Quick answer',
+        smartReasoning: 'Smart reasoning',
+        indexSep: ', '
+      }
     },
     mcpOAuth: {
       waiting: 'Awaiting authorization · {target}',
@@ -6898,6 +7034,10 @@ export default {
       skipFailed: 'Failed to skip. Please try again.'
     },
     tools: {
+      findOperations: 'Find operations',
+      runOperation: 'Run operation',
+      searchWeKnoraDocs: 'Search product docs',
+      readWeKnoraDoc: 'Read product doc',
       searchKnowledge: 'Knowledge Search',
       grepChunks: 'Text Pattern Search',
       webSearch: 'Web Search',

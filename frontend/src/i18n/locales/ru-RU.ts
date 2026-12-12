@@ -2371,7 +2371,11 @@ export default {
       shellExec: 'Выполнение команды в песочнице',
       dataAnalysis: 'Анализ данных',
       dataSchema: 'Структура данных',
-      databaseQuery: 'Запрос к базе данных'
+      databaseQuery: 'Запрос к базе данных',
+      findOperations: 'Поиск операций',
+      runOperation: 'Выполнение операции',
+      searchWeKnoraDocs: 'Поиск в документации',
+      readWeKnoraDoc: 'Чтение документации'
     },
     skillFiles: {
       heading: 'Файлы навыка',
@@ -2412,6 +2416,35 @@ export default {
       truncated: 'Вывод обрезан',
       killed: 'Прервано по таймауту',
       binarySuppressed: 'Двоичный вывод опущен. Сохраните файлы в каталог артефактов и скачайте их.'
+    },
+    operations: {
+      found: 'Доступно операций: {count}',
+      unavailableCount: 'Недоступно: {count}',
+      empty: 'Подходящих операций нет',
+      unavailableHeading: 'Сейчас недоступно',
+      parameters: 'Параметры',
+      required: 'Обязательно',
+      enum: 'Значения',
+      range: 'Диапазон {min}–{max}',
+      risk: {
+        read: 'Чтение',
+        write: 'Запись',
+        destructive: 'Необратимо'
+      },
+      truncated: 'Результат обрезан',
+      emptyResult: 'Данные не вернулись',
+      failed: 'Операция не выполнена',
+      meta: 'Дополнительно'
+    },
+    weknoraDocs: {
+      pages: 'Страниц: {count}',
+      hits: 'Совпавших разделов: {count}',
+      empty: 'Подходящей документации нет',
+      outline: 'Оглавление',
+      content: 'Текст',
+      truncated: 'Текст продолжается',
+      failed: 'Не удалось прочитать страницу',
+      openDoc: 'Открыть в документации'
     },
     mcpOAuth: {
       waiting: 'Ожидание авторизации · {target}',
@@ -2477,7 +2510,47 @@ export default {
       invalidJson: 'Некорректный JSON',
       submitted: 'Отправлено',
       submitFailed: 'Ошибка отправки',
-      userRejected: 'Отклонено пользователем'
+      userRejected: 'Отклонено пользователем',
+      detail: {
+        type: 'Тип',
+        embeddingModel: 'Модель эмбеддинга',
+        summaryModel: 'Модель сводки',
+        captionModel: 'Описание изображений',
+        speechModel: 'Распознавание речи',
+        storage: 'Хранилище',
+        indexes: 'Индексы',
+        name: 'Название',
+        title: 'Заголовок',
+        status: 'Статус',
+        summary: 'Описание',
+        model: 'Модель',
+        mode: 'Режим',
+        url: 'Ссылка',
+        from: 'Откуда',
+        to: 'Куда',
+        folder: 'Папка',
+        page: 'Страница',
+        version: 'Версия',
+        documents: 'Документы',
+        knowledgeBases: 'Базы знаний',
+        mcpServices: 'Сервисы MCP',
+        skills: 'Навыки',
+        webSearch: 'Веб-поиск',
+        multiTurn: 'Многоходовой диалог'
+      },
+      value: {
+        document: 'Документ',
+        faq: 'FAQ',
+        wiki: 'Wiki',
+        on: 'вкл',
+        off: 'выкл',
+        vector: 'Вектор',
+        keyword: 'Ключевые слова',
+        graph: 'Граф',
+        quickAnswer: 'Быстрый ответ',
+        smartReasoning: 'Умное рассуждение',
+        indexSep: ', '
+      }
     }
   },
   kbSettings: {
@@ -2592,12 +2665,41 @@ export default {
     askUser: 'Вопрос пользователю'
   },
   assistant: {
-    title: 'Ассистент WeKnora',
+    title: 'Ассистент Octo',
     newConversation: 'Новый диалог',
+    history: 'История диалогов',
+    untitledConversation: 'Диалог без названия',
+    historyEmpty: 'Диалогов пока нет',
+    historyFailed: 'Не удалось загрузить историю диалогов',
+    loadMore: 'Загрузить ещё',
+    resize: 'Изменить ширину ассистента',
+    layout: {
+      dock: 'Закрепить справа',
+      float: 'Сделать плавающим',
+    },
     welcomeTitle: 'Чем помочь?',
-    welcomeDesc: 'Я отвечаю на вопросы о WeKnora, а также проверяю и обрабатываю разбор документов, активность баз знаний и проблемы Wiki в вашем пространстве. Перед удалением и подобными действиями я спрошу подтверждение.',
+    agentWelcomeDesc: 'Проверьте настройки этого агента, смените модель или узнайте, в каких базах знаний он может искать.',
+    welcomeDesc: 'Я отвечаю на вопросы о Octo, а также проверяю и обрабатываю разбор документов, активность баз знаний и проблемы Wiki в вашем пространстве, а также создаю и настраиваю агентов. Спрашивать ли подтверждение перед изменением, зависит от уровня доступа под полем ввода.',
     startFailed: 'Не удалось запустить ассистента. Попробуйте ещё раз.',
-    askAboutDocument: 'Спросить ассистента WeKnora',
+    askAboutDocument: 'Спросить: {name}',
+    access: {
+      title: 'Уровень доступа',
+      capped: 'Не разрешено администратором пространства',
+      levels: {
+        read_only: {
+          label: 'Только чтение',
+          desc: 'Только смотрит, ничего не меняет'
+        },
+        confirm: {
+          label: 'С подтверждением',
+          desc: 'Спрашивает перед каждым изменением или удалением'
+        },
+        auto_write: {
+          label: 'Автоматически',
+          desc: 'Обратимые изменения вносит сразу, перед удалением всё равно спрашивает'
+        }
+      }
+    },
     context: {
       currentPage: 'Текущая страница',
       detach: 'Не прикладывать текущую страницу',
@@ -2605,15 +2707,50 @@ export default {
       detachedTip: 'Нажмите, чтобы приложить текущую страницу: {path}'
     },
     starters: {
+      agentConfig: 'Проверь настройки этого агента',
+      agentModel: 'Смени его модель',
+      agentKnowledge: 'В каких базах знаний он может искать?',
       wikiIssues: 'Какие открытые проблемы есть на этой странице?',
       wikiSummary: 'Кратко изложи эту страницу Wiki',
       documentStatus: 'Как прошёл разбор этого документа?',
       documentSummary: 'Кратко изложи этот документ',
       failedDocuments: 'Какие документы этой базы знаний не удалось разобрать?',
       recentActivity: 'Что недавно менялось в этой базе знаний?',
-      formats: 'Какие форматы документов поддерживает WeKnora?',
-      createWiki: 'Как создать базу знаний Wiki?'
+      formats: 'Какие форматы документов поддерживает Octo?',
+      createWiki: 'Как создать базу знаний Wiki?',
+      agents: 'Какие у меня есть агенты и какие модели они используют?'
     }
+  },
+  assistantSettings: {
+    title: 'Ассистент',
+    description: 'Где открывать {name}, как и насколько свободно он может действовать.',
+    introTitle: 'Ассистент может только то, что можете вы',
+    introDescription: 'Он действует от вашего имени, поэтому видит и меняет ровно то, что позволяет ваша роль в пространстве. Уровень доступа может лишь сузить это, но не расширить.',
+    personalGroup: 'Ваши настройки',
+    accessLabel: 'Уровень доступа',
+    accessDescription: 'Спрашивает ли ассистент перед тем, как что-то изменить. Переключить можно и под полем ввода ассистента.',
+    accessCeilingHint: 'Администратор пространства ограничил уровень значением «{level}».',
+    entryLabel: 'Точка входа',
+    entryDescription: 'При любом выборе ассистента можно открыть из палитры команд ({shortcut}).',
+    entries: {
+      sidebar: 'Боковая панель',
+      launcher: 'Край страницы',
+      palette: 'Только палитра команд'
+    },
+    layoutLabel: 'Вид',
+    layoutDescription: 'Закреплённая панель сужает страницу рядом, плавающая — накрывает её. В узком окне панель всегда плавающая.',
+    layouts: {
+      docked: 'Закреплённая',
+      floating: 'Плавающая'
+    },
+    workspaceGroup: 'Пространство',
+    adminOnly: 'Только для администраторов',
+    nameLabel: 'Имя ассистента',
+    nameDescription: 'Имя, которое видят все участники. Оставьте пустым для имени по умолчанию.',
+    ceilingLabel: 'Максимальный уровень доступа',
+    ceilingDescription: 'Наивысший уровень, который могут выбрать участники. При «Только чтение» ассистент ничего не меняет в этом пространстве.',
+    saved: 'Сохранено',
+    saveFailed: 'Не удалось сохранить: {message}'
   },
   commandPalette: {
     placeholder: 'Поиск по базам знаний, файлам, диалогам…',
@@ -2643,7 +2780,7 @@ export default {
       organizations: 'Открыть общие пространства',
       settings: 'Открыть настройки',
       productTour: 'Обучение',
-      assistant: 'Открыть ассистента WeKnora'
+      assistant: 'Открыть: {name}'
     },
     match: {
       vector: 'Вектор',
@@ -5705,7 +5842,7 @@ export default {
       systemActor: 'Система',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
-      viaAssistant: 'Через ассистента WeKnora',
+      viaAssistant: 'Через ассистента Octo',
       knowledgeBase: 'База знаний',
       countItems: '{count} элем.',
       titleWithCount: '{title} и ещё {count}',
@@ -6070,8 +6207,9 @@ export default {
     notConfigured: 'Не настроено',
     sharedAgentModelLabel: 'Модель из общего агента',
     noModel: 'Нет доступных моделей',
-    modelAuto: 'Авто',
-    modelAutoHint: 'Используется модель чата текущей базы знаний, а если она не задана — модель по умолчанию',
+    modelAuto: 'По умолчанию',
+    modelFollowDefault: 'Как по умолчанию',
+    modelAutoHint: 'Модель чата текущей базы знаний, а вне базы знаний или если она не задана — первая доступная модель чата',
     stopGeneration: 'Остановить генерацию',
     send: 'Отправить',
     steerCurrent: 'Дополнить текущую задачу',
@@ -7672,6 +7810,8 @@ export default {
       capabilityUnconfigured: 'Not set'
     },
     editor: {
+      assistantChanged: 'Ассистент изменил этого агента. Откройте его заново, чтобы увидеть актуальные настройки.',
+      assistantDeleted: 'Ассистент удалил этого агента.',
       reasoningEffortUnsupported: 'Выбранная модель не поддерживает размышления; все варианты, кроме «Выкл», игнорируются.',
       reasoningEffortAlwaysOn: 'Выбранная модель всегда размышляет, её нельзя отключить — можно менять только уровень усилий.',
       createTitle: 'Create Agent',
