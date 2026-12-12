@@ -126,6 +126,12 @@ def rules():
                ["认识 业问 助手"])
     yield Rule("identity", "助手引导英文标题", "frontend/src/i18n/locales/en-US.ts", "contains",
                ["Meet the Octo Assistant"])
+    for locale, label in (
+        ("zh-CN", "让业问助手按计划"),
+        ("zh-TW", "讓業問助手按排程"),
+        ("en-US", "Have the Octo assistant run tasks"),
+    ):
+        yield Rule("identity", f"自动化执行助手 {locale}", f"frontend/src/i18n/locales/{locale}.ts", "contains", [label])
     yield Rule("identity", "浏览器标签标题", "frontend/index.html", "contains", [f"<title>{TITLE}</title>"])
     yield Rule("identity", "嵌入页标题和图标", "frontend/embed.html", "contains", [f"<title>{TITLE}</title>", "/brand/yewen-favicon.svg"])
     for asset in BRAND_ASSETS:
