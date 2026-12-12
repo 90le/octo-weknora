@@ -261,8 +261,9 @@ import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vu
 import InputField from '../../components/Input-field.vue';
 import botmsg from './components/botmsg.vue';
 import usermsg from './components/usermsg.vue';
+import { useOctoSessionReply } from '@/composables/useOctoSessionReply';
 import OctoSessionOriginBar from './components/OctoSessionOriginBar.vue';
-import { getMessageList, getSession, forkSession, rewindSession, sendOctoManualReply, relayMessageToOcto } from "@/api/chat/index";
+import { getMessageList, getSession, forkSession, rewindSession } from "@/api/chat/index";
 import { getChannelArtifactChat } from "@/api/artifacts";
 import { isChannelArtifactMessage } from './channelArtifactMode';
 import { resolveForkAffordance } from './forkPoint';
@@ -326,12 +327,6 @@ import { collectSessionArtifacts, markSessionArtifactDeleted } from '@/utils/ses
 import { isCollectingSkillArtifacts } from '@/utils/skillArtifacts';
 import type { ChatRequestDebugInfo } from '@/utils/chatRequestDebug';
 import type { MentionRequestItem } from '@/types/mention';
-
-interface OctoReplyResponse {
-    success: boolean;
-    data?: { message?: ChatMessage; sent_files?: string[]; file_errors?: string[] };
-    error?: string;
-}
 
 interface ChatHostScope {
     knowledgeBaseIds?: string[];
@@ -889,115 +884,24 @@ const handleSuggestedQuestionClick = (item: SuggestedQuestion) => {
 
 const resolveAssistantMessageId = (message: ChatMessage | undefined) => message?.assistant_message_id || message?.id;
 
-const octoReplyMode = ref('ai');
-const autoRelayToOcto = ref(false);
-const octoManualDraft = ref('');
-const octoManualFiles = ref<File[]>([]);
-const octoFileInputRef = ref<HTMLInputElement | null>(null);
-const sendingOctoManual = ref(false);
-const relayingMsgId = ref('');
-const lastWebSentAt = ref(0);
-
-const onOctoManualFilesPicked = (ev: Event) => {
-    const input = ev.target as HTMLInputElement;
-    const picked = Array.from(input.files || []);
-    input.value = '';
-    for (const f of picked) {
-        if (octoManualFiles.value.length >= 5) {
-            MessagePlugin.warning('单次最多添加 5 个附件');
-            break;
-        }
-        if (f.size > 20 * 1024 * 1024) {
-            MessagePlugin.warning(`附件「${f.name}」超过 20MB 上限，已跳过`);
-            continue;
-        }
-        octoManualFiles.value.push(f);
-    }
-};
-
-const removeOctoManualFile = (idx: number) => {
-    octoManualFiles.value.splice(idx, 1);
-};
-
-const handleSendOctoManual = async () => {
-    const content = octoManualDraft.value.trim();
-    const files = [...octoManualFiles.value];
-    if ((!content && !files.length) || sendingOctoManual.value || !session_id.value) return;
-    sendingOctoManual.value = true;
-    try {
-        const res = await sendOctoManualReply(session_id.value, content, true, files) as OctoReplyResponse;
-        if (res?.success && res?.data?.message) {
-            messagesList.push({
-                ...res.data.message,
-                role: 'assistant',
-                is_completed: true,
-                channel: 'octo_manual',
-            });
-            octoManualDraft.value = '';
-            octoManualFiles.value = [];
-            const fileCount = (res.data.sent_files || []).length;
-            const fileNote = fileCount ? `（含 ${fileCount} 个附件）` : '';
-            MessagePlugin.success(`已通过原 Bot 发送到 Octo${fileNote}`);
-            nextTick(() => scrollToBottom());
-        } else {
-            MessagePlugin.error(res?.error || '发送到 Octo 失败');
-        }
-    } catch (e) {
-        MessagePlugin.error((e as { response?: { data?: { error?: string } } })?.response?.data?.error || '发送到 Octo 失败，请检查 Bot 渠道状态');
-    } finally {
-        sendingOctoManual.value = false;
-    }
-};
-
-const handleRelayToOcto = async (message: ChatMessage, isAuto = false) => {
-    const msgId = resolveAssistantMessageId(message);
-    if (!msgId || !session_id.value || relayingMsgId.value === msgId) return;
-    if (message.channel === 'octo_relayed' || message.channel === 'octo_manual') return;
-    relayingMsgId.value = msgId;
-    try {
-        const res = await relayMessageToOcto(session_id.value, msgId, true) as OctoReplyResponse;
-        if (res?.success) {
-            message.channel = 'octo_relayed';
-            const filesCount = (res?.data?.sent_files || []).length;
-            const fileErrs = res?.data?.file_errors || [];
-            const fileSummary = filesCount ? `（含 ${filesCount} 个附件）` : '';
-            if (fileErrs.length) {
-                MessagePlugin.warning(`正文已发回 Octo${fileSummary}，部分附件未送达：${fileErrs.join('；')}`);
-            } else {
-                MessagePlugin.success(isAuto ? `AI 完整回复已自动原路发回 Octo${fileSummary}` : `已发送到原 Octo 会话${fileSummary}`);
-            }
-        } else {
-            MessagePlugin.error(res?.error || '回传到 Octo 失败');
-        }
-    } catch (e) {
-        MessagePlugin.error((e as { response?: { data?: { error?: string } } })?.response?.data?.error || '回传到 Octo 失败');
-    } finally {
-        relayingMsgId.value = '';
-    }
-};
+const {
+    octoReplyMode, autoRelayToOcto, octoManualDraft, octoManualFiles, octoFileInputRef,
+    sendingOctoManual, relayingMsgId, onOctoManualFilesPicked, removeOctoManualFile,
+    handleSendOctoManual, handleRelayToOcto, beginOctoWebTurn,
+} = useOctoSessionReply({
+    sessionId: session_id,
+    canReply: computed(() => !props.embeddedMode && chatMode.value === 'web'
+        && currentSession.value?.id === session_id.value
+        && currentSession.value.im_origin?.can_reply_octo === true),
+    messagesList,
+    isReplying,
+    resolveAssistantMessageId,
+    scrollToBottom: () => scrollToBottom(),
+});
 
 const handleAnswerRenderComplete = (message: ChatMessage, ready: boolean) => {
     message.answerFullyRendered = Boolean(ready);
 };
-
-// Trigger automatic relay ONLY after the entire multi-step Agent turn has
-// completely finished (isReplying: true -> false), so multi-paragraph text and
-// all sandbox-generated artifacts are persisted and delivered together.
-watch(isReplying, (now, prev) => {
-    if (prev && !now && autoRelayToOcto.value && currentSession.value?.im_origin?.can_reply_octo && lastWebSentAt.value > 0) {
-        for (let i = messagesList.length - 1; i >= 0; i--) {
-            const m = messagesList[i];
-            if (m && m.role === 'assistant' && m.is_completed && !m._autoRelayed && m.channel !== 'octo_relayed' && m.channel !== 'octo_manual') {
-                const createdMs = m.created_at ? new Date(m.created_at).getTime() : Date.now();
-                if (createdMs >= lastWebSentAt.value - 10000) {
-                    m._autoRelayed = true;
-                    setTimeout(() => void handleRelayToOcto(m, true), 400);
-                }
-                break;
-            }
-        }
-    }
-});
 
 const loadFollowUpSuggestions = async (message: ChatMessage, ensure = false, regenerate = false) => {
     const messageId = resolveAssistantMessageId(message);
@@ -1357,7 +1261,7 @@ const getmsgList = (data: MessageListQuery, isScrollType = false, scrollHeight?:
         if (!isScrollType) {
             cancelSuggestedQuestionsFetch();
         }
-        const nextCursor = batch[0].created_at;
+        const nextCursor = String(batch[0].created_at || '');
         if (isScrollType && created_at.value && nextCursor === created_at.value && (chatMode.value !== 'channel' || batch[0].id === channelBeforeId.value)) {
             hasMoreHistory.value = false;
             return;
@@ -1711,7 +1615,8 @@ const sendMsg = async (
 ) => {
     if (chatMode.value !== 'web') return;
     if (composerLocked.value) return
-    lastWebSentAt.value = Date.now();
+    const sendSession = session_id.value;
+    const sendVersion = sessionLoadVersion;
     const reasoningEffort = props.embeddedMode ? undefined : (useSettingsStoreInstance.reasoningEffortOverride || undefined);
     stopStream();
     prepareForNewOutgoingMessage();
@@ -1829,8 +1734,11 @@ const sendMsg = async (
         }
     }
 
+    // Attachment uploads can finish after the user has left and reopened the session.
+    if (sendSession !== session_id.value || sendVersion !== sessionLoadVersion || chatMode.value !== 'web') return;
     // 将@提及的知识库和文件信息存入用户消息
     messagesList.push({ content: value, role: 'user', mentioned_items: mentionedItems, images: userImages, attachments: attachmentFiles.map(a => ({ id: a.documentId, file_name: a.name, file_size: a.size, file_type: '.' + a.name.split('.').pop()?.toLowerCase() })), channel: 'web', created_at: new Date().toISOString() });
+    beginOctoWebTurn(messagesList[messagesList.length - 1]);
     userHasScrolledUp.value = false;
     scrollToBottom(true);
 

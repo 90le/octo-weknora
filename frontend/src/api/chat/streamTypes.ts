@@ -1,4 +1,4 @@
-import type { ArtifactMeta } from './index'
+import type { ArtifactMeta, SessionIMOrigin } from './index'
 import type { MessageSuggestionSet } from '@/api/message-suggestion'
 import type { MentionRequestItem } from '@/types/mention'
 import type { ChatRequestDebugInfo } from '@/utils/chatRequestDebug'
@@ -1083,6 +1083,7 @@ export interface ChatHistoryMessage extends ChatMessage {
 
 export interface ChatSessionDetail {
   im_platform?: string
+  im_origin?: SessionIMOrigin | null
   can_continue?: boolean
   id: string
   title?: string
