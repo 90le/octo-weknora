@@ -370,7 +370,10 @@ type WikiIngestPayload struct {
 	types.TracingContext
 	TenantID        uint64 `json:"tenant_id"`
 	KnowledgeBaseID string `json:"knowledge_base_id"`
-	Language        string `json:"language,omitempty"`
+	// KnowledgeID restricts an operator trigger to one existing durable key.
+	// Automatic triggers leave it empty and keep their normal batch selection.
+	KnowledgeID string `json:"knowledge_id,omitempty"`
+	Language    string `json:"language,omitempty"`
 }
 
 // WikiRetractPayload is the asynq task payload for wiki content retraction
@@ -939,9 +942,8 @@ func uniqueWikiFolderIDs(values []string) []string {
 // scheduleFinalize enqueues a debounced, coalesced KB-global finalize trigger.
 // asynq.TaskID ("wiki-finalize-<kbID>") makes concurrent schedules within the
 // debounce window collapse into one pending task; the conflict error is the
-// expected coalescing signal, not a failure. In Lite mode the sync executor
-// ignores TaskID, so finalize simply runs once per batch (acceptable at the
-// small scale Lite mode targets).
+// expected coalescing signal, not a failure. Lite mode reserves stable IDs
+// in-process for the lifetime of each delayed or running task.
 func (s *wikiIngestService) scheduleFinalize(ctx context.Context, payload WikiIngestPayload) {
 	langfuse.InjectTracing(ctx, &payload)
 	b, _ := json.Marshal(payload)
@@ -2301,7 +2303,8 @@ func formatExistingTaxonomyForPrompt(paths [][]string) string {
 // retractions.
 //
 // Backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops, migration
-// 000041) and the legacy text-index fallback for "kid|title" entries.
+// 000041) for bare knowledge IDs, with an escaped text-LIKE fallback for
+// legacy "kid|title" entries.
 // We project to slugs only — no need to load full row content for a
 // per-doc snapshot.
 //

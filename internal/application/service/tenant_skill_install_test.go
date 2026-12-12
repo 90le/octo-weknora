@@ -3230,7 +3230,7 @@ func (e *installAgentEngine) SetContextCheckpointSink(types.ContextCheckpointSin
 
 func (e *installAgentEngine) EnableSuspension(json.RawMessage) {}
 
-func (e *installAgentEngine) SetInteractive(bool) {}
+func (e *installAgentEngine) SetRunMode(types.RunMode) {}
 
 func (e *installAgentEngine) Resume(context.Context, string, string, []chat.Message,
 	[]byte, *types.AgentPrompt,
@@ -3266,6 +3266,12 @@ func (s *installSessionService) GetSessionByID(context.Context, uint64, string) 
 
 func (s *installSessionService) SetSessionOwnerID(context.Context, uint64, string, string) error {
 	return nil
+}
+
+func (s *installSessionService) ListEmbedVisitorSessions(
+	context.Context, uint64, string, string, int,
+) ([]*types.EmbedVisitorSessionItem, error) {
+	return nil, nil
 }
 
 func (s *installSessionService) GetSessionsByTenant(context.Context) ([]*types.Session, error) {

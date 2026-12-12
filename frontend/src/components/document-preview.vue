@@ -1,13 +1,12 @@
 // @ts-nocheck
 <script setup lang="ts">
 import { indexEmbeddedSourceImages } from '@/utils/sourceImage';
-import { ref, shallowRef, watch, onMounted, onUnmounted, nextTick, defineAsyncComponent } from 'vue';
+import { ref, shallowRef, watch, onMounted, onUnmounted, onErrorCaptured, nextTick, defineAsyncComponent } from 'vue';
 import { getKnowledgeDetails, listKnowledgeFiles, previewKnowledgeFile } from '@/api/knowledge-base/index';
 import { previewTemporaryAttachment } from '@/api/chat/temporary-attachments';
 import { downloadArtifact } from '@/api/chat';
 import { downloadChannelArtifact } from '@/api/artifacts';
-import hljs from 'highlight.js';
-import 'highlight.js/styles/github.css';
+import { highlightCode } from '@/utils/highlight';
 import 'katex/dist/katex.min.css';
 import { useI18n } from 'vue-i18n';
 import { sanitizeHTML, sanitizeMarkdownHTML, hydrateProtectedFileImages } from '@/utils/security';
@@ -92,6 +91,14 @@ const emit = defineEmits<{
 
 const loading = ref(false);
 const error = ref('');
+// Async renderer setup/mount failures do not emit the renderer's `error` event.
+// Surface them in the preview instead of leaving an empty document area.
+onErrorCaptured((err) => {
+  error.value = t('preview.loadFailed');
+  loading.value = false;
+  console.error('Document renderer failed:', err);
+  return false;
+});
 const previewType = ref<FilePreviewKind>('unsupported');
 const blobUrl = ref('');
 const textContent = ref('');
@@ -342,14 +349,7 @@ function renderTextContent(text: string, fileType: string) {
   textContent.value = text;
 
   const lang = getHighlightLang(fileType);
-  if (lang && hljs.getLanguage(lang)) {
-    try {
-      highlightedCode.value = hljs.highlight(text, { language: lang }).value;
-      return;
-    } catch { /* fallthrough */ }
-  }
-  const auto = hljs.highlightAuto(text);
-  highlightedCode.value = auto.value;
+  highlightedCode.value = highlightCode(text, lang).html;
 }
 
 const markdownBody = ref<HTMLElement | null>(null);

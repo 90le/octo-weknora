@@ -5,6 +5,7 @@ import * as vue from 'vue'
 import * as finalContent from '../utils/finalArtifactContent.ts'
 import * as history from '../utils/rag-pipeline-history.ts'
 import * as timestamps from '../utils/messageTimestamp.ts'
+import * as thinkBlocks from '../utils/thinkBlocks.ts'
 import * as steering from '../utils/steerStreamFork.ts'
 import { change, fixture } from '../test-utils/vueFixture.ts'
 
@@ -18,6 +19,7 @@ function setup(t: TestContext) {
     '@/utils/rag-pipeline-history': history,
     '@/utils/messageTimestamp': timestamps,
     '@/utils/steerStreamFork': steering,
+    '@/utils/thinkBlocks': thinkBlocks,
     '@/utils/assistantDataChange': f.dataChange,
   })
   const handler = useChatStreamHandler({
@@ -38,6 +40,15 @@ test('emits the normalized marker from a successful live SSE tool result', t => 
   } })
   assert.equal(handler.listener.mock.callCount(), 1)
   assert.deepEqual(Array.from(handler.listener.mock.calls[0].arguments[0].detail.ids.agentIds), ['real-agent'])
+})
+
+test('emits the marker of a Wiki edit', t => {
+  const handler = setup(t)
+  handler.processStreamChunk({ response_type: 'tool_result', id: 'r1', data: {
+    tool_call_id: 'call', tool_name: 'wiki_write_page', success: true,
+    data_change: change('wiki.write_page', { knowledge_base_id: ['kb'] }),
+  } })
+  assert.equal(handler.listener.mock.callCount(), 1)
 })
 
 for (const data of [

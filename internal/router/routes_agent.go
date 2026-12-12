@@ -86,6 +86,7 @@ func RegisterSkillRoutes(r *gin.RouterGroup, skillHandler *handler.SkillHandler,
 		skills.GET("", g.Viewer(), skillHandler.ListSkills)
 		// Catalog reads are Viewer+ so the agent editor can show uninstalled skills.
 		skills.GET("/catalog", g.Viewer(), skillHandler.ListCatalog)
+		skills.GET("/catalog/:id", g.Viewer(), skillHandler.GetCatalog)
 	}
 	// Catalog writes bake into sandbox images; scoped API keys cannot hold them.
 	catalogWrite := g.apiKeyGroup(r.Group("/skills/catalog"), apiKeyFullAccess())
@@ -253,6 +254,7 @@ func RegisterEmbedPublicRoutes(
 		embed.GET("/config", embedHandler.GetEmbedConfig)
 		embed.GET("/suggested-questions", embedHandler.GetEmbedSuggestedQuestions)
 		embed.GET("/chunks/:chunk_id", embedHandler.GetEmbedChunk)
+		embed.GET("/sessions", embedHandler.ListEmbedSessions)
 		embed.POST("/sessions", embedHandler.CreateEmbedSession)
 		embed.DELETE("/sessions/:session_id", embedHandler.EmbedDeleteSession)
 		embed.POST("/knowledge-chat/:session_id", embedHandler.EmbedKnowledgeChat)

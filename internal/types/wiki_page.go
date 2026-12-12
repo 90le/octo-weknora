@@ -213,13 +213,13 @@ type WikiPage struct {
 	// ParentSlug optionally points at the wiki page that should act as this
 	// page's semantic parent in the directory tree. The parent may be empty
 	// when the page is grouped only by FolderID.
-	ParentSlug string `json:"parent_slug,omitempty" gorm:"type:varchar(255);index"`
+	ParentSlug string `json:"parent_slug,omitempty" gorm:"type:varchar(255)"`
 	// FolderID is the single source of truth for where this page sits in the
 	// directory tree — a reference to wiki_folders.id ("" = wiki root). The
 	// CategoryPath / WikiPath / Depth fields below are denormalized caches
 	// recomputed from this folder's chain on every write so list/index/search
 	// queries don't have to join wiki_folders.
-	FolderID string `json:"folder_id,omitempty" gorm:"column:folder_id;type:varchar(36);index;default:''" extensions:"x-agent"`
+	FolderID string `json:"folder_id,omitempty" gorm:"column:folder_id;type:varchar(36);default:''" extensions:"x-agent"`
 	// CategoryPath is the directory breadcrumb that groups this page in the
 	// wiki browser, e.g. ["AI", "LLM 应用", "RAG"]. Derived cache of the
 	// folder chain identified by FolderID.
@@ -535,6 +535,9 @@ func (g WikiExtractionGranularity) Normalize() WikiExtractionGranularity {
 // Whether the wiki feature is turned on is controlled by IndexingStrategy.WikiEnabled;
 // this struct only carries wiki-specific tunables.
 type WikiConfig struct {
+	// AutoGenerate disables background Wiki generation when false. Omitted means true.
+	// Manual page APIs and Wiki retrieval remain available while Wiki is enabled.
+	AutoGenerate *bool `yaml:"auto_generate,omitempty" json:"auto_generate,omitempty" default:"true" extensions:"x-agent=wiki_auto_generate"` //nolint:lll // Keep the schema and agent annotations on the Wiki setting.
 	// SynthesisModelID is the model that writes Wiki pages. Empty uses summary_model_id.
 	SynthesisModelID string `yaml:"synthesis_model_id" json:"synthesis_model_id" extensions:"x-agent=wiki_synthesis_model_id"`
 	// MaxPagesPerIngest limits pages created or updated per ingest. 0 means no limit.
@@ -585,6 +588,12 @@ type WikiConfig struct {
 	IngestMaxInflight int `yaml:"ingest_max_inflight" json:"ingest_max_inflight,omitempty"`
 }
 
+// IsAutoGenerateEnabled preserves automatic generation for configurations saved
+// before the switch existed.
+func (c *WikiConfig) IsAutoGenerateEnabled() bool {
+	return c == nil || c.AutoGenerate == nil || *c.AutoGenerate
+}
+
 // IngestBatchSizeOrDefault returns IngestBatchSize when set (> 0),
 // otherwise the hard-coded fallback. Centralized so callers don't have
 // to repeat the 0-check.
@@ -632,8 +641,16 @@ func (c *WikiConfig) Scan(value interface{}) error {
 	if value == nil {
 		return nil
 	}
-	b, ok := value.([]byte)
-	if !ok {
+	var b []byte
+	switch v := value.(type) {
+	case []byte:
+		b = v
+	case string:
+		b = []byte(v)
+	default:
+		return nil
+	}
+	if len(b) == 0 || string(b) == "null" {
 		return nil
 	}
 	return json.Unmarshal(b, c)
