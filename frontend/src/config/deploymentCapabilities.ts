@@ -13,6 +13,7 @@ export const DEPLOYMENT_CAPABILITY_KEYS = [
   'settings.sandbox.docker',
   'settings.sandbox.host',
   'settings.sandbox.remote',
+  'settings.accountLabels',
 ] as const
 
 export type DeploymentCapabilityKey = typeof DEPLOYMENT_CAPABILITY_KEYS[number]
@@ -49,6 +50,7 @@ export function isDeploymentCapabilitySupported(
     key === 'settings.sandbox.docker'
     || key === 'settings.sandbox.host'
     || key === 'settings.sandbox.remote'
+    || key === 'settings.accountLabels'
   ) {
     return capabilities[key]?.supported === true
   }
@@ -68,7 +70,7 @@ export const SETTINGS_SECTION_CAPABILITY: Partial<Record<string, DeploymentCapab
   // nowhere to inject them, so the page would only ever show its empty state.
   envvars: 'settings.sandbox',
   // The site account directory is available only on remote sandbox deployments.
-  credentialvault: 'settings.sandbox.remote',
+  credentialvault: 'settings.accountLabels',
   mcp: 'settings.mcp',
 }
 

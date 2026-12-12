@@ -25,6 +25,7 @@ var DeploymentCapabilityKeys = []string{
 	"settings.sandbox.docker",
 	"settings.sandbox.host",
 	"settings.sandbox.remote",
+	"settings.accountLabels",
 }
 
 // DeploymentCapability describes whether a deployment exposes a feature route.
@@ -55,6 +56,7 @@ type DeploymentFeatureAvailability struct {
 	SandboxDocker bool
 	SandboxHost   bool
 	SandboxRemote bool
+	AccountLabels bool
 }
 
 func supportedDeploymentCapability(supported bool) DeploymentCapability {
@@ -118,6 +120,7 @@ func BuildDeploymentCapabilities(
 			"settings.sandbox.docker": sandboxDocker,
 			"settings.sandbox.host":   sandboxHost,
 			"settings.sandbox.remote": sandboxRemote,
+			"settings.accountLabels":  supportedDeploymentCapability(sandboxRemote.Supported && available.AccountLabels),
 		},
 	}
 }

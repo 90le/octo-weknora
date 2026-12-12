@@ -134,3 +134,29 @@ func TestGetDeploymentCapabilitiesHandlerReturnsSnapshot(t *testing.T) {
 		t.Fatal("embed capability should be returned")
 	}
 }
+
+func TestAccountLabelsRequireAnEnabledRemoteDeployment(t *testing.T) {
+	t.Setenv("OCTO_CREDENTIAL_VAULT", "")
+	t.Setenv("SYSTEM_AES_KEY", "")
+	params := RouterParams{
+		SandboxConfigHandler:   &handler.SandboxConfigHandler{},
+		CredentialVaultHandler: &handler.CredentialVaultHandler{},
+	}
+	check := func(want bool) {
+		t.Helper()
+		got := deploymentCapabilitiesFromRouter(params).Capabilities["settings.accountLabels"]
+		if got.Supported != want {
+			t.Fatalf("account label capability = %t, want %t", got.Supported, want)
+		}
+	}
+	check(false)
+	t.Setenv("OCTO_CREDENTIAL_VAULT", "enabled")
+	check(false)
+	t.Setenv("SYSTEM_AES_KEY", "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk")
+	check(true)
+	params.HostSandbox.Desktop = true
+	check(false)
+	params.HostSandbox.Desktop = false
+	params.CredentialVaultHandler = nil
+	check(false)
+}

@@ -310,13 +310,16 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterModelRoutes(v1, params.ModelHandler, params.ModelCredentialsHandler, rbacGuards)
 		RegisterSandboxConfigRoutes(v1, params.SandboxConfigHandler, params.SandboxSkillHandler, rbacGuards)
 		RegisterMyEnvVarRoutes(v1, params.MeEnvVarHandler)
-		RegisterMyCredentialVaultRoutes(v1, params.CredentialVaultHandler)
+		capabilities := deploymentCapabilitiesFromRouter(params)
+		if capabilities.Capabilities["settings.accountLabels"].Supported {
+			RegisterMyCredentialVaultRoutes(v1, params.CredentialVaultHandler)
+		}
 		v1.GET("/me/browser", params.SessionHandler.BrowserSkillAccount)
 		v1.GET("/me/browser/extension", params.SessionHandler.BrowserSkillDownload)
 		v1.POST("/me/browser", params.SessionHandler.BrowserSkillAccount)
 		RegisterEvaluationRoutes(v1, params.EvaluationHandler, rbacGuards)
 		RegisterInitializationRoutes(v1, params.InitializationHandler, rbacGuards)
-		params.SystemHandler.BindDeploymentCapabilities(deploymentCapabilitiesFromRouter(params))
+		params.SystemHandler.BindDeploymentCapabilities(capabilities)
 		RegisterSystemRoutes(v1, params.SystemHandler, rbacGuards)
 		RegisterSystemAdminRoutes(v1, params.SystemHandler, params.AuditLogHandler, rbacGuards)
 		RegisterMCPServiceRoutes(v1, params.MCPServiceHandler, params.MCPCredentialsHandler, params.MCPOAuthHandler, rbacGuards)

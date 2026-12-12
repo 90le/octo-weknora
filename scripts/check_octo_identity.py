@@ -163,6 +163,10 @@ def rules():
             yield Rule("fork", f"{Path(workflow).name} 的 {job} 作业只在上游仓库运行", workflow, "job-if", job)
     for workflow in FORK_WORKFLOWS:
         yield Rule("fork", f"fork 自己的工作流 {Path(workflow).name}", workflow, "exists", None)
+    yield Rule(
+        "fork", "站点账号登记册默认关闭", "deploy/octo/compose.yaml", "contains",
+        ["OCTO_CREDENTIAL_VAULT=${OCTO_CREDENTIAL_VAULT:-disabled}"],
+    )
     for directory in OCTO_DIRECTORIES:
         yield Rule("fork", f"Octo 专属目录 {directory}", directory, "exists", None)
     for anchor in MIGRATION_ANCHORS:

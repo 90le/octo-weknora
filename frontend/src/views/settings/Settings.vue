@@ -126,7 +126,7 @@
           <EnvVarSettings />
         </div>
 
-        <div v-if="currentSection === 'credentialvault'" class="section">
+        <div v-if="currentSection === 'credentialvault' && isSectionSupported('credentialvault')" class="section">
           <CredentialVaultSettings />
         </div>
 
