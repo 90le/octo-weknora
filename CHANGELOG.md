@@ -22,6 +22,7 @@
 - **知识库删除前的范围核对更稳**：`knowledgebase.go` 在删除流程里引用 Octo 授权表时先查表是否存在，未应用 Octo 迁移的部署不再报错（PR [#333](https://github.com/90le/octo-weknora/pull/333)）。
 - **Wiki 新页面归属**：Agent 在获准编辑的共享知识库中新建页面时，使用该库所属工作区。无法确定归属时拒绝创建（上游 `f99323c6f`）。
 - **模型默认值按槽位挑选**：`selectInitialModelId` 以前只认 `is_default`，现在认 `default_for`，并把支持视觉的 `KnowledgeQA` 模型当作 `VLLM` 候选。用户在会话里选过但已下架的模型，会回落到工作区声明的默认模型，而不是列表里的第一个（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
+- **编辑器提示**：默认解析引擎、重排模型要求、MCP 标记与实际配置一致。模板操作移到输入框外，模型密钥必填提示和操作按钮读屏标签同步更新（上游 `ad63fc4b8`、`882d26b3b`、`42ace9e10`、`02fe68a15`、`c920471d2`、`f32dc4bcd`）。
 - **仓库文档的原始链接**：`doc-content.vue` 现在同时认同步文档的 `metadata.source_url` 与本仓自己的 GitHub 来源判断，两条路径都显示原文链接（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
 - **嵌入式输入框保留草稿**：路由更新时不再清空嵌入式助手的草稿与待上传文件，这部分由宿主页面管理（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
 - **本机前端测试与 CI 结论一致**：`.gitattributes` 给 `frontend/**` 钉 `eol=lf`。以前 `core.autocrlf=true` 的 Windows 检出会让按 `'\n\n'` 切源码的测试切错段，凭空多出一批 CI 上不存在的失败（PR [#335](https://github.com/90le/octo-weknora/pull/335)）。

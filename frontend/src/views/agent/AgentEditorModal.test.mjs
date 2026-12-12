@@ -7,6 +7,12 @@ import { agentRequiresRerankModel } from '../../utils/agent-readiness.ts'
 
 const source = readFileSync(new URL('./AgentEditorModal.vue', import.meta.url), 'utf8')
 
+test('prompt actions are inline outside the editor text', () => {
+  const selectors = source.match(/<PromptTemplateSelector\b[^>]*>/g)
+  assert.ok(selectors?.length)
+  for (const selector of selectors) assert.match(selector, /position="inline"/)
+})
+
 test('the agent editor marks rerank required only for the built-in knowledge search', () => {
   const declaration = source.match(/^const needsRerankModel = computed\(\(\) => \{[\s\S]*?^\}\);/m)?.[0]
   assert.ok(declaration)

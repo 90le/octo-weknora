@@ -1935,9 +1935,7 @@ watch(() => chatResources.allModels, (list) => {
 </script>
 
 <style scoped lang="less">
-// Wiki 生成要求 / 提取重点：按钮与字数计数放在输入框下方一行（左按钮右计数），
-// 不再悬浮在框内，避免 .t-textarea__info_wrapper（字数统计条）撑高容器导致按钮压边框。
-// 隐藏 TDesign 内置计数条（输入截断限制 maxlength 仍生效），自建 footer 展示计数。
+// 保留 maxlength 限制，把字数提示移到输入框外，以便与同一行的操作共存。
 .wiki-instructions-input {
   :deep(.t-textarea__info_wrapper) {
     display: none;

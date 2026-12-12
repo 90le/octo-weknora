@@ -2570,7 +2570,7 @@ const hasKnowledgeBase = computed(() => {
 
 const showRerankModelField = computed(() => {
   if (!isAgentMode.value) return hasKnowledgeBase.value;
-  return agentRequiresRerankModel(formData.value.config);
+  return needsRerankModel.value;
 });
 
 // 当前配置下进入到智能体作用域的知识库列表
