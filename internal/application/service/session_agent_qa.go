@@ -76,11 +76,12 @@ func (s *sessionService) AgentQA(
 			if err := s.RejectSendIfRewinding(ctx, sessionID); err != nil {
 				return err
 			}
-			release, err := s.holdSandboxTurn(ctx, sessionID, req.CustomAgent.Config.SandboxConfigID)
+			turnCtx, release, err := s.holdSandboxTurn(ctx, sessionID, req.CustomAgent.Config.SandboxConfigID)
 			if err != nil {
 				return err
 			}
 			defer release()
+			ctx = turnCtx
 		}
 		return emitProductIdentityReply(ctx, req, eventBus, answer, true)
 	}
@@ -310,11 +311,12 @@ func (s *sessionService) AgentQA(
 	// where the new image is picked up. HTTP send already holds the lease it
 	// took before persisting the turn, so only direct callers take one here.
 	if !req.TurnLeaseHeld {
-		releaseTurn, err := s.holdSandboxTurn(ctx, sessionID, agentConfig.SandboxConfigID)
+		turnCtx, releaseTurn, err := s.holdSandboxTurn(ctx, sessionID, agentConfig.SandboxConfigID)
 		if err != nil {
 			return err
 		}
 		defer releaseTurn()
+		ctx = turnCtx
 	}
 
 	// Reconcile all durable session attachments into the session's remote

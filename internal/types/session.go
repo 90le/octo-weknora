@@ -103,6 +103,12 @@ type Session struct {
 	UserID string `json:"user_id,omitempty" gorm:"type:varchar(512);index"`
 	// CanContinue is set by the session handler only after an owner-scoped check.
 	CanContinue bool `json:"can_continue,omitempty" gorm:"-"`
+	// OwnerAuthSource records, server-side, how UserID was authenticated when
+	// the session was created or its owner first bound (AuthSource*).
+	// Per-user sandbox allocation reads it; client input never sets it
+	// (CreateSession overwrites). Empty on rows created before the column
+	// existed, which means "unknown".
+	OwnerAuthSource string `json:"owner_auth_source,omitempty" gorm:"type:varchar(32);not null;default:''"`
 	// IsPinned indicates whether the session is pinned in the list.
 	IsPinned bool `json:"is_pinned" gorm:"default:false" extensions:"x-agent,x-agent-response"`
 	// PinnedAt records when the session was pinned; nil when not pinned.
