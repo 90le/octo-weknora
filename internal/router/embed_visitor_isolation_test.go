@@ -65,6 +65,13 @@ func setupEmbedVisitorE2E(t *testing.T) (
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
+	// An SQLite :memory: database belongs to one physical connection.
+	// DeleteSession starts asynchronous cleanup while the next request
+	// loads the channel, so both must use the same fixture database.
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	require.NoError(t, db.AutoMigrate(
 		&types.EmbedChannel{},
 		&types.Session{},
