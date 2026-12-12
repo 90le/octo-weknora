@@ -60,6 +60,8 @@ git cherry-pick -x <提交>
 
 ## 5. 验证
 
+跨多个主题检查合并结果时，`python3 scripts/ai_verify.py --all --base <起始提交>` 会按命令行长度分批运行 `gofmt -l`。每批单独报告，任意一批出现未格式化文件都会导致校验失败。
+
 先跑两个守卫，任何一步不过都不开 PR：
 
 ```bash
