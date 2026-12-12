@@ -13,7 +13,9 @@ import (
 
 // prepareExcelForDuckDB is only called for OLE input. Never hand it to
 // DuckDB or invoke a native converter in the application process.
-func prepareExcelForDuckDB(ctx context.Context, service interfaces.KnowledgeService, filename string) (string, func(), error) {
+func prepareExcelForDuckDB(
+	ctx context.Context, service interfaces.KnowledgeService, filename string,
+) (string, func(), error) {
 	converter, ok := service.(interfaces.LegacyExcelConverter)
 	if !ok || !strings.EqualFold(filepath.Ext(filename), ".xls") {
 		return "", nil, errLegacyBinaryXLS()

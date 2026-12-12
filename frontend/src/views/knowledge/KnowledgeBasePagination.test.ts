@@ -35,9 +35,14 @@ test('an empty or failed page does not retry without user input', () => {
 })
 
 test('batch reparse waits without reloading the list', () => {
-  const wait = body('awaitBatchReparseReflection')
-  assert.doesNotMatch(wait, /loadKnowledgeFiles/, 'reloading page 1 discards already-loaded pages')
+  const wait = body('applyOptimisticBatchReparse')
+  const poll = body('updateStatus')
+  for (const step of [wait, poll, body('confirmBatchReparse')]) {
+    assert.doesNotMatch(step, /loadKnowledgeFiles/, 'reloading page 1 discards already-loaded pages')
+  }
   assert.ok(!source.includes('syncReparseAckFromServer'), 'updateStatus already acknowledges in-flight rows')
-  assert.match(wait, /ids\.some\(id => pendingReparseAck\.value\.has\(id\)\)/)
-  assert.match(wait, /ids\.forEach\(id => pendingReparseAck\.value\.delete\(id\)\)/)
+  assert.match(wait, /if \(pendingReparseAck\.get\(card\.id\) !== timer\) return/)
+  assert.match(wait, /pendingReparseAck\.delete\(card\.id\)/)
+  assert.match(poll, /clearReparseAck\(item\.id\)/)
+  assert.match(poll, /pendingReparseAck\.has\(item\.id\)/)
 })
