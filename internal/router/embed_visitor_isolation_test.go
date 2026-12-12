@@ -233,6 +233,16 @@ func TestEmbedHostBoundVisitorIsolationAndRecovery(t *testing.T) {
 		Description: service.EmbedSessionDescription("other-channel"),
 	}).Error)
 
+	// Assistant history is separate even when a row has the visitor's exact owner and channel.
+	require.NoError(t, db.Create(&types.Session{
+		ID:          "assistant-history-session",
+		TenantID:    ch.TenantID,
+		UserID:      types.EmbedUserPrincipal(ch.TenantID, ch.ID, "customer-a").StorageID(),
+		Kind:        types.SessionKindAssistant,
+		Title:       "Assistant History",
+		Description: service.EmbedSessionDescription(ch.ID),
+	}).Error)
+
 	// 1. Exchange validation checks: conflict, invalid chars, malformed JSON, session-token rejection.
 	w := doReq(http.MethodPost, "/exchange", ch.PublishToken, "", "customer-b", `{"visitor_id":"customer-a"}`)
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
