@@ -7673,6 +7673,28 @@ export default {
       saveFailed: '작업 실패: {message}'
     }
   },
+  credentialVault: {
+    title: '사이트 계정 목록',
+    description: '같은 사이트의 계정을 별칭으로 구분하세요. 별칭은 암호화되며 본인만 확인할 수 있습니다. 비밀번호, 인증 코드 또는 키를 입력하지 마세요.',
+    unavailable: '계정 목록이 비활성화되어 있거나 암호화 키가 설정되지 않았습니다.',
+    loading: '불러오는 중…',
+    loadFailed: '불러오기 실패',
+    empty: '등록한 계정이 없습니다.',
+    add: '계정 추가',
+    edit: '편집',
+    delete: '삭제',
+    deleteConfirm: '등록을 삭제할까요?',
+    save: '저장',
+    saved: '저장됨',
+    deleted: '삭제됨',
+    saveFailed: '저장 실패',
+    titleLabel: '이름',
+    site: '사이트',
+    domains: '관련 도메인',
+    domainsHint: '쉼표로 구분, 최대 5개. 사이트 자체는 항상 포함됩니다',
+    username: '계정 별칭',
+    updated: '업데이트 {time}',
+  },
   envVarSettings: {
     title: '샌드박스 키',
     host: {

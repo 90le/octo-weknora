@@ -3048,6 +3048,28 @@ export default {
       saveFailed: 'Operation failed: {message}'
     }
   },
+  credentialVault: {
+    title: 'Site accounts',
+    description: 'Use private labels to tell accounts on the same site apart. Labels are encrypted for your account. Never enter a password, verification code or key.',
+    unavailable: 'The register or its encryption key is not configured.',
+    loading: 'Loading…',
+    loadFailed: 'Failed to load',
+    empty: 'No site accounts yet.',
+    add: 'Add account',
+    edit: 'Edit',
+    delete: 'Delete',
+    deleteConfirm: 'Remove this entry?',
+    save: 'Save',
+    saved: 'Saved',
+    deleted: 'Deleted',
+    saveFailed: 'Failed to save',
+    titleLabel: 'Name',
+    site: 'Site',
+    domains: 'Associated domains',
+    domainsHint: 'Comma-separated, at most 5; the site itself is always included',
+    username: 'Account label',
+    updated: 'Updated {time}',
+  },
   envVarSettings: {
     title: 'Sandbox secrets',
     host: {

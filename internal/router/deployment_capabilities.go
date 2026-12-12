@@ -1,6 +1,7 @@
 package router
 
 import (
+	"github.com/Tencent/WeKnora/internal/application/service/credential"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/sandbox/allocation"
@@ -29,5 +30,6 @@ func deploymentCapabilitiesFromRouter(params RouterParams) handler.DeploymentCap
 		SandboxHost:           params.HostSandbox.Manager != nil,
 		SandboxRemote:         params.SandboxConfigHandler != nil && !params.HostSandbox.Desktop,
 		SandboxUserAllocation: allocation.UserModeAvailable(),
+		AccountLabels:         params.CredentialVaultHandler != nil && credential.Available(),
 	})
 }

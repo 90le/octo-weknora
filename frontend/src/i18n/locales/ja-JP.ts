@@ -3048,6 +3048,28 @@ export default {
       saveFailed: '操作に失敗しました: {message}'
     }
   },
+  credentialVault: {
+    title: 'サイト別アカウント台帳',
+    description: '同じサイトのアカウントを別名で区別します。別名は暗号化され、本人のみ表示できます。パスワードや認証コード、鍵は入力しないでください。',
+    unavailable: '台帳が無効か暗号化キーが未設定です。',
+    loading: '読み込み中…',
+    loadFailed: '読み込みに失敗しました',
+    empty: '登録したアカウントはありません。',
+    add: 'アカウントを追加',
+    edit: '編集',
+    delete: '削除',
+    deleteConfirm: '登録を削除しますか？',
+    save: '保存',
+    saved: '保存しました',
+    deleted: '削除しました',
+    saveFailed: '保存に失敗しました',
+    titleLabel: '名前',
+    site: 'サイト',
+    domains: '関連ドメイン',
+    domainsHint: 'カンマ区切りで最大 5 個。サイト自体は常に含まれます',
+    username: 'アカウントの別名',
+    updated: '更新日時 {time}',
+  },
   envVarSettings: {
     title: 'サンドボックスのシークレット',
     host: {

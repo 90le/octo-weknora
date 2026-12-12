@@ -7484,6 +7484,28 @@ export default {
       saveFailed: '操作失敗：{message}'
     }
   },
+  credentialVault: {
+    title: '網站帳號登記簿',
+    description: '以別名區分同一網站的不同帳號，方便查找和維護。別名加密儲存，僅本人可見。請勿填寫密碼、驗證碼或金鑰。',
+    unavailable: '登記簿未啟用或尚未設定加密金鑰。',
+    loading: '載入中…',
+    loadFailed: '載入失敗',
+    empty: '尚未登記網站帳號。',
+    add: '登記帳號',
+    edit: '編輯',
+    delete: '刪除',
+    deleteConfirm: '移除這筆登記？',
+    save: '儲存',
+    saved: '已儲存',
+    deleted: '已刪除',
+    saveFailed: '儲存失敗',
+    titleLabel: '名稱',
+    site: '網站',
+    domains: '關聯網域',
+    domainsHint: '以逗號分隔，最多 5 個，網站本身一律包含在內',
+    username: '帳號別名',
+    updated: '更新於 {time}',
+  },
   envVarSettings: {
     title: '沙箱金鑰',
     host: {

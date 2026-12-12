@@ -7672,6 +7672,28 @@ export default {
       saveFailed: '操作失败：{message}'
     }
   },
+  credentialVault: {
+    title: '站点账号登记册',
+    description: '用别名区分同一站点的不同账号，方便按站点查找和维护。别名加密保存，仅本人可见。请勿填写密码、验证码或密钥。',
+    unavailable: '登记册未启用或未配置加密密钥。',
+    loading: '加载中…',
+    loadFailed: '加载失败',
+    empty: '还没有登记站点账号。',
+    add: '登记账号',
+    edit: '编辑',
+    delete: '删除',
+    deleteConfirm: '移除这条登记？',
+    save: '保存',
+    saved: '已保存',
+    deleted: '已删除',
+    saveFailed: '保存失败',
+    titleLabel: '名称',
+    site: '站点',
+    domains: '关联域名',
+    domainsHint: '用逗号分隔，最多 5 个，站点本身总是包含在内',
+    username: '账号别名',
+    updated: '更新于 {time}',
+  },
   envVarSettings: {
     title: '沙箱密钥',
     host: {

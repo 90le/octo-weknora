@@ -22,12 +22,13 @@
 
 ## 数据库与迁移
 
-- 生产 PostgreSQL：版本化迁移位于 `migrations/versioned/`，当前仓库最新迁移版本为 **164**（各环境实际已应用版本以库内 `schema_migrations` 为准）。
+- 生产 PostgreSQL：版本化迁移位于 `migrations/versioned/`，当前仓库最新迁移版本为 **165**（各环境实际已应用版本以库内 `schema_migrations` 为准）。
 - 生产必备环境变量：`AUTO_MIGRATE=false`、`AUTO_RECOVER_DIRTY=false`、`DISABLE_REGISTRATION=true`。
 - `OCTO_PRESERVE_DELETING_KNOWLEDGE=false`（2026-12-07 起）：设为 `false` 后，运维巡检会把超过约 1 小时仍未推进的“删除中”文档改判为失败，并在错误信息里注明是巡检回收的；设为 `true` 会保留这些行不动，历史上它们会一直留在列表里。
 - Wiki 整页重写的输入上限：`WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES`（`0` 表示不启用），取值见 [发布记录](releases.md)；超限直接报错不调用模型，原页面保持不变。
 - 迁移由独立 `migrate` 工具执行，绕过应用启动守卫，详见 [构建与部署](deploy.md)。
-- SQLite（桌面版与测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 80。
+- SQLite（桌面版与测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 81。
+- 站点账号登记册（PostgreSQL 165、SQLite 81）新增表和索引。默认关闭，不读写原有业务表。回退时保留新表与原密钥，勿直接执行降级脚本。
 - Wiki 恢复（PostgreSQL 164、SQLite 80）记录重试次数、文档结果和模型用量。共享请求按参与文档展示，不能按文档合计计费。
 - Wiki 续跑（PostgreSQL 162–163、SQLite 78–79）保存逐页进度和领取代次。PostgreSQL 为处理记录加触发器，SQLite 依靠单写入者机制。升级前安排维护窗口并核对一致性备份。
 - 飞书与 Lark 来源升级会在旧数据源设置中加入一次性全量重同步标记，属于数据改写。旧版应用无法消费此标记，升级与回退需核对应用和数据源状态，回退使用切换前的一致性恢复点。
