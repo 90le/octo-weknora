@@ -70,6 +70,7 @@ import (
 	gitlabConnector "github.com/Tencent/WeKnora/internal/datasource/connector/gitlab"
 	imaConnector "github.com/Tencent/WeKnora/internal/datasource/connector/ima"
 	localFolderConnector "github.com/Tencent/WeKnora/internal/datasource/connector/localfolder"
+	nextcloudConnector "github.com/Tencent/WeKnora/internal/datasource/connector/nextcloud"
 	notionConnector "github.com/Tencent/WeKnora/internal/datasource/connector/notion"
 	rssConnector "github.com/Tencent/WeKnora/internal/datasource/connector/rss"
 	seafileConnector "github.com/Tencent/WeKnora/internal/datasource/connector/seafile"
@@ -81,7 +82,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/im/dingtalk"
 	"github.com/Tencent/WeKnora/internal/im/feishu"
 	"github.com/Tencent/WeKnora/internal/im/mattermost"
-	octoIM "github.com/Tencent/WeKnora/internal/im/octo"
 	"github.com/Tencent/WeKnora/internal/im/qqbot"
 	"github.com/Tencent/WeKnora/internal/im/slack"
 	"github.com/Tencent/WeKnora/internal/im/telegram"
@@ -97,8 +97,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/models/limiter" // register built-in vendors
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
-	"github.com/Tencent/WeKnora/internal/octobusiness"
-	"github.com/Tencent/WeKnora/internal/octointegration"
 	"github.com/Tencent/WeKnora/internal/router"
 	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/storageallowlist"
@@ -641,9 +639,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	// Data source handler
 	must(container.Provide(handler.NewDataSourceHandler))
-	must(container.Provide(octointegration.NewHandler))
-	must(container.Provide(service.NewOctoBusiness))
-	must(container.Provide(octobusiness.NewHandler))
+	registerProductExtensions(container)
 	// Wiki page handler
 	must(container.Provide(service.NewWikiGenerationService))
 	must(container.Invoke(func(svc *service.WikiGenerationService, rdb *redis.Client) {
@@ -1905,13 +1901,11 @@ func registerWebSearchProviders(registry *infra_web_search.Registry) {
 // wires the process-lifetime shutdown hook. Each platform's factory lives in
 // its own subpackage to keep this file focused on wiring.
 func registerIMService(
-	imService *imPkg.Service, cleaner interfaces.ResourceCleaner, db *gorm.DB,
-	business *octobusiness.Service, queue interfaces.TaskEnqueuer,
+	imService *imPkg.Service, cleaner interfaces.ResourceCleaner,
 	artifacts *service.ArtifactCollector, systemHandler *handler.SystemHandler,
-	sessionHandler *session.Handler, models interfaces.ModelService,
+	extensions imExtensions,
 ) {
 	systemHandler.SetIMRuntime(imService)
-	sessionHandler.SetOctoSessionBridge(imService.OctoSessionBridge())
 	imService.ConfigureArtifactCollector(artifacts)
 	imService.RegisterAdapterFactory("wecom", wecom.NewFactory())
 	imService.RegisterAdapterFactory("feishu", feishu.NewFactory(feishu.RegionFeishu))
@@ -1924,19 +1918,16 @@ func registerIMService(
 	imService.RegisterAdapterFactory("wechat", wechat.NewFactory())
 	imService.RegisterAdapterFactory("qqbot", qqbot.NewFactory())
 	imService.RegisterAdapterFactory("yunzhijia", yunzhijia.NewFactory())
-	imService.RegisterAdapterFactory("octo", octoIM.NewFactory(db, business))
+	extensions.register(imService)
 
 	// Load and start all enabled channels from database
 	if err := imService.LoadAndStartChannels(); err != nil {
 		logger.Warnf(context.Background(), "[IM] Failed to load channels from database: %v", err)
 	}
 
-	imService.ConfigureOctoReports(business)
-	if err := business.StartReports(context.Background(), queue, models); err != nil {
-		logger.Errorf(context.Background(), "Octo reports unavailable: %v", err)
-	}
+	extensions.start(imService)
 	cleaner.RegisterWithName("IMService", func() error {
-		business.StopReports()
+		extensions.stop()
 		imService.Stop()
 		return nil
 	})
@@ -1988,6 +1979,9 @@ func initConnectorRegistry(roots *localFolderConnector.Registry) (*datasource.Co
 	}
 	if err := registry.Register(seafileConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register seafile connector: %w", err))
+	}
+	if err := registry.Register(nextcloudConnector.NewConnector()); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("register nextcloud connector: %w", err))
 	}
 
 	if err := registry.Register(githubConnector.NewConnector()); err != nil {
