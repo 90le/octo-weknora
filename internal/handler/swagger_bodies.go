@@ -227,9 +227,9 @@ type PurgeArchivedRuntimeTasksResponse struct {
 
 // ApplyDefaultStorageQuotaToAllTenantsResponse is the JSON body written by this handler.
 type ApplyDefaultStorageQuotaToAllTenantsResponse struct {
-	Affected   int `json:"affected"`
-	QuotaBytes int `json:"quota_bytes"`
-	QuotaGb    int `json:"quota_gb"`
+	Affected   int     `json:"affected"`
+	QuotaBytes int     `json:"quota_bytes"`
+	QuotaGB    float64 `json:"quota_gb"`
 }
 
 // TestStoreByIDResponse is the JSON body written by this handler.
