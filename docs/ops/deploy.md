@@ -120,6 +120,8 @@ docker build --network=host \
 - 占位默认值（`:-`，启动前必须替换为本仓库构建镜像）：`OCTO_APP_IMAGE`、`OCTO_UI_IMAGE`、`OCTO_DOCREADER_IMAGE`。
 - 固定安全基线：`AUTO_MIGRATE=false`、`AUTO_RECOVER_DIRTY=false`、`DISABLE_REGISTRATION=true`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=false`、`WEKNORA_SANDBOX_DOCKER_ENABLED=false`。
 
+可用 `WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_MB` 和 `WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_GB` 设置新空间配额。MB 为正数时优先，各项以系统设置中已保存的值为准。详见[新空间的存储配额](../product/configuration.md#新空间的存储配额)。
+
 执行顺序（先初始化数据库与迁移，再起全套服务）：
 
 ```sh
