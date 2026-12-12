@@ -44,6 +44,21 @@ func WithIMKnowledgeScope(ctx context.Context, ids []string) context.Context {
 	return context.WithValue(ctx, imKnowledgeScopeKey{}, append([]string(nil), ids...))
 }
 
+// IMKnowledgeScopeAllows checks the original channel policy independently of
+// the agent's selected knowledge bases. An explicitly empty scope denies all.
+func IMKnowledgeScopeAllows(ctx context.Context, kbID string) bool {
+	ids, scoped := ctx.Value(imKnowledgeScopeKey{}).([]string)
+	if !scoped {
+		return true
+	}
+	for _, id := range ids {
+		if id != "" && id == kbID {
+			return true
+		}
+	}
+	return false
+}
+
 func RestrictIMAgentConfig(ctx context.Context, config *AgentConfig) *AgentConfig {
 	ids, ok := ctx.Value(imKnowledgeScopeKey{}).([]string)
 	if !ok || config == nil {
