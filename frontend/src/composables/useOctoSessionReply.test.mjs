@@ -15,7 +15,7 @@ function setup(t, manualResponse) {
   const timers = new Set()
   const modules = {
     vue,
-    'tdesign-vue-next': { MessagePlugin: { success: m => notifications.push(m), warning: m => notifications.push(m), error: m => notifications.push(m) } },
+    'tdesign-vue-next/es/message': { MessagePlugin: { success: m => notifications.push(m), warning: m => notifications.push(m), error: m => notifications.push(m) } },
     '@/api/chat/index': {
       sendOctoManualReply: async (...args) => {
         calls.push(args)
