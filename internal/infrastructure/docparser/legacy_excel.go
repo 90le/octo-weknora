@@ -9,6 +9,8 @@ import (
 	"github.com/Tencent/WeKnora/docreader/proto"
 )
 
+// ConvertLegacyExcel sends a bounded OLE workbook to the isolated reader
+// using the existing authenticated gRPC connection.
 func (p *GRPCDocumentReader) ConvertLegacyExcel(ctx context.Context, src io.Reader) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

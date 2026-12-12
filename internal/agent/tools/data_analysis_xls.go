@@ -24,7 +24,7 @@ func prepareExcelForDuckDB(
 	if err != nil {
 		return "", nil, err
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	data, err := converter.ConvertLegacyExcel(ctx, src)
 	if err != nil {
 		return "", nil, err
