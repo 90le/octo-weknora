@@ -69,7 +69,8 @@ func TestVaultValidatesSiteAndLabel(t *testing.T) {
 	v, _ := newTestVault(t)
 	ctx := context.Background()
 	for _, in := range []LoginInput{
-		{Site: "https://example.org", Username: "label"}, {Site: "example.org"},
+		{Site: "https://example.org", Username: "label"},
+		{Site: "example.org"},
 		{Site: "example.org", Username: strings.Repeat("a", 257)},
 	} {
 		_, err := v.Create(ctx, alice, in)
