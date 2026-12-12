@@ -122,6 +122,7 @@
 
 ### 修复（第十三批：Lite 模式下 Wiki 的引用查询）
 
+- **多库 Wiki 修改目标**：页面同名时可选定有编辑权的知识库，越出范围则拒绝操作。新增源资料走文档入库，Wiki 工具用于修订和补建衍生页面（上游 `0e6c86c9b`、`20597163d`）。
 - **Lite 模式的 Wiki 与文档删除报错**：按来源知识查 Wiki 页面的三条查询（列表、slug 快照、摘要回填）写死了 PostgreSQL 的 `source_refs @> ?::jsonb`，SQLite 下直接报 `unrecognized token: "@"`，删文档后的 Wiki 清理、重解析的 slug 快照、撤回时的摘要查找因此全部失败。现在按方言分流：SQLite 用 `json_each()` 逐个数组元素精确比对，PostgreSQL 保持原来的 JSONB 包含查询（保留 GIN 索引）（`aa87ffb8d`）。
 - **SQLite 的 TEXT 列读成空**：`types.StringArray.Scan` 只认 `[]byte`，SQLite 驱动给的是 `string`，于是这类字段静默变 nil。现在两种都接受。
 
