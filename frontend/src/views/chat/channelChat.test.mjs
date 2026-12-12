@@ -2,11 +2,15 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
+import ts from 'typescript'
 
 // Exercise the production loader with deferred requests so route changes can
 // occur between the ordinary session lookup and the restricted channel read.
 const source = readFileSync(new URL('./index.vue', import.meta.url), 'utf8')
-const loader = source.slice(source.indexOf('const loadSessionAndHydrate = async (sid) => {'), source.indexOf('\nconst inputFieldRef'))
+const start = source.indexOf('const loadSessionAndHydrate = async')
+const end = source.indexOf('\nconst inputFieldRef', start)
+assert.ok(start >= 0 && end > start, 'expected production session loader')
+const loader = ts.transpile(source.slice(start, end), { target: ts.ScriptTarget.ES2022 })
 function deferred() { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
 function setup(getSession, getChannelArtifactChat) {
   const state = {

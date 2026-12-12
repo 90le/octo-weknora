@@ -11,7 +11,7 @@ python3 -m grpc_tools.protoc -I${PROTO_DIR} \
     --python_out=${PYTHON_OUT} \
     --pyi_out=${PYTHON_OUT} \
     --grpc_python_out=${PYTHON_OUT} \
-    ${PROTO_DIR}/docreader.proto
+    ${PROTO_DIR}/docreader.proto ${PROTO_DIR}/legacy_excel.proto
 
 # 生成Go代码（仅在 protoc-gen-go 可用时执行）
 if command -v protoc-gen-go &> /dev/null; then
@@ -19,7 +19,7 @@ if command -v protoc-gen-go &> /dev/null; then
         --go_opt=paths=source_relative \
         --go-grpc_out=${GO_OUT} \
         --go-grpc_opt=paths=source_relative \
-        ${PROTO_DIR}/docreader.proto
+        ${PROTO_DIR}/docreader.proto ${PROTO_DIR}/legacy_excel.proto
 else
     echo "protoc-gen-go not found, skipping Go code generation"
 fi
@@ -32,5 +32,13 @@ else
     # Linux版本
     sed -i 's/import docreader_pb2/from docreader.proto import docreader_pb2/g' ${PYTHON_OUT}/docreader_pb2_grpc.py
 fi
+
+python3 - "${PYTHON_OUT}" <<'PY'
+from pathlib import Path
+import sys
+for p in Path(sys.argv[1]).glob("legacy_excel_pb2*.py*"):
+    s = p.read_text().replace("import legacy_excel_pb2", "from docreader.proto import legacy_excel_pb2")
+    p.write_text("\n".join(line.rstrip() for line in s.splitlines()).rstrip()+"\n")
+PY
 
 echo "Proto files generated successfully!"
