@@ -79,6 +79,8 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 
 文档预览由 `frontend/src/components/document-preview.vue` 组合 Markdown 渲染、图片解析与来源定位。相对路径图片经知识库文件接口读取，仓库链接在图片替换前后均通过 `repositoryLinks.ts` 解析到原提交。Markdown 图表复用隔离的 Mermaid 文件渲染器，保留原始文本供引用定位。PDF 资源由 Vite 构建插件从已安装的 PDF.js 复制，预览按前端基础路径加载。
 
+知识库克隆按源文件和图片各自绑定的存储读取，再写入目标知识库的存储。移动仍要求存储一致。删除知识库时，异步任务携带删除前的存储绑定，优先按每个资源自己的绑定清理，遇到存储错误时保留元数据以供重试。清理计划在 `internal/application/service/knowledgebase_cleanup.go` 中排除共享资源及其物理路径，最终由仓储事务统一清理元数据和配额。
+
 共享知识库图片依据实际输出中的资源引用、当前知识库授权和有效资源绑定校验访问范围。Wiki 的输出预算同时约束可作为证据的图片。浏览器按知识库、消息或嵌入会话请求受保护图片，登出或切换工作区时清理缓存，并丢弃前一身份的延迟响应。
 
 ## 改动去哪里找
@@ -98,8 +100,11 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | Octo 与其他 IM | `internal/im/`、`internal/im/octo/`、`internal/octointegration/`、`internal/octobusiness/` |
 | 配置、持久化与迁移 | `config/`、`internal/config/`、`internal/database/`、`migrations/` |
 | 解析服务 | `docreader/`、`third_party/anydoc-go/`、`internal/infrastructure/docparser/`；不能仅凭 HTTP 健康断言所有格式都能解析 |
+| 解析器构建信息 | 设置页通过 `/system/info` 读取后端在一秒内从当前 gRPC 解析器取得的构建版本和提交号。服务不可用或不支持 `GetInfo` 时其余状态仍可查看 |
 | 对外能力 | `mcp-server/`、`internal/mcp/`、`internal/mcpserver/`、`cli/`、`client/` |
 | 测试与 CI | 邻近的 `*_test.go`、`*.test.ts`、`*.test.mjs`，以及 `tests/`、`scripts/`、`.github/workflows/` |
+
+OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重建向量时，后台任务沿用知识库写入授权，每批重新检查文档发布状态、租户与分块归属，保留图片自身的向量。
 
 ## 已落地机制与演进边界
 

@@ -23,6 +23,7 @@ const (
 	DocReader_ReadStream_FullMethodName      = "/docreader.DocReader/ReadStream"
 	DocReader_ListEngines_FullMethodName     = "/docreader.DocReader/ListEngines"
 	DocReader_PreprocessImage_FullMethodName = "/docreader.DocReader/PreprocessImage"
+	DocReader_GetInfo_FullMethodName         = "/docreader.DocReader/GetInfo"
 )
 
 // DocReaderClient is the client API for DocReader service.
@@ -46,6 +47,8 @@ type DocReaderClient interface {
 	// caller's fallback (use the original bytes) is a normal outcome rather than
 	// a failure to report.
 	PreprocessImage(ctx context.Context, in *PreprocessImageRequest, opts ...grpc.CallOption) (*PreprocessImageResponse, error)
+	// GetInfo reports the build identity of the running docreader instance.
+	GetInfo(ctx context.Context, in *GetInfoRequest, opts ...grpc.CallOption) (*GetInfoResponse, error)
 }
 
 type docReaderClient struct {
@@ -105,6 +108,16 @@ func (c *docReaderClient) PreprocessImage(ctx context.Context, in *PreprocessIma
 	return out, nil
 }
 
+func (c *docReaderClient) GetInfo(ctx context.Context, in *GetInfoRequest, opts ...grpc.CallOption) (*GetInfoResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetInfoResponse)
+	err := c.cc.Invoke(ctx, DocReader_GetInfo_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // DocReaderServer is the server API for DocReader service.
 // All implementations must embed UnimplementedDocReaderServer
 // for forward compatibility.
@@ -126,6 +139,8 @@ type DocReaderServer interface {
 	// caller's fallback (use the original bytes) is a normal outcome rather than
 	// a failure to report.
 	PreprocessImage(context.Context, *PreprocessImageRequest) (*PreprocessImageResponse, error)
+	// GetInfo reports the build identity of the running docreader instance.
+	GetInfo(context.Context, *GetInfoRequest) (*GetInfoResponse, error)
 	mustEmbedUnimplementedDocReaderServer()
 }
 
@@ -147,6 +162,9 @@ func (UnimplementedDocReaderServer) ListEngines(context.Context, *ListEnginesReq
 }
 func (UnimplementedDocReaderServer) PreprocessImage(context.Context, *PreprocessImageRequest) (*PreprocessImageResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method PreprocessImage not implemented")
+}
+func (UnimplementedDocReaderServer) GetInfo(context.Context, *GetInfoRequest) (*GetInfoResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetInfo not implemented")
 }
 func (UnimplementedDocReaderServer) mustEmbedUnimplementedDocReaderServer() {}
 func (UnimplementedDocReaderServer) testEmbeddedByValue()                   {}
@@ -234,6 +252,24 @@ func _DocReader_PreprocessImage_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DocReader_GetInfo_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetInfoRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DocReaderServer).GetInfo(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DocReader_GetInfo_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DocReaderServer).GetInfo(ctx, req.(*GetInfoRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // DocReader_ServiceDesc is the grpc.ServiceDesc for DocReader service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -252,6 +288,10 @@ var DocReader_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PreprocessImage",
 			Handler:    _DocReader_PreprocessImage_Handler,
+		},
+		{
+			MethodName: "GetInfo",
+			Handler:    _DocReader_GetInfo_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
