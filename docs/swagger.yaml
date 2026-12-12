@@ -5145,11 +5145,23 @@ definitions:
           ModelID is the requested/effective chat model binding captured for this
           turn. It is useful for reproducibility and suggestion generation.
         type: string
+      pending_prompt:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.PendingPromptView'
+        description: |-
+          PendingPrompt is the prompt an awaiting_input message waits on. The
+          message list fills it in for the prompt's owner; it is never stored.
       request_id:
         description: Request identifier for tracking API requests
         type: string
       role:
         description: 'Message role: "user", "assistant", "system"'
+        type: string
+      run_state:
+        description: |-
+          RunState refines an incomplete message: MessageRunStateAwaitingInput
+          means the run ended suspended on a prompt instead of still generating.
+          Empty means IsCompleted alone describes the message.
         type: string
       sandbox_checkpoint:
         allOf:
@@ -6058,6 +6070,21 @@ definitions:
           XLSXFirstRowAsHeader restores row-1 column context for flat XLSX tables.
           nil preserves the parser default; an explicit false disables the mode.
         type: boolean
+    type: object
+  github_com_Tencent_WeKnora_internal_types.PendingPromptView:
+    properties:
+      created_at:
+        type: string
+      expires_at:
+        type: string
+      id:
+        type: string
+      kind:
+        type: string
+      request:
+        type: object
+      tool_call_id:
+        type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.PreprocessMode:
     enum:
@@ -12488,6 +12515,51 @@ paths:
       summary: 跳过对话内 MCP OAuth 授权
       tags:
       - MCP服务
+  /agent/prompts/{prompt_id}:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        回答 Agent 运行中发起的交互（ask_user 提问或工具审批）。
+        kind 须与交互一致，response 为该类型的回答 JSON（不接受未知字段）：
+        ask_user 为 {selected?, values?, text?, declined?}；
+        tool_approval 为 {approved: bool, modified_args?: object, reason?: string}。
+        返回 resumed=true 表示运行已挂起并在本次回答后恢复，客户端需重新接入该消息的事件流
+      parameters:
+      - description: 交互 ID（事件中的 pending_id）
+        in: path
+        name: prompt_id
+        required: true
+        type: string
+      - description: '{kind: \'
+        in: body
+        name: request
+        required: true
+        schema:
+          additionalProperties: true
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{success: true, resumed: bool}'
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: 回答不合法或交互已结束
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: 交互不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 回答 Agent 的交互请求
+      tags:
+      - Agent
   /agent/tool-approvals/{pending_id}:
     post:
       consumes:
