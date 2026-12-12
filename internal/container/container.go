@@ -649,6 +649,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		collaboration *service.AgentCollaboration, automations *service.AutomationService,
 		sessionService interfaces.SessionService,
 		messages *handler.MessageHandler, gate *approval.Gate, streams interfaces.StreamManager,
+		cleaner interfaces.ResourceCleaner,
 	) {
 		rewind.SetSuspendedRuns(runs)
 		sessions.SetSuspendedRuns(broker, runs)
@@ -681,6 +682,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		mcp.SetScheduledPromptRouter(automations.HandlesPrompt)
 		collaboration.Runtime.Start(context.Background())
 		automations.Start(context.Background())
+		cleaner.RegisterWithName("AutomationService", func() error {
+			automations.StopWithin(cleanupStepTimeout)
+			return nil
+		})
 	}))
 	// Start only after the delegation close hook is installed.
 	must(container.Invoke(startAgentPromptReaper))
