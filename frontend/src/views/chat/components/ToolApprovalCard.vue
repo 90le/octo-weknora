@@ -72,7 +72,7 @@
           <span class="approval-status" role="status">
             {{ awaitingInDock ? $t('agentStream.promptDock.waiting') : statusLine }}
           </span>
-          <t-icon v-if="hasArgs" class="args-toggle-icon" :name="argsExpanded ? 'chevron-down' : 'chevron-right'" />
+          <ChatTimelineIcon v-if="hasArgs" width="14" height="14" class="args-toggle-icon" :name="argsExpanded ? 'chevron-down' : 'chevron-right'" />
         </component>
         <button v-if="awaitingInDock" type="button" class="inline-action is-primary" @click.stop="dock?.focus(pendingId)">
           {{ $t('agentStream.promptDock.handle') }}
