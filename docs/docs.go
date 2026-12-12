@@ -1349,6 +1349,18 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "来源：web 或 channel；省略为全部",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "按已绑定渠道 ID 精确筛选，需 source=channel",
+                        "name": "channel_id",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "页码",
                         "name": "page",
@@ -1365,8 +1377,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/internal_handler_session.artifactLibraryResponse"
                         }
                     }
                 }
@@ -4434,7 +4445,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "检查远程API模型连接是否正常",
+                "description": "检查远程 API 模型连接。modelType=VLLM 时发送合成图片，收到完整的非空回复才标记为可用。省略 modelType 时检查聊天模型。",
                 "consumes": [
                     "application/json"
                 ],
@@ -23048,6 +23059,73 @@ const docTemplate = `{
                 "AnswerStrategyRandom"
             ]
         },
+        "github_com_Tencent_WeKnora_internal_types.ArtifactLibraryItem": {
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "type": "string"
+                },
+                "channel_platform": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "file_name": {
+                    "type": "string"
+                },
+                "file_size": {
+                    "type": "integer"
+                },
+                "file_type": {
+                    "type": "string"
+                },
+                "handle": {
+                    "type": "string"
+                },
+                "im_channel_artifact": {
+                    "type": "boolean"
+                },
+                "index": {
+                    "type": "integer"
+                },
+                "message_id": {
+                    "type": "string"
+                },
+                "session_id": {
+                    "type": "string"
+                },
+                "session_title": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "source_path": {
+                    "type": "string"
+                },
+                "version_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.ArtifactSourceOption": {
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.AttrSpec": {
             "type": "object",
             "properties": {
@@ -26208,6 +26286,9 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "question_generation_config": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfig"
+                },
                 "wiki_config": {
                     "description": "Wiki configuration (only for wiki-enabled knowledge bases)",
                     "allOf": [
@@ -28831,6 +28912,11 @@ const docTemplate = `{
                 },
                 "enabled": {
                     "type": "boolean"
+                },
+                "model_id": {
+                    "description": "ModelID selects a chat model for questions. Empty inherits the summary model.",
+                    "type": "string",
+                    "x-agent": "question_model_id"
                 },
                 "question_count": {
                     "description": "Number of questions to generate per chunk (default: 3, max: 10)",
@@ -33555,6 +33641,9 @@ const docTemplate = `{
                         "enabled": {
                             "type": "boolean"
                         },
+                        "modelId": {
+                            "type": "string"
+                        },
                         "questionCount": {
                             "type": "integer"
                         }
@@ -34316,6 +34405,18 @@ const docTemplate = `{
                 "modelName": {
                     "type": "string"
                 },
+                "modelType": {
+                    "description": "ModelType selects the remote connection probe and defaults to KnowledgeQA.",
+                    "enum": [
+                        "KnowledgeQA",
+                        "VLLM"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ModelType"
+                        }
+                    ]
+                },
                 "provider": {
                     "type": "string"
                 },
@@ -34717,6 +34818,18 @@ const docTemplate = `{
                 },
                 "modelName": {
                     "type": "string"
+                },
+                "modelType": {
+                    "description": "ModelType selects the remote connection probe and defaults to KnowledgeQA.",
+                    "enum": [
+                        "KnowledgeQA",
+                        "VLLM"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ModelType"
+                        }
+                    ]
                 },
                 "provider": {
                     "type": "string"
@@ -36580,6 +36693,41 @@ const docTemplate = `{
             "properties": {
                 "message_id": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_handler_session.artifactLibraryResponse": {
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "type": "string"
+                },
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ArtifactLibraryItem"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "source_options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ArtifactSourceOption"
+                    }
+                },
+                "success": {
+                    "type": "boolean"
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
