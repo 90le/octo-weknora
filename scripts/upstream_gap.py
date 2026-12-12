@@ -14,11 +14,13 @@ fork are usually rewritten (a different helper, a different test), and
 
 Usage:
     python3 scripts/upstream_gap.py             # summary
+    python3 scripts/upstream_gap.py --through REF --local origin/main  # frozen comparison
     python3 scripts/upstream_gap.py --list      # every missing commit
     python3 scripts/upstream_gap.py --since v0.9.1   # only after that tag
 """
 
 import argparse
+from collections import Counter
 import re
 import subprocess
 import sys
@@ -54,14 +56,31 @@ def git(*args, stdin=None):
     return result.stdout
 
 
-def try_git(*args):
-    """Like git(), but a non-zero exit returns "" instead of ending the run.
+def resolve_commit(ref):
+    return git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}").strip()
 
-    Used where a failure is a normal answer: asking whether a token names an
-    object is expected to fail for most tokens.
-    """
-    result = subprocess.run(["git", *args], capture_output=True, text=True)
-    return result.stdout if result.returncode == 0 else ""
+
+def select_tips(through, local):
+    if through is None:
+        git("fetch", "upstream")
+    return resolve_commit(through or "upstream/main"), resolve_commit(local)
+
+
+def match_commits(upstream, local, cited, cited_refs):
+    """Repeated titles alone cannot identify which patch was ported."""
+    counts = Counter(upstream.values())
+    local_subjects = set(local.values())
+    missing, already, by_citation = [], [], []
+    for sha, subject in upstream.items():
+        if sha in local or (counts[subject] == 1 and subject in local_subjects):
+            already.append((sha, subject))
+        elif sha in cited or (
+            (ref := PR_REF.search(subject)) and ref.group(1) in cited_refs
+        ):
+            by_citation.append((sha, subject))
+        else:
+            missing.append((sha, subject))
+    return missing, already, by_citation
 
 
 def subjects(shas):
@@ -83,48 +102,21 @@ def main():
         metavar="REF",
         help="only consider upstream commits after REF (e.g. v0.9.1)",
     )
+    parser.add_argument(
+        "--through", metavar="REF", help="use this upstream tip without fetching upstream"
+    )
+    parser.add_argument(
+        "--local", metavar="REF", default="HEAD", help="compare against this local ref (default HEAD)"
+    )
     args = parser.parse_args()
 
-    git("fetch", "upstream")
+    tip, local = select_tips(args.through, args.local)
     base = FORK_POINT
-    upstream = "upstream/main"
-    if args.since:
-        upstream = f"{args.since}..upstream/main"
-    else:
-        # Everything upstream built after the point this fork was cut from.
-        # Without the lower bound this counts all 1500+ commits of shared
-        # history as candidates, which reads as a far larger gap than exists.
-        upstream = f"{base}..upstream/main"
-
-    upstream_shas = git("rev-list", "--no-merges", upstream).split()
-    local_commits = git("rev-list", "--no-merges", f"{base}..HEAD").split()
-
-    # Two ways a port is recorded here, and both have to count.
-    #
-    # The subject catches a commit taken as-is (git cherry-pick), which keeps the
-    # upstream subject line. The commit id catches a port that was rewritten to
-    # fit this fork: the subject is the porter's own, but the message cites the
-    # upstream commit it came from, as docs/workflow/upstream.md asks. Matching
-    # on subject alone counts every rewritten port as missing forever.
-    local_subjects = set(subjects(local_commits).values())
-    cited = set()
-    for message in git("log", "--no-merges", "--format=%B", f"{base}..HEAD").split("\n"):
-        for token in message.split():
-            token = token.strip("`'\"()[],.;:")
-            if 7 <= len(token) <= 40 and all(c in "0123456789abcdef" for c in token):
-                cited.add(token)
-
-    # Two ways a port is recorded here, and both have to count.
-    #
-    # The subject catches a commit taken as-is (git cherry-pick), which keeps the
-    # upstream subject line. Everything else is caught by a citation in the
-    # message: the upstream commit id, or the pull request number that ends the
-    # upstream subject — a rewritten port names its source instead of repeating
-    # the subject line. Matching on the subject alone counts every rewritten
-    # port as missing forever, which is how three counts of the same backlog
-    # came out three different numbers.
-    local_subjects = set(subjects(local_commits).values())
-    messages = git("log", "--no-merges", "--format=%B", f"{base}..HEAD")
+    start = resolve_commit(args.since) if args.since else base
+    upstream_shas = git("rev-list", "--no-merges", f"{start}..{tip}").split()
+    local_range = f"{base}..{local}"
+    local_commits = git("rev-list", "--no-merges", local_range).split()
+    messages = git("log", "--no-merges", "--format=%B", local_range)
 
     # Only tokens that resolve to a commit count: prose is full of long hex
     # strings that are not commit ids (digests, test fixtures, numeric ids), and
@@ -149,16 +141,9 @@ def main():
                 cited.add(parts[0])
     cited_refs = set(re.findall(r"#(\d+)", messages))
 
-    missing, already, by_citation = [], [], []
-    for sha, subject in subjects(upstream_shas).items():
-        if subject in local_subjects:
-            already.append((sha, subject))
-        elif any(sha.startswith(token) for token in cited) or (
-            (ref := PR_REF.search(subject)) and ref.group(1) in cited_refs
-        ):
-            by_citation.append((sha, subject))
-        else:
-            missing.append((sha, subject))
+    missing, already, by_citation = match_commits(
+        subjects(upstream_shas), subjects(local_commits), cited, cited_refs
+    )
 
     noise = []
     real = []
@@ -189,6 +174,8 @@ def main():
                 files.append(line.strip())
         classified(files, current)
 
+    print(f"upstream tip: {tip}")
+    print(f"local tip   : {local}")
     print(f"upstream commits examined : {len(upstream_shas)}")
     print(f"  same subject as a local commit : {len(already)}")
     print(f"  cited by a local commit message: {len(by_citation)}")

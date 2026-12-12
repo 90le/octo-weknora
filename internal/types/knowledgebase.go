@@ -186,7 +186,7 @@ type KnowledgeBaseConfig struct {
 	// ExtractConfig replaces graph extraction settings when set. nil means no change.
 	ExtractConfig *ExtractConfig `json:"extract_config,omitempty"`
 	// QuestionGenerationConfig replaces generated-question settings when set. nil means no change.
-	QuestionGenerationConfig *QuestionGenerationConfig `json:"question_generation_config,omitempty"`
+	QuestionGenerationConfig *QuestionGenerationConfig `yaml:"question_generation_config" json:"question_generation_config,omitempty"`
 }
 
 const (
@@ -552,6 +552,17 @@ type ImageProcessingConfig struct {
 	// override it per document through
 	// KnowledgeProcessOverrides.ImageAttrsEnabled.
 	ImageAttrsEnabled bool `yaml:"image_attrs_enabled,omitempty" json:"image_attrs_enabled,omitempty" extensions:"x-agent"` //nolint:lll // one-line struct tag
+	// ImagePipelineID selects the image pipeline by id, so the choice the
+	// settings panel offers is the choice the backend runs. It is unset on
+	// knowledge bases configured before the field existed; those follow
+	// ImageAttrsEnabled — see ResolveImagePipelineID. An explicit id always
+	// wins over the switch.
+	ImagePipelineID string `yaml:"image_pipeline,omitempty" json:"image_pipeline,omitempty"`
+	// ImagePipelineParams holds the tunables of ImagePipelineID, keyed by the
+	// field's own key. The map travels whole: a key a pipeline no longer
+	// declares is dropped when the run reads it, so an old stored config stays
+	// loadable rather than being rewritten on save.
+	ImagePipelineParams map[string]any `yaml:"image_pipeline_params,omitempty" json:"image_pipeline_params,omitempty"`
 	// ImageVectorEnabled lets a knowledge base whose embedding model takes
 	// images index each image by its own vector and recall it with one. It
 	// is off by default on purpose: a model that takes images is also used
@@ -565,6 +576,22 @@ type ImageProcessingConfig struct {
 	// did: turning a new subprocess on for existing bases is not an upgrade's
 	// decision to make.
 	PreprocessMode PreprocessMode `yaml:"preprocess_mode,omitempty" json:"preprocess_mode,omitempty"`
+}
+
+// ResolveImagePipelineID returns the pipeline id a knowledge base asks for. An
+// explicit ImagePipelineID wins; without one the old attribute-observation
+// switch still decides, so a knowledge base saved before the selector existed
+// runs the pipeline the switch pointed at. An id that no pipeline registers is
+// ignored here and falls back to the switch, which is what keeps a stored
+// config from pointing at a pipeline that has since been removed.
+func ResolveImagePipelineID(cfg *ImageProcessingConfig) ImagePipelineID {
+	if cfg == nil {
+		return ImagePipelineIDFor(false)
+	}
+	if id := strings.TrimSpace(cfg.ImagePipelineID); id != "" {
+		return NormalizeImagePipelineID(ImagePipelineID(id))
+	}
+	return ImagePipelineIDFor(cfg.ImageAttrsEnabled)
 }
 
 // Value implements the driver.Valuer interface, used to convert ChunkingConfig to database value
@@ -642,6 +669,8 @@ func (c VLMConfig) IsEnabled() bool {
 // When enabled, the system will use LLM to generate questions for each chunk during document parsing
 // These generated questions will be indexed separately to improve recall
 type QuestionGenerationConfig struct {
+	// ModelID selects a chat model for questions. Empty inherits the summary model.
+	ModelID string `yaml:"model_id,omitempty" json:"model_id,omitempty" extensions:"x-agent=question_model_id"`
 	// Enabled turns question generation on. Generated questions are indexed beside the chunk.
 	Enabled bool `yaml:"enabled"  json:"enabled" extensions:"x-agent=question_generation_enabled"`
 	// QuestionCount is how many questions to write per chunk, from 1 to 10.

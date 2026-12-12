@@ -912,12 +912,14 @@ export default {
       tokenLabel: '權杖',
       urlLabel: '端點地址',
       snippet: {
-        httpTitle: 'Cursor / VS Code / Claude Desktop',
-        httpDesc: '支持 Streamable HTTP 的用戶端直接寫入 mcpServers 設定。',
+        httpTitle: 'Streamable HTTP',
+        httpDesc: 'Cursor 可使用此 JSON。VS Code 請使用獨立的 VS Code 分頁。Claude Desktop 需使用可存取的 HTTPS 位址建立自訂連接器，並在可用時選擇「無需登入」與 Request headers；否則使用 STDIO 備用設定。',
+        vscodeTitle: 'VS Code',
+        vscodeDesc: '將此 JSON 寫入工作區的 .vscode/mcp.json。若檔案中已有服務，請將此項目合併到現有的 servers 物件中。',
         claudeCodeTitle: 'Claude Code',
         claudeCodeDesc: '在終端執行一條命令即可新增。',
-        stdioTitle: '僅支持 stdio 的用戶端',
-        stdioDesc: '透過 mcp-remote 橋接，需要本地安裝 Node.js。'
+        stdioTitle: 'STDIO 備用設定',
+        stdioDesc: '適用於不支援原生 HTTP/Bearer 的用戶端或設定，包括尚未開放 Request headers 的 Claude Desktop。用戶端需安裝 Node.js。'
       },
       loadFailed: '載入 MCP 端點失敗',
       nameRequired: '請填寫名稱',
@@ -1262,9 +1264,16 @@ export default {
     },
     syncError: {
       dingtalk_document_failed: '無法讀取釘釘文件，請檢查存取權限後重試同步。',
+      dingtalk_document_too_large: '釘釘檔案超過 64 MiB 下載上限，本次已略過，請壓縮或分割後再同步。',
       dingtalk_resource_failed: '釘釘資源不可用，請檢查存取權限和已選資源後重試。',
       deletion_lookup_failed: '刪除前尋找文件失敗，請查看伺服器日誌',
       deletion_failed: '刪除失敗，請查看伺服器日誌',
+      unsupported_file_type: '不支援的檔案類型',
+      prerequisite_not_configured: '知識庫未設定所需模型（圖片需設定 VLM 模型，音訊需設定 ASR 模型）',
+      invalid_item_name: '檔案名稱或資料夾路徑包含非法字元',
+      invalid_url: '連結無效或遭安全策略攔截',
+      invalid_json_content: 'JSON 檔案內容為空或格式無效',
+      storage_quota_exceeded: '儲存空間配額已滿',
       ingest_failed: '匯入失敗，請查看伺服器日誌',
       nextcloud_permission_denied: '無權存取該 Nextcloud 檔案，請檢查帳號權限。',
       nextcloud_not_found: 'Nextcloud 檔案在掃描後消失，下次同步將重試。',
@@ -2153,6 +2162,11 @@ export default {
       loadFailed: '載入失敗',
       noKbForWiki: '無法識別關聯的知識庫，無法打開 Wiki'
     },
+    entityLink: {
+      kb: '知識庫',
+      doc: '文件',
+      chunk: '片段'
+    },
     tools: {
       searchKnowledge: '知識庫檢索',
       grepChunks: '搜尋關鍵字',
@@ -3014,6 +3028,7 @@ export default {
     descriptionPlaceholder: '請輸入服務描述',
     transportType: '傳輸類型',
     serviceUrl: '服務 URL',
+    endpointChangeWarning: '變更位址或傳輸方式會清除已儲存的金鑰、權杖和請求標頭。儲存後請重新填寫。已有 OAuth 授權時請建立新服務。',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: '啟用服務',
     authConfig: '認證設定',
@@ -3142,6 +3157,7 @@ export default {
       bindings: {
         embedding_model: 'Embedding 模型',
         summary_model: '摘要模型',
+          question_model: '問題生成模型',
         image_processing_model: '圖片處理模型',
         vlm_model: '視覺理解模型',
         asr_model: '語音辨識模型',
@@ -4918,6 +4934,13 @@ export default {
         imageAttrsOcrConditionsDesc: '當觀察到的屬性滿足以下條件時，對圖片進行 OCR',
         imageAttrsOcrOnUnobserved: '圖片屬性觀察失敗時仍執行 OCR',
         imageAttrsOcrOnUnobservedDesc: '當模型未能正確觀察到圖片屬性時，預設仍執行 OCR 兜底，以免漏掉正文文字；關閉則跳過。（採用 4B 等小參數視覺模型，或自定義的圖片解析提示語與系統提示語衝突時，可能造成觀察失敗；8B 及以上模型的失敗概率很低，不建議關閉）',
+        imagePipelineSectionLabel: '圖片解析方案',
+        imagePipelineSectionDescription: '多模態解析開啟後，可以根據需要選擇圖片的解析方案',
+        imagePipelineLabel: '選擇解析方案',
+        imagePipelinePlaceholder: '請選擇解析方案',
+        imagePipelineLoading: '正在讀取流水線…',
+        imagePipelineLoadError: '讀取流水線失敗',
+        imagePipelineValidateError: '無法校驗當前設定，儲存時後端會再次檢查。',
         imagePipelineKbNote: '預設跟隨知識庫設定，可針對本次任務調整'
       },
       tableMetadataInstructions: {
@@ -4926,6 +4949,9 @@ export default {
         placeholder: '例如：這是銷售訂單表，金額單位為元，status 欄位使用公司內部狀態碼…'
       },
       questionGeneration: {
+        modelLabel: '問題生成模型',
+        modelDescription: '留空時使用知識庫的摘要模型。',
+        modelPlaceholder: '選擇問題生成模型',
         label: 'AI 問題生成',
         description: '解析文件時呼叫大型語言模型為每個切塊生成相關問題，提高檢索召回率。啟用後會增加文件解析耗時。',
         countLabel: '生成問題數量',
@@ -5487,6 +5513,13 @@ export default {
       cardOverviewPrimary: '{returned} / {total} 個節點',
       cardOverviewHintTruncated: '按兩下任意節點聚焦到該節點的子圖',
       cardOverviewHintFull: '已展示知識庫全部節點',
+      cardOverviewDetailHint: '目前為精簡視圖，向右拖動滑桿可查看更多頁面',
+      graphDetailLevel: '展開範圍',
+      graphDetailHint: '向右展開更多關聯頁面，最右側顯示全部',
+      graphDetailOverview: '概覽',
+      graphDetailOneHop: '1 層',
+      graphDetailTwoHops: '2 層',
+      graphDetailAll: '全部',
       cardRelatedNodes: '{count} 個相關節點',
       helpButtonTitle: '操作幫助',
       helpTitle: '畫布操作',
@@ -6785,6 +6818,14 @@ export default {
     baseUrlLabel: '實例地址',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: '請輸入 API 金鑰',
+    clients: {
+      label: '搜尋與網頁讀取',
+      search: '搜尋',
+      fetch: '網頁讀取',
+      viaApi: '{name} API',
+      local: '內建網頁讀取器',
+      help: '搜尋結果由該引擎回傳；智慧體讀取網頁內文時使用上方的網頁讀取方式。'
+    },
     toasts: {
       providerCreated: '搜尋引擎設定已建立',
       providerUpdated: '搜尋引擎設定已更新',
@@ -9025,5 +9066,50 @@ export default {
     immutable: '登记后不能修改资料空间与目录。需要更换来源时，请登记一个新目录。',
     disableTitle: '停用这个目录？',
     disableBody: '使用“{name}”的后续同步批次与源码查询将停止。已入库的文档仍保留，不会因此下架或删除；原始文件保持不变。'
-  }
+  },
+  imagePipeline: {
+    errors: {
+      noActionEnabled: '至少開啟一個解析動作，否則多模態不會處理任何內容。',
+    },
+    default: {
+      name: '傳統',
+      description: '使用者根據任務需要手動選擇解析動作開關。',
+      enable_caption: {
+        label: '圖片描述',
+        description: '讓模型為每張圖片生成一句內容描述，作為圖片的說明文字。',
+      },
+      enable_ocr: {
+        label: '文字辨識',
+        description: '提取圖片中出現的文字。',
+      },
+      caption: {
+        thinking: {
+          label: '圖片描述時開啟思考',
+          description: '讓模型在寫描述前先思考。一般情況下不需要開啟思考，開啟之後不僅更慢，還可能造成大模型思考內容過長截斷正文輸出造成任務失敗。請僅在確認有必要的情況下開啟。',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: '文字辨識時開啟思考',
+          description: '讓模型在提取文字前先思考。一般情況下不需要開啟思考，開啟之後不僅更慢，還可能造成大模型思考內容過長截斷正文輸出造成任務失敗。請僅在確認有必要的情況下開啟。',
+        },
+      },
+    },
+    smartocr: {
+      name: '智能模式',
+      caption: {
+        thinking: {
+          label: '描述時開啟思考',
+          description: '讓模型在描述圖片並觀察屬性前先思考。一般情況下不需要開啟思考，開啟之後不僅更慢，還可能造成大模型思考內容過長截斷正文輸出造成任務失敗。請僅在確認有必要的情況下開啟。',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: '文字辨識時開啟思考',
+          description: '讓模型在提取文字前先思考。一般情況下不需要開啟思考，開啟之後不僅更慢，還可能造成大模型思考內容過長截斷正文輸出造成任務失敗。請僅在確認有必要的情況下開啟。',
+        },
+      },
+      description: '先觀察圖片特徵並進行圖片描述，再根據圖片特徵決定是否呼叫 OCR 對圖片進行辨識，以節省模型呼叫次數並提升解析速度。',
+    },
+  },
 }

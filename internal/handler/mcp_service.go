@@ -476,8 +476,11 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-
 	if err := h.mcpServiceService.UpdateMCPService(ctx, &service, updateFields); err != nil {
+		if stderrors.Is(err, types.ErrMCPOAuthEndpointMove) {
+			_ = c.Error(errors.NewBadRequestError(err.Error()))
+			return
+		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
 		c.Error(errors.NewInternalServerError("Failed to update MCP service: " + err.Error()))
 		return

@@ -53,6 +53,7 @@ CLI history before v0.3 is recorded in the project root
   reference payloads.
 
 ### Fixed
+- Interrupted document downloads preserve existing files. A premature response close reports a network error.
 - Streaming SDK calls are no longer cut off by the client's default 30-second
   timeout (explicit `WithTimeout` values remain honored), and SSE data lines
   up to 4 MiB are accepted.

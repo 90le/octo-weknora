@@ -15,7 +15,7 @@
     <div v-if="hasArgs" class="prompt-args">
       <button type="button" class="prompt-args-toggle" :aria-expanded="argsExpanded" @click="toggleArgs">
         <span>{{ $t('agentStream.toolApproval.argsLabel') }}</span>
-        <t-icon class="args-toggle-icon" :name="argsExpanded ? 'chevron-down' : 'chevron-right'" />
+        <ChatTimelineIcon width="14" height="14" class="args-toggle-icon" :name="argsExpanded ? 'chevron-down' : 'chevron-right'" />
         <span v-if="!isJsonValid" class="args-status args-invalid">
           <t-icon name="error-circle" />
           {{ $t('agentStream.toolApproval.invalidJson') }}
@@ -48,7 +48,7 @@
   <div v-else class="action-card interaction-inline" :class="{ 'action-pending': !resolved }">
     <div class="action-header no-results">
       <div class="action-title">
-        <t-icon class="action-title-icon" :name="headerIcon" />
+        <ChatTimelineIcon class="action-title-icon" :name="headerIcon" />
         <span class="action-name">{{ mainTitle }}</span>
       </div>
     </div>
@@ -69,7 +69,7 @@
     <div v-if="hasArgs" class="interaction-status-summary is-clickable" @click="toggleArgs">
       <div class="results-summary-text args-toggle-row">
         <span>{{ $t('agentStream.toolApproval.argsLabel') }}</span>
-        <t-icon class="args-toggle-icon" :name="argsExpanded ? 'chevron-down' : 'chevron-right'" />
+        <ChatTimelineIcon width="14" height="14" class="args-toggle-icon" :name="argsExpanded ? 'chevron-down' : 'chevron-right'" />
       </div>
     </div>
 
@@ -80,6 +80,7 @@
 </template>
 
 <script setup lang="ts">
+import ChatTimelineIcon from '@/components/ChatTimelineIcon.vue'
 import { ref, computed, inject } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'

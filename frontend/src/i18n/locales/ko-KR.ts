@@ -1100,12 +1100,14 @@ export default {
       tokenLabel: '토큰',
       urlLabel: '엔드포인트 URL',
       snippet: {
-        httpTitle: 'Cursor / VS Code / Claude Desktop',
-        httpDesc: 'Streamable HTTP를 지원하는 클라이언트는 이 mcpServers 블록을 그대로 사용합니다.',
+        httpTitle: 'Streamable HTTP',
+        httpDesc: 'Cursor에서는 이 JSON을 사용할 수 있습니다. VS Code에서는 별도의 VS Code 탭을 사용하세요. Claude Desktop에서는 접근 가능한 HTTPS URL로 사용자 지정 커넥터를 추가하고, 제공되는 경우 No sign-in과 Request headers를 설정하세요. 사용할 수 없으면 STDIO 대체 설정을 사용하세요.',
+        vscodeTitle: 'VS Code',
+        vscodeDesc: '이 JSON을 작업 영역의 .vscode/mcp.json에 붙여 넣으세요. 기존 서버가 있으면 기존 servers 객체에 이 항목을 병합하세요.',
         claudeCodeTitle: 'Claude Code',
         claudeCodeDesc: '터미널에서 명령 한 줄이면 됩니다.',
-        stdioTitle: 'stdio 전용 클라이언트',
-        stdioDesc: 'mcp-remote로 연결하며 클라이언트에 Node.js가 필요합니다.'
+        stdioTitle: 'STDIO 대체 설정',
+        stdioDesc: '기본 HTTP/Bearer를 지원하지 않는 클라이언트나 설정용입니다. Request headers를 사용할 수 없는 Claude Desktop도 포함됩니다. Node.js가 필요합니다.'
       },
       loadFailed: 'MCP 엔드포인트를 불러오지 못했습니다',
       nameRequired: '이름을 입력하세요',
@@ -1764,9 +1766,16 @@ export default {
     },
     syncError: {
       dingtalk_document_failed: 'DingTalk 문서를 읽을 수 없습니다. 접근 권한을 확인하고 동기화를 다시 시도하세요.',
+      dingtalk_document_too_large: 'DingTalk 파일이 64 MiB 다운로드 제한을 초과하여 이번 동기화에서 건너뛰었습니다. 압축하거나 분할해 주세요.',
       dingtalk_resource_failed: 'DingTalk 리소스를 사용할 수 없습니다. 접근 권한과 선택한 리소스를 확인한 후 다시 시도하세요.',
       deletion_lookup_failed: '삭제 전 항목 조회에 실패했습니다. 서버 로그를 확인하세요',
       deletion_failed: '삭제에 실패했습니다. 서버 로그를 확인하세요',
+      unsupported_file_type: '지원되지 않는 파일 형식입니다',
+      prerequisite_not_configured: '지식 베이스에 필요한 모델이 설정되지 않았습니다(이미지는 VLM, 오디오는 ASR 필요)',
+      invalid_item_name: '파일 이름 또는 폴더 경로에 허용되지 않은 문자가 포함되어 있습니다',
+      invalid_url: 'URL이 유효하지 않거나 보안 정책에 의해 차단되었습니다',
+      invalid_json_content: 'JSON 파일 내용이 비어 있거나 형식이 올바르지 않습니다',
+      storage_quota_exceeded: '스토리지 할당량을 초과했습니다',
       ingest_failed: '가져오기에 실패했습니다. 서버 로그를 확인하세요',
       nextcloud_permission_denied: 'Nextcloud 파일 접근이 거부되었습니다. 계정 권한을 확인하세요.',
       nextcloud_not_found: '목록 조회 후 Nextcloud 파일이 사라졌습니다. 다음 동기화에서 재시도합니다.',
@@ -2340,6 +2349,11 @@ export default {
       notFound: '콘텐츠를 찾을 수 없습니다',
       loadFailed: '로드 실패',
       noKbForWiki: '연결된 지식베이스를 식별할 수 없어 Wiki를 열 수 없습니다'
+    },
+    entityLink: {
+      kb: '지식베이스',
+      doc: '문서',
+      chunk: '청크'
     },
     tools: {
       searchKnowledge: '지식베이스 검색',
@@ -3202,6 +3216,7 @@ export default {
     descriptionPlaceholder: '서비스 설명을 입력해주세요',
     transportType: '전송 유형',
     serviceUrl: '서비스 URL',
+    endpointChangeWarning: 'URL 또는 전송 방식을 변경하면 저장된 키, 토큰 및 요청 헤더가 삭제됩니다. 저장 후 다시 입력하세요. OAuth 권한이 있는 경우 새 서비스를 만드세요.',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: '서비스 활성화',
     authConfig: '인증 설정',
@@ -3330,6 +3345,7 @@ export default {
       bindings: {
         embedding_model: 'Embedding 모델',
         summary_model: '요약 모델',
+          question_model: '질문 생성 모델',
         image_processing_model: '이미지 처리 모델',
         vlm_model: '비전 모델',
         asr_model: '음성 인식 모델',
@@ -5102,6 +5118,14 @@ export default {
         imageVectorModelUnsupported: '현재 임베딩 모델은 이미지 입력을 선언하지 않아 이미지 벡터가 생성되거나 검색되지 않습니다',
         imageAttrsSchemaLabel: '관찰 가능한 이미지 속성',
         imageAttrsSchemaDescription: '모델은 아래 속성(백엔드 레지스트리 정의)을 관찰해 OCR 정책을 결정합니다',
+        imagePipelineSectionLabel: '이미지 분석 방식',
+        imagePipelineSectionDescription:
+          '멀티모달 분석이 켜져 있으면 이미지의 분석 방식을 필요에 따라 선택할 수 있습니다.',
+        imagePipelineLabel: '분석 방식',
+        imagePipelinePlaceholder: '분석 방식 선택',
+        imagePipelineLoading: '파이프라인을 불러오는 중…',
+        imagePipelineLoadError: '파이프라인을 불러오지 못했습니다',
+          imagePipelineValidateError: '현재 설정을 검증할 수 없습니다. 저장 시 백엔드가 다시 검사합니다.',
         imageAttrsOcrConditions: '관찰된 속성 조건에 따라 OCR 실행',
         imageAttrsOcrConditionsDesc: '관찰된 속성이 아래 조건을 충족하면 해당 이미지에 OCR을 실행합니다',
         imageAttrsOcrOnUnobserved: '이미지 속성 관찰에 실패해도 OCR 실행',
@@ -5114,6 +5138,9 @@ export default {
         placeholder: '예: 판매 주문 테이블이며 금액 단위와 내부 상태 코드를 설명…'
       },
       questionGeneration: {
+        modelLabel: '질문 생성 모델',
+        modelDescription: '비워 두면 지식 베이스 요약 모델을 사용합니다.',
+        modelPlaceholder: '질문 생성 모델 선택',
         label: 'AI 질문 생성',
         description: '문서 파싱 시 대규모 모델을 호출하여 각 청크에 대한 관련 질문을 생성하여 검색 재현율을 향상시킵니다. 활성화하면 문서 파싱 시간이 증가합니다.',
         countLabel: '생성 질문 수',
@@ -5675,6 +5702,13 @@ export default {
       cardOverviewPrimary: '{returned} / {total} 개 노드',
       cardOverviewHintTruncated: '노드를 더블클릭하여 서브그래프에 집중',
       cardOverviewHintFull: '지식 베이스의 모든 노드 표시 중',
+      cardOverviewDetailHint: '간략 보기입니다. 슬라이더를 오른쪽으로 이동하면 더 많은 페이지가 표시됩니다',
+      graphDetailLevel: '확장 범위',
+      graphDetailHint: '오른쪽으로 이동하면 연결이 확장되고, 끝에서는 모든 페이지를 표시합니다',
+      graphDetailOverview: '개요',
+      graphDetailOneHop: '1단계',
+      graphDetailTwoHops: '2단계',
+      graphDetailAll: '전체',
       cardRelatedNodes: '관련 노드 {count}개',
       helpButtonTitle: '도움말',
       helpTitle: '캔버스 작업',
@@ -6973,6 +7007,14 @@ export default {
     baseUrlLabel: '인스턴스 URL',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: 'API 키를 입력하세요',
+    clients: {
+      label: '검색 및 페이지 읽기',
+      search: '검색',
+      fetch: '페이지 읽기',
+      viaApi: '{name} API',
+      local: '내장 페이지 리더',
+      help: '검색 결과는 이 프로바이더에서 가져오며, 에이전트는 위의 방식으로 페이지 본문을 읽습니다.'
+    },
     toasts: {
       providerCreated: '검색 엔진 프로바이더가 생성되었습니다',
       providerUpdated: '검색 엔진 프로바이더가 업데이트되었습니다',
@@ -9024,6 +9066,56 @@ export default {
           description: '아니오 —— 사진, 삽화, 아이콘, 장식'
         }
       }
+    }
+  },
+  // 파이프라인 패널의 오버레이 문구: 파이프라인 id와 필드 key로 색인합니다
+  // (둘 다 백엔드 레지스트리가 제공하며 여기서는 번역만 합니다). 여기서
+  // 다루지 않은 부분은 백엔드 자체 문구로 폴백되므로, 새 파이프라인이 키
+  // 이름 그대로 표시되는 일은 없습니다.
+  imagePipeline: {
+    errors: {
+      noActionEnabled: '분석 동작을 하나 이상 켜세요. 모두 꺼져 있으면 아무것도 처리되지 않습니다.',
+    },
+    default: {
+      name: '수동',
+      description: '작업에 맞게 분석 동작 스위치를 직접 켜거나 끕니다.',
+      enable_caption: {
+        label: '이미지 설명',
+        description: '각 이미지에 대한 한 줄 설명을 생성해 캡션으로 저장합니다.'
+      },
+      enable_ocr: {
+        label: '문자 인식',
+        description: '이미지 속에 나타나는 텍스트를 추출합니다.'
+      },
+      caption: {
+        thinking: {
+          label: '설명 시 사고 사용',
+          description: '설명을 쓰기 전에 모델이 먼저 추론하도록 합니다. 일반적으로 사고는 필요하지 않습니다. 켜면 분석이 느려질 뿐 아니라 사고가 너무 길어져 본문이 잘려서 작업이 실패할 수 있습니다. 꼭 필요하다고 판단될 때만 켜세요.',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: 'OCR 시 사고 사용',
+          description: '텍스트를 추출하기 전에 모델이 먼저 추론하도록 합니다. 일반적으로 사고는 필요하지 않습니다. 켜면 분석이 느려질 뿐 아니라 사고가 너무 길어져 본문이 잘려서 작업이 실패할 수 있습니다. 꼭 필요하다고 판단될 때만 켜세요.',
+        },
+      }
+    },
+    smartocr: {
+      name: '스마트',
+      caption: {
+        thinking: {
+          label: '설명 시 사고 사용',
+          description: '이미지를 설명하고 속성을 보고하기 전에 모델이 먼저 추론하도록 합니다. 일반적으로 사고는 필요하지 않습니다. 켜면 분석이 느려질 뿐 아니라 사고가 너무 길어져 본문이 잘려서 작업이 실패할 수 있습니다. 꼭 필요하다고 판단될 때만 켜세요.',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: '문자 인식 시 사고 사용',
+          description: '텍스트를 추출하기 전에 모델이 먼저 추론하도록 합니다. 일반적으로 사고는 필요하지 않습니다. 켜면 분석이 느려질 뿐 아니라 사고가 너무 길어져 본문이 잘려서 작업이 실패할 수 있습니다. 꼭 필요하다고 판단될 때만 켜세요.',
+        },
+      },
+      description:
+        '먼저 이미지 특징을 관찰하여 설명을 생성하고, 그 특징을 바탕으로 OCR 실행 여부를 결정합니다. 모델 호출을 절약하고 분석 속도를 높입니다.'
     }
   }
 }
