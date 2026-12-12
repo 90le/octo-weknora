@@ -113,8 +113,10 @@ func TestOctoOutboundResourcesRequireVisibleScopedDocument(t *testing.T) {
 	require.Error(t, check(ctx, f.refs[0]), "tenant ownership alone must not allow unbound files")
 	require.Error(t, check(ctx, f.refs[2]), "workspace shares cannot extend a channel's tenant")
 	require.NoError(t, f.db.Create(&types.KnowledgeBase{ID: "local-kb", TenantID: 7, Name: "Local KB"}).Error)
-	require.NoError(t, f.db.Create(&types.Knowledge{ID: "doc", TenantID: 7, KnowledgeBaseID: "local-kb",
-		ParseStatus: types.ParseStatusCompleted, EnableStatus: "enabled"}).Error)
+	require.NoError(t, f.db.Create(&types.Knowledge{
+		ID: "doc", TenantID: 7, KnowledgeBaseID: "local-kb",
+		ParseStatus: types.ParseStatusCompleted, EnableStatus: "enabled",
+	}).Error)
 	require.NoError(t, f.catalog.Bind(ctx, f.refs[0], types.ResourceOwnerKnowledge, "doc",
 		types.ResourceRelationExtractedImage))
 	require.NoError(t, check(ctx, f.refs[0]))
