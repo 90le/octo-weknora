@@ -70,6 +70,7 @@ import (
 	gitlabConnector "github.com/Tencent/WeKnora/internal/datasource/connector/gitlab"
 	imaConnector "github.com/Tencent/WeKnora/internal/datasource/connector/ima"
 	localFolderConnector "github.com/Tencent/WeKnora/internal/datasource/connector/localfolder"
+	nextcloudConnector "github.com/Tencent/WeKnora/internal/datasource/connector/nextcloud"
 	notionConnector "github.com/Tencent/WeKnora/internal/datasource/connector/notion"
 	rssConnector "github.com/Tencent/WeKnora/internal/datasource/connector/rss"
 	seafileConnector "github.com/Tencent/WeKnora/internal/datasource/connector/seafile"
@@ -1988,6 +1989,9 @@ func initConnectorRegistry(roots *localFolderConnector.Registry) (*datasource.Co
 	}
 	if err := registry.Register(seafileConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register seafile connector: %w", err))
+	}
+	if err := registry.Register(nextcloudConnector.NewConnector()); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("register nextcloud connector: %w", err))
 	}
 
 	if err := registry.Register(githubConnector.NewConnector()); err != nil {
