@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/agent/hitl"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/browserskill"
 	"github.com/Tencent/WeKnora/internal/config"
@@ -77,6 +78,10 @@ type Handler struct {
 	// octoBridge resolves Octo session provenance and routes Web replies back
 	// along the originating Octo DM/group/subarea return path.
 	octoBridge OctoSessionBridge
+	// promptBroker and suspendedRuns resume and supersede runs suspended on
+	// agent prompts. Nil leaves suspended prompts to the reaper.
+	promptBroker  *hitl.Broker
+	suspendedRuns *service.SuspendedRunService
 }
 
 // NewHandler creates a new instance of Handler with all necessary dependencies

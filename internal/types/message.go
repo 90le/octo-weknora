@@ -502,8 +502,15 @@ type Message struct {
 	// repository loads it with every message it returns and writes it whenever it
 	// is non-nil on create or update. A nil slice leaves the stored rows alone.
 	Artifacts MessageArtifacts `json:"artifacts,omitempty" gorm:"-"`
+	// PendingPrompt is the prompt an awaiting_input message waits on. The
+	// message list fills it in for the prompt's owner; it is never stored.
+	PendingPrompt *PendingPromptView `json:"pending_prompt,omitempty" gorm:"-"`
 	// Whether message generation is complete
 	IsCompleted bool `json:"is_completed"`
+	// RunState refines an incomplete message: MessageRunStateAwaitingInput
+	// means the run ended suspended on a prompt instead of still generating.
+	// Empty means IsCompleted alone describes the message.
+	RunState string `json:"run_state,omitempty" gorm:"type:varchar(32);not null;default:''"`
 	// Whether this response is a fallback rather than a successful answer
 	// (for example, no knowledge match, an IM execution error, or cancellation).
 	IsFallback bool `json:"is_fallback,omitempty"`
@@ -663,6 +670,10 @@ func (m *Message) BeforeCreate(tx *gorm.DB) (err error) {
 	}
 	return nil
 }
+
+// MessageRunStateAwaitingInput marks an assistant message whose run ended
+// suspended on an agent prompt and will resume once the user answers.
+const MessageRunStateAwaitingInput = "awaiting_input"
 
 // MessageSearchMode represents the search mode for message search
 type MessageSearchMode string
