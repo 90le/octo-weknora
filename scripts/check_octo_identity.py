@@ -172,6 +172,13 @@ def rules():
     yield Rule("fork", "贡献频率工作流禁止特权触发与写权限", quota, "excludes", [
         "pull_request_target", "write", "github-script",
     ])
+    yield Rule(
+        "fork", "远端沙箱分配及私网端点独立选择", "deploy/octo/compose.yaml", "contains",
+        [
+            "WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS=${WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS:-false}",
+            "WEKNORA_SANDBOX_USER_ALLOCATION=${WEKNORA_SANDBOX_USER_ALLOCATION:-disabled}",
+        ],
+    )
     for workflow, jobs in GUARDED_JOBS.items():
         for job in jobs:
             yield Rule("fork", f"{Path(workflow).name} 的 {job} 作业只在上游仓库运行", workflow, "job-if", job)

@@ -35,7 +35,7 @@ func TestIsSystemJunkFileName(t *testing.T) {
 // so any path that tried to use it would panic instead of returning cleanly.
 func TestFetchSkipsSystemJunkWithoutContactingTheAPI(t *testing.T) {
 	ops := driveOps{}
-	items, err := ops.Fetch(t.Context(), nil, core.DriveFile{Token: "t", Name: ".DS_Store"}, "resource", false)
+	items, err := ops.Fetch(t.Context(), nil, core.DriveFile{Token: "t", Name: ".DS_Store"}, "resource")
 	if err != nil {
 		t.Fatalf("Fetch() error = %v, want nil", err)
 	}
