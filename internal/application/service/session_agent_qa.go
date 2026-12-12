@@ -10,7 +10,6 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/agent"
 	"github.com/Tencent/WeKnora/internal/agent/tools"
-	"github.com/Tencent/WeKnora/internal/answerevidence"
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -365,34 +364,16 @@ func (s *sessionService) AgentQA(
 		engine.SetContextCheckpointSink(messageCheckpointSink{repo: s.messageRepo, sessionID: sessionID})
 	}
 
-	agentQuery := req.Query
-	var agentImageURLs []string
-	if agentModelSupportsVision && len(req.ImageURLs) > 0 {
-		agentImageURLs = req.ImageURLs
+	ctx, agentQuery, agentImageURLs := buildAgentModelInput(
+		ctx, req, agentModelSupportsVision, agentImageDescriber(engine),
+	)
+	if len(agentImageURLs) > 0 {
 		logger.Infof(ctx, "Agent model supports vision, passing %d image(s) directly", len(agentImageURLs))
-	} else if req.ImageDescription != "" {
-		agentQuery = req.Query + "\n\n[用户上传图片内容]\n" + req.ImageDescription
-		logger.Infof(ctx, "Agent model does not support vision, appending image description (%d chars)",
-			len(req.ImageDescription))
-	}
-	if req.QuotedContext != "" {
-		agentQuery += "\n\n" + req.QuotedContext
-	}
-	// Stored documents are listed for read_file rather than pasted in;
-	// inline uploads without a stored document still carry their content.
-	if len(req.Attachments) > 0 {
-		agentQuery += req.Attachments.BuildAgentPrompt()
-		logger.Infof(ctx, "Appended %d attachment(s) to agent query", len(req.Attachments))
 	}
 	if manifest := buildSandboxAttachmentsPrompt(stagedAttachments, layout); manifest != "" {
 		agentQuery += manifest
 		logger.Infof(ctx, "Appended %d staged sandbox attachment path(s) to agent query", len(stagedAttachments))
 	}
-
-	// Octo ingress may already have classified an addressed message after
-	// native mention normalization. WithContract preserves that state,
-	// including an explicit ordinary (IntentNone) classification.
-	ctx = answerevidence.WithContract(ctx, req.Query)
 
 	// Scope envelopes (runtime_context / must_use) are injected per LLM call inside
 	// the agent engine only; we intentionally do not persist them on user messages
@@ -436,30 +417,6 @@ func logAgentQAStart(ctx context.Context, req *types.QARequest, agentTenantID ui
 		"quoted_context_len": len(req.QuotedContext),
 		"attachment_count":   len(req.Attachments),
 	})
-}
-
-// buildAgentModelInput fixes the evidence policy from the original user turn,
-// while still passing quoted messages and attachments to the model. The engine
-// path builds the same query inline because it also has the resolved sandbox
-// layout; this helper keeps the policy testable without a sandbox.
-func buildAgentModelInput(
-	ctx context.Context, req *types.QARequest, supportsVision bool, _ []stagedSessionAttachment,
-) (context.Context, string, []string) {
-	ctx = answerevidence.WithContract(ctx, req.Query)
-	agentQuery := req.Query
-	var agentImageURLs []string
-	if supportsVision && len(req.ImageURLs) > 0 {
-		agentImageURLs = req.ImageURLs
-	} else if req.ImageDescription != "" {
-		agentQuery = req.Query + "\n\n[用户上传图片内容]\n" + req.ImageDescription
-	}
-	if req.QuotedContext != "" {
-		agentQuery += "\n\n" + req.QuotedContext
-	}
-	if len(req.Attachments) > 0 {
-		agentQuery += req.Attachments.BuildAgentPrompt()
-	}
-	return ctx, agentQuery, agentImageURLs
 }
 
 // resumableAgentRequest keeps the durable part of req needed to rebuild the
