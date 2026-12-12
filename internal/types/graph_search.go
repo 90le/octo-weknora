@@ -32,16 +32,19 @@ type GraphAnchor struct {
 // GraphSearchRequest matches a case-sensitive entity-name substring. It does
 // not run a model, generate embeddings or change the regular retrieval pipeline.
 type GraphSearchRequest struct {
-	Query           string        `json:"query" maxLength:"512"`
-	Mode            string        `json:"mode,omitempty"`
-	KnowledgeID     string        `json:"knowledge_id,omitempty"`
-	RelatedName     string        `json:"related_name,omitempty"`
-	SourceDocument  string        `json:"source_document,omitempty"`
-	RelationType    string        `json:"relation_type,omitempty"`
-	Anchors         []GraphAnchor `json:"anchors,omitempty"`
-	MaxNodes        int           `json:"max_nodes" minimum:"0" maximum:"100" default:"50"`
-	MaxRelations    int           `json:"max_relations" minimum:"0" maximum:"200" default:"100"`
-	MaxSourceChunks int           `json:"max_source_chunks" minimum:"0" maximum:"50" default:"20"`
+	// 默认查询、suggest、focus 和 detail 必填，overview 和 frontier 留空。
+	Query          string        `json:"query" maxLength:"512"`
+	Mode           string        `json:"mode,omitempty"`
+	KnowledgeID    string        `json:"knowledge_id,omitempty"`
+	RelatedName    string        `json:"related_name,omitempty"`
+	SourceDocument string        `json:"source_document,omitempty"`
+	RelationType   string        `json:"relation_type,omitempty"`
+	Anchors        []GraphAnchor `json:"anchors,omitempty"`
+	// 默认查询和 detail 最多 100 个节点，布局模式最多 500 个。
+	MaxNodes int `json:"max_nodes" minimum:"0" maximum:"500" default:"50"`
+	// 默认查询和 detail 最多 200 个关系，布局模式最多 1500 个。
+	MaxRelations    int `json:"max_relations" minimum:"0" maximum:"1500" default:"100"`
+	MaxSourceChunks int `json:"max_source_chunks" minimum:"0" maximum:"50" default:"20"`
 }
 
 // Normalize validates both HTTP and direct service callers. Zero means default.
