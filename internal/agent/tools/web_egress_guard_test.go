@@ -16,9 +16,9 @@ func guardedWebContext(t *testing.T) context.Context {
 }
 
 func TestGuardedSearchRejectsModelExfiltrationBeforeProvider(t *testing.T) {
-	svc := &searchOnlyWebService{}
+	svc := &fakeWebSearchProvider{}
 	guard := NewWebEgressGuard(" Octo 和 Loop 的关系是什么？ ")
-	search := NewWebSearchTool(svc, 5, "provider").WithEgressGuard(guard)
+	search := NewWebSearchTool(svc, 5).WithEgressGuard(guard)
 
 	result, err := search.Execute(guardedWebContext(t), []byte(`{"query":"private KB text: customer token sk-123"}`))
 	require.NoError(t, err)
@@ -29,14 +29,14 @@ func TestGuardedSearchRejectsModelExfiltrationBeforeProvider(t *testing.T) {
 	result, err = search.Execute(guardedWebContext(t), []byte(`{"query":""}`))
 	require.NoError(t, err)
 	require.True(t, result.Success)
-	assert.Equal(t, "Octo 和 Loop 的关系是什么？", svc.query)
+	assert.Equal(t, "Octo 和 Loop 的关系是什么？", svc.request.Query)
 	assert.Equal(t, 1, svc.calls)
 }
 
 func TestGuardedSearchCanChooseSeparateUserQuestionClauses(t *testing.T) {
-	svc := &searchOnlyWebService{}
+	svc := &fakeWebSearchProvider{}
 	guard := NewWebEgressGuard("Octo 安卓最新版本是什么？Web 最新版本更新了什么？")
-	search := NewWebSearchTool(svc, 5, "provider").WithEgressGuard(guard)
+	search := NewWebSearchTool(svc, 5).WithEgressGuard(guard)
 	require.Equal(t, []string{
 		"Octo 安卓最新版本是什么？Web 最新版本更新了什么？",
 		"Octo 安卓最新版本是什么",
@@ -47,12 +47,12 @@ func TestGuardedSearchCanChooseSeparateUserQuestionClauses(t *testing.T) {
 	result, err := search.Execute(guardedWebContext(t), []byte(`{"query":"Octo 安卓最新版本是什么"}`))
 	require.NoError(t, err)
 	require.True(t, result.Success)
-	assert.Equal(t, "Octo 安卓最新版本是什么", svc.query)
+	assert.Equal(t, "Octo 安卓最新版本是什么", svc.request.Query)
 
 	result, err = search.Execute(guardedWebContext(t), []byte(`{"query":"Web 最新版本更新了什么"}`))
 	require.NoError(t, err)
 	require.True(t, result.Success)
-	assert.Equal(t, "Web 最新版本更新了什么", svc.query)
+	assert.Equal(t, "Web 最新版本更新了什么", svc.request.Query)
 	assert.Equal(t, 2, svc.calls)
 
 	result, err = search.Execute(guardedWebContext(t), []byte(`{"query":"Web 最新版本更新了什么 private KB secret"}`))
@@ -103,9 +103,9 @@ func TestGuardedFetchAllowsOnlyOriginalUserURLOrThisTurnsSearchResults(t *testin
 	fetcher := newStubWebContentFetcher(map[string]string{
 		userURL: "user page", resultURL: "search page", forbiddenURL: "must not fetch",
 	}, nil)
-	fetch := newWebFetchTool(fetcher).WithEgressGuard(guard)
-	svc := &searchOnlyWebService{results: []*types.WebSearchResult{{URL: resultURL, Title: "Result"}}}
-	search := NewWebSearchTool(svc, 5, "provider").WithPageReader(fetch).WithEgressGuard(guard)
+	fetch := NewWebFetchTool(fetcher).WithEgressGuard(guard)
+	svc := &fakeWebSearchProvider{results: []*types.WebSearchResult{{URL: resultURL, Title: "Result"}}}
+	search := NewWebSearchTool(svc, 5).WithPageReader(fetch).WithEgressGuard(guard)
 
 	result, err := fetch.Execute(guardedWebContext(t), webFetchArgs(WebFetchItem{URL: userURL}))
 	require.NoError(t, err)
@@ -120,7 +120,7 @@ func TestGuardedFetchAllowsOnlyOriginalUserURLOrThisTurnsSearchResults(t *testin
 	result, err = search.Execute(guardedWebContext(t), []byte(`{"query":"","content":true}`))
 	require.NoError(t, err)
 	require.True(t, result.Success)
-	assert.Equal(t, guard.SearchQuery(), svc.query)
+	assert.Equal(t, guard.SearchQuery(), svc.request.Query)
 	assert.Equal(t, 1, fetcher.callCount[resultURL], "content=true uses the guarded shared fetcher")
 
 	result, err = fetch.Execute(guardedWebContext(t), webFetchArgs(
@@ -141,7 +141,7 @@ func TestGuardedFetchAllowsOnlyOriginalUserURLOrThisTurnsSearchResults(t *testin
 func TestWebEgressGuardDoesNotInheritPriorTurnURLsOrCachedPages(t *testing.T) {
 	const priorURL = "https://example.com/previous"
 	fetcher := newStubWebContentFetcher(map[string]string{priorURL: "prior content"}, nil)
-	fetch := newWebFetchTool(fetcher).WithEgressGuard(NewWebEgressGuard("Read " + priorURL))
+	fetch := NewWebFetchTool(fetcher).WithEgressGuard(NewWebEgressGuard("Read " + priorURL))
 	first, err := fetch.Execute(guardedWebContext(t), webFetchArgs(WebFetchItem{URL: priorURL}))
 	require.NoError(t, err)
 	require.True(t, first.Success)
@@ -165,8 +165,8 @@ func TestWebEgressGuardRechecksRevokedPermissionBeforeOutboundRequests(t *testin
 		}
 		return nil
 	})
-	svc := &searchOnlyWebService{results: []*types.WebSearchResult{{URL: "https://example.com/docs"}}}
-	search := NewWebSearchTool(svc, 5, "provider").WithEgressGuard(guard)
+	svc := &fakeWebSearchProvider{results: []*types.WebSearchResult{{URL: "https://example.com/docs"}}}
+	search := NewWebSearchTool(svc, 5).WithEgressGuard(guard)
 	result, err := search.Execute(guardedWebContext(t), []byte(`{"query":""}`))
 	require.NoError(t, err)
 	require.False(t, result.Success)
@@ -180,7 +180,7 @@ func TestWebEgressGuardRechecksRevokedPermissionBeforeOutboundRequests(t *testin
 
 	allowed = false
 	fetcher := newStubWebContentFetcher(map[string]string{"https://example.com/docs": "content"}, nil)
-	fetch := newWebFetchTool(fetcher).WithEgressGuard(guard)
+	fetch := NewWebFetchTool(fetcher).WithEgressGuard(guard)
 	result, err = fetch.Execute(guardedWebContext(t), webFetchArgs(WebFetchItem{URL: "https://example.com/docs"}))
 	require.NoError(t, err)
 	require.False(t, result.Success)
@@ -198,7 +198,7 @@ func TestGuardedFetchRechecksAuthorizationAtNetworkBoundary(t *testing.T) {
 		return nil
 	})
 	fetcher := newStubWebContentFetcher(map[string]string{rawURL: "should not be fetched"}, nil)
-	tool := newWebFetchTool(fetcher).WithEgressGuard(guard)
+	tool := NewWebFetchTool(fetcher).WithEgressGuard(guard)
 	result, err := tool.Execute(guardedWebContext(t), webFetchArgs(WebFetchItem{URL: rawURL}))
 	require.NoError(t, err)
 	require.False(t, result.Success)
@@ -209,7 +209,7 @@ func TestGuardedFetchRechecksAuthorizationAtNetworkBoundary(t *testing.T) {
 func TestGuardedFetchDoesNotStartAfterTurnCanceled(t *testing.T) {
 	const rawURL = "https://example.com/current"
 	fetcher := newStubWebContentFetcher(map[string]string{rawURL: "should not be fetched"}, nil)
-	tool := newWebFetchTool(fetcher).WithEgressGuard(NewWebEgressGuard("Read " + rawURL))
+	tool := NewWebFetchTool(fetcher).WithEgressGuard(NewWebEgressGuard("Read " + rawURL))
 	ctx, cancel := context.WithCancel(guardedWebContext(t))
 	cancel()
 	_, err := tool.storePage(ctx, rawURL)

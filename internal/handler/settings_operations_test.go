@@ -34,6 +34,13 @@ func settingsTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
+func initProviderTables(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	require.NoError(t, db.AutoMigrate(&types.WebSearchProviderEntity{}))
+	require.NoError(t, db.Exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY, deleted_at DATETIME)").Error)
+	require.NoError(t, db.Exec("INSERT INTO tenants (id) VALUES (1), (2)").Error)
+}
+
 func settingsRequest(router http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	req := withDSCtx(httptest.NewRequest(method, path, strings.NewReader(body)), 1)
 	req.Header.Set("Content-Type", "application/json")
@@ -46,7 +53,7 @@ func TestSearchProviderPatchPreservesParametersAndDefault(t *testing.T) {
 	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	db := settingsTestDB(t)
-	require.NoError(t, db.AutoMigrate(&types.WebSearchProviderEntity{}))
+	initProviderTables(t, db)
 	repo := repository.NewWebSearchProviderRepository(db)
 	svc := service.NewWebSearchProviderService(repo)
 	ctx := context.Background()
@@ -67,12 +74,12 @@ func TestSearchProviderPatchPreservesParametersAndDefault(t *testing.T) {
 	}
 	require.NoError(t, repo.Create(ctx, original))
 	registry := websearch.NewRegistry()
-	registry.Register(
-		"duckduckgo",
-		func(params types.WebSearchProviderParameters) (interfaces.WebSearchProvider, error) {
+	registry.Add(websearch.Spec{
+		Type: "duckduckgo",
+		Search: func(params types.WebSearchProviderParameters) (interfaces.WebSearcher, error) {
 			return nil, fmt.Errorf("upstream echoed credential: %s", params.APIKey)
 		},
-	)
+	})
 	h := NewWebSearchProviderHandler(repo, svc, registry)
 	router := gin.New()
 	router.Use(
@@ -127,7 +134,7 @@ func TestDataSourceSyncPatchPersistsFalseAndManualSchedule(t *testing.T) {
 	kb := &stubKBServiceForDS{getByID: func(context.Context, string) (*types.KnowledgeBase, error) {
 		return &types.KnowledgeBase{ID: "kb", TenantID: 1}, nil
 	}}
-	svc := service.NewDataSourceService(repo, nil, nil, kb, nil, nil, scheduler, nil, nil, nil)
+	svc := service.NewDataSourceService(repo, nil, nil, kb, nil, nil, scheduler, nil, nil, nil, nil)
 	original := &types.DataSource{
 		ID:               "ds",
 		TenantID:         1,
@@ -308,7 +315,7 @@ func (r *rotatingSearchProviderRepo) GetByID(
 
 func TestSearchProviderPatchDoesNotUndoCredentialRotation(t *testing.T) {
 	db := settingsTestDB(t)
-	require.NoError(t, db.AutoMigrate(&types.WebSearchProviderEntity{}))
+	initProviderTables(t, db)
 	base := repository.NewWebSearchProviderRepository(db)
 	original := &types.WebSearchProviderEntity{
 		ID:         "search",
@@ -361,7 +368,7 @@ func TestDataSourceSyncPatchPreservesConcurrentPauseAndProgress(t *testing.T) {
 		LastSyncCursor: types.JSON(`{"position":"old"}`),
 	}
 	require.NoError(t, repo.Create(context.Background(), original))
-	base := service.NewDataSourceService(repo, nil, nil, kb, nil, nil, scheduler, nil, nil, nil)
+	base := service.NewDataSourceService(repo, nil, nil, kb, nil, nil, scheduler, nil, nil, nil, nil)
 	svc := &interleavedDataSourceService{DataSourceService: base, afterRead: func() {
 		require.NoError(t, db.Model(&types.DataSource{}).Where("id = ?", "ds").Updates(map[string]any{
 			"status": types.DataSourceStatusPaused, "last_sync_cursor": types.JSON(`{"position":"new"}`),
@@ -396,7 +403,7 @@ func TestDataSourceResourcePatchRejectsConcurrentConfigChange(t *testing.T) {
 		Config: types.JSON(`{"type":"notion","resource_ids":["old"],"settings":{"version":"old"}}`),
 	}
 	require.NoError(t, repo.Create(context.Background(), original))
-	base := service.NewDataSourceService(repo, nil, nil, kb, nil, nil, scheduler, nil, nil, nil)
+	base := service.NewDataSourceService(repo, nil, nil, kb, nil, nil, scheduler, nil, nil, nil, nil)
 	newConfig := types.JSON(`{"type":"notion","resource_ids":["other"],"settings":{"version":"new"}}`)
 	svc := &interleavedDataSourceService{DataSourceService: base, afterRead: func() {
 		require.NoError(t, db.Model(&types.DataSource{}).Where("id = ?", "ds").Update("config", newConfig).Error)
@@ -423,7 +430,7 @@ func TestDataSourceResourcePatchRejectsConcurrentConfigChange(t *testing.T) {
 
 func TestSearchProviderPatchRollsBackDefaultWhenTargetDisappears(t *testing.T) {
 	db := settingsTestDB(t)
-	require.NoError(t, db.AutoMigrate(&types.WebSearchProviderEntity{}))
+	initProviderTables(t, db)
 	repo := repository.NewWebSearchProviderRepository(db)
 	ctx := context.Background()
 	original := &types.WebSearchProviderEntity{ID: "current", TenantID: 1, Name: "Current", IsDefault: true}
