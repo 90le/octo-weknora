@@ -101,6 +101,7 @@ services:
       - DATASOURCE_SNAPSHOT_DIR=${DATASOURCE_SNAPSHOT_DIR:-/data/files/source-snapshots}
       - AUTO_RECOVER_DIRTY=${AUTO_RECOVER_DIRTY:-false}
       # ---- 密钥与 SSRF ----
+      - SYSTEM_SIGNING_KEY=${SYSTEM_SIGNING_KEY:-}
       - SYSTEM_AES_KEY=${SYSTEM_AES_KEY:?SYSTEM_AES_KEY-is-required-32-bytes}
       - JWT_SECRET=${JWT_SECRET:-}
       - SSRF_WHITELIST=${SSRF_WHITELIST:-}
