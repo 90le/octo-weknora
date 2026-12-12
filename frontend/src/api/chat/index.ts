@@ -30,6 +30,29 @@ export async function getSessionsList(page: number, page_size: number, source?: 
   return get(`/api/v1/sessions?${params.toString()}`);
 }
 
+export interface VoiceTranscription {
+  text: string;
+  duration?: number;
+}
+
+// Transcribes a dictated clip with the agent's ASR model. The agent must have
+// audio upload enabled and an ASR model selected.
+export async function transcribeVoice(
+  audio: Blob,
+  agentId: string,
+  agentSourceTenantId?: string,
+  locale?: string,
+): Promise<{ success: boolean; data: VoiceTranscription }> {
+  const form = new FormData();
+  form.append("file", audio, "voice.wav");
+  form.append("agent_id", agentId);
+  if (agentSourceTenantId) form.append("agent_source_tenant_id", agentSourceTenantId);
+  // The backend turns the UI locale into the ASR language hint (zh-CN -> zh).
+  if (locale) form.append("locale", locale);
+  // Upstream ASR services can take a while on long clips.
+  return postUpload("/api/v1/sessions/transcriptions", form, undefined, { timeout: 120000 });
+}
+
 export async function pinSession(session_id: string) {
   return post(`/api/v1/sessions/${session_id}/pin`, {});
 }

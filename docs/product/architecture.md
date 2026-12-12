@@ -45,6 +45,7 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | `internal/sandbox/` | 沙箱执行。`im_policy.go`、`im_docker_budget.go`、`im_session.go` 是 IM 沙箱的资源上限与会话隔离，见 [IM 沙箱](im-sandbox.md) | 上游已有，Octo 增加 |
 | `internal/datasource/` | 数据源连接器、服务器文件夹资料空间、源码快照与 Git 缓存，见 [数据源与来源读取](datasources.md) | 上游已有，Octo 增加 |
 | `internal/datasource/connector/nextcloud/` | Nextcloud WebDAV 文件发现、过滤与增量同步 | 从上游移植，沿用原生连接器注册与入库流程 |
+| `frontend/src/composables/useOctoSessionReply.ts` | 对话页的 Octo 人工直复、手动回传与自动回传。会话或可回复权限变化时清空待发送操作；服务端继续核验权限 | Octo 新增 |
 | `frontend/src/views/integrations/` | 渠道接入、群与 Bot、联系人和知识运营工作台页面；`ops/` 子目录是工作台 | Octo 新增 |
 | `migrations/versioned/`、`migrations/sqlite/` | Octo 的迁移从 PostgreSQL `000119`、SQLite `000037` 开始。上游 v0.8.3 的 PostgreSQL 迁移止于 `000118` | 上游已有，Octo 追加 |
 | `deploy/octo/` | Embedding 适配器、沙箱镜像定义、清理脚本与准入插件 | Octo 新增 |
@@ -87,6 +88,7 @@ MCP 服务更新由服务层根据原配置检查端点是否变化，仓储层�
    自动问题生成与手动重新生成共用同一模型选择逻辑，依次采用文档覆盖、知识库问题生成模型、摘要模型。显式绑定的对话模型不可用时任务失败，避免自动改用其他模型。
 2. **GitHub 或本地来源**：先明确知识库授权、来源用途、范围和同步状态。文档入库与源码只读快照是不同用途；来源的建立、授权、同步、删除生成内容各有不同副作用，见 [数据源与来源读取](datasources.md)。
 3. **Octo 问答**：消息接入 → 调用者身份及群／子区范围 → 授权知识库与工具 → 检索或源码证据 → 模型生成 → 引用与消息输出。模型输出不能替代服务端权限校验。
+   对话框语音输入复用当前智能体的音频上传开关和语音识别模型，共享智能体先校验共享关系再使用所属工作区的模型。录音仅用于生成草稿，不自动发送。
 4. **设置页**：`/platform/settings` 的路由出口本身为空，唯一的 `Settings` 组件由 platform 外壳挂载。不要在设置路由里再挂一份，改动后要做真实的导航、刷新和菜单交互验收。
 
 5. **知识库批量操作**：文档重建仅轮询当前页面范围内的任务，按批次和文档版本丢弃过期响应。FAQ 的批量选择限于已加载条目，切换知识库或失去权限会清除选择。
@@ -96,6 +98,10 @@ MCP 服务更新由服务层根据原配置检查端点是否变化，仓储层�
 知识库克隆按源文件和图片各自绑定的存储读取，再写入目标知识库的存储。移动仍要求存储一致。删除知识库时，异步任务携带删除前的存储绑定，优先按每个资源自己的绑定清理，遇到存储错误时保留元数据以供重试。清理计划在 `internal/application/service/knowledgebase_cleanup.go` 中排除共享资源及其物理路径，最终由仓储事务统一清理元数据和配额。
 
 共享知识库图片依据实际输出中的资源引用、当前知识库授权和有效资源绑定校验访问范围。Wiki 的输出预算同时约束可作为证据的图片。浏览器按知识库、消息或嵌入会话请求受保护图片，登出或切换工作区时清理缓存，并丢弃前一身份的延迟响应。
+
+Wiki 页面读写与后台自动生成分别判定。旧知识库未设置 `wiki_config.auto_generate` 时保持原来的自动生成行为，显式关闭后禁止自动生成和从任务台启动生成。
+
+系统管理员的资料进度查询与 Wiki 启动共用现有运行队列依赖。单份资料以知识库和文档为范围领取待办，普通批次仍使用知识库级并发上限。Lite 模式在延迟和重试期间按队列保留任务 ID。
 
 ## 改动去哪里找
 
@@ -116,11 +122,14 @@ MCP 服务更新由服务层根据原配置检查端点是否变化，仓储层�
 | Octo 与其他 IM | `internal/im/`、`internal/im/octo/`、`internal/octointegration/`、`internal/octobusiness/` |
 | 配置、持久化与迁移 | `config/`、`internal/config/`、`internal/database/`、`migrations/` |
 | 解析服务 | `docreader/`、`third_party/anydoc-go/`、`internal/infrastructure/docparser/`；不能仅凭 HTTP 健康断言所有格式都能解析 |
+| 旧版 Excel 转换扩展 | 数据分析通过可选接口 `LegacyExcelConverter` 使用当前知识服务绑定的 gRPC 解析器。转换复用既有认证、输入限额、无网 Office 沙箱和压缩包校验。应用只在转换成功后向 DuckDB 提供临时 .xlsx 文件，用完删除。旧解析器和未声明此接口的传输方式保持拒绝，不在应用进程中直接读取旧版二进制工作簿。 |
 | 解析器构建信息 | 设置页通过 `/system/info` 读取后端在一秒内从当前 gRPC 解析器取得的构建版本和提交号。服务不可用或不支持 `GetInfo` 时其余状态仍可查看 |
 | 对外能力 | `mcp-server/`、`internal/mcp/`、`internal/mcpserver/`、`cli/`、`client/` |
 | 测试与 CI | 邻近的 `*_test.go`、`*.test.ts`、`*.test.mjs`，以及 `tests/`、`scripts/`、`.github/workflows/` |
 
 OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重建向量时，后台任务沿用知识库写入授权，每批重新检查文档发布状态、租户与分块归属，保留图片自身的向量。
+
+聊天界面对原始事件流做展示层折叠，保留未完成步骤和待确认操作。渠道历史翻页同时比较时间与消息 ID，避免同一时间戳的消息被跳过。
 
 ## 已落地机制与演进边界
 

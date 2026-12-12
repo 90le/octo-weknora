@@ -7,6 +7,7 @@ import * as vue from 'vue'
 import * as finalContent from '../utils/finalArtifactContent.ts'
 import * as history from '../utils/rag-pipeline-history.ts'
 import * as timestamps from '../utils/messageTimestamp.ts'
+import * as thinkBlocks from '../utils/thinkBlocks.ts'
 import * as steering from '../utils/steerStreamFork.ts'
 import * as dataChange from '../utils/assistantDataChange.ts'
 import type { useChatStreamHandler as StreamHandler } from './useChatStreamHandler.ts'
@@ -20,6 +21,7 @@ const modules: Record<string, unknown> = {
   '@/utils/finalArtifactContent': finalContent,
   '@/utils/rag-pipeline-history': history,
   '@/utils/messageTimestamp': timestamps,
+  '@/utils/thinkBlocks': thinkBlocks,
   '@/utils/steerStreamFork': steering,
   '@/utils/assistantDataChange': dataChange,
 }
@@ -393,7 +395,7 @@ for (const prepared of [false, true]) {
 
 test('approval suffix replay preserves steer boundaries before and after suspension', async () => {
   const { handler, messagesList } = setup()
-  const query = { response_type: 'agent_query', id: 'r1', assistant_message_id: 'a1' }
+  const query = { response_type: 'agent_query' as const, id: 'r1', assistant_message_id: 'a1' }
   const steer = (id: string) => handler.processStreamChunk({ response_type: 'user_message_injected', id: 'r1',
     data: { steer_id: id, user_message_id: id, content: id } })
   const answer = (text: string) => handler.processStreamChunk({ response_type: 'answer', id: 'r1',
