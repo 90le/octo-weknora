@@ -70,7 +70,7 @@ func TestPreflightRequiresNarrowCitationOnlyAfterSourceRead(t *testing.T) {
 	guidance := source.render()
 	require.Contains(t, guidance, "broad preflight source read is for orientation")
 	require.Contains(t, guidance, "at most 12 original lines")
-	require.Contains(t, guidance, `new current-turn <ref id="wN"/> handle`)
+	require.Contains(t, guidance, `new current-turn <ref id="url://N"/> handle`)
 	require.Contains(t, guidance, "Do not handwrite a source_url, GitHub link or line range")
 
 	release := answerEvidencePreflight{totalLimit: 1000, evidence: []string{
