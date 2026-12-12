@@ -3989,6 +3989,8 @@ definitions:
         description: |-
           ProfileConfig controls optional automatic knowledge-base description
           generation. nil means "no change" when updating.
+      question_generation_config:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfig'
       wiki_config:
         allOf:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiConfig'
@@ -6020,6 +6022,11 @@ definitions:
         type: string
       enabled:
         type: boolean
+      model_id:
+        description: ModelID selects a chat model for questions. Empty inherits the
+          summary model.
+        type: string
+        x-agent: question_model_id
       question_count:
         description: 'Number of questions to generate per chunk (default: 3, max:
           10)'
@@ -9658,6 +9665,8 @@ definitions:
             type: string
           enabled:
             type: boolean
+          modelId:
+            type: string
           questionCount:
             type: integer
         type: object
