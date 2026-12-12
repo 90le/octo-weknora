@@ -1,4 +1,5 @@
 import { emitAssistantDataChange } from '@/utils/assistantDataChange'
+import { approvalEventFromRecord, clearComposerApproval, isModelReview, showComposerApproval } from '@/views/chat/components/hostApproval'
 import { applyFinalArtifactContent } from '@/utils/finalArtifactContent'
 import { parseThinkBlocks } from '@/utils/thinkBlocks'
 import { markRaw, nextTick, type Ref } from 'vue'
@@ -575,6 +576,11 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
           })
         }
 
+        const approvals = Array.isArray(step.approvals) ? step.approvals as Record<string, unknown>[] : []
+        approvals.forEach((record) => {
+          events.push(approvalEventFromRecord(record))
+        })
+
         if (toolCalls && Array.isArray(toolCalls)) {
           toolCalls.forEach((rawToolCall) => {
             const toolCall = rawToolCall as Record<string, unknown>
@@ -1018,7 +1024,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         if (!message.agentEventStream) message.agentEventStream = []
         const d = data.data || {}
         if (turnPromptEvents().some(e => e.pending_id === d.pending_id)) break
-        ;(message.agentEventStream as ChatTimelineEvent[]).push({
+        const approvalEvent: ChatTimelineEvent = {
           type: 'tool_approval_required',
           pending_id: d.pending_id,
           service_name: d.service_name,
@@ -1035,8 +1041,21 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
           expires_at: d.expires_at,
           requested_at: d.requested_at,
           tool_call_id: d.tool_call_id,
+          kind: d.kind,
+          host: d.host,
           resolved: false,
-        })
+        }
+        // Replace the array. A markRaw stream ignores push, so the open chat
+        // stayed on "running" until a session reload rebuilt it.
+        message.agentEventStream = [
+          ...message.agentEventStream,
+          approvalEvent,
+        ]
+        // A model review is a record, not a question for the user.
+        if (!isModelReview(approvalEvent)) {
+          message.pendingHostApproval = approvalEvent
+          showComposerApproval(approvalEvent)
+        }
         break
       }
       case 'agent_prompt_required': {
@@ -1109,7 +1128,15 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
           ev.resolve_reason = d.reason
           ev.timed_out = d.timed_out
           ev.canceled = d.canceled
+          ev.resolve_scope = d.scope
+          ev.risk_level = d.risk_level
+          message.agentEventStream = [...(message.agentEventStream || [])]
         }
+        const pending = message.pendingHostApproval
+        if (pending && pending.pending_id === pid) {
+          message.pendingHostApproval = null
+        }
+        clearComposerApproval(typeof pid === 'string' ? pid : undefined)
         break
       }
       case 'mcp_oauth_required': {
@@ -1645,7 +1672,11 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       data.response_type === 'run_suspended' ||
       data.response_type === 'run_resumed' ||
       data.response_type === 'agent_prompt_required' ||
-      data.response_type === 'agent_prompt_resolved'
+      data.response_type === 'agent_prompt_resolved' ||
+      data.response_type === 'tool_approval_required' ||
+      data.response_type === 'tool_approval_resolved' ||
+      data.response_type === 'mcp_oauth_required' ||
+      data.response_type === 'mcp_oauth_resolved'
 
     const activeAssistant = getTrailingIncompleteAssistant()
     const isCurrentlyAgentMode = activeAssistant?.isAgentMode === true

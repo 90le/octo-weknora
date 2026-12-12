@@ -2822,6 +2822,10 @@ export default {
       saveFailed: '保存に失敗しました',
       unknownError: '不明なエラー',
       requestFailed: 'リクエストに失敗しました'
+    },
+    hostApprovalDefault: {
+      title: '既定の実行権限の承認',
+      description: 'ワークスペース外への書き込みの審査方法を設定します。削除にはあなたの承認が必要です。会話ごとにモードを変更できます。'
     }
   },
   webSearchSettings: {
@@ -3651,7 +3655,14 @@ export default {
     placeholderWithContext: '質問を入力してください。上で選択したナレッジベース／ファイルに基づいて回答します',
     placeholderWebOnly: '質問を入力してください。Web検索に基づいて回答します',
     placeholderKbAndWeb: '質問を入力してください。ナレッジベースとWeb検索に基づいて回答します',
-    placeholderAgent: '{name}に質問'
+    placeholderAgent: '{name}に質問',
+    hostApprovalMode: {
+      ask: '承認を求める',
+      askHint: '削除とワークスペース外への書き込みは確認します',
+      auto: '代わりに承認',
+      autoHint: '追加のアクセスはモデルが審査し、削除にはあなたの承認が必要です',
+      switchFailed: '承認モードを切り替えられませんでした'
+    }
   },
   createChat: {
     title: 'こんにちは、业问です。あなたのナレッジを、すぐそばに',
@@ -7856,6 +7867,46 @@ export default {
         smartReasoning: 'スマート推論',
         indexSep: '、'
       }
+    },
+    hostApproval: {
+      titleDelete: 'ファイルを削除する前に確認してください',
+      titleDenied: '业问 が次のディレクトリへのアクセスを求めています',
+      titleGeneric: '確認が必要です',
+      command: 'コマンド',
+      cwd: 'ディレクトリ',
+      grantPath: 'アクセス先',
+      accessWrite: '読み書き',
+      accessRead: '読み取り専用',
+      firstAttemptRan: 'このコマンドは一度実行して失敗しています。承認するとコマンド全体が再実行されます',
+      snippet: '拒否の詳細',
+      sessionRules: 'このセッションで許可すると、このディレクトリでの次の削除は再確認しません（ファイル名は異なっても可）',
+      reject: '拒否',
+      approveOnce: '今回のみ許可',
+      approveSession: 'このセッションでは許可',
+      approvedOnce: '今回のみ許可しました',
+      approvedSession: 'このセッションでは許可済み',
+      rejectedTag: '拒否済み',
+      submitted: '送信しました',
+      submitFailed: '送信に失敗しました',
+      userRejected: 'ユーザーが拒否しました',
+      titleFileWrite: 'ワークスペース外のファイルに書き込む',
+      fileOnly: 'このファイルだけを許可します',
+      writeMode: '方式',
+      writeModeOverwrite: '上書き',
+      writeModeAppend: '追記',
+      writeModeEdit: '編集',
+      writeBytes: '{bytes} バイト',
+      preview: '内容',
+      previewTruncated: '先頭 64 KB のみ表示',
+      env: '環境変数',
+      skillName: 'スキル',
+      stdin: '標準入力',
+      script: 'コマンドが実行するスクリプト'
+    },
+    hostReview: {
+      reviewing: '自動審査中…',
+      approved: '自動承認：{reason}',
+      denied: '自動審査で拒否：{reason}'
     },
     mcpOAuth: {
       waiting: '認可待ち · {target}',
