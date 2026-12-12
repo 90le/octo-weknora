@@ -3,6 +3,7 @@ package types
 import (
 	"database/sql/driver"
 	"encoding/json"
+	"errors"
 	"log"
 	"strings"
 	"time"
@@ -20,6 +21,9 @@ const (
 	MCPTransportHTTPStreamable MCPTransportType = "http-streamable" // HTTP Streamable
 	MCPTransportStdio          MCPTransportType = "stdio"           // Stdio (Standard Input/Output)
 )
+
+// ErrMCPOAuthEndpointMove prevents reusing a service identity with another OAuth endpoint.
+var ErrMCPOAuthEndpointMove = errors.New("create a new MCP service to change an OAuth endpoint")
 
 // MCPService represents an MCP (Model Context Protocol) service configuration
 type MCPService struct {
