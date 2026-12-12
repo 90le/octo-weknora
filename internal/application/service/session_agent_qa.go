@@ -76,11 +76,12 @@ func (s *sessionService) AgentQA(
 			if err := s.RejectSendIfRewinding(ctx, sessionID); err != nil {
 				return err
 			}
-			release, err := s.holdSandboxTurn(ctx, sessionID, req.CustomAgent.Config.SandboxConfigID)
+			turnCtx, release, err := s.holdSandboxTurn(ctx, sessionID, req.CustomAgent.Config.SandboxConfigID)
 			if err != nil {
 				return err
 			}
 			defer release()
+			ctx = turnCtx
 		}
 		return emitProductIdentityReply(ctx, req, eventBus, answer, true)
 	}
@@ -303,11 +304,12 @@ func (s *sessionService) AgentQA(
 	// where the new image is picked up. HTTP send already holds the lease it
 	// took before persisting the turn, so only direct callers take one here.
 	if !req.TurnLeaseHeld {
-		releaseTurn, err := s.holdSandboxTurn(ctx, sessionID, agentConfig.SandboxConfigID)
+		turnCtx, releaseTurn, err := s.holdSandboxTurn(ctx, sessionID, agentConfig.SandboxConfigID)
 		if err != nil {
 			return err
 		}
 		defer releaseTurn()
+		ctx = turnCtx
 	}
 
 	// Reconcile all durable session attachments into the session's remote
@@ -408,6 +410,11 @@ func (s *sessionService) AgentQA(
 	}
 
 	engine.SetRunMode(req.Mode)
+	if req.RunNote != "" {
+		if noted, ok := engine.(interface{ SetRunNote(string) }); ok {
+			noted.SetRunNote(req.RunNote)
+		}
+	}
 	collaborating := false
 	if bound, ok := engine.(interface{ HasCollaboration() bool }); ok {
 		collaborating = bound.HasCollaboration()
@@ -494,6 +501,7 @@ func logAgentQAStart(ctx context.Context, req *types.QARequest, agentTenantID ui
 // run elsewhere. Session, attachments and images are reloaded from storage.
 func resumableAgentRequest(ctx context.Context, req *types.QARequest) types.ResumableAgentRequest {
 	r := types.ResumableAgentRequest{
+		ActingVia:           types.ActingViaFromContext(ctx),
 		Query:               req.Query,
 		SummaryModelID:      req.SummaryModelID,
 		ReasoningEffort:     req.ReasoningEffort,
