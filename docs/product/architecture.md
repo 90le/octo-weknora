@@ -57,6 +57,8 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 
 新增迁移接着当前最大号往下编，PostgreSQL 与 SQLite 成对添加。与上游新版本的关系见 [开发流程](../workflow/development.md)。
 
+模型厂商通过 `internal/models/providers/` 注册。Runcrate 的对话、向量与视觉模型复用 OpenAI 兼容协议，推理强度和向量维度的兼容配置由该提供方声明。
+
 ## 渠道和工作区扩展
 
 在 `internal/container/product_extensions.go` 集中注册业问的工作区路由和 IM 生命周期。工作区路由使用原有的鉴权分组和 RBAC 守卫，在 API Key 策略校验前挂载。IM 扩展在加载渠道前注册适配器与会话桥，加载后启动报告任务，关闭时先逆序停止扩展，再关闭 IM 服务。
