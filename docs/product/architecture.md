@@ -74,6 +74,7 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 
 | 修改目标 | 先查位置 |
 |---|---|
+| Octo 工作区路由扩展 | `frontend/src/router/octoWorkspaceRoutes.ts` 集中声明渠道、知识运营、联系人和资料空间的子路由。公共路由守卫负责校验权限和部署能力。 |
 | 前端入口、路由和权限守卫 | `frontend/src/main.ts`、`frontend/src/router/index.ts`、`frontend/src/stores/` |
 | 平台外壳、菜单和设置 | `frontend/src/views/platform/index.vue`、`frontend/src/components/menu.vue`、`frontend/src/views/settings/Settings.vue`、`frontend/src/components/SettingsModalShell.vue` |
 | 知识库／文档界面 | `frontend/src/views/knowledge/`，以及 `frontend/src/api/`、`frontend/src/stores/` |
