@@ -28,7 +28,7 @@ func (o *checkpointOps) ObjType(_ string) string  { return "doc" }
 func (o *checkpointOps) EditTime(_ string) string { return "100" }
 
 func (o *checkpointOps) Fetch(
-	context.Context, *Client, string, string, bool,
+	context.Context, *Client, string, string,
 ) ([]*types.FetchedItem, error) {
 	panic("an unchanged tree must not fetch")
 }

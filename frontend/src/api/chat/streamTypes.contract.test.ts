@@ -16,10 +16,10 @@ import {
 } from './streamTypes.ts'
 import * as finalContent from '../../utils/finalArtifactContent.ts'
 import * as history from '../../utils/rag-pipeline-history.ts'
+import * as hostApproval from '../../views/chat/components/hostApproval.ts'
 import * as timestamps from '../../utils/messageTimestamp.ts'
 import * as steering from '../../utils/steerStreamFork.ts'
 import * as dataChange from '../../utils/assistantDataChange.ts'
-import * as hostApproval from '../../views/chat/components/hostApproval.ts'
 import * as thinkBlocks from '../../utils/thinkBlocks.ts'
 import type { useChatStreamHandler as StreamHandler } from '../../composables/useChatStreamHandler.ts'
 
@@ -205,11 +205,11 @@ const handlerModules: Record<string, unknown> = {
   'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
   '@/utils/finalArtifactContent': finalContent,
   '@/utils/rag-pipeline-history': history,
+  '@/views/chat/components/hostApproval': hostApproval,
   '@/utils/messageTimestamp': timestamps,
   '@/utils/steerStreamFork': steering,
   '@/utils/assistantDataChange': dataChange,
   '@/utils/thinkBlocks': thinkBlocks,
-  '@/views/chat/components/hostApproval': hostApproval,
 }
 const handlerExports: { useChatStreamHandler?: typeof StreamHandler } = {}
 vm.runInNewContext(compiledHandler, {
