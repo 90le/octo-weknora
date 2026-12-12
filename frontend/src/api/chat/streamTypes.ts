@@ -1,40 +1,10 @@
-import type { PageActionPrompt } from '@/utils/pageActionResponder'
 import type { ArtifactMeta, SessionIMOrigin } from './index'
+import type { ShellJobPayload } from './background-work'
 import type { MessageSuggestionSet } from '@/api/message-suggestion'
 import type { MentionRequestItem } from '@/types/mention'
 import type { ChatRequestDebugInfo } from '@/utils/chatRequestDebug'
+import type { PageActionPrompt } from '@/utils/pageActionResponder'
 import type { KnowledgeReferenceLike } from '@/utils/referenceSources'
-
-
-// Wire payload for session-bound shell jobs.
-export interface ShellJobByteOffsets {
-  stdout: number
-  stderr: number
-}
-
-/**
- * JSON shape of service.ShellJobPayload, returned as detail `result`.
- * A user-facing read must not send run_id; the server keeps RunID empty so
- * the model's incremental cursor does not move.
- */
-export interface ShellJobPayload {
-  display_type: string
-  work_id: string
-  state: string
-  session_id: string
-  command: string
-  work_dir: string
-  exit_code?: number
-  duration_ms: number
-  started_at: string
-  stdout: string
-  stderr: string
-  from_bytes: ShellJobByteOffsets
-  total_bytes: ShellJobByteOffsets
-  omitted_bytes: ShellJobByteOffsets
-  truncated: boolean
-  note?: string
-}
 
 /**
  * All 30 backend `ResponseType` constants declared in `internal/types/chat.go`.

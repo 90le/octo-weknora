@@ -3222,7 +3222,9 @@ defineExpose({
               </svg>
             </div>
           </t-tooltip>
+          <slot name="background-work" />
           </template>
+          <slot v-if="embeddedMode" name="background-work" />
 
           <slot name="controls" />
 

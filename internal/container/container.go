@@ -248,6 +248,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		return b
 	}))
 	must(container.Provide(newAdmissionRegistry))
+	must(container.Provide(newSessionBindingStore))
+	must(container.Provide(newBackgroundActivityRegistry))
 	must(container.Provide(newTenantSandboxResolver))
 	// The resolver admits user-mode sessions, so the allocation service has to
 	// exist before the first Invoke that builds a TenantSandboxResolver
@@ -399,7 +401,6 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		cleaner.RegisterWithName("BrowserSkill", func() error { manager.Close(); return nil })
 		return manager, nil
 	}))
-	must(container.Provide(newBackgroundWork))
 	// Agent catalog operations dispatch into the router, which is built later
 	// and binds itself to this dispatcher.
 	must(container.Provide(operations.NewHandlerDispatcher))
@@ -407,6 +408,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewAgentCollaboration))
 	must(container.Provide(service.NewNotificationService))
 	must(container.Provide(service.NewAutomationService))
+	must(container.Provide(newBackgroundWork))
 	must(container.Provide(service.NewAgentService))
 
 	// Session service (depends on agent service)
@@ -447,14 +449,16 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	) *service.PinnedSessionSandbox {
 		return service.NewPinnedSessionSandbox(pinner, resolver, mgr, host)
 	}))
+	must(container.Provide(newShellJobService))
 	must(container.Provide(func(
 		mgr sandbox.Manager,
 		pinned *service.PinnedSessionSandbox,
+		activity interfaces.ActivityRegistry,
 	) *service.WorkspaceCheckpointer {
 		if runner, ok := mgr.(service.SandboxShellRunner); ok {
-			return service.NewWorkspaceCheckpointer(runner)
+			return service.NewWorkspaceCheckpointer(runner).WithActivityRegistry(activity)
 		}
-		return service.NewWorkspaceCheckpointer(pinned)
+		return service.NewWorkspaceCheckpointer(pinned).WithActivityRegistry(activity)
 	}))
 	must(container.Provide(func(
 		mgr sandbox.Manager,
@@ -854,6 +858,14 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// the daemon alive until the process is killed.
 	must(container.Invoke(func(cleaner interfaces.ResourceCleaner, _ *browserskill.Manager) {
 		cleaner.Promote("BrowserSkill")
+	}))
+	must(container.Invoke(startShellJobSweeper))
+	// Background shell jobs shut down before the database and streams: their
+	// watchers write terminal state locally and must not race the cleanup that
+	// follows. Cleanup runs in reverse, so promote runs them first. A missing
+	// name is a no-op, so the web build can invoke this without a local hook.
+	must(container.Invoke(func(cleaner interfaces.ResourceCleaner, _ *service.ShellJobService) {
+		cleaner.Promote("LocalShellJobs")
 	}))
 
 	logger.Infof(ctx, "[Container] Container initialization completed successfully")

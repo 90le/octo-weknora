@@ -199,6 +199,7 @@ func (s *agentKnowledgeBaseSnapshot) resolve(
 // agentService implements agent-related business logic
 type agentService struct {
 	background            *BackgroundWork
+	shellJobs             shellJobSource
 	browserSkill          *browserskill.Manager
 	userRepo              interfaces.UserRepository
 	graphRepo             interfaces.RetrieveGraphRepository
@@ -270,14 +271,16 @@ func NewAgentService(
 	graphRepo interfaces.RetrieveGraphRepository,
 	connectorRegistry *datasource.ConnectorRegistry,
 	backgroundWork *BackgroundWork,
+	shellJobs *ShellJobService,
 	operationDispatcher *operations.HandlerDispatcher,
 	customAgentService interfaces.CustomAgentService,
 	collaboration *AgentCollaboration,
 ) interfaces.AgentService {
 	svc := &agentService{
-		background:           backgroundWork,
 		customAgentService:   customAgentService,
 		operationDispatcher:  operationDispatcher,
+		background:           backgroundWork,
+		shellJobs:            shellJobs,
 		browserSkill:         browserSkill,
 		userRepo:             userRepo,
 		graphRepo:            graphRepo,
@@ -1033,6 +1036,11 @@ func (s *agentService) initializeSkillsManager(
 			shellEnabled = true
 		}
 	}
+	if tool, err := toolRegistry.GetTool(tools.ToolShellExecAsync); err == nil {
+		if async, ok := tool.(*tools.ShellExecAsyncTool); ok {
+			async.WithSkillEnvironment(skillsManager)
+		}
+	}
 	if config.SkillsEnabled || skills.InstructionSourceFromContext(ctx) != nil {
 		var reader *tools.ReadFileTool
 		if tool, err := toolRegistry.GetTool(tools.ToolReadFile); err == nil {
@@ -1351,6 +1359,7 @@ func (s *agentService) registerSandboxShellTool(
 				WithEnvCapture(s.skillEnvCapture(config)).
 				WithHostApprovals(hostApprovals)
 			toolRegistry.RegisterTool(shell)
+			s.registerShellExecAsync(ctx, toolRegistry, executor, resolver, config)
 		}
 		logger.Infof(ctx, "Registered shell_exec tool")
 	} else {
