@@ -19,6 +19,7 @@
 
 - **Markdown 内嵌图片**：同一行前面的普通图片或引用图片不再吞掉后续图片，代码示例中的图片保持原样（上游 `54c1a641d`）。
 - **知识库删除前的范围核对更稳**：`knowledgebase.go` 在删除流程里引用 Octo 授权表时先查表是否存在，未应用 Octo 迁移的部署不再报错（PR [#333](https://github.com/90le/octo-weknora/pull/333)）。
+- **Wiki 新页面归属**：Agent 在获准编辑的共享知识库中新建页面时，使用该库所属工作区。无法确定归属时拒绝创建（上游 `f99323c6f`）。
 - **模型默认值按槽位挑选**：`selectInitialModelId` 以前只认 `is_default`，现在认 `default_for`，并把支持视觉的 `KnowledgeQA` 模型当作 `VLLM` 候选。用户在会话里选过但已下架的模型，会回落到工作区声明的默认模型，而不是列表里的第一个（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
 - **仓库文档的原始链接**：`doc-content.vue` 现在同时认同步文档的 `metadata.source_url` 与本仓自己的 GitHub 来源判断，两条路径都显示原文链接（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
 - **嵌入式输入框保留草稿**：路由更新时不再清空嵌入式助手的草稿与待上传文件，这部分由宿主页面管理（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
