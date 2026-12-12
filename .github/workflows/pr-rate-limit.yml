@@ -1,0 +1,30 @@
+name: PR quota simulation
+
+# The fork tests the upstream policy against an in-memory repository only.
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/pr-rate-limit.*"
+      - ".github/workflows/pr-rate-limit.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".github/scripts/pr-rate-limit.*"
+      - ".github/workflows/pr-rate-limit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Contributor quota tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: node --test .github/scripts/pr-rate-limit.test.mjs

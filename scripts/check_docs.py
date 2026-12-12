@@ -146,6 +146,7 @@ HISTORY_FILES = {
 # reference and the images that pages embed.
 DOC_RESOURCE_FILES = {
     "docs/docs.go",
+    "docs/octo_guides.go",  # Go embed declarations for the four public Octo product guides.
     "docs/swagger.json",
     "docs/swagger.yaml",
     "docs/swagger_contract_test.go",

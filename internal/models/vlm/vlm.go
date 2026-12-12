@@ -25,7 +25,6 @@ type VLM interface {
 	GetModelID() string
 }
 
-// Config holds the configuration needed to create a VLM instance.
 // PredictOptions tunes a single image request. Every field is optional and a
 // zero value means "whatever this client was built with", so an unset field
 // never overrides the model row or the knowledge base setting.
@@ -39,6 +38,20 @@ type PredictOptions struct {
 	RejectTruncated bool
 }
 
+// PredictWithOptions passes per-action preferences through capable adapters.
+// Existing third-party adapters can still implement the smaller VLM interface.
+func PredictWithOptions(
+	ctx context.Context, model VLM, images [][]byte, prompt string, opts *PredictOptions,
+) (string, error) {
+	if tuned, ok := model.(interface {
+		PredictWithOptions(context.Context, [][]byte, string, *PredictOptions) (string, error)
+	}); ok {
+		return tuned.PredictWithOptions(ctx, images, prompt, opts)
+	}
+	return model.Predict(ctx, images, prompt)
+}
+
+// Config holds the configuration needed to create a VLM instance.
 type Config struct {
 	Source        types.ModelSource
 	BaseURL       string
@@ -121,10 +134,13 @@ func NewVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
 	return wrapVLMConcurrency(v, config.MaxConcurrency, err)
 }
 
-func newVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
-	ifType := strings.ToLower(config.InterfaceType)
+// UsesOllama reports whether the VLM uses the server-configured Ollama client.
+func UsesOllama(source types.ModelSource, interfaceType string) bool {
+	return strings.ToLower(interfaceType) == "ollama" || source == types.ModelSourceLocal
+}
 
-	if ifType == "ollama" || config.Source == types.ModelSourceLocal {
+func newVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
+	if UsesOllama(config.Source, config.InterfaceType) {
 		return NewOllamaVLM(config, ollamaService)
 	}
 

@@ -1,4 +1,35 @@
 export default {
+  assistantSettings: {
+    title: 'Assistant',
+    description: 'Choose where {name} opens from, how it opens and how far it may act.',
+    introTitle: 'The assistant can only do what you can',
+    introDescription: 'It acts as you, so it sees and changes exactly what your workspace role allows. The access level only narrows that further; it never widens it.',
+    personalGroup: 'Your preferences',
+    accessLabel: 'Access level',
+    accessDescription: 'Whether the assistant asks you before it changes anything. You can also switch it below the assistant input box.',
+    accessCeilingHint: 'Your workspace admin capped it at "{level}".',
+    entryLabel: 'Entry point',
+    entryDescription: 'Whichever you pick, the command palette ({shortcut}) can always open the assistant.',
+    entries: {
+      sidebar: 'Sidebar',
+      launcher: 'Page edge',
+      palette: 'Command palette only'
+    },
+    layoutLabel: 'Layout',
+    layoutDescription: 'Docked narrows the page beside it; floating hovers over it. Narrow windows always float.',
+    layouts: {
+      docked: 'Docked',
+      floating: 'Floating'
+    },
+    workspaceGroup: 'Workspace',
+    adminOnly: 'Admins only',
+    nameLabel: 'Assistant name',
+    nameDescription: 'The name every member sees. Leave it empty for the default.',
+    ceilingLabel: 'Highest access level',
+    ceilingDescription: 'The highest level members may pick. With "Read only" the assistant changes nothing in this workspace.',
+    saved: 'Saved',
+    saveFailed: 'Could not save: {message}'
+  },
   storageSpaces: {
     addSource: 'Add source',
     fileStatusTitle: 'File status',
@@ -1545,6 +1576,8 @@ export default {
       enabled: 'Agent enabled'
     },
     editor: {
+      assistantChanged: 'The assistant changed this agent. Reopen it to see the latest settings.',
+      assistantDeleted: 'The assistant deleted this agent.',
       reasoningEffortUnsupported: 'The selected model cannot think; every option except "Off" is ignored.',
       reasoningEffortAlwaysOn: 'The selected model always reasons and cannot be switched off; only the effort level can be changed.',
       createTitle: 'Create Agent',
@@ -2497,6 +2530,14 @@ export default {
     baseUrlLabel: 'Instance URL',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: 'Enter API key',
+    clients: {
+      label: 'Search & page reading',
+      search: 'Search',
+      fetch: 'Page reading',
+      viaApi: '{name} API',
+      local: 'Built-in page reader',
+      help: 'Search results come from this provider; agents read page content with the reader above.'
+    },
     toasts: {
       providerCreated: 'Search provider created',
       providerUpdated: 'Search provider updated',
@@ -3192,6 +3233,7 @@ export default {
     description: 'Write knowledge in Markdown with live preview'
   },
   input: {
+    modelFollowDefault: 'Follow default',
     addModel: 'Add Model',
     placeholder: 'Ask a question or describe a task…',
     agentMode: 'Smart Reasoning',
@@ -3216,8 +3258,8 @@ export default {
     notConfigured: 'Not configured',
     sharedAgentModelLabel: 'Model from shared agent',
     noModel: 'No available models',
-    modelAuto: 'Auto',
-    modelAutoHint: 'Uses the current knowledge base\'s chat model, or the system default if it has none',
+    modelAuto: 'Default',
+    modelAutoHint: 'The current knowledge base\'s chat model, or the first available chat model outside a knowledge base or when it has none',
     stopGeneration: 'Stop Generation',
     send: 'Send',
     steerCurrent: 'Supplement current task',
@@ -3254,6 +3296,18 @@ export default {
     kbDisabledByAgent: 'Knowledge base is disabled by the current agent',
     modelLockedByAgent: 'Model selection is locked by the current agent',
     imageUploadDisabledByAgent: 'Image upload is not enabled for this agent',
+    voiceTooltip: 'Hold to talk ({shortcut})',
+    voicePreparing: 'Opening microphone, start talking when the button turns red',
+    voiceRecording: 'Recording, release to finish',
+    voiceReleasedEarly: 'The microphone was not ready yet. Hold until the button turns red, then talk.',
+    voiceTranscribing: 'Transcribing…',
+    voiceUnsupported: 'This browser does not support audio recording',
+    voiceInsecureContext: 'Voice input requires HTTPS or localhost',
+    voicePermissionDenied: 'Microphone access was denied. Allow it in your browser settings.',
+    voiceDeviceError: 'No microphone available',
+    voiceDecodeError: 'Could not process the recording. Please try again.',
+    voiceTranscribeFailed: "Transcription failed. Check the agent's ASR model settings.",
+    voiceEmptyResult: 'No speech detected',
     goToAgentSettings: 'Go to agent settings',
     placeholderWithContext: 'Enter your question, will answer based on selected knowledge bases/files above',
     placeholderWebOnly: 'Enter your question, will answer with web search',
@@ -3526,7 +3580,7 @@ export default {
       systemActor: 'System',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
-      viaAssistant: 'Via WeKnora Assistant',
+      viaAssistant: 'Via Octo Assistant',
       knowledgeBase: 'Knowledge base',
       countItems: '{count} items',
       titleWithCount: '{title} and {count} more',
@@ -3985,6 +4039,13 @@ export default {
       cardOverviewPrimary: '{returned} / {total} nodes',
       cardOverviewHintTruncated: 'Double-click any node to focus on its subgraph',
       cardOverviewHintFull: 'Showing every node in the knowledge base',
+      cardOverviewDetailHint: 'Simplified view. Move the slider right to see more pages.',
+      graphDetailLevel: 'Expand graph',
+      graphDetailHint: 'Move right to expand connections, or to the end to show all pages.',
+      graphDetailOverview: 'Overview',
+      graphDetailOneHop: '1 hop',
+      graphDetailTwoHops: '2 hops',
+      graphDetailAll: 'All',
       cardRelatedNodes: '{count} related nodes',
       helpButtonTitle: 'Help',
       helpTitle: 'Canvas actions',
@@ -4309,6 +4370,9 @@ export default {
       title: 'Advanced Settings',
       description: 'Configure question generation and other advanced features',
       questionGeneration: {
+        modelLabel: 'Question Generation Model',
+        modelDescription: 'Leave empty to use the knowledge-base summary model.',
+        modelPlaceholder: 'Select a question generation model',
         label: 'AI Question Generation',
         description: 'Generate related questions for each chunk using LLM during document parsing to improve retrieval recall. Enabling this will increase document parsing time.',
         countLabel: 'Question Count',
@@ -4364,6 +4428,14 @@ export default {
         imageVectorModelUnsupported: 'The current embedding model does not declare image input, so no image vectors will be indexed or recalled',
         imageAttrsSchemaLabel: 'Observable image attributes',
         imageAttrsSchemaDescription: 'The model observes the attributes below (defined by the backend registry) to drive the OCR policy',
+        imagePipelineSectionLabel: 'Image parsing scheme',
+        imagePipelineSectionDescription:
+          'With multimodal parsing on, pick how images are parsed.',
+        imagePipelineLabel: 'Scheme',
+        imagePipelinePlaceholder: 'Select a scheme',
+        imagePipelineLoading: 'Loading pipelines…',
+        imagePipelineLoadError: 'Could not load pipelines',
+          imagePipelineValidateError: 'The current settings could not be checked; the backend re-checks them on save.',
         imageAttrsOcrConditions: 'Trigger OCR based on the observed attribute conditions',
         imageAttrsOcrConditionsDesc: 'When the observed attributes match the conditions below, OCR runs on the image',
         imageAttrsOcrOnUnobserved: 'Run OCR when image-attribute observation fails',
@@ -5040,6 +5112,7 @@ export default {
           max_owned_per_user: 'Max workspaces owned per user',
           self_service_creation_enabled: 'Allow self-service workspace creation',
           default_storage_quota_gb: 'Default storage quota for new workspaces (GB)',
+          default_storage_quota_mb: 'Default storage quota for new workspaces (MB)',
           auto_create_api_key: 'Automatically create an API key for new workspaces',
           auto_accept_invitation: 'Auto-join invited registered users'
         },
@@ -5071,6 +5144,7 @@ export default {
           max_owned_per_user: 'Maximum number of workspaces a non-superuser may own via self-service creation. Read on every workspace creation and takes effect immediately after saving. 0 uses the built-in default of 10; a negative value disables the cap entirely (not recommended on public deployments).',
           self_service_creation_enabled: 'Whether non-superusers may create workspaces themselves. When disabled, regular users can only join existing workspaces by invitation; cross-workspace superusers remain exempt. Takes effect immediately.',
           default_storage_quota_gb: 'Default storage quota (GB) assigned when a new workspace is created, covering vectors, originals, text, indexes, and related data. Read only at creation time — changes apply to newly created workspaces only and do not retroactively update existing workspaces. 0 or a negative value uses the built-in default of 10 GB.',
+          default_storage_quota_mb: 'Includes personal workspaces created at registration. Positive values override the GB setting; zero or negative values use GB. Each setting resolves from database, environment, then built-in default. Changes affect newly created workspaces only.',
           auto_create_api_key: 'Automatically creates a full_access API key for a new workspace and returns its plaintext token in the create response. Use only for integrations that depend on the legacy behavior; it is disabled by default and explicit API-key creation is recommended.',
           auto_accept_invitation: 'When enabled, inviting a registered user by email adds them as a member immediately instead of waiting for inbox confirmation. When off, the invitee must accept from their inbox. Takes effect immediately.'
         },
@@ -5233,8 +5307,8 @@ export default {
         label: 'Apply to all existing workspaces',
         tooltip: 'Saving the value only affects new workspaces by default; click here to also overwrite every existing workspace.',
         confirmBtn: 'Confirm apply',
-        confirmBody: 'Overwrite the storage quota of every existing workspace to {value} GB. Workspaces whose quota was tuned manually by operations will also be overwritten. Continue?',
-        success: 'Updated storage quota for {count} workspaces to {gb} GB',
+        confirmBody: 'Overwrite the storage quota of every existing workspace to {value} {unit}. Workspaces whose quota was tuned manually by operations will also be overwritten. Continue?',
+        success: 'Updated storage quota for {count} workspaces to {value} {unit}',
         failed: 'Failed to apply to all workspaces'
       },
       audit: {
@@ -6059,6 +6133,7 @@ export default {
       bindings: {
         embedding_model: 'Embedding model',
         summary_model: 'Summary model',
+        question_model: 'Question generation model',
         image_processing_model: 'Image processing model',
         vlm_model: 'Vision model',
         asr_model: 'Speech recognition model',
@@ -6244,6 +6319,7 @@ export default {
     descriptionPlaceholder: 'Enter service description',
     transportType: 'Transport Type',
     serviceUrl: 'Service URL',
+    endpointChangeWarning: 'Changing the URL or transport clears saved keys, tokens and request headers. Enter them again after saving. For a service with OAuth grants, create a new service.',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'Enable Service',
     authConfig: 'Authentication',
@@ -6647,12 +6723,41 @@ export default {
     videoNotSupported: 'Your browser does not support video playback'
   },
   assistant: {
-    title: 'WeKnora Assistant',
+    history: 'Conversation history',
+    untitledConversation: 'Untitled conversation',
+    historyEmpty: 'No conversations yet',
+    historyFailed: 'Failed to load conversation history',
+    loadMore: 'Load more',
+    agentWelcomeDesc: 'Check this agent’s configuration, change its model or see which knowledge bases it can search.',
+    resize: 'Resize assistant',
+    layout: {
+        dock: 'Dock to the side',
+        float: 'Float over the page',
+      },
+    access: {
+        title: 'Access level',
+        capped: 'Not allowed by your workspace admin',
+        levels: {
+        read_only: {
+          label: 'Read only',
+          desc: 'Looks, never changes anything'
+        },
+        confirm: {
+          label: 'Ask first',
+          desc: 'Asks you before every change or deletion'
+        },
+        auto_write: {
+          label: 'Auto',
+          desc: 'Makes recoverable changes directly; still asks before deleting'
+        }
+      }
+    },
+    title: 'Octo Assistant',
     newConversation: 'New conversation',
     welcomeTitle: 'How can I help?',
-    welcomeDesc: 'Ask how WeKnora works, or have me check and handle document parsing, knowledge base activity and Wiki issues in your workspace. I ask before anything like a deletion.',
+    welcomeDesc: 'Ask how Octo works, or have me check and handle document parsing, knowledge base activity and Wiki issues in your workspace, or create and configure agents. Whether I ask before a change depends on the access level below the input box.',
     startFailed: 'Failed to start the assistant. Please try again.',
-    askAboutDocument: 'Ask WeKnora Assistant',
+    askAboutDocument: 'Ask {name}',
     context: {
       currentPage: 'Current page',
       detach: 'Don\'t include the current page',
@@ -6660,13 +6765,17 @@ export default {
       detachedTip: 'Click to include the current page: {path}'
     },
     starters: {
+      agentConfig: 'Check this agent’s configuration',
+      agentModel: 'Change its model',
+      agentKnowledge: 'Which knowledge bases can it search?',
+      agents: 'Which agents do I have, and which models do they use?',
       wikiIssues: 'What issues are open on this page?',
       wikiSummary: 'Summarize this Wiki page',
       documentStatus: 'How did this document parse?',
       documentSummary: 'Summarize this document',
       failedDocuments: 'Which documents in this knowledge base failed to parse?',
       recentActivity: 'What changed in this knowledge base recently?',
-      formats: 'Which document formats does WeKnora support?',
+      formats: 'Which document formats does Octo support?',
       createWiki: 'How do I create a Wiki knowledge base?'
     }
   },
@@ -6704,7 +6813,7 @@ export default {
       organizations: 'Open shared spaces',
       settings: 'Open settings',
       productTour: 'Product tour',
-      assistant: 'Open WeKnora Assistant'
+      assistant: 'Open {name}'
     },
     empty: {
       noResults: 'No matches found',
@@ -6831,6 +6940,35 @@ export default {
     }
   },
   agentStream: {
+    operations: {
+      found: '{count} available',
+      unavailableCount: '{count} unavailable',
+      empty: 'No matching operations',
+      unavailableHeading: 'Unavailable',
+      parameters: 'Parameters',
+      required: 'Required',
+      enum: 'Values',
+      range: 'Range {min}–{max}',
+      risk: {
+        read: 'Read',
+        write: 'Write',
+        destructive: 'Destructive'
+      },
+      truncated: 'Result truncated',
+      emptyResult: 'No data returned',
+      failed: 'Operation failed',
+      meta: 'Details'
+    },
+    weknoraDocs: {
+      pages: '{count} pages',
+      hits: '{count} matching sections',
+      empty: 'No matching documentation',
+      outline: 'Outline',
+      content: 'Content',
+      truncated: 'The page continues',
+      failed: 'Could not read the page',
+      openDoc: 'Open in docs'
+    },
     askUser: {
       title: 'Question for you',
       selectPlaceholder: 'Select',
@@ -6876,7 +7014,47 @@ export default {
       invalidJson: 'Arguments must be valid JSON',
       submitted: 'Submitted',
       submitFailed: 'Submit failed',
-      userRejected: 'User rejected'
+      userRejected: 'User rejected',
+      detail: {
+        type: 'Type',
+        embeddingModel: 'Embedding model',
+        summaryModel: 'Summary model',
+        captionModel: 'Caption model',
+        speechModel: 'Speech model',
+        storage: 'Storage',
+        indexes: 'Indexes',
+        name: 'Name',
+        title: 'Title',
+        status: 'Status',
+        summary: 'Summary',
+        model: 'Model',
+        mode: 'Mode',
+        url: 'URL',
+        from: 'From',
+        to: 'To',
+        folder: 'Folder',
+        page: 'Page',
+        version: 'Version',
+        documents: 'Documents',
+        knowledgeBases: 'Knowledge bases',
+        mcpServices: 'MCP services',
+        skills: 'Skills',
+        webSearch: 'Web search',
+        multiTurn: 'Multi-turn conversation'
+      },
+      value: {
+        document: 'Document',
+        faq: 'FAQ',
+        wiki: 'Wiki',
+        on: 'On',
+        off: 'Off',
+        vector: 'Vector',
+        keyword: 'Keyword',
+        graph: 'Graph',
+        quickAnswer: 'Quick answer',
+        smartReasoning: 'Smart reasoning',
+        indexSep: ', '
+      }
     },
     mcpOAuth: {
       waiting: 'Awaiting authorization · {target}',
@@ -6898,6 +7076,10 @@ export default {
       skipFailed: 'Failed to skip. Please try again.'
     },
     tools: {
+      findOperations: 'Find operations',
+      runOperation: 'Run operation',
+      searchWeKnoraDocs: 'Search product docs',
+      readWeKnoraDoc: 'Read product doc',
       searchKnowledge: 'Knowledge Search',
       grepChunks: 'Text Pattern Search',
       webSearch: 'Web Search',
@@ -6973,6 +7155,11 @@ export default {
       notFound: 'Content not found',
       loadFailed: 'Failed to load',
       noKbForWiki: 'Unable to identify associated knowledge base. Cannot open Wiki.'
+    },
+    entityLink: {
+      kb: 'Knowledge base',
+      doc: 'Document',
+      chunk: 'Passage'
     },
     toolSummary: {
       getDocument: 'Get document: {title}',
@@ -8152,9 +8339,16 @@ export default {
     daysAgo: '{n}d ago',
     syncError: {
       dingtalk_document_failed: 'DingTalk document could not be read; check access and retry the sync.',
+      dingtalk_document_too_large: 'DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file.',
       dingtalk_resource_failed: 'DingTalk resource is unavailable; check access and the saved selection, then retry.',
       deletion_lookup_failed: 'Failed to look up the item before deletion; see server logs',
       deletion_failed: 'Deletion failed; see server logs',
+      unsupported_file_type: 'Unsupported file type',
+      prerequisite_not_configured: 'Required model is not configured for this knowledge base (VLM for images, ASR for audio)',
+      invalid_item_name: 'File name or folder path contains invalid characters',
+      invalid_url: 'Invalid or unsafe URL',
+      invalid_json_content: 'Invalid or empty JSON file content',
+      storage_quota_exceeded: 'Storage quota exceeded',
       ingest_failed: 'Ingest failed; see server logs',
       nextcloud_permission_denied: 'Access to the Nextcloud file was denied; check account permissions.',
       nextcloud_not_found: 'The Nextcloud file disappeared after listing; the next sync retries it.',
@@ -8274,12 +8468,14 @@ export default {
       tokenLabel: 'Token',
       urlLabel: 'Endpoint URL',
       snippet: {
-        httpTitle: 'Cursor / VS Code / Claude Desktop',
-        httpDesc: 'Clients that speak Streamable HTTP take this mcpServers block as is.',
+        httpTitle: 'Streamable HTTP',
+        httpDesc: 'Cursor can use this JSON. For VS Code, use the separate VS Code tab. Claude Desktop needs a reachable HTTPS URL and a custom connector with No sign-in and Request headers, when available; otherwise use the STDIO fallback.',
+        vscodeTitle: 'VS Code',
+        vscodeDesc: 'Paste this JSON into .vscode/mcp.json in your workspace. If the file already contains servers, merge this entry into its servers object.',
         claudeCodeTitle: 'Claude Code',
         claudeCodeDesc: 'One command in the terminal.',
-        stdioTitle: 'stdio-only clients',
-        stdioDesc: 'Bridged through mcp-remote; requires Node.js on the client machine.'
+        stdioTitle: 'STDIO fallback',
+        stdioDesc: 'For clients or configurations without native HTTP/Bearer support, including Claude Desktop without Request headers. Requires Node.js.'
       },
       loadFailed: 'Failed to load MCP endpoints',
       nameRequired: 'Name is required',
@@ -8884,6 +9080,56 @@ export default {
           description: 'a photo, drawing, icon or decoration'
         }
       }
+    }
+  },
+  // Overlay wording for the pipeline panel, indexed by pipeline id and field
+  // key (the backend registry supplies both; this only translates). Anything
+  // not covered here falls back to the backend's own wording, so a new
+  // pipeline never shows up as a bare key.
+  imagePipeline: {
+    errors: {
+      noActionEnabled: 'Turn on at least one parsing action, otherwise nothing will be processed.',
+    },
+    default: {
+      name: 'Manual',
+      description: 'Turn the parsing actions on or off to fit the task.',
+      enable_caption: {
+        label: 'Image caption',
+        description: 'Ask the model for a one-line description of every image and store it as the caption.'
+      },
+      enable_ocr: {
+        label: 'OCR',
+        description: 'Extract the text that appears in the image.'
+      },
+      caption: {
+        thinking: {
+          label: 'Caption with thinking',
+          description: 'Let the model think before it writes the caption. In general you do not need thinking; enabling it makes parsing slower and may make the model overthink, so overly long reasoning can run past the limit and truncate the caption, failing the task. Only enable it when you have confirmed it is necessary.',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: 'OCR with thinking',
+          description: 'Let the model think before it transcribes the text. In general you do not need thinking; enabling it makes parsing slower and may make the model overthink, so overly long reasoning can run past the limit and truncate the transcribed text, failing the task. Only enable it when you have confirmed it is necessary.',
+        },
+      }
+    },
+    smartocr: {
+      name: 'Smart',
+      caption: {
+        thinking: {
+          label: 'Describe with thinking',
+          description: 'Let the model think before it describes the image and reports its attributes. In general you do not need thinking; enabling it makes parsing slower and may make the model overthink, so overly long reasoning can run past the limit and truncate the description, failing the task. Only enable it when you have confirmed it is necessary.',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: 'Text recognition with thinking',
+          description: 'Let the model think before it transcribes the text. In general you do not need thinking; enabling it makes parsing slower and may make the model overthink, so overly long reasoning can run past the limit and truncate the transcribed text, failing the task. Only enable it when you have confirmed it is necessary.',
+        },
+      },
+      description:
+        'Observe the image attributes and describe the image first, then decide from the attributes whether to run OCR, saving model calls and speeding up parsing.'
     }
   }
 }

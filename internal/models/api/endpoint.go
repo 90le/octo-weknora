@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
@@ -176,6 +177,13 @@ func (e Endpoint) newPost(ctx context.Context, url string, data []byte, contentT
 	// The helper skips reserved names so custom headers cannot clobber auth
 	// or content negotiation.
 	secutils.ApplyCustomHeaders(req, headers)
+	// Identity belongs to this call, not the shared model configuration or
+	// a per-request UUID. Derived contexts retain it across turns and retries.
+	req.Header.Set("User-Agent", "WeKnora")
+	req.Header.Del("X-Conversation-ID")
+	if sessionID, ok := types.SessionIDFromContext(ctx); ok {
+		req.Header.Set("X-Conversation-ID", sessionID)
+	}
 	return req, nil
 }
 
@@ -266,6 +274,17 @@ type HTTPError struct {
 func (e *HTTPError) Error() string {
 	return fmt.Sprintf("API request failed with status %d: %s", e.StatusCode, e.Body)
 }
+
+// RejectedError is a request refused without being sent, because the vendor
+// has documented it will not take it: an audio file over its size limit, or
+// in a format it does not read. Nothing reached the vendor, so it is the
+// request that is wrong and not the service; the type is what lets a caller
+// tell the two apart without matching on the message.
+type RejectedError struct {
+	Reason string
+}
+
+func (e *RejectedError) Error() string { return e.Reason }
 
 // RetryAfter is how long the vendor asked the caller to wait before trying
 // again, from the Retry-After header in either of its two forms (delay in

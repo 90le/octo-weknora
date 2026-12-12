@@ -1,4 +1,35 @@
 export default {
+  assistantSettings: {
+    title: 'アシスタント',
+    description: '{name}の入口、開き方、権限レベルを設定します。',
+    introTitle: 'アシスタントはあなたに許可された操作しかできません',
+    introDescription: 'アシスタントはあなたとして操作するため、見られる範囲と変更できる範囲はワークスペースでのロールと同じです。権限レベルはそれをさらに絞るだけで、広げることはありません。',
+    personalGroup: '個人設定',
+    accessLabel: '権限レベル',
+    accessDescription: 'アシスタントが変更する前に確認するかどうか。アシスタントの入力欄の下でもいつでも切り替えられます。',
+    accessCeilingHint: 'ワークスペース管理者が上限を「{level}」に設定しています。',
+    entryLabel: '入口',
+    entryDescription: 'どれを選んでも、コマンドパレット（{shortcut}）からアシスタントを開けます。',
+    entries: {
+      sidebar: 'サイドバー',
+      launcher: '画面の右端',
+      palette: 'コマンドパレットのみ'
+    },
+    layoutLabel: '開き方',
+    layoutDescription: '右側に固定するとページが狭まり、フローティングではページの上に重なります。ウィンドウが狭いときは常にフローティングです。',
+    layouts: {
+      docked: '右側に固定',
+      floating: 'フローティング'
+    },
+    workspaceGroup: 'ワークスペース',
+    adminOnly: '管理者のみ変更できます',
+    nameLabel: 'アシスタント名',
+    nameDescription: 'ワークスペースの全メンバーに表示される名前です。空欄なら既定の名前を使います。',
+    ceilingLabel: '最高権限レベル',
+    ceilingDescription: 'メンバーが選べる最高レベルです。「読み取り専用」にすると、このワークスペースでアシスタントは何も変更しません。',
+    saved: '保存しました',
+    saveFailed: '保存できませんでした：{message}'
+  },
   storageSpaces: {
     addSource: 'Add source',
     fileStatusTitle: 'File status',
@@ -1545,6 +1576,8 @@ export default {
       enabled: 'エージェントを有効化しました'
     },
     editor: {
+      assistantChanged: 'アシスタントがこのエージェントを変更しました。最新の設定を確認するには、開き直してください。',
+      assistantDeleted: 'アシスタントがこのエージェントを削除しました。',
       reasoningEffortUnsupported: '選択中のモデルは思考に対応していません。「オフ」以外は無視されます。',
       reasoningEffortAlwaysOn: '選択中のモデルは常に思考します。オフにはできず、強度のみ調整できます。',
       createTitle: 'エージェントを作成',
@@ -2497,6 +2530,14 @@ export default {
     baseUrlLabel: 'インスタンスURL',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: 'APIキーを入力',
+    clients: {
+      label: '検索とページ読み取り',
+      search: '検索',
+      fetch: 'ページ読み取り',
+      viaApi: '{name} API',
+      local: '内蔵ページリーダー',
+      help: '検索結果はこのプロバイダから取得し、エージェントは上記の方法でページ本文を読み取ります。'
+    },
     toasts: {
       providerCreated: '検索プロバイダを作成しました',
       providerUpdated: '検索プロバイダを更新しました',
@@ -3192,6 +3233,7 @@ export default {
     description: 'Markdownでナレッジを記述し、リアルタイムでプレビューできます'
   },
   input: {
+    modelFollowDefault: '既定に従う',
     addModel: 'モデルを追加',
     placeholder: '質問や依頼内容を入力…',
     agentMode: 'スマート推論',
@@ -3216,8 +3258,8 @@ export default {
     notConfigured: '未設定',
     sharedAgentModelLabel: '共有エージェントのモデル',
     noModel: '利用可能なモデルがありません',
-    modelAuto: '自動',
-    modelAutoHint: '現在のナレッジベースのチャットモデルを使用し、未設定の場合はシステムの既定モデルを使用します',
+    modelAuto: '既定',
+    modelAutoHint: '現在のナレッジベースのチャットモデル。ナレッジベース外や未設定の場合は、最初に利用可能なチャットモデルを使用します',
     stopGeneration: '生成を停止',
     send: '送信',
     steerCurrent: '現在のタスクに追加',
@@ -3254,6 +3296,18 @@ export default {
     kbDisabledByAgent: '現在のエージェントによりナレッジベースが無効になっています',
     modelLockedByAgent: '現在のエージェントによりモデル選択がロックされています',
     imageUploadDisabledByAgent: 'このエージェントでは画像アップロードが有効になっていません',
+    voiceTooltip: '押したまま話す（{shortcut}）',
+    voicePreparing: 'マイクを準備しています。ボタンが赤くなってから話してください',
+    voiceRecording: '録音中、離すと終了します',
+    voiceReleasedEarly: 'マイクの準備ができていません。ボタンが赤くなるまで押したまま話してください',
+    voiceTranscribing: '音声を認識しています…',
+    voiceUnsupported: 'このブラウザは録音に対応していません',
+    voiceInsecureContext: '音声入力には HTTPS または localhost でのアクセスが必要です',
+    voicePermissionDenied: 'マイクを使用できません。ブラウザでマイクの使用を許可してください',
+    voiceDeviceError: '利用可能なマイクが見つかりません',
+    voiceDecodeError: '録音の処理に失敗しました。もう一度お試しください',
+    voiceTranscribeFailed: '音声認識に失敗しました。エージェントの ASR モデル設定を確認してください',
+    voiceEmptyResult: '音声が認識されませんでした',
     goToAgentSettings: 'エージェント設定に移動',
     placeholderWithContext: '質問を入力してください。上で選択したナレッジベース／ファイルに基づいて回答します',
     placeholderWebOnly: '質問を入力してください。Web検索に基づいて回答します',
@@ -3526,7 +3580,7 @@ export default {
       systemActor: 'システム',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
-      viaAssistant: 'WeKnora アシスタント経由',
+      viaAssistant: 'Octo アシスタント経由',
       knowledgeBase: 'ナレッジベース',
       countItems: '{count}件',
       titleWithCount: '{title}ほか{count}件',
@@ -3985,6 +4039,13 @@ export default {
       cardOverviewPrimary: '{returned} / {total}ノード',
       cardOverviewHintTruncated: 'ノードをダブルクリックすると、そのサブグラフに焦点を当てます',
       cardOverviewHintFull: 'ナレッジベース内のすべてのノードを表示しています',
+      cardOverviewDetailHint: '簡略表示中です。スライダーを右に動かすと、さらにページが表示されます',
+      graphDetailLevel: '展開範囲',
+      graphDetailHint: '右に動かすと関連ページが増え、右端ですべて表示します',
+      graphDetailOverview: '概要',
+      graphDetailOneHop: '1段階',
+      graphDetailTwoHops: '2段階',
+      graphDetailAll: 'すべて',
       cardRelatedNodes: '関連ノード{count}個',
       helpButtonTitle: 'ヘルプ',
       helpTitle: 'キャンバスの操作',
@@ -4309,6 +4370,9 @@ export default {
       title: '詳細設定',
       description: '質問生成やその他の高度な機能を設定します',
       questionGeneration: {
+        modelLabel: '質問生成モデル',
+        modelDescription: '未選択の場合はナレッジベースの要約モデルを使用します。',
+        modelPlaceholder: '質問生成モデルを選択',
         label: 'AI質問生成',
         description: 'ドキュメント解析時にLLMで各チャンクの関連質問を生成し、検索のリコールを向上させます。有効にするとドキュメントの解析時間が長くなります。',
         countLabel: '質問数',
@@ -4364,6 +4428,14 @@ export default {
         imageVectorModelUnsupported: '現在の埋め込みモデルは画像入力を宣言していないため、画像ベクトルは生成も検索もされません',
         imageAttrsSchemaLabel: '観察可能な画像属性',
         imageAttrsSchemaDescription: 'モデルは以下の属性（バックエンドのレジストリで定義）を観察して OCR ポリシーを決めます',
+        imagePipelineSectionLabel: '画像解析方式',
+        imagePipelineSectionDescription:
+          'マルチモーダル解析が有効な場合、画像の解析方式を選択できます。',
+        imagePipelineLabel: '解析方式',
+        imagePipelinePlaceholder: '解析方式を選択',
+        imagePipelineLoading: 'パイプラインを読み込み中…',
+        imagePipelineLoadError: 'パイプラインの読み込みに失敗しました',
+          imagePipelineValidateError: '現在の設定を検証できませんでした。保存時にバックエンドが再度检查します。',
         imageAttrsOcrConditions: '観察した属性条件に基づいて OCR を実行',
         imageAttrsOcrConditionsDesc: '観察した属性が以下の条件を満たす場合、その画像に OCR を実行します',
         imageAttrsOcrOnUnobserved: '画像属性の観察に失敗した場合も OCR を実行',
@@ -5040,6 +5112,7 @@ export default {
           max_owned_per_user: 'ユーザごとの所有ワークスペース数の上限',
           self_service_creation_enabled: 'ユーザによるワークスペース作成を許可',
           default_storage_quota_gb: '新規ワークスペースのデフォルトストレージクォータ（GB）',
+          default_storage_quota_mb: '新規ワークスペースのデフォルトストレージクォータ（MB）',
           auto_create_api_key: '新規ワークスペースにAPIキーを自動作成',
           auto_accept_invitation: '招待した登録済みユーザを自動的に参加させる'
         },
@@ -5071,6 +5144,7 @@ export default {
           max_owned_per_user: 'スーパーユーザ以外がセルフサービスで所有できるワークスペース数の上限です。ワークスペース作成のたびに参照され、保存後すぐに反映されます。0を指定すると組み込みのデフォルト値10が使われ、負の値を指定すると上限が無効になります（公開環境では非推奨）。',
           self_service_creation_enabled: 'スーパーユーザ以外が自分でワークスペースを作成できるかどうかです。無効にすると、一般ユーザは招待によって既存のワークスペースに参加することしかできません。ワークスペース横断のスーパーユーザは対象外です。すぐに反映されます。',
           default_storage_quota_gb: '新規ワークスペースの作成時に割り当てられるデフォルトのストレージクォータ（GB）です。ベクトル、原本、テキスト、インデックスなどのデータが対象です。作成時にのみ参照されるため、変更は新規作成のワークスペースにのみ適用され、既存のワークスペースには遡って反映されません。0または負の値の場合は組み込みのデフォルト値10GBが使われます。',
+          default_storage_quota_mb: '登録時に自動作成される個人スペースにも適用します。正の値はGB設定より優先され、0以下はGB設定を使用します。各設定はデータベース、環境変数、既定値の順に解決し、新規スペースにのみ適用します。',
           auto_create_api_key: '新規ワークスペースにfull_accessのAPIキーを自動作成し、作成レスポンスで平文のトークンを返します。従来の動作に依存する連携でのみ利用してください。デフォルトでは無効で、APIキーは明示的に作成することを推奨します。',
           auto_accept_invitation: '有効にすると、登録済みユーザをメールで招待した際に、受信確認を待たずにすぐメンバーとして追加されます。無効の場合、招待された側がメールから承諾する必要があります。すぐに反映されます。'
         },
@@ -5233,8 +5307,8 @@ export default {
         label: '既存のすべてのワークスペースに適用',
         tooltip: '値を保存してもデフォルトでは新規ワークスペースにのみ適用されます。ここをクリックすると既存のすべてのワークスペースも上書きします。',
         confirmBtn: '適用を確認',
-        confirmBody: '既存のすべてのワークスペースのストレージクォータを{value}GBに上書きします。運用担当者が個別に調整したワークスペースも上書きされます。続行しますか？',
-        success: '{count}件のワークスペースのストレージクォータを{gb}GBに更新しました',
+        confirmBody: '既存のすべてのワークスペースのストレージクォータを{value} {unit}に上書きします。運用担当者が個別に調整したワークスペースも上書きされます。続行しますか？',
+        success: '{count}件のワークスペースのストレージクォータを{value} {unit}に更新しました',
         failed: 'すべてのワークスペースへの適用に失敗しました'
       },
       audit: {
@@ -6059,6 +6133,7 @@ export default {
       bindings: {
         embedding_model: '埋め込みモデル',
         summary_model: '要約モデル',
+        question_model: '質問生成モデル',
         image_processing_model: '画像処理モデル',
         vlm_model: '視覚モデル',
         asr_model: '音声認識モデル',
@@ -6244,6 +6319,7 @@ export default {
     descriptionPlaceholder: 'サービスの説明を入力してください',
     transportType: 'トランスポート種別',
     serviceUrl: 'サービスURL',
+    endpointChangeWarning: 'URL または通信方式を変更すると、保存済みのキー、トークン、リクエストヘッダーが削除されます。保存後に再入力してください。OAuth 認可がある場合は新しいサービスを作成してください。',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'サービスを有効化',
     authConfig: '認証',
@@ -6647,12 +6723,41 @@ export default {
     videoNotSupported: 'お使いのブラウザは動画再生に対応していません'
   },
   assistant: {
-    title: 'WeKnora アシスタント',
+    history: '会話履歴',
+    untitledConversation: '無題の会話',
+    historyEmpty: '会話履歴はありません',
+    historyFailed: '会話履歴を読み込めませんでした',
+    loadMore: 'さらに読み込む',
+    agentWelcomeDesc: 'このエージェントの設定を確認したり、モデルを変更したり、検索可能なナレッジベースを確認できます。',
+    resize: 'アシスタントの幅を調整',
+    layout: {
+        dock: '右側に固定',
+        float: 'フローティング表示にする',
+      },
+    access: {
+        title: '権限レベル',
+        capped: 'ワークスペース管理者が許可していません',
+        levels: {
+        read_only: {
+          label: '読み取り専用',
+          desc: '確認だけで、何も変更しません'
+        },
+        confirm: {
+          label: '変更前に確認',
+          desc: '変更や削除のたびに事前に確認します'
+        },
+        auto_write: {
+          label: '自動実行',
+          desc: '元に戻せる変更はそのまま実行し、削除は確認します'
+        }
+      }
+    },
+    title: 'Octo アシスタント',
     newConversation: '新しい会話',
     welcomeTitle: '何をお手伝いしましょうか？',
-    welcomeDesc: 'WeKnora の使い方にお答えするほか、ワークスペースのドキュメント解析、ナレッジベースの履歴、Wiki の問題を確認・対応できます。削除などの操作は事前に確認します。',
+    welcomeDesc: 'Octo の使い方にお答えするほか、ワークスペースのドキュメント解析、ナレッジベースの履歴、Wiki の問題を確認・対応し、エージェントの作成や設定もお手伝いできます。変更の前に確認するかどうかは、入力欄の下の権限レベルで決まります。',
     startFailed: 'アシスタントを起動できませんでした。もう一度お試しください。',
-    askAboutDocument: 'WeKnora アシスタントに聞く',
+    askAboutDocument: '{name}に聞く',
     context: {
       currentPage: '現在のページ',
       detach: '現在のページを含めない',
@@ -6660,13 +6765,17 @@ export default {
       detachedTip: 'クリックして現在のページを含める：{path}'
     },
     starters: {
+      agentConfig: 'このエージェントの設定を確認して',
+      agentModel: 'モデルを変更して',
+      agentKnowledge: 'どのナレッジベースを検索できる？',
+      agents: 'どんなエージェントがあり、それぞれどのモデルを使っていますか？',
       wikiIssues: 'このページの未対応の問題は？',
       wikiSummary: 'この Wiki ページを要約して',
       documentStatus: 'このドキュメントの解析状況は？',
       documentSummary: 'このドキュメントを要約して',
       failedDocuments: 'このナレッジベースで解析に失敗したドキュメントは？',
       recentActivity: 'このナレッジベースの最近の変更は？',
-      formats: 'WeKnora はどのドキュメント形式に対応していますか？',
+      formats: 'Octo はどのドキュメント形式に対応していますか？',
       createWiki: 'Wiki ナレッジベースの作り方は？'
     }
   },
@@ -6704,7 +6813,7 @@ export default {
       organizations: '共有スペースを開く',
       settings: '設定を開く',
       productTour: 'プロダクトツアー',
-      assistant: 'WeKnora アシスタントを開く'
+      assistant: '{name}を開く'
     },
     empty: {
       noResults: '一致する項目がありません',
@@ -6831,6 +6940,35 @@ export default {
     }
   },
   agentStream: {
+    operations: {
+      found: '実行できる操作 {count} 件',
+      unavailableCount: '現在使えない操作 {count} 件',
+      empty: '一致する操作はありません',
+      unavailableHeading: '現在使えません',
+      parameters: 'パラメータ',
+      required: '必須',
+      enum: '選択肢',
+      range: '範囲 {min}–{max}',
+      risk: {
+        read: '読み取り',
+        write: '書き込み',
+        destructive: '取り消し不可'
+      },
+      truncated: '結果は省略されています',
+      emptyResult: 'データはありません',
+      failed: '操作に失敗しました',
+      meta: '補足'
+    },
+    weknoraDocs: {
+      pages: 'ドキュメント {count} 件',
+      hits: '一致した節 {count} 件',
+      empty: '一致するドキュメントはありません',
+      outline: '目次',
+      content: '本文',
+      truncated: '本文は続きます',
+      failed: '読み取れませんでした',
+      openDoc: 'ドキュメントサイトで開く'
+    },
     askUser: {
       title: 'あなたへの質問',
       selectPlaceholder: '選択してください',
@@ -6876,7 +7014,47 @@ export default {
       invalidJson: '引数は有効なJSONである必要があります',
       submitted: '送信しました',
       submitFailed: '送信に失敗しました',
-      userRejected: 'ユーザが拒否しました'
+      userRejected: 'ユーザが拒否しました',
+      detail: {
+        type: '種類',
+        embeddingModel: '埋め込みモデル',
+        summaryModel: '要約モデル',
+        captionModel: '画像説明',
+        speechModel: '音声認識',
+        storage: 'ストレージ',
+        indexes: 'インデックス',
+        name: '名前',
+        title: 'タイトル',
+        status: '状態',
+        summary: '説明',
+        model: 'モデル',
+        mode: 'モード',
+        url: 'リンク',
+        from: '移動元',
+        to: '移動先',
+        folder: 'フォルダ',
+        page: 'ページ',
+        version: 'バージョン',
+        documents: 'ドキュメント',
+        knowledgeBases: 'ナレッジベース',
+        mcpServices: 'MCP サービス',
+        skills: 'スキル',
+        webSearch: 'ウェブ検索',
+        multiTurn: 'マルチターン'
+      },
+      value: {
+        document: 'ドキュメント',
+        faq: 'FAQ',
+        wiki: 'Wiki',
+        on: 'オン',
+        off: 'オフ',
+        vector: 'ベクトル',
+        keyword: 'キーワード',
+        graph: 'グラフ',
+        quickAnswer: 'クイック回答',
+        smartReasoning: 'スマート推論',
+        indexSep: '、'
+      }
     },
     mcpOAuth: {
       waiting: '認可待ち · {target}',
@@ -6898,6 +7076,10 @@ export default {
       skipFailed: 'スキップに失敗しました。再試行してください。'
     },
     tools: {
+      findOperations: '操作を検索',
+      runOperation: '操作を実行',
+      searchWeKnoraDocs: '製品ドキュメントを検索',
+      readWeKnoraDoc: '製品ドキュメントを読む',
       searchKnowledge: 'ナレッジベース検索',
       grepChunks: 'テキストパターン検索',
       webSearch: 'Web検索',
@@ -6973,6 +7155,11 @@ export default {
       notFound: 'コンテンツが見つかりません',
       loadFailed: '読み込みに失敗しました',
       noKbForWiki: '関連するナレッジベースを特定できないため、Wikiを開けません。'
+    },
+    entityLink: {
+      kb: 'ナレッジベース',
+      doc: 'ドキュメント',
+      chunk: 'チャンク'
     },
     toolSummary: {
       getDocument: 'ドキュメントを取得: {title}',
@@ -8152,9 +8339,16 @@ export default {
     daysAgo: '{n}日前',
     syncError: {
       dingtalk_document_failed: 'DingTalkドキュメントを読み取れません。アクセス権限を確認して同期を再試行してください。',
+      dingtalk_document_too_large: 'DingTalkファイルが64 MiBのダウンロード上限を超えたため、今回の同期ではスキップしました。圧縮または分割してください。',
       dingtalk_resource_failed: 'DingTalkリソースを利用できません。アクセス権限と選択したリソースを確認して再試行してください。',
       deletion_lookup_failed: '削除前の項目の照会に失敗しました。サーバログを確認してください',
       deletion_failed: '削除に失敗しました。サーバログを確認してください',
+      unsupported_file_type: 'サポートされていないファイル形式です',
+      prerequisite_not_configured: 'ナレッジベースに必要なモデルが設定されていません（画像は VLM、音声は ASR が必要です）',
+      invalid_item_name: 'ファイル名またはフォルダパスに無効な文字が含まれています',
+      invalid_url: 'URL が無効または安全ポリシーによりブロックされました',
+      invalid_json_content: 'JSON ファイルが空または形式が無効です',
+      storage_quota_exceeded: 'ストレージ容量の上限を超過しました',
       ingest_failed: '取り込みに失敗しました。サーバログを確認してください',
       nextcloud_permission_denied: 'Nextcloud ファイルへのアクセスが拒否されました。権限を確認してください。',
       nextcloud_not_found: '一覧取得後に Nextcloud ファイルが消失しました。次回再試行します。',
@@ -8274,12 +8468,14 @@ export default {
       tokenLabel: 'トークン',
       urlLabel: 'エンドポイント URL',
       snippet: {
-        httpTitle: 'Cursor / VS Code / Claude Desktop',
-        httpDesc: 'Streamable HTTP 対応クライアントはこの mcpServers 設定をそのまま使えます。',
+        httpTitle: 'Streamable HTTP',
+        httpDesc: 'Cursor ではこの JSON を使用できます。VS Code では専用の VS Code タブを使用してください。Claude Desktop では到達可能な HTTPS URL を使い、カスタムコネクターで利用可能な場合に No sign-in と Request headers を設定します。それ以外は STDIO の代替設定を使ってください。',
+        vscodeTitle: 'VS Code',
+        vscodeDesc: 'この JSON をワークスペースの .vscode/mcp.json に貼り付けてください。既存のサーバーがある場合は、既存の servers オブジェクトにこの項目を追加してください。',
         claudeCodeTitle: 'Claude Code',
         claudeCodeDesc: 'ターミナルで 1 コマンド実行するだけです。',
-        stdioTitle: 'stdio のみ対応のクライアント',
-        stdioDesc: 'mcp-remote 経由で接続します。クライアント側に Node.js が必要です。'
+        stdioTitle: 'STDIO の代替設定',
+        stdioDesc: 'ネイティブの HTTP/Bearer に対応しないクライアントや設定向けです。Request headers を利用できない Claude Desktop も含みます。Node.js が必要です。'
       },
       loadFailed: 'MCP エンドポイントの読み込みに失敗しました',
       nameRequired: '名前を入力してください',
@@ -8884,6 +9080,56 @@ export default {
           description: 'いいえ —— 写真・イラスト・アイコン・装飾'
         }
       }
+    }
+  },
+  // パイプラインパネルの上書き文言：パイプライン id とフィールド key で索引
+  // （どちらもバックエンドのレジストリが提供し、ここでは翻訳のみ）。ここに
+  // ない部分はバックエンド固有の文言にフォールバックするため、新しい
+  // パイプラインがキー名のまま表示されることはありません。
+  imagePipeline: {
+    errors: {
+      noActionEnabled: '解析アクションを1つ以上オンにしてください。オフのままでは何も処理されません。',
+    },
+    default: {
+      name: 'マニュアル',
+      description: 'タスクに合わせて解析アクションのスイッチを手動でオン/オフします。',
+      enable_caption: {
+        label: '画像説明',
+        description: '各画像について一言の説明を生成し、キャプションとして保存します。'
+      },
+      enable_ocr: {
+        label: '文字認識',
+        description: '画像内に出現するテキストを抽出します。'
+      },
+      caption: {
+        thinking: {
+          label: '説明時に思考を有効',
+          description: '説明を書く前にモデルに考えさせます。基本的に思考は必要ありません。有効にすると解析が遅くなるだけでなく、思考が長くなりすぎて本文が切り詰められ、タスクが失敗する可能性があります。必要だと判断した場合のみ有効にしてください。',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: '文字認識時に思考を有効',
+          description: 'テキストを抽出する前にモデルに考えさせます。基本的に思考は必要ありません。有効にすると解析が遅くなるだけでなく、思考が長くなりすぎて本文が切り詰められ、タスクが失敗する可能性があります。必要だと判断した場合のみ有効にしてください。',
+        },
+      }
+    },
+    smartocr: {
+      name: 'スマート',
+      caption: {
+        thinking: {
+          label: '説明時に思考を有効',
+          description: '画像を説明し属性を報告する前にモデルに考えさせます。基本的に思考は必要ありません。有効にすると解析が遅くなるだけでなく、思考が長くなりすぎて本文が切り詰められ、タスクが失敗する可能性があります。必要だと判断した場合のみ有効にしてください。',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: '文字認識時に思考を有効',
+          description: 'テキストを抽出する前にモデルに考えさせます。基本的に思考は必要ありません。有効にすると解析が遅くなるだけでなく、思考が長くなりすぎて本文が切り詰められ、タスクが失敗する可能性があります。必要だと判断した場合のみ有効にしてください。',
+        },
+      },
+      description:
+        'まず画像の特徴を観察して説明を生成し、その特徴に基づいて OCR を実行するかどうかを判断します。モデル呼び出しを節約し、解析速度を向上させます。'
     }
   }
 }

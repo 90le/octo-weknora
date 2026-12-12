@@ -12,7 +12,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/middleware/asynqdl"
-	"github.com/Tencent/WeKnora/internal/octobusiness"
 	"github.com/Tencent/WeKnora/internal/runtime"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -403,7 +402,7 @@ type SyncTaskParams struct {
 	dig.In
 
 	Executor             *SyncTaskExecutor
-	OctoBusiness         *octobusiness.Service
+	ProductTasks         []ProductTask `group:"productTasks"`
 	KnowledgeService     interfaces.KnowledgeService
 	KnowledgeBaseService interfaces.KnowledgeBaseService
 	TagService           interfaces.KnowledgeTagService
@@ -423,7 +422,7 @@ type SyncTaskParams struct {
 // RegisterSyncHandlers registers all task handlers on the SyncTaskExecutor.
 // Used in Lite mode instead of RunAsynqServer.
 func RegisterSyncHandlers(params SyncTaskParams) {
-	params.Executor.RegisterHandler(octobusiness.TypeReportSend, params.OctoBusiness.ProcessReportTask)
+	registerProductTasks(params.ProductTasks, params.Executor.RegisterHandler)
 	// Same callback the asynq dead-letter middleware runs in standard mode.
 	if failer := newDeadLetterKnowledgeFailer(params.KnowledgeService, params.SpanTracker); failer != nil {
 		params.Executor.SetFinalFailureHook(failer)

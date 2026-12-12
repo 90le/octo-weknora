@@ -912,12 +912,14 @@ export default {
       tokenLabel: '權杖',
       urlLabel: '端點地址',
       snippet: {
-        httpTitle: 'Cursor / VS Code / Claude Desktop',
-        httpDesc: '支持 Streamable HTTP 的用戶端直接寫入 mcpServers 設定。',
+        httpTitle: 'Streamable HTTP',
+        httpDesc: 'Cursor 可使用此 JSON。VS Code 請使用獨立的 VS Code 分頁。Claude Desktop 需使用可存取的 HTTPS 位址建立自訂連接器，並在可用時選擇「無需登入」與 Request headers；否則使用 STDIO 備用設定。',
+        vscodeTitle: 'VS Code',
+        vscodeDesc: '將此 JSON 寫入工作區的 .vscode/mcp.json。若檔案中已有服務，請將此項目合併到現有的 servers 物件中。',
         claudeCodeTitle: 'Claude Code',
         claudeCodeDesc: '在終端執行一條命令即可新增。',
-        stdioTitle: '僅支持 stdio 的用戶端',
-        stdioDesc: '透過 mcp-remote 橋接，需要本地安裝 Node.js。'
+        stdioTitle: 'STDIO 備用設定',
+        stdioDesc: '適用於不支援原生 HTTP/Bearer 的用戶端或設定，包括尚未開放 Request headers 的 Claude Desktop。用戶端需安裝 Node.js。'
       },
       loadFailed: '載入 MCP 端點失敗',
       nameRequired: '請填寫名稱',
@@ -1262,9 +1264,16 @@ export default {
     },
     syncError: {
       dingtalk_document_failed: '無法讀取釘釘文件，請檢查存取權限後重試同步。',
+      dingtalk_document_too_large: '釘釘檔案超過 64 MiB 下載上限，本次已略過，請壓縮或分割後再同步。',
       dingtalk_resource_failed: '釘釘資源不可用，請檢查存取權限和已選資源後重試。',
       deletion_lookup_failed: '刪除前尋找文件失敗，請查看伺服器日誌',
       deletion_failed: '刪除失敗，請查看伺服器日誌',
+      unsupported_file_type: '不支援的檔案類型',
+      prerequisite_not_configured: '知識庫未設定所需模型（圖片需設定 VLM 模型，音訊需設定 ASR 模型）',
+      invalid_item_name: '檔案名稱或資料夾路徑包含非法字元',
+      invalid_url: '連結無效或遭安全策略攔截',
+      invalid_json_content: 'JSON 檔案內容為空或格式無效',
+      storage_quota_exceeded: '儲存空間配額已滿',
       ingest_failed: '匯入失敗，請查看伺服器日誌',
       nextcloud_permission_denied: '無權存取該 Nextcloud 檔案，請檢查帳號權限。',
       nextcloud_not_found: 'Nextcloud 檔案在掃描後消失，下次同步將重試。',
@@ -2153,6 +2162,11 @@ export default {
       loadFailed: '載入失敗',
       noKbForWiki: '無法識別關聯的知識庫，無法打開 Wiki'
     },
+    entityLink: {
+      kb: '知識庫',
+      doc: '文件',
+      chunk: '片段'
+    },
     tools: {
       searchKnowledge: '知識庫檢索',
       grepChunks: '搜尋關鍵字',
@@ -2183,7 +2197,11 @@ export default {
       shellExec: '執行沙箱命令',
       dataAnalysis: '資料分析',
       dataSchema: '資料結構',
-      databaseQuery: '資料庫查詢'
+      databaseQuery: '資料庫查詢',
+      findOperations: '查找操作',
+      runOperation: '執行操作',
+      searchWeKnoraDocs: '搜尋產品文件',
+      readWeKnoraDoc: '閱讀產品文件'
     },
     skillFiles: {
       heading: '技能檔案',
@@ -2224,6 +2242,35 @@ export default {
       truncated: '輸出已截斷',
       killed: '已超時終止',
       binarySuppressed: '二進位輸出已省略，請將檔案寫入產物目錄後下載'
+    },
+    operations: {
+      found: '{count} 個可執行操作',
+      unavailableCount: '{count} 個目前不可用',
+      empty: '沒有符合的操作',
+      unavailableHeading: '目前不可用',
+      parameters: '參數',
+      required: '必填',
+      enum: '可選值',
+      range: '範圍 {min}–{max}',
+      risk: {
+        read: '唯讀',
+        write: '寫入',
+        destructive: '不可恢復'
+      },
+      truncated: '結果已截斷',
+      emptyResult: '沒有傳回資料',
+      failed: '操作失敗',
+      meta: '附加資訊'
+    },
+    weknoraDocs: {
+      pages: '{count} 篇文件',
+      hits: '符合 {count} 個章節',
+      empty: '沒有符合的文件',
+      outline: '目錄',
+      content: '正文',
+      truncated: '正文未讀完，可以繼續讀取',
+      failed: '讀取失敗',
+      openDoc: '在文件站開啟'
     },
     mcpOAuth: {
       waiting: '等待授權 · {target}',
@@ -2289,7 +2336,47 @@ export default {
       invalidJson: '參數不是合法 JSON',
       submitted: '已提交',
       submitFailed: '提交失敗',
-      userRejected: '使用者拒絕'
+      userRejected: '使用者拒絕',
+      detail: {
+        type: '類型',
+        embeddingModel: '嵌入模型',
+        summaryModel: '摘要模型',
+        captionModel: '圖片描述',
+        speechModel: '語音識別',
+        storage: '儲存',
+        indexes: '索引',
+        name: '名稱',
+        title: '標題',
+        status: '狀態',
+        summary: '簡介',
+        model: '模型',
+        mode: '模式',
+        url: '連結',
+        from: '從',
+        to: '到',
+        folder: '目錄',
+        page: '頁面',
+        version: '版本',
+        documents: '文件',
+        knowledgeBases: '知識庫',
+        mcpServices: 'MCP 服務',
+        skills: '技能',
+        webSearch: '聯網搜尋',
+        multiTurn: '多輪對話'
+      },
+      value: {
+        document: '文件',
+        faq: '問答',
+        wiki: 'Wiki',
+        on: '開',
+        off: '關',
+        vector: '向量',
+        keyword: '關鍵詞',
+        graph: '圖譜',
+        quickAnswer: '快速問答',
+        smartReasoning: '智能推理',
+        indexSep: '、'
+      }
     }
   },
   kbSettings: {
@@ -2404,12 +2491,41 @@ export default {
     askUser: '向使用者提問'
   },
   assistant: {
-    title: 'WeKnora 助手',
+    title: '業問 助手',
     newConversation: '新對話',
+    history: '歷史對話',
+    untitledConversation: '未命名對話',
+    historyEmpty: '尚無歷史對話',
+    historyFailed: '無法載入歷史對話',
+    loadMore: '載入更多',
+    resize: '調整助手寬度',
+    layout: {
+      dock: '固定在右側',
+      float: '改為懸浮',
+    },
     welcomeTitle: '有什麼可以幫你？',
-    welcomeDesc: '我可以解答 WeKnora 的用法，也可以檢視和處理你空間裡的文件解析、知識庫動態和 Wiki 問題。刪除等操作會先請你確認。',
+    agentWelcomeDesc: '可以檢查這個智慧代理的設定、調整模型或查看它能檢索的知識庫。',
+    welcomeDesc: '我可以解答 業問 的用法，也可以檢視和處理你空間裡的文件解析、知識庫動態和 Wiki 問題，還能幫你建立和設定智慧代理。變更前是否先請你確認，由輸入框下方的權限等級決定。',
     startFailed: '啟動助手失敗，請重試',
-    askAboutDocument: '問 WeKnora 助手',
+    askAboutDocument: '問 {name}',
+    access: {
+      title: '權限等級',
+      capped: '空間管理員未開放這一等級',
+      levels: {
+        read_only: {
+          label: '唯讀',
+          desc: '只檢視，不做任何變更'
+        },
+        confirm: {
+          label: '變更前確認',
+          desc: '每次變更或刪除前都先請你確認'
+        },
+        auto_write: {
+          label: '自動執行',
+          desc: '可復原的變更直接執行，刪除仍需確認'
+        }
+      }
+    },
     context: {
       currentPage: '目前頁面',
       detach: '不附帶目前頁面',
@@ -2417,15 +2533,50 @@ export default {
       detachedTip: '點擊附帶目前頁面：{path}'
     },
     starters: {
+      agentConfig: '檢查這個智慧代理的設定',
+      agentModel: '幫它換個模型',
+      agentKnowledge: '它能檢索哪些知識庫？',
       wikiIssues: '這個頁面有哪些待處理的問題？',
       wikiSummary: '總結一下這個 Wiki 頁面',
       documentStatus: '這個文件的解析狀態如何？',
       documentSummary: '總結一下這個文件',
       failedDocuments: '這個知識庫有哪些解析失敗的文件？',
       recentActivity: '這個知識庫最近有哪些變動？',
-      formats: 'WeKnora 支援哪些文件格式？',
-      createWiki: '怎樣建立 Wiki 知識庫？'
+      formats: '業問 支援哪些文件格式？',
+      createWiki: '怎樣建立 Wiki 知識庫？',
+      agents: '我有哪些智慧代理？分別用的什麼模型？'
     }
+  },
+  assistantSettings: {
+    title: '助手',
+    description: '設定 {name} 的入口、開啟方式和權限等級。',
+    introTitle: '助手只能做你本人有權限做的事',
+    introDescription: '助手以你的身分操作，能看到和變更的範圍與你在空間裡的角色一致。權限等級只會在此基礎上進一步收緊，不會放寬。',
+    personalGroup: '個人偏好',
+    accessLabel: '權限等級',
+    accessDescription: '決定助手變更內容前是否先請你確認。也可以在助手輸入框下方隨時切換。',
+    accessCeilingHint: '空間管理員將最高等級設為「{level}」。',
+    entryLabel: '入口位置',
+    entryDescription: '無論選哪種，都可以在命令面板（{shortcut}）中開啟助手。',
+    entries: {
+      sidebar: '側邊欄',
+      launcher: '頁面右側',
+      palette: '僅命令面板'
+    },
+    layoutLabel: '開啟方式',
+    layoutDescription: '固定在右側時會擠壓頁面內容，懸浮時蓋在頁面上方。視窗較窄時總是懸浮。',
+    layouts: {
+      docked: '固定在右側',
+      floating: '懸浮'
+    },
+    workspaceGroup: '空間設定',
+    adminOnly: '僅管理員可修改',
+    nameLabel: '助手名稱',
+    nameDescription: '空間內所有成員看到的名稱，留空使用預設名稱。',
+    ceilingLabel: '最高權限等級',
+    ceilingDescription: '成員能選擇的最高等級。設為「唯讀」後，助手在這個空間裡不會做任何變更。',
+    saved: '已儲存',
+    saveFailed: '儲存失敗：{message}'
   },
   commandPalette: {
     placeholder: '搜尋知識庫、檔案、對話…',
@@ -2455,7 +2606,7 @@ export default {
       organizations: '打開共享空間',
       settings: '打開設定',
       productTour: '新手引導',
-      assistant: '開啟 WeKnora 助手'
+      assistant: '開啟 {name}'
     },
     match: {
       vector: '向量',
@@ -2877,6 +3028,7 @@ export default {
     descriptionPlaceholder: '請輸入服務描述',
     transportType: '傳輸類型',
     serviceUrl: '服務 URL',
+    endpointChangeWarning: '變更位址或傳輸方式會清除已儲存的金鑰、權杖和請求標頭。儲存後請重新填寫。已有 OAuth 授權時請建立新服務。',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: '啟用服務',
     authConfig: '認證設定',
@@ -3005,6 +3157,7 @@ export default {
       bindings: {
         embedding_model: 'Embedding 模型',
         summary_model: '摘要模型',
+          question_model: '問題生成模型',
         image_processing_model: '圖片處理模型',
         vlm_model: '視覺理解模型',
         asr_model: '語音辨識模型',
@@ -3916,8 +4069,8 @@ export default {
         label: '應用到所有現有空間',
         tooltip: '儲存的值預設只對之後新建的空間生效；點擊此按鈕將當前值同步寫入所有現有空間。',
         confirmBtn: '應用',
-        confirmBody: '將把所有現有空間的存儲配額覆蓋為 {value} GB。如有空間被運維單獨調整過的配額，也會一併被覆蓋。是否繼續？',
-        success: '已將 {count} 個空間的存儲配額更新為 {gb} GB',
+        confirmBody: '將把所有現有空間的存儲配額覆蓋為 {value} {unit}。如有空間被運維單獨調整過的配額，也會一併被覆蓋。是否繼續？',
+        success: '已將 {count} 個空間的存儲配額更新為 {value} {unit}',
         failed: '應用到所有空間失敗'
       },
       userList: {
@@ -4079,6 +4232,7 @@ export default {
           max_owned_per_user: '每個非超管使用者透過自助建立可擁有的最大空間數。每次建立空間時實時讀取，修改後立即生效。0 表示使用內建預設值 10；負數表示完全關閉限制（不建議在公開部署使用）。',
           self_service_creation_enabled: '是否允許非超管使用者主動建立空間。關閉後，普通使用者只能透過邀請加入已有空間；跨空間超管仍可建立。修改後立即生效。',
           default_storage_quota_gb: '新建空間時預設分配的存儲配額（GB），包含向量、原文、文字、索引等。僅在建立時讀取，修改後只對之後新建的空間生效，不會回寫已存在的空間。0 或負數表示使用內建預設值 10GB。',
+          default_storage_quota_mb: '包括註冊自動建立的個人空間。正數優先於 GB 設定；0 或負數沿用 GB 設定。每個設定按資料庫、環境變數、內建預設值的順序讀取，僅影響之後新建的空間。',
           auto_create_api_key: '為新空間自動生成 full_access API Key，並在建立回應中返回明文 token。僅用於相容依賴舊行為的集成；預設關閉，建議透過 API Key 管理顯式建立。',
           auto_accept_invitation: '開啟後，空間管理員透過電子信箱邀請已註冊使用者時，對方會立即成為成員，不再經過收件匣確認。關閉時保持「發出邀請 → 被邀請人確認」流程。修改後立即生效。'
         },
@@ -4110,6 +4264,7 @@ export default {
           max_owned_per_user: '每使用者最大空間數',
           self_service_creation_enabled: '允許使用者自助建立空間',
           default_storage_quota_gb: '新空間預設存儲配額 (GB)',
+          default_storage_quota_mb: '新空間預設存儲配額 (MB)',
           auto_create_api_key: '建立空間時自動生成 API Key',
           auto_accept_invitation: '邀請已註冊使用者時自動加入'
         },
@@ -4781,6 +4936,13 @@ export default {
         imageAttrsOcrConditionsDesc: '當觀察到的屬性滿足以下條件時，對圖片進行 OCR',
         imageAttrsOcrOnUnobserved: '圖片屬性觀察失敗時仍執行 OCR',
         imageAttrsOcrOnUnobservedDesc: '當模型未能正確觀察到圖片屬性時，預設仍執行 OCR 兜底，以免漏掉正文文字；關閉則跳過。（採用 4B 等小參數視覺模型，或自定義的圖片解析提示語與系統提示語衝突時，可能造成觀察失敗；8B 及以上模型的失敗概率很低，不建議關閉）',
+        imagePipelineSectionLabel: '圖片解析方案',
+        imagePipelineSectionDescription: '多模態解析開啟後，可以根據需要選擇圖片的解析方案',
+        imagePipelineLabel: '選擇解析方案',
+        imagePipelinePlaceholder: '請選擇解析方案',
+        imagePipelineLoading: '正在讀取流水線…',
+        imagePipelineLoadError: '讀取流水線失敗',
+        imagePipelineValidateError: '無法校驗當前設定，儲存時後端會再次檢查。',
         imagePipelineKbNote: '預設跟隨知識庫設定，可針對本次任務調整'
       },
       tableMetadataInstructions: {
@@ -4789,6 +4951,9 @@ export default {
         placeholder: '例如：這是銷售訂單表，金額單位為元，status 欄位使用公司內部狀態碼…'
       },
       questionGeneration: {
+        modelLabel: '問題生成模型',
+        modelDescription: '留空時使用知識庫的摘要模型。',
+        modelPlaceholder: '選擇問題生成模型',
         label: 'AI 問題生成',
         description: '解析文件時呼叫大型語言模型為每個切塊生成相關問題，提高檢索召回率。啟用後會增加文件解析耗時。',
         countLabel: '生成問題數量',
@@ -5350,6 +5515,13 @@ export default {
       cardOverviewPrimary: '{returned} / {total} 個節點',
       cardOverviewHintTruncated: '按兩下任意節點聚焦到該節點的子圖',
       cardOverviewHintFull: '已展示知識庫全部節點',
+      cardOverviewDetailHint: '目前為精簡視圖，向右拖動滑桿可查看更多頁面',
+      graphDetailLevel: '展開範圍',
+      graphDetailHint: '向右展開更多關聯頁面，最右側顯示全部',
+      graphDetailOverview: '概覽',
+      graphDetailOneHop: '1 層',
+      graphDetailTwoHops: '2 層',
+      graphDetailAll: '全部',
       cardRelatedNodes: '{count} 個相關節點',
       helpButtonTitle: '操作幫助',
       helpTitle: '畫布操作',
@@ -5517,7 +5689,7 @@ export default {
       systemActor: '系統觸發',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
-      viaAssistant: '經 WeKnora 助手',
+      viaAssistant: '經 業問 助手',
       knowledgeBase: '知識庫',
       countItems: '共 {count} 項',
       titleWithCount: '{title} 等 {count} 項',
@@ -5882,8 +6054,9 @@ export default {
     notConfigured: '未設定',
     sharedAgentModelLabel: '共享智慧代理設定的模型',
     noModel: '暫無可用模型',
-    modelAuto: '自動',
-    modelAutoHint: '使用目前知識庫設定的對話模型，未設定時使用系統預設模型',
+    modelAuto: '預設',
+    modelFollowDefault: '跟隨預設',
+    modelAutoHint: '目前知識庫設定的對話模型；不在知識庫頁面或知識庫未設定時，使用第一個可用的對話模型',
     stopGeneration: '停止生成',
     send: '傳送',
     steerCurrent: '補充當前任務',
@@ -5898,6 +6071,18 @@ export default {
     kbDisabledByAgent: '當前智慧代理已停用知識庫功能',
     modelLockedByAgent: '當前智慧代理已鎖定模型設定',
     imageUploadDisabledByAgent: '當前智慧代理未啟用圖片上傳',
+    voiceTooltip: '按住說話（{shortcut}）',
+    voicePreparing: '麥克風準備中，按鈕變紅後再說話',
+    voiceRecording: '正在錄音，放開結束',
+    voiceReleasedEarly: '麥克風尚未就緒，請按住直到按鈕變紅再說話',
+    voiceTranscribing: '正在辨識語音…',
+    voiceUnsupported: '目前瀏覽器不支援錄音',
+    voiceInsecureContext: '語音輸入需要透過 HTTPS 或 localhost 存取',
+    voicePermissionDenied: '無法使用麥克風，請在瀏覽器中允許麥克風權限',
+    voiceDeviceError: '找不到可用的麥克風',
+    voiceDecodeError: '錄音處理失敗，請重試',
+    voiceTranscribeFailed: '語音辨識失敗，請檢查智慧代理的 ASR 模型設定',
+    voiceEmptyResult: '未辨識到語音內容',
     goToAgentSettings: '去設定智慧代理',
     messages: {
       enterContent: '請先輸入內容!',
@@ -6647,6 +6832,14 @@ export default {
     baseUrlLabel: '實例地址',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: '請輸入 API 金鑰',
+    clients: {
+      label: '搜尋與網頁讀取',
+      search: '搜尋',
+      fetch: '網頁讀取',
+      viaApi: '{name} API',
+      local: '內建網頁讀取器',
+      help: '搜尋結果由該引擎回傳；智慧體讀取網頁內文時使用上方的網頁讀取方式。'
+    },
     toasts: {
       providerCreated: '搜尋引擎設定已建立',
       providerUpdated: '搜尋引擎設定已更新',
@@ -7484,6 +7677,8 @@ export default {
       capabilityUnconfigured: '未設定'
     },
     editor: {
+      assistantChanged: '助手已修改此智慧代理，請重新開啟以查看最新設定。',
+      assistantDeleted: '助手已刪除此智慧代理。',
       reasoningEffortUnsupported: '當前所選模型不支持思考，除「關閉」外的選項將被忽略。',
       reasoningEffortAlwaysOn: '當前所選模型始終開啟思考，無法關閉，只能調整思考強度。',
       createTitle: '建立智慧代理',
@@ -8885,5 +9080,50 @@ export default {
     immutable: '登记后不能修改资料空间与目录。需要更换来源时，请登记一个新目录。',
     disableTitle: '停用这个目录？',
     disableBody: '使用“{name}”的后续同步批次与源码查询将停止。已入库的文档仍保留，不会因此下架或删除；原始文件保持不变。'
-  }
+  },
+  imagePipeline: {
+    errors: {
+      noActionEnabled: '至少開啟一個解析動作，否則多模態不會處理任何內容。',
+    },
+    default: {
+      name: '傳統',
+      description: '使用者根據任務需要手動選擇解析動作開關。',
+      enable_caption: {
+        label: '圖片描述',
+        description: '讓模型為每張圖片生成一句內容描述，作為圖片的說明文字。',
+      },
+      enable_ocr: {
+        label: '文字辨識',
+        description: '提取圖片中出現的文字。',
+      },
+      caption: {
+        thinking: {
+          label: '圖片描述時開啟思考',
+          description: '讓模型在寫描述前先思考。一般情況下不需要開啟思考，開啟之後不僅更慢，還可能造成大模型思考內容過長截斷正文輸出造成任務失敗。請僅在確認有必要的情況下開啟。',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: '文字辨識時開啟思考',
+          description: '讓模型在提取文字前先思考。一般情況下不需要開啟思考，開啟之後不僅更慢，還可能造成大模型思考內容過長截斷正文輸出造成任務失敗。請僅在確認有必要的情況下開啟。',
+        },
+      },
+    },
+    smartocr: {
+      name: '智能模式',
+      caption: {
+        thinking: {
+          label: '描述時開啟思考',
+          description: '讓模型在描述圖片並觀察屬性前先思考。一般情況下不需要開啟思考，開啟之後不僅更慢，還可能造成大模型思考內容過長截斷正文輸出造成任務失敗。請僅在確認有必要的情況下開啟。',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: '文字辨識時開啟思考',
+          description: '讓模型在提取文字前先思考。一般情況下不需要開啟思考，開啟之後不僅更慢，還可能造成大模型思考內容過長截斷正文輸出造成任務失敗。請僅在確認有必要的情況下開啟。',
+        },
+      },
+      description: '先觀察圖片特徵並進行圖片描述，再根據圖片特徵決定是否呼叫 OCR 對圖片進行辨識，以節省模型呼叫次數並提升解析速度。',
+    },
+  },
 }
