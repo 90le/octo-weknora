@@ -145,7 +145,8 @@ func (v *KeywordsVectorHybridRetrieveEngineService) BatchIndex(ctx context.Conte
 					return &BatchEmbeddingError{Cause: err}
 				}
 				if len(embeddings) != len(window) {
-					err := fmt.Errorf("embedding model returned %d embeddings for %d inputs", len(embeddings), len(window))
+					err = fmt.Errorf("embedding model returned %d embeddings for %d inputs",
+						len(embeddings), len(window))
 					return &BatchEmbeddingError{Cause: err}
 				}
 			}
