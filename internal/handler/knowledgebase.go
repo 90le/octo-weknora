@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/errors"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
@@ -812,7 +813,37 @@ type UpdateKnowledgeBaseRequest struct {
 	// VLMConfig updates the knowledge base's multimodal (vision) config.
 	// Optional: nil means "no change", mirroring how CreateKnowledgeBase
 	// accepts a top-level vlm_config.
-	VLMConfig *types.VLMConfig `json:"vlm_config"`
+	VLMConfig             *types.VLMConfig `json:"vlm_config"`
+	questionModelProvided bool
+}
+
+// UnmarshalJSON retains whether an older client supplied the question-model binding.
+func (r *UpdateKnowledgeBaseRequest) UnmarshalJSON(data []byte) error {
+	type plain UpdateKnowledgeBaseRequest
+	if err := json.Unmarshal(data, (*plain)(r)); err != nil {
+		return err
+	}
+	var payload struct {
+		Config struct {
+			Questions map[string]json.RawMessage `json:"question_generation_config"`
+		} `json:"config"`
+	}
+	if err := json.Unmarshal(data, &payload); err != nil {
+		return err
+	}
+	_, r.questionModelProvided = payload.Config.Questions["model_id"]
+	return nil
+}
+
+func questionModelBindingChanged(kb *types.KnowledgeBase, next *types.QuestionGenerationConfig) bool {
+	if next == nil {
+		return false
+	}
+	previous := ""
+	if kb.QuestionGenerationConfig != nil {
+		previous = kb.QuestionGenerationConfig.ModelID
+	}
+	return strings.TrimSpace(next.ModelID) != strings.TrimSpace(previous)
 }
 
 // UpdateKnowledgeBase godoc
@@ -859,9 +890,12 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 		c.Error(apperrors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
 		return
 	}
-	// The VLM model is a KB setting: like PUT /initialization/config, only the
-	// owner workspace or an admin share may change it, not a share editor.
-	if req.VLMConfig != nil {
+	if !req.questionModelProvided && req.Config != nil && req.Config.QuestionGenerationConfig != nil &&
+		currentKB.QuestionGenerationConfig != nil {
+		req.Config.QuestionGenerationConfig.ModelID = currentKB.QuestionGenerationConfig.ModelID
+	}
+	// Only owners or admin shares can change model bindings.
+	if req.VLMConfig != nil || (req.Config != nil && questionModelBindingChanged(currentKB, req.Config.QuestionGenerationConfig)) {
 		if _, err := kbSettingsAccess(c, currentKB); err != nil {
 			_ = c.Error(err)
 			return
@@ -869,9 +903,10 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 	}
 	if req.Config != nil {
 		probe := &types.KnowledgeBase{
-			ChunkingConfig: req.Config.ChunkingConfig,
-			WikiConfig:     req.Config.WikiConfig,
-			ProfileConfig:  req.Config.ProfileConfig,
+			QuestionGenerationConfig: req.Config.QuestionGenerationConfig,
+			ChunkingConfig:           req.Config.ChunkingConfig,
+			WikiConfig:               req.Config.WikiConfig,
+			ProfileConfig:            req.Config.ProfileConfig,
 		}
 		if req.Config.ImageProcessingConfig != nil {
 			probe.ImageProcessingConfig = *req.Config.ImageProcessingConfig
@@ -1482,5 +1517,69 @@ func (h *KnowledgeBaseHandler) GetImageAttrsSchema(c *gin.Context) {
 			"attributes":      types.ImageAttrRegistry,
 			"default_actions": types.DefaultImageActions(),
 		},
+	})
+}
+
+// GetImagePipelines returns every registered image pipeline in the shape the
+// settings panel renders: id, name, and the fields each one owns. The panel
+// reads this instead of carrying a list of its own, so adding a pipeline is a
+// backend-only change — its fields arrive here already described, and no UI code
+// mentions the pipeline by name.
+//
+// The fields of two pipelines are deliberately allowed to share a key. Each is
+// private to the pipeline that declared it, which is why the knowledge base
+// stores them under that pipeline's own group rather than in one flat map.
+// Read-only, and global rather than per-KB, so only the Viewer role is required.
+func (h *KnowledgeBaseHandler) GetImagePipelines(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    service.ListImagePipelines(),
+	})
+}
+
+// ValidateImagePipelines answers the settings panel's question — could what is
+// on screen be saved? — without saving anything. The panel asks as the user
+// types so the warnings arrive before the save rather than as a rejection after
+// it; the save path asks again on its own, so this endpoint is the polite half
+// of one check, not the whole of it.
+//
+// Nothing is judged here. The rules come from the pipeline being validated, the
+// same ones ListImagePipelines publishes, so a pipeline whose actions are not
+// the user's to switch off declares none and is never told that it is wrong.
+// Every broken rule is reported, each with the i18n key of its own wording and
+// the name of the field that is at fault: the panel translates and points, as
+// it does for the strings already on it.
+func (h *KnowledgeBaseHandler) ValidateImagePipelines(c *gin.Context) {
+	var request struct {
+		PipelineID types.ImagePipelineID `json:"pipeline_id"`
+		Params     map[string]any        `json:"params"`
+	}
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"success": false,
+			"message": "invalid request body",
+		})
+		return
+	}
+
+	broken := service.BrokenImagePipelineRules(request.PipelineID, request.Params)
+	if len(broken) == 0 {
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"data":    gin.H{"valid": true, "violations": []any{}},
+		})
+		return
+	}
+
+	violations := make([]gin.H, 0, len(broken))
+	for _, invalid := range broken {
+		violations = append(violations, gin.H{
+			"message_key": invalid.MessageKey,
+			"field":       invalid.Field,
+		})
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    gin.H{"valid": false, "violations": violations},
 	})
 }

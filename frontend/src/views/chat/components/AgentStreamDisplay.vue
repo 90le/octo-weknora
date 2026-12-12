@@ -7,10 +7,10 @@
         <div class="action-card tree-root" @click="toggleIntermediateSteps">
           <div class="action-header">
             <div class="action-title">
-              <span class="action-title-icon icon-mask" :style="maskIconStyle(agentIcon)" aria-hidden="true" />
+              <ChatTimelineIcon class="action-title-icon" name="agent" />
               <span class="action-name tree-root-summary" v-html="intermediateStepsSummaryHtml"></span>
               <div class="action-show-icon">
-                <t-icon :name="showIntermediateSteps ? 'chevron-down' : 'chevron-right'" />
+                <ChatTimelineIcon width="14" height="14" :name="showIntermediateSteps ? 'chevron-down' : 'chevron-right'" />
               </div>
             </div>
           </div>
@@ -45,8 +45,7 @@
                 <div class="action-card">
                   <div class="action-header" @click="toggleEvent(event.event_id)">
                     <div class="action-title">
-                      <span class="action-title-icon icon-mask" :style="maskIconStyle(compactionIcon)"
-                        aria-hidden="true" />
+                      <ChatTimelineIcon class="action-title-icon" name="compaction" />
                       <span class="action-name">{{ $t('agent.contextCompacted') }}</span>
                       <span class="action-summary">{{ compactionSummaryText(event) }}</span>
                     </div>
@@ -69,8 +68,7 @@
                     <div class="action-title" :class="{
                       'thinking-inline-title': !event.title && isEventExpanded(event.event_id),
                     }">
-                      <span class="action-title-icon icon-mask" :style="maskIconStyle(thinkingIcon)"
-                        aria-hidden="true" />
+                      <ChatTimelineIcon class="action-title-icon" name="lightbulb" />
                       <span v-if="event.title" class="action-name action-preamble-title">{{ event.title }}</span>
                       <div v-else-if="event.content && isEventExpanded(event.event_id)"
                         class="thinking-inline-content markdown-content">
@@ -94,8 +92,7 @@
                   :class="{ 'action-pending': event.pending || isThinkingActive(event.tool_call_id) }">
                   <div class="action-header" @click="toggleEvent(event.tool_call_id)">
                     <div class="action-title">
-                      <span class="action-title-icon icon-mask" :style="maskIconStyle(thinkingIcon)"
-                        aria-hidden="true" />
+                      <ChatTimelineIcon class="action-title-icon" name="lightbulb" />
                       <span class="action-name">{{ $t('agent.think') }}</span>
                       <span v-if="event.tool_data?.thought_number" class="action-badge">{{
                         event.tool_data.thought_number }}/{{ event.tool_data.total_thoughts }}</span>
@@ -117,7 +114,19 @@
                   :mcp-tool-name="event.mcp_tool_name || ''" :description="event.description"
                   :args-json="event.args_json" :timeout-seconds="event.timeout_seconds"
                   :requested-at="event.requested_at" :resolved="event.resolved" :approved="event.approved"
-                  :resolve-reason="event.resolve_reason" v-bind="embedAuthProps" />
+                  :resolve-reason="event.resolve_reason" :suspendable="event.suspendable"
+                  :hot-wait-seconds="event.hot_wait_seconds" :suspended="event.suspended"
+                  :expires-at="event.expires_at" :abandoned="event.abandoned" v-bind="embedAuthProps" />
+              </div>
+
+              <!-- Question the agent asked the user (ask_user) -->
+              <div v-else-if="event.type === 'agent_prompt_required' && event.kind === 'ask_user'" class="tool-event">
+                <AskUserCard :pending-id="event.pending_id" :request="event.request"
+                  :timeout-seconds="event.timeout_seconds" :hot-wait-seconds="event.hot_wait_seconds"
+                  :suspendable="event.suspendable" :suspended="event.suspended" :expires-at="event.expires_at"
+                  :requested-at="event.requested_at" :resolved="event.resolved" :answered="event.answered"
+                  :response="event.response" :resolve-reason="event.resolve_reason" :timed-out="event.timed_out"
+                  :canceled="event.canceled" :abandoned="event.abandoned" v-bind="embedAuthProps" />
               </div>
 
               <!-- MCP OAuth in-conversation authorization prompt -->
@@ -146,8 +155,7 @@
                   <div class="action-header" @click.stop="handleActionHeaderClick(event)"
                     :class="{ 'no-results': !hasActionResult(event) }">
                     <div class="action-title">
-                      <BrowserIcon v-if="event.tool_name === 'local_browser'" class="action-title-icon browser-tool-icon" />
-                      <t-icon v-else-if="event.tool_name" class="action-title-icon"
+                      <ChatTimelineIcon v-if="event.tool_name" class="action-title-icon"
                         :name="getToolIconName(event.tool_name)" />
                       <t-tooltip v-if="event.tool_name === 'todo_write' && event.tool_data?.steps"
                         :content="t('agent.updatePlan')" placement="top">
@@ -174,7 +182,7 @@
                     class="plan-status-summary-fixed">
                     <div class="plan-status-text">
                       <template v-for="(part, partIndex) in getPlanStatusItems(event)" :key="partIndex">
-                        <t-icon :name="part.icon" :class="['status-icon', part.class]" />
+                        <ChatTimelineIcon width="14" height="14" :name="part.icon" :class="['status-icon', part.class]" />
                         <span>{{ part.label }} {{ part.count }}</span>
                         <span v-if="partIndex < getPlanStatusItems(event).length - 1" class="separator">·</span>
                       </template>
@@ -242,7 +250,7 @@
             <div class="action-card">
               <div class="action-header no-results">
                 <div class="action-title">
-                  <t-icon class="action-title-icon" name="check-circle" />
+                  <ChatTimelineIcon class="action-title-icon" name="check-circle" />
                   <span class="action-name">{{ t('common.finish') }}</span>
                 </div>
               </div>
@@ -294,8 +302,7 @@
               <div class="action-card">
                 <div class="action-header" @click="toggleEvent(event.event_id)">
                   <div class="action-title">
-                    <span class="action-title-icon icon-mask" :style="maskIconStyle(compactionIcon)"
-                      aria-hidden="true" />
+                    <ChatTimelineIcon class="action-title-icon" name="compaction" />
                     <span class="action-name">{{ $t('agent.contextCompacted') }}</span>
                     <span class="action-summary">{{ compactionSummaryText(event) }}</span>
                   </div>
@@ -318,7 +325,7 @@
                   <div class="action-title" :class="{
                     'thinking-inline-title': !event.title && isEventExpanded(event.event_id),
                   }">
-                    <span class="action-title-icon icon-mask" :style="maskIconStyle(thinkingIcon)" aria-hidden="true" />
+                    <ChatTimelineIcon class="action-title-icon" name="lightbulb" />
                     <span v-if="event.title" class="action-name action-preamble-title">{{ event.title }}</span>
                     <div v-else-if="event.content && isEventExpanded(event.event_id)"
                       class="thinking-inline-content markdown-content">
@@ -341,7 +348,19 @@
               <ToolApprovalCard v-if="!readOnly" :pending-id="event.pending_id" :service-name="event.service_name || ''"
                 :mcp-tool-name="event.mcp_tool_name || ''" :description="event.description" :args-json="event.args_json"
                 :timeout-seconds="event.timeout_seconds" :requested-at="event.requested_at" :resolved="event.resolved"
-                :approved="event.approved" :resolve-reason="event.resolve_reason" v-bind="embedAuthProps" />
+                :approved="event.approved" :resolve-reason="event.resolve_reason" :suspendable="event.suspendable"
+                :hot-wait-seconds="event.hot_wait_seconds" :suspended="event.suspended" :expires-at="event.expires_at"
+                :abandoned="event.abandoned" v-bind="embedAuthProps" />
+            </div>
+
+            <!-- Question the agent asked the user (ask_user) -->
+            <div v-else-if="event.type === 'agent_prompt_required' && event.kind === 'ask_user'" class="tool-event">
+              <AskUserCard :pending-id="event.pending_id" :request="event.request"
+                :timeout-seconds="event.timeout_seconds" :hot-wait-seconds="event.hot_wait_seconds"
+                :suspendable="event.suspendable" :suspended="event.suspended" :expires-at="event.expires_at"
+                :requested-at="event.requested_at" :resolved="event.resolved" :answered="event.answered"
+                :response="event.response" :resolve-reason="event.resolve_reason" :timed-out="event.timed_out"
+                :canceled="event.canceled" :abandoned="event.abandoned" v-bind="embedAuthProps" />
             </div>
 
             <!-- MCP OAuth in-conversation authorization prompt -->
@@ -359,7 +378,7 @@
                 :class="{ 'action-pending': event.pending || isThinkingActive(event.tool_call_id) }">
                 <div class="action-header" @click="toggleEvent(event.tool_call_id)">
                   <div class="action-title">
-                    <span class="action-title-icon icon-mask" :style="maskIconStyle(thinkingIcon)" aria-hidden="true" />
+                    <ChatTimelineIcon class="action-title-icon" name="lightbulb" />
                     <span class="action-name">{{ $t('agent.think') }}</span>
                     <span v-if="event.tool_data?.thought_number" class="action-badge">{{ event.tool_data.thought_number
                     }}/{{ event.tool_data.total_thoughts }}</span>
@@ -471,8 +490,7 @@
                 <div class="action-header" @click.stop="handleActionHeaderClick(event)"
                   :class="{ 'no-results': !hasActionResult(event) }">
                   <div class="action-title">
-                    <BrowserIcon v-if="event.tool_name === 'local_browser'" class="action-title-icon browser-tool-icon" />
-                    <t-icon v-else-if="event.tool_name" class="action-title-icon" :name="getToolIconName(event.tool_name)" />
+                    <ChatTimelineIcon v-if="event.tool_name" class="action-title-icon" :name="getToolIconName(event.tool_name)" />
                     <t-tooltip v-if="event.tool_name === 'todo_write' && event.tool_data?.steps"
                       :content="t('agent.updatePlan')" placement="top">
                       <span class="action-name">
@@ -500,7 +518,7 @@
                   class="plan-status-summary-fixed">
                   <div class="plan-status-text">
                     <template v-for="(part, partIndex) in getPlanStatusItems(event)" :key="partIndex">
-                      <t-icon :name="part.icon" :class="['status-icon', part.class]" />
+                      <ChatTimelineIcon width="14" height="14" :name="part.icon" :class="['status-icon', part.class]" />
                       <span>{{ part.label }} {{ part.count }}</span>
                       <span v-if="partIndex < getPlanStatusItems(event).length - 1" class="separator">·</span>
                     </template>
@@ -574,7 +592,7 @@
           <div class="action-card action-pending">
             <div class="action-header no-results">
               <div class="action-title">
-                <t-icon class="action-title-icon" name="lightbulb" />
+                <ChatTimelineIcon class="action-title-icon" name="lightbulb" />
                 <span class="action-name">{{ t('chat.thinkingAlt') }}</span>
               </div>
             </div>
@@ -635,6 +653,7 @@
 <script setup lang="ts">
 import { readDocumentReferences } from '@/utils/readDocumentReferences';
 import { isAssistantTurnComplete } from '@/utils/steerStreamFork';
+import { isAwaitingInput } from '@/composables/useChatStreamHandler';
 import { ref, computed, watch, onMounted, onBeforeUnmount, onUpdated, nextTick } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { marked } from 'marked';
@@ -643,6 +662,8 @@ import SandboxCommandProgress from '@/components/SandboxCommandProgress.vue';
 import ToolResultRenderer from './ToolResultRenderer.vue';
 import ToolApprovalCard from './ToolApprovalCard.vue';
 import McpOAuthCard from './McpOAuthCard.vue';
+import AskUserCard from './AskUserCard.vue';
+import ChatTimelineIcon from '@/components/ChatTimelineIcon.vue';
 import ChatRequestInfoButton from '@/components/ChatRequestInfoButton.vue';
 import ChatCitationFloat from '@/components/ChatCitationFloat.vue';
 import picturePreview from '@/components/picture-preview.vue';
@@ -710,6 +731,8 @@ import {
   renderChatMarkdown,
   wrapChatMarkdownTables,
 } from '@/utils/chatMarkdownRenderer';
+import { getChunkByIdOnly, getKnowledgeDetails } from '@/api/knowledge-base';
+import { WEKNORA_ENTITY_LINK_CLASS, parseWeKnoraEntityURI, type WeKnoraEntityKind } from '@/utils/weknoraEntityLinks';
 import {
   appendMermaidSvgCache,
   createMermaidCodeRenderer,
@@ -722,7 +745,6 @@ import { vStableHtml } from '@/directives/stableHtml';
 
 import BrowserToolDetails from './BrowserToolDetails.vue';
 import { browserToolTitle } from '@/utils/browserToolDisplay';
-import BrowserIcon from '@/components/icons/BrowserIcon.vue';
 const getToolIconName = getAgentToolIconName;
 
 const router = useRouter();
@@ -760,6 +782,7 @@ const TOOL_NAME_KEYS: Record<string, string> = {
   wiki_read_issue: 'agentEditor.tools.wikiReadIssue',
   wiki_update_issue: 'agentEditor.tools.wikiUpdateIssue',
   todo_write: 'agentStream.tools.todoWrite',
+  ask_user: 'agentStream.tools.askUser',
   knowledge_graph_extract: 'agentStream.tools.knowledgeGraphExtract',
   thinking: 'agentStream.tools.thinking',
   attachment_parsing: 'agentStream.tools.attachmentParsing',
@@ -964,6 +987,51 @@ const openRouteInNewTab = (path: string) => {
   window.open(href, '_blank', 'noopener,noreferrer');
 };
 
+const resolveEntityRoute = async (kind: WeKnoraEntityKind, id: string) => {
+  if (kind === 'kb') return { path: `/platform/knowledge-bases/${encodeURIComponent(id)}` };
+  const res: any = kind === 'doc' ? await getKnowledgeDetails(id) : await getChunkByIdOnly(id);
+  const data = res?.data;
+  const kbId = data?.knowledge_base_id;
+  const knowledgeId = kind === 'doc' ? id : data?.knowledge_id;
+  if (!kbId) return null;
+  return {
+    path: `/platform/knowledge-bases/${encodeURIComponent(kbId)}`,
+    query: knowledgeId ? { knowledge_id: knowledgeId } : {},
+  };
+};
+
+// Documents and chunks need a lookup to find their knowledge base, so the tab
+// is opened synchronously (keeping the click's popup permission) and pointed
+// at the route once it resolves. Access is still checked by the target page.
+const openWeKnoraEntity = async (el: HTMLElement) => {
+  if (props.embedToken || props.embeddedMode) return;
+  const ref = parseWeKnoraEntityURI(`weknora://${el.dataset.entityKind}/${el.dataset.entityId || ''}`);
+  if (!ref) return;
+  const { kind, id } = ref;
+  const win = kind === 'kb' ? null : window.open('about:blank', '_blank');
+  if (win) win.opener = null;
+  try {
+    const route = await resolveEntityRoute(kind, id);
+    if (!route) throw new Error('entity has no knowledge base');
+    const href = router.resolve(route).href;
+    if (win) {
+      win.location.href = href;
+    } else {
+      window.open(href, '_blank', 'noopener,noreferrer');
+    }
+  } catch (error) {
+    win?.close();
+    console.error('Failed to open entity link:', error);
+    MessagePlugin.warning(t('agentStream.citation.loadFailed'));
+  }
+};
+
+const entityLinkLabels = computed(() => ({
+  kb: t('agentStream.entityLink.kb'),
+  doc: t('agentStream.entityLink.doc'),
+  chunk: t('agentStream.entityLink.chunk'),
+}));
+
 const handleWikiDrawerClick = (e: MouseEvent) => {
   const target = e.target as HTMLElement;
   if (target.closest('.citation-wiki')) {
@@ -988,11 +1056,6 @@ const handleWikiDrawerClick = (e: MouseEvent) => {
     }
   }
 };
-
-// Import icons
-import agentIcon from '@/assets/img/agent.svg';
-import thinkingIcon from '@/assets/img/Frame3718.svg';
-import compactionIcon from '@/assets/img/context-compaction.svg';
 
 interface SessionData {
   id?: string;
@@ -1590,7 +1653,11 @@ watch(eventStream, (stream) => {
 
 
 // A steer boundary stops local animation without completing or folding the task.
-const isConversationDone = computed(() => isAssistantTurnComplete(props.session));
+// A run awaiting input keeps its steps in the timeline: the card it waits on
+// must stay in view rather than fold into the collapsed steps.
+const isConversationDone = computed(
+  () => isAssistantTurnComplete(props.session) && !isAwaitingInput(props.session),
+);
 const isSegmentDone = computed(() => Boolean(props.session?.steerForked) || isConversationDone.value);
 
 const streamingMermaidSvgCache = ref<string[]>([]);
@@ -1697,7 +1764,11 @@ const hasPendingStreamingActivity = computed(() => {
     ) {
       return true;
     }
-    return event.type === 'tool_approval_required' || event.type === 'mcp_oauth_required';
+    return (
+      event.type === 'tool_approval_required' ||
+      event.type === 'mcp_oauth_required' ||
+      event.type === 'agent_prompt_required'
+    );
   });
 });
 
@@ -1792,9 +1863,10 @@ const finalContent = computed(() => {
 // Count intermediate steps (after merging consecutive thinking events, matching what user sees in tree)
 const intermediateStepsCount = computed(() => {
   if (!hasAnswerStarted.value && !isSegmentDone.value) return 0;
-  // Count only thinking and tool_call events (exclude plan_task_change, etc.)
+  // Count only thinking and tool_call events (exclude plan_task_change, etc.);
+  // a question card stands in for its ask_user call.
   return intermediateEvents.value.filter(
-    (e: any) => e.type === 'thinking' || e.type === 'tool_call'
+    (e: any) => e.type === 'thinking' || e.type === 'tool_call' || e.type === 'agent_prompt_required'
   ).length;
 });
 
@@ -1809,7 +1881,9 @@ const reasoningRoundsCount = computed(() => {
 
 const toolCallsCount = computed(() => {
   if (!hasAnswerStarted.value && !isSegmentDone.value) return 0;
-  return intermediateEvents.value.filter((e: any) => e.type === 'tool_call').length;
+  return intermediateEvents.value.filter(
+    (e: any) => e.type === 'tool_call' || e.type === 'agent_prompt_required'
+  ).length;
 });
 
 const intermediateStepsSummary = computed(() => {
@@ -1902,7 +1976,17 @@ const getThinkingSummary = (event: any): string => {
 
 // Helper: build the full result list with plan_task_change injections and thinking merging
 const buildFullEventList = (stream: any[]) => {
-  const validStream = stream.filter((e: any) => e && typeof e === 'object' && e.type);
+  // An ask_user call is shown by its card; its tool row would repeat it.
+  const askedCalls = new Set(
+    stream
+      .filter((e: any) => e?.type === 'agent_prompt_required' && e.tool_call_id)
+      .map((e: any) => e.tool_call_id),
+  );
+  const validStream = stream.filter(
+    (e: any) =>
+      e && typeof e === 'object' && e.type &&
+      !(e.type === 'tool_call' && askedCalls.has(e.tool_call_id)),
+  );
   let lastTask: string | null = null;
   const result: any[] = [];
 
@@ -2158,13 +2242,18 @@ const displayEvents = computed(() => {
 const getEventKey = (event: any, index: number): string => {
   if (!event) return `event-${index}`;
   if (event.event_id) return `event-${event.event_id}`;
-  if (event.tool_call_id) return `tool-${event.tool_call_id}`;
+  // Prompt cards carry the tool_call_id of the call they block, so they are
+  // keyed by their own id to stay distinct from that call's row.
   if (event.type === 'tool_approval_required' && event.pending_id) {
     return `approval-${event.pending_id}`;
   }
   if (event.type === 'mcp_oauth_required' && event.pending_id) {
     return `mcp-oauth-${event.pending_id}`;
   }
+  if (event.type === 'agent_prompt_required' && event.pending_id) {
+    return `prompt-${event.pending_id}`;
+  }
+  if (event.tool_call_id) return `tool-${event.tool_call_id}`;
   return `event-${index}-${event.type || 'unknown'}`;
 };
 
@@ -2396,6 +2485,14 @@ const onRootClick = (e: Event) => {
     return;
   }
 
+  const entityEl = target.closest?.(`.${WEKNORA_ENTITY_LINK_CLASS}`) as HTMLElement | null;
+  if (entityEl) {
+    e.preventDefault();
+    e.stopPropagation();
+    void openWeKnoraEntity(entityEl);
+    return;
+  }
+
   // Handle wiki link clicks -> navigate to KB wiki browser page
   const wikiEl = target.closest?.('.citation-wiki') as HTMLElement | null;
   if (wikiEl && wikiEl.getAttribute('data-slug')) {
@@ -2480,6 +2577,15 @@ const onRootKeydown = (e: KeyboardEvent) => {
           console.error('Failed to navigate to knowledge base:', error);
         }
       }
+    }
+    return;
+  }
+
+  const entityEl = target.closest?.(`.${WEKNORA_ENTITY_LINK_CLASS}`) as HTMLElement | null;
+  if (entityEl) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      void openWeKnoraEntity(entityEl);
     }
     return;
   }
@@ -2597,6 +2703,7 @@ const renderAgentMarkdown = (
     cachedMermaidSvgHtml: streamingMermaidSvgCache.value,
     prepareMarkdown: prepareAgentMarkdown,
     injectCachedMermaidSvg,
+    entityLinkLabels: props.embeddedMode || props.embedToken ? undefined : entityLinkLabels.value,
   });
 };
 
@@ -2701,7 +2808,7 @@ const getPlanStatusItems = (event: any) => {
 
   if (parts.inProgress > 0) {
     items.push({
-      icon: 'play-circle-filled',
+      icon: 'play-circle',
       class: 'in-progress',
       label: t('agentStream.plan.inProgress'),
       count: parts.inProgress
@@ -2719,7 +2826,7 @@ const getPlanStatusItems = (event: any) => {
 
   if (parts.completed > 0) {
     items.push({
-      icon: 'check-circle-filled',
+      icon: 'check-circle',
       class: 'completed',
       label: t('agentStream.plan.completed'),
       count: parts.completed
@@ -2760,17 +2867,6 @@ const compactionSummaryText = (event: any): string => {
   return parts.join(t('agent.stepSummarySeparator'));
 };
 
-/** Render SVG assets in the channel / brand color via CSS mask. */
-function maskIconStyle(src: string, size = 18): Record<string, string> {
-  if (!src) return {}
-  const url = `url("${src}")`
-  return {
-    width: `${size}px`,
-    height: `${size}px`,
-    WebkitMaskImage: url,
-    maskImage: url,
-  }
-}
 
 // Get search results summary text (returns HTML with colored numbers)
 const getSearchResultsSummary = (event: any): string => {
@@ -3168,6 +3264,9 @@ const handleAddToKnowledge = (answerEvent: any) => {
 </script>
 
 <style lang="less" scoped>
+@import (reference) '@/components/css/chat-timeline-theme.less';
+
+
 @import '../../../components/css/chat-markdown.less';
 @import '../../../components/css/chat-message-shared.less';
 @import '../../../components/css/chat-citations.less';
@@ -3179,10 +3278,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
   gap: 0;
   margin-bottom: 10px;
   position: relative;
-  --agent-step-text-size: 14px;
-  --agent-step-summary-size: 13px;
-  --agent-step-line-color: color-mix(in srgb, var(--td-text-color-primary) 16%, transparent);
-  --agent-step-icon-color: var(--td-text-color-placeholder);
+  .chat-timeline-theme();
   --stream-brand-2: color-mix(in srgb, var(--td-brand-color) 2%, transparent);
   --stream-brand-3: color-mix(in srgb, var(--td-brand-color) 3%, transparent);
   --stream-brand-4: color-mix(in srgb, var(--td-brand-color) 4%, transparent);
@@ -3275,17 +3371,6 @@ const handleAddToKnowledge = (answerEvent: any) => {
   }
 }
 
-.icon-mask {
-  display: inline-block;
-  flex-shrink: 0;
-  background-color: var(--agent-step-icon-color);
-  mask-size: contain;
-  mask-repeat: no-repeat;
-  mask-position: center;
-  -webkit-mask-size: contain;
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-}
 
 .tree-children {
   position: relative;
@@ -3301,16 +3386,16 @@ const handleAddToKnowledge = (answerEvent: any) => {
   position: relative;
   padding-left: 42px;
   padding-bottom: 0;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 
   // vertical trunk line (continues for non-last children)
-  // bottom: -6px extends the line through the margin-bottom gap between siblings
+  // Extend the line through the 14px gap between sibling steps.
   &::before {
     content: '';
     position: absolute;
     left: 9px;
     top: 22px;
-    bottom: -18px;
+    bottom: -14px;
     width: 0;
     border-left: 1px solid var(--agent-step-line-color);
   }
@@ -3511,14 +3596,6 @@ const handleAddToKnowledge = (answerEvent: any) => {
 
   .action-title-icon {
     flex-shrink: 0;
-
-    &.browser-tool-icon { width: 18px; height: 18px; color: var(--agent-step-icon-color); }
-
-    &.t-icon {
-      width: 18px;
-      height: 18px;
-      color: var(--agent-step-icon-color);
-    }
   }
 
   :deep(.t-tooltip) {
@@ -3901,7 +3978,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
   .thinking-detail-content {
     padding: 7px 0 0 0;
     font-size: var(--agent-step-summary-size);
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
     max-height: none;
     overflow-y: visible;
   }
@@ -3919,7 +3996,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
   .thinking-inline-content {
     flex: 1;
     min-width: 0;
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
     font-size: var(--agent-step-summary-size);
     line-height: 1.6;
     overflow-wrap: anywhere;
@@ -3948,11 +4025,11 @@ const handleAddToKnowledge = (answerEvent: any) => {
   .plan-status-summary-fixed .plan-status-text {
     font-size: var(--agent-step-summary-size);
     font-weight: 400;
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
   }
 
   .search-results-summary-fixed .results-summary-text :deep(strong) {
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
     font-weight: 500;
   }
 
@@ -3973,9 +4050,6 @@ const handleAddToKnowledge = (answerEvent: any) => {
     display: none;
   }
 
-  .icon-mask {
-    background-color: var(--agent-step-icon-color);
-  }
 
   .action-title .action-title-icon {
     color: var(--agent-step-icon-color);
@@ -3995,17 +4069,17 @@ const handleAddToKnowledge = (answerEvent: any) => {
     font-size: var(--agent-step-text-size);
     font-weight: 400;
     line-height: 1.55;
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
   }
 
   .tree-root .action-name {
     font-size: var(--app-text-base);
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
   }
 
   .action-summary {
     font-size: var(--agent-step-summary-size);
-    color: var(--td-text-color-placeholder);
+    color: var(--agent-step-color);
   }
 
   .plan-task-change-card {
@@ -4014,7 +4088,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
     border: 0;
     border-radius: 0;
     font-size: var(--agent-step-text-size);
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
   }
 }
 </style>

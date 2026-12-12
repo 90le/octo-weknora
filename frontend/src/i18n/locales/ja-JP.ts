@@ -2497,6 +2497,14 @@ export default {
     baseUrlLabel: 'インスタンスURL',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: 'APIキーを入力',
+    clients: {
+      label: '検索とページ読み取り',
+      search: '検索',
+      fetch: 'ページ読み取り',
+      viaApi: '{name} API',
+      local: '内蔵ページリーダー',
+      help: '検索結果はこのプロバイダから取得し、エージェントは上記の方法でページ本文を読み取ります。'
+    },
     toasts: {
       providerCreated: '検索プロバイダを作成しました',
       providerUpdated: '検索プロバイダを更新しました',
@@ -3985,6 +3993,13 @@ export default {
       cardOverviewPrimary: '{returned} / {total}ノード',
       cardOverviewHintTruncated: 'ノードをダブルクリックすると、そのサブグラフに焦点を当てます',
       cardOverviewHintFull: 'ナレッジベース内のすべてのノードを表示しています',
+      cardOverviewDetailHint: '簡略表示中です。スライダーを右に動かすと、さらにページが表示されます',
+      graphDetailLevel: '展開範囲',
+      graphDetailHint: '右に動かすと関連ページが増え、右端ですべて表示します',
+      graphDetailOverview: '概要',
+      graphDetailOneHop: '1段階',
+      graphDetailTwoHops: '2段階',
+      graphDetailAll: 'すべて',
       cardRelatedNodes: '関連ノード{count}個',
       helpButtonTitle: 'ヘルプ',
       helpTitle: 'キャンバスの操作',
@@ -4309,6 +4324,9 @@ export default {
       title: '詳細設定',
       description: '質問生成やその他の高度な機能を設定します',
       questionGeneration: {
+        modelLabel: '質問生成モデル',
+        modelDescription: '未選択の場合はナレッジベースの要約モデルを使用します。',
+        modelPlaceholder: '質問生成モデルを選択',
         label: 'AI質問生成',
         description: 'ドキュメント解析時にLLMで各チャンクの関連質問を生成し、検索のリコールを向上させます。有効にするとドキュメントの解析時間が長くなります。',
         countLabel: '質問数',
@@ -4364,6 +4382,14 @@ export default {
         imageVectorModelUnsupported: '現在の埋め込みモデルは画像入力を宣言していないため、画像ベクトルは生成も検索もされません',
         imageAttrsSchemaLabel: '観察可能な画像属性',
         imageAttrsSchemaDescription: 'モデルは以下の属性（バックエンドのレジストリで定義）を観察して OCR ポリシーを決めます',
+        imagePipelineSectionLabel: '画像解析方式',
+        imagePipelineSectionDescription:
+          'マルチモーダル解析が有効な場合、画像の解析方式を選択できます。',
+        imagePipelineLabel: '解析方式',
+        imagePipelinePlaceholder: '解析方式を選択',
+        imagePipelineLoading: 'パイプラインを読み込み中…',
+        imagePipelineLoadError: 'パイプラインの読み込みに失敗しました',
+          imagePipelineValidateError: '現在の設定を検証できませんでした。保存時にバックエンドが再度检查します。',
         imageAttrsOcrConditions: '観察した属性条件に基づいて OCR を実行',
         imageAttrsOcrConditionsDesc: '観察した属性が以下の条件を満たす場合、その画像に OCR を実行します',
         imageAttrsOcrOnUnobserved: '画像属性の観察に失敗した場合も OCR を実行',
@@ -4740,6 +4766,8 @@ export default {
     buildTimeDescription: 'システムがビルドされた日時',
     goVersionLabel: 'Goバージョン',
     goVersionDescription: 'バックエンドが使用しているGo言語のバージョン',
+    docreaderVersionLabel: 'Docreaderバージョン',
+    docreaderVersionDescription: '現在の文書解析サービス（docreader）のビルドバージョン',
     startedAtLabel: 'サービス起動日時',
     startedAtDescription: '現在のバックエンドプロセスが最後に起動した日時',
     uptimeLabel: '稼働時間',
@@ -6057,6 +6085,7 @@ export default {
       bindings: {
         embedding_model: '埋め込みモデル',
         summary_model: '要約モデル',
+        question_model: '質問生成モデル',
         image_processing_model: '画像処理モデル',
         vlm_model: '視覚モデル',
         asr_model: '音声認識モデル',
@@ -6242,6 +6271,7 @@ export default {
     descriptionPlaceholder: 'サービスの説明を入力してください',
     transportType: 'トランスポート種別',
     serviceUrl: 'サービスURL',
+    endpointChangeWarning: 'URL または通信方式を変更すると、保存済みのキー、トークン、リクエストヘッダーが削除されます。保存後に再入力してください。OAuth 認可がある場合は新しいサービスを作成してください。',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'サービスを有効化',
     authConfig: '認証',
@@ -6730,7 +6760,8 @@ export default {
     getDocumentInfo: 'ドキュメント情報の取得',
     queryKnowledgeGraph: 'ナレッジグラフの照会',
     think: '深い思考',
-    todoWrite: '計画の作成'
+    todoWrite: '計画の作成',
+    askUser: 'ユーザーに質問'
   },
   vectorStoreBadge: {
     systemDefault: 'システムデフォルト',
@@ -6828,10 +6859,37 @@ export default {
     }
   },
   agentStream: {
+    askUser: {
+      title: 'あなたへの質問',
+      selectPlaceholder: '選択してください',
+      textPlaceholder: '回答を入力',
+      otherPlaceholder: 'その他（任意）',
+      decline: '回答しない',
+      submit: '送信',
+      declinedTag: '回答を辞退しました',
+      submitted: '送信済み',
+      answeredTag: '回答済み',
+      timedOutTag: '時間内に回答なし',
+      canceledTag: 'キャンセル済み',
+      unansweredTag: '未回答',
+      submitFailed: '送信に失敗しました',
+    },
+    promptDock: {
+      approvalTitle: '承認が必要です',
+      oauthTitle: '認可が必要です',
+      waiting: 'あなたの対応待ち',
+      handle: '対応する',
+      pager: '{current} / {total}',
+      previous: '前へ',
+      next: '次へ',
+      collapse: '折りたたむ',
+      expand: '展開'
+    },
     toolApproval: {
       waiting: '承認待ち · {target}',
       waitingStatus: '承認待ち',
       targetWithTool: '{service} › {tool}',
+      dockQuestion: '{target} の実行を許可しますか？',
       titleWithTarget: '承認 · {service} › {tool}',
       argsLabel: '引数',
       argsModified: '変更あり',
@@ -6840,6 +6898,9 @@ export default {
       reject: '拒否',
       approvedTag: '承認済み',
       rejectedTag: '拒否済み',
+      parked: 'バックグラウンドで待機中。後で対応できます',
+      parkedUntil: 'バックグラウンドで待機中。{time} までに対応してください',
+      abandonedTag: '破棄済み',
       invalidJson: '引数は有効なJSONである必要があります',
       submitted: '送信しました',
       submitFailed: '送信に失敗しました',
@@ -6849,6 +6910,7 @@ export default {
       waiting: '認可待ち · {target}',
       waitingStatus: '認可待ち',
       targetWithTool: '{service} › {tool}',
+      dockQuestion: '続行するには {target} を認可してください',
       titleWithService: 'OAuth · {service}',
       titleWithTool: 'OAuth · {service} › {tool}',
       desc: '認可すると、サインイン用の新しいウィンドウが開きます。認可が成功すると、ツール呼び出しは自動的に再開されます。',
@@ -6876,6 +6938,7 @@ export default {
       readDocument: 'ドキュメントを読む',
       listDocuments: 'ドキュメント一覧',
       todoWrite: '計画管理',
+      askUser: 'ユーザーに質問',
       knowledgeGraphExtract: 'ナレッジグラフ抽出',
       thinking: '思考',
       attachmentParsing: '添付ファイルを解析',
@@ -6938,6 +7001,11 @@ export default {
       notFound: 'コンテンツが見つかりません',
       loadFailed: '読み込みに失敗しました',
       noKbForWiki: '関連するナレッジベースを特定できないため、Wikiを開けません。'
+    },
+    entityLink: {
+      kb: 'ナレッジベース',
+      doc: 'ドキュメント',
+      chunk: 'チャンク'
     },
     toolSummary: {
       getDocument: 'ドキュメントを取得: {title}',
@@ -7170,6 +7238,8 @@ export default {
       thinkingDesc: '動的かつ内省的に問題を解決する思考ツール',
       todoWrite: '計画',
       todoWriteDesc: '構造化された調査計画を作成します',
+      askUser: 'ユーザーに質問',
+      askUserDesc: '必要な情報が不足しているときにユーザーへ質問し、回答を待ってから続行します',
       searchKnowledge: 'ナレッジベースを検索',
       searchKnowledgeDesc: 'セマンティック・キーワード・ハイブリッド検索でナレッジベースのチャンクを検索します',
       readDocument: 'ドキュメントを読む',
@@ -8115,9 +8185,16 @@ export default {
     daysAgo: '{n}日前',
     syncError: {
       dingtalk_document_failed: 'DingTalkドキュメントを読み取れません。アクセス権限を確認して同期を再試行してください。',
+      dingtalk_document_too_large: 'DingTalkファイルが64 MiBのダウンロード上限を超えたため、今回の同期ではスキップしました。圧縮または分割してください。',
       dingtalk_resource_failed: 'DingTalkリソースを利用できません。アクセス権限と選択したリソースを確認して再試行してください。',
       deletion_lookup_failed: '削除前の項目の照会に失敗しました。サーバログを確認してください',
       deletion_failed: '削除に失敗しました。サーバログを確認してください',
+      unsupported_file_type: 'サポートされていないファイル形式です',
+      prerequisite_not_configured: 'ナレッジベースに必要なモデルが設定されていません（画像は VLM、音声は ASR が必要です）',
+      invalid_item_name: 'ファイル名またはフォルダパスに無効な文字が含まれています',
+      invalid_url: 'URL が無効または安全ポリシーによりブロックされました',
+      invalid_json_content: 'JSON ファイルが空または形式が無効です',
+      storage_quota_exceeded: 'ストレージ容量の上限を超過しました',
       ingest_failed: '取り込みに失敗しました。サーバログを確認してください',
       nextcloud_permission_denied: 'Nextcloud ファイルへのアクセスが拒否されました。権限を確認してください。',
       nextcloud_not_found: '一覧取得後に Nextcloud ファイルが消失しました。次回再試行します。',
@@ -8237,12 +8314,14 @@ export default {
       tokenLabel: 'トークン',
       urlLabel: 'エンドポイント URL',
       snippet: {
-        httpTitle: 'Cursor / VS Code / Claude Desktop',
-        httpDesc: 'Streamable HTTP 対応クライアントはこの mcpServers 設定をそのまま使えます。',
+        httpTitle: 'Streamable HTTP',
+        httpDesc: 'Cursor ではこの JSON を使用できます。VS Code では専用の VS Code タブを使用してください。Claude Desktop では到達可能な HTTPS URL を使い、カスタムコネクターで利用可能な場合に No sign-in と Request headers を設定します。それ以外は STDIO の代替設定を使ってください。',
+        vscodeTitle: 'VS Code',
+        vscodeDesc: 'この JSON をワークスペースの .vscode/mcp.json に貼り付けてください。既存のサーバーがある場合は、既存の servers オブジェクトにこの項目を追加してください。',
         claudeCodeTitle: 'Claude Code',
         claudeCodeDesc: 'ターミナルで 1 コマンド実行するだけです。',
-        stdioTitle: 'stdio のみ対応のクライアント',
-        stdioDesc: 'mcp-remote 経由で接続します。クライアント側に Node.js が必要です。'
+        stdioTitle: 'STDIO の代替設定',
+        stdioDesc: 'ネイティブの HTTP/Bearer に対応しないクライアントや設定向けです。Request headers を利用できない Claude Desktop も含みます。Node.js が必要です。'
       },
       loadFailed: 'MCP エンドポイントの読み込みに失敗しました',
       nameRequired: '名前を入力してください',
@@ -8847,6 +8926,56 @@ export default {
           description: 'いいえ —— 写真・イラスト・アイコン・装飾'
         }
       }
+    }
+  },
+  // パイプラインパネルの上書き文言：パイプライン id とフィールド key で索引
+  // （どちらもバックエンドのレジストリが提供し、ここでは翻訳のみ）。ここに
+  // ない部分はバックエンド固有の文言にフォールバックするため、新しい
+  // パイプラインがキー名のまま表示されることはありません。
+  imagePipeline: {
+    errors: {
+      noActionEnabled: '解析アクションを1つ以上オンにしてください。オフのままでは何も処理されません。',
+    },
+    default: {
+      name: 'マニュアル',
+      description: 'タスクに合わせて解析アクションのスイッチを手動でオン/オフします。',
+      enable_caption: {
+        label: '画像説明',
+        description: '各画像について一言の説明を生成し、キャプションとして保存します。'
+      },
+      enable_ocr: {
+        label: '文字認識',
+        description: '画像内に出現するテキストを抽出します。'
+      },
+      caption: {
+        thinking: {
+          label: '説明時に思考を有効',
+          description: '説明を書く前にモデルに考えさせます。基本的に思考は必要ありません。有効にすると解析が遅くなるだけでなく、思考が長くなりすぎて本文が切り詰められ、タスクが失敗する可能性があります。必要だと判断した場合のみ有効にしてください。',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: '文字認識時に思考を有効',
+          description: 'テキストを抽出する前にモデルに考えさせます。基本的に思考は必要ありません。有効にすると解析が遅くなるだけでなく、思考が長くなりすぎて本文が切り詰められ、タスクが失敗する可能性があります。必要だと判断した場合のみ有効にしてください。',
+        },
+      }
+    },
+    smartocr: {
+      name: 'スマート',
+      caption: {
+        thinking: {
+          label: '説明時に思考を有効',
+          description: '画像を説明し属性を報告する前にモデルに考えさせます。基本的に思考は必要ありません。有効にすると解析が遅くなるだけでなく、思考が長くなりすぎて本文が切り詰められ、タスクが失敗する可能性があります。必要だと判断した場合のみ有効にしてください。',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: '文字認識時に思考を有効',
+          description: 'テキストを抽出する前にモデルに考えさせます。基本的に思考は必要ありません。有効にすると解析が遅くなるだけでなく、思考が長くなりすぎて本文が切り詰められ、タスクが失敗する可能性があります。必要だと判断した場合のみ有効にしてください。',
+        },
+      },
+      description:
+        'まず画像の特徴を観察して説明を生成し、その特徴に基づいて OCR を実行するかどうかを判断します。モデル呼び出しを節約し、解析速度を向上させます。'
     }
   }
 }
