@@ -7,6 +7,7 @@ import (
 	"go.uber.org/dig"
 
 	"github.com/Tencent/WeKnora/internal/im"
+	"github.com/Tencent/WeKnora/internal/octobusiness"
 )
 
 func TestOctoIMExtensionPhases(t *testing.T) {
@@ -48,5 +49,12 @@ func TestOctoIMExtensionPhases(t *testing.T) {
 		if !slices.Equal(calls, want) {
 			t.Fatalf("modules=%d: got %v, want %v", count, calls, want)
 		}
+	}
+}
+
+func TestOctoReportTaskRegistration(t *testing.T) {
+	task := newOctoReportTask(&octobusiness.Service{})
+	if task.Name != octobusiness.TypeReportSend || task.Handle == nil {
+		t.Fatal("Octo report task must retain its queue name and handler")
 	}
 }
