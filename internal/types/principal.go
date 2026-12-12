@@ -46,12 +46,18 @@ func IsAPISessionOwnerID(ownerID string) bool {
 type Principal struct {
 	Type string
 	ID   string
+	// ActingVia names what acts for this principal without them present,
+	// e.g. "automation:<id>". Empty when the principal acts in person. It
+	// does not change who is authorized or StorageID: the principal still
+	// owns the run and answers its approvals.
+	ActingVia string
 }
 
 func (p Principal) Normalize() Principal {
 	return Principal{
-		Type: strings.TrimSpace(p.Type),
-		ID:   strings.TrimSpace(p.ID),
+		Type:      strings.TrimSpace(p.Type),
+		ID:        strings.TrimSpace(p.ID),
+		ActingVia: strings.TrimSpace(p.ActingVia),
 	}
 }
 
@@ -258,7 +264,9 @@ func StampSessionOwnerSource(ctx context.Context, s *Session) {
 		return
 	}
 	source := PrincipalAuthSourceFromContext(ctx)
-	if _, ok := PrincipalFromContext(ctx); !ok || source == "" || SessionOwnerIDFromContext(ctx) != s.UserID {
+	_, agentAction := AuditAgentActionFromContext(ctx)
+	p, ok := PrincipalFromContext(ctx)
+	if !ok || p.ActingVia != "" || agentAction || source == "" || SessionOwnerIDFromContext(ctx) != s.UserID {
 		s.OwnerAuthSource = AuthSourceInternal
 		return
 	}
@@ -272,7 +280,7 @@ func AuthSourceForBoundOwnerID(ownerID string) string {
 	switch {
 	case strings.HasPrefix(ownerID, PrincipalMCPEndpoint+":"):
 		return AuthSourceMCPEndpoint
-	case strings.HasPrefix(ownerID, PrincipalEmbedSession+":"):
+	case strings.HasPrefix(ownerID, PrincipalEmbedSession+":"), strings.HasPrefix(ownerID, PrincipalEmbedVisitor+":"):
 		return AuthSourceEmbed
 	default:
 		return AuthSourceInternal

@@ -335,10 +335,16 @@ alloc_seat() { # global flock protects allocation and any idle-seat reaping
 
 # Every claim runs in a backend Exec that carries the session's
 # WEKNORA_BROWSER_ROOT. Accept only the two layouts defined by the backend.
+valid_browser_root() {
+  case "$2" in
+    /var/lib/weknora/browser/session|"/var/lib/weknora/sessions/$1.browser") return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 record_browser_root() {
   local root="${WEKNORA_BROWSER_ROOT:-}"
-  case "$root" in /var/lib/weknora/browser/session|"/var/lib/weknora/sessions/$1.browser") ;; *) return 0 ;; esac
-  case "$root" in *$'\n'*) return 0 ;; esac
+  valid_browser_root "$1" "$root" || return 0
   mkdir -p "$ROOTS_DIR" && chmod 0700 "$ROOTS_DIR" &&
     printf '%s\n' "$root" > "$ROOTS_DIR/.$1.tmp" && mv -f "$ROOTS_DIR/.$1.tmp" "$ROOTS_DIR/$1"
 }
@@ -362,7 +368,8 @@ cmd_claim() {
 cmd_browser_root() {
   valid_sid "${1:-}" || return 2
   local root
-  root=$(cat "$ROOTS_DIR/$1" 2>/dev/null) && [ -n "$root" ] || return 1
+  root=$(cat "$ROOTS_DIR/$1" 2>/dev/null) || return 1
+  valid_browser_root "$1" "$root" || return 1
   echo "$root"
 }
 

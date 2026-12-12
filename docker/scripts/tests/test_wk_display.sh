@@ -347,6 +347,8 @@ t_claim_records_the_sessions_browser_root() {
   "$DISP" browser-root sid-b >/dev/null 2>&1; assert_eq "a relative root is not recorded" 1 "$?"
   WEKNORA_BROWSER_ROOT=/var/lib/weknora/sessions/sid-a.browser "$DISP" claim sid-b >/dev/null
   "$DISP" browser-root sid-b >/dev/null 2>&1; assert_eq "another session root is not recorded" 1 "$?"
+  printf '%s\n' /var/lib/weknora/sessions/sid-a.browser > "$WK_RUN_DIR/browser-roots/sid-b"
+  "$DISP" browser-root sid-b >/dev/null 2>&1; assert_eq "a mismatched stored root is refused" 1 "$?"
   "$DISP" browser-root '..' >/dev/null 2>&1; assert_eq "dot segments rejected" 2 "$?"
   "$DISP" release sid-a >/dev/null
   "$DISP" browser-root sid-a >/dev/null 2>&1; assert_eq "release drops the record" 1 "$?"

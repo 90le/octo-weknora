@@ -34,6 +34,10 @@ export type DisplayType =
     | 'image_view'
     | 'mcp_discovery'
     | 'mcp_call'
+    | 'find_operations'
+    | 'run_operation'
+    | 'search_weknora_docs'
+    | 'read_weknora_doc'
     | 'work_wait';
 
 // Search result item
