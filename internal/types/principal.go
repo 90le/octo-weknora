@@ -264,7 +264,9 @@ func StampSessionOwnerSource(ctx context.Context, s *Session) {
 		return
 	}
 	source := PrincipalAuthSourceFromContext(ctx)
-	if _, ok := PrincipalFromContext(ctx); !ok || source == "" || SessionOwnerIDFromContext(ctx) != s.UserID {
+	_, agentAction := AuditAgentActionFromContext(ctx)
+	p, ok := PrincipalFromContext(ctx)
+	if !ok || p.ActingVia != "" || agentAction || source == "" || SessionOwnerIDFromContext(ctx) != s.UserID {
 		s.OwnerAuthSource = AuthSourceInternal
 		return
 	}
@@ -278,7 +280,7 @@ func AuthSourceForBoundOwnerID(ownerID string) string {
 	switch {
 	case strings.HasPrefix(ownerID, PrincipalMCPEndpoint+":"):
 		return AuthSourceMCPEndpoint
-	case strings.HasPrefix(ownerID, PrincipalEmbedSession+":"):
+	case strings.HasPrefix(ownerID, PrincipalEmbedSession+":"), strings.HasPrefix(ownerID, PrincipalEmbedVisitor+":"):
 		return AuthSourceEmbed
 	default:
 		return AuthSourceInternal
