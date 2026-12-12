@@ -36,7 +36,9 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | `internal/octointegration/` | 群／子区范围、连接、目录授权和好友校验的集成代码与隔离测试 | Octo 新增 |
 | `internal/application/service/`、`internal/application/repository/` | 上游的业务层。Octo 的渠道运行时、沙箱会话和知识业务接入大多落在这里，是改动文件最多的目录 | 上游已有，Octo 大量修改 |
 | `internal/sandbox/` | 沙箱执行。`im_policy.go`、`im_docker_budget.go`、`im_session.go` 是 IM 沙箱的资源上限与会话隔离，见 [IM 沙箱](im-sandbox.md) | 上游已有，Octo 增加 |
+| `internal/datasource/connector/feishu/` | 飞书与 Lark 知识库、云盘的目录解析与同步。旧来源的升级标记由独立服务和仓库方法处理 | 沿用原生流式连接器接口 |
 | `internal/datasource/` | 数据源连接器、服务器文件夹资料空间、源码快照与 Git 缓存，见 [数据源与来源读取](datasources.md) | 上游已有，Octo 增加 |
+| `internal/datasource/connector/nextcloud/` | Nextcloud WebDAV 文件发现、过滤与增量同步 | 从上游移植，沿用原生连接器注册与入库流程 |
 | `frontend/src/views/integrations/` | 渠道接入、群与 Bot、联系人和知识运营工作台页面；`ops/` 子目录是工作台 | Octo 新增 |
 | `migrations/versioned/`、`migrations/sqlite/` | Octo 的迁移从 PostgreSQL `000119`、SQLite `000037` 开始。上游 v0.8.3 的 PostgreSQL 迁移止于 `000118` | 上游已有，Octo 追加 |
 | `deploy/octo/` | Embedding 适配器、沙箱镜像定义、清理脚本与准入插件 | Octo 新增 |
@@ -58,6 +60,8 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 2. **GitHub 或本地来源**：先明确知识库授权、来源用途、范围和同步状态。文档入库与源码只读快照是不同用途；来源的建立、授权、同步、删除生成内容各有不同副作用，见 [数据源与来源读取](datasources.md)。
 3. **Octo 问答**：消息接入 → 调用者身份及群／子区范围 → 授权知识库与工具 → 检索或源码证据 → 模型生成 → 引用与消息输出。模型输出不能替代服务端权限校验。
 4. **设置页**：`/platform/settings` 的路由出口本身为空，唯一的 `Settings` 组件由 platform 外壳挂载。不要在设置路由里再挂一份，改动后要做真实的导航、刷新和菜单交互验收。
+
+5. **知识库批量操作**：文档重建仅轮询当前页面范围内的任务，按批次和文档版本丢弃过期响应。FAQ 的批量选择限于已加载条目，切换知识库或失去权限会清除选择。
 
 文档预览由 `frontend/src/components/document-preview.vue` 组合 Markdown 渲染、图片解析与来源定位。相对路径图片经知识库文件接口读取，仓库链接在图片替换前后均通过 `repositoryLinks.ts` 解析到原提交。Markdown 图表复用隔离的 Mermaid 文件渲染器，保留原始文本供引用定位。PDF 资源由 Vite 构建插件从已安装的 PDF.js 复制，预览按前端基础路径加载。
 
