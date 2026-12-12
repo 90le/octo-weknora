@@ -134,6 +134,11 @@ func TestDownloadSuccessfulReplacement(t *testing.T) {
 			if err := os.WriteFile(dest, []byte("old"), 0o640); err != nil {
 				t.Fatal(err)
 			}
+			// Compare to permissions actually set by this filesystem, including Windows and umask.
+			original, statErr := os.Stat(dest)
+			if statErr != nil {
+				t.Fatal(statErr)
+			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte("complete"))
 			}))
@@ -153,7 +158,7 @@ func TestDownloadSuccessfulReplacement(t *testing.T) {
 				t.Fatalf("download content %q: %v", got, err)
 			}
 			info, err := os.Stat(dest)
-			if err != nil || info.Mode().Perm() != 0o640 {
+			if err != nil || info.Mode().Perm() != original.Mode().Perm() {
 				t.Fatalf("permissions changed: %v, %v", info, err)
 			}
 			entries, err := os.ReadDir(dir)
