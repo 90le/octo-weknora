@@ -1,5 +1,5 @@
 import { nextTick, onScopeDispose, ref, watch, type Ref } from 'vue';
-import { MessagePlugin } from 'tdesign-vue-next';
+import { MessagePlugin } from 'tdesign-vue-next/es/message';
 import { sendOctoManualReply, relayMessageToOcto } from '@/api/chat/index';
 import type { ChatMessage } from '@/api/chat/streamTypes';
 
