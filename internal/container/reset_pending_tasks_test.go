@@ -283,7 +283,9 @@ func TestResetPendingTasks_SharesSyncLeaseWindowWithPeriodicSweep(t *testing.T) 
 
 func TestResetPendingTasks_SyncLogStaleRunning(t *testing.T) {
 	db := setupResetPendingDB(t)
-	stale := time.Now().UTC().Add(-resetPendingStaleWindow - time.Minute)
+	now := time.Now().UTC()
+	stale := now.Add(-resetPendingStaleWindow - time.Minute)
+	fresh := now.Add(-time.Minute)
 	require.NoError(t, db.Exec(
 		`INSERT INTO sync_logs (id, status, started_at, updated_at) VALUES (?, ?, ?, ?)`,
 		"sync-1", types.SyncLogStatusRunning, stale, stale,
@@ -314,8 +316,9 @@ func TestResetPendingTasks_SyncLogStaleRunning(t *testing.T) {
 
 func TestResetPendingTasks_DistributedSyncInsideLeaseSurvivesRestart(t *testing.T) {
 	db := setupResetPendingDB(t)
-	staleStart := time.Now().Add(-resetPendingStaleWindow - time.Minute)
-	freshLease := time.Now().Add(-time.Minute)
+	now := time.Now().UTC()
+	staleStart := now.Add(-resetPendingStaleWindow - time.Minute)
+	freshLease := now.Add(-time.Minute)
 	require.NoError(t, db.Exec(
 		`INSERT INTO sync_logs (id, status, started_at, updated_at) VALUES (?, ?, ?, ?)`,
 		"sync-still-within-lease", types.SyncLogStatusRunning, staleStart, freshLease,

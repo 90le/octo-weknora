@@ -387,7 +387,7 @@ func (r *SyncLogRepository) HasRunningSync(ctx context.Context, dsID string) (bo
 func runningSyncLogQuery(db *gorm.DB, before *time.Time) *gorm.DB {
 	q := db.Model(&types.SyncLog{}).Where("status = ?", types.SyncLogStatusRunning)
 	if before != nil {
-		q = q.Where("COALESCE(updated_at, started_at) < ?", *before)
+		q = q.Where("COALESCE(updated_at, started_at) < ?", before.UTC())
 	}
 	return q
 }
@@ -417,6 +417,7 @@ func (r *SyncLogRepository) FailRunningSyncLogIfStale(
 	if id == "" {
 		return false, errors.New("sync log id is empty")
 	}
+	finishedAt = finishedAt.UTC()
 	result := runningSyncLogQuery(r.db.WithContext(ctx), before).
 		Where("id = ?", id).
 		Updates(map[string]interface{}{
@@ -451,7 +452,7 @@ func (r *DataSourceRepository) FailOrphanedGitHubDocumentRuns(
 		return r.db.WithContext(ctx).Model(&types.GitHubDocumentRun{}).
 			Where("status = ?", types.GitHubDocumentRunRunning).
 			Where("(lease_until IS NULL OR lease_until <= ?)", now).
-			Where("updated_at <= ?", before)
+			Where("updated_at <= ?", before.UTC())
 	}
 	var rows []types.GitHubDocumentRun
 	if err := query().Select("id", "data_source_id").Find(&rows).Error; err != nil {
