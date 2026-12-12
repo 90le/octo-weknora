@@ -579,7 +579,7 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	// fails halfway; a queue task keeps them hidden because the task is retried
 	// and its dead-letter callback recovers the rows when the retries run out.
 	keepVisible := func(rows []*types.Knowledge, cause error) {
-		if !deleteTaskRetried(ctx) {
+		if !plan.rowsDeleted && !deleteTaskRetried(ctx) {
 			s.keepVisibleAfterFailedDelete(ctx, rows, cause)
 		}
 	}
@@ -593,13 +593,15 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 		prev := knowledge.ParseStatus
 		before := *knowledge
 		knowledge.ParseStatus = types.ParseStatusDeleting
-		if err := s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge); err != nil {
-			logger.GetLogger(ctx).WithField("error", err).WithField("knowledge_id", knowledge.ID).
-				Errorf("DeleteKnowledgeList failed to mark as deleting")
-			keepVisible(marked, err)
-			return err
+		if !plan.rowsDeleted {
+			if err := s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge); err != nil {
+				logger.GetLogger(ctx).WithField("error", err).WithField("knowledge_id", knowledge.ID).
+					Errorf("DeleteKnowledgeList failed to mark as deleting")
+				keepVisible(marked, err)
+				return err
+			}
+			marked = append(marked, knowledge)
 		}
-		marked = append(marked, knowledge)
 		if prev == types.ParseStatusPending || prev == types.ParseStatusProcessing {
 			inFlightIDs = append(inFlightIDs, knowledge.ID)
 		}
@@ -723,9 +725,11 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	// gone avoids "file missing but row present" zombies that break reparse /
 	// re-delete when an earlier cleanup step failed (issue #2192). A failure below
 	// only orphans storage.
-	if err := s.repo.DeleteKnowledgeList(ctx, tenantInfo.ID, ids); err != nil {
-		keepVisible(marked, err)
-		return err
+	if !plan.rowsDeleted {
+		if err := s.repo.DeleteKnowledgeList(ctx, tenantInfo.ID, ids); err != nil {
+			keepVisible(marked, err)
+			return err
+		}
 	}
 
 	storageAdjust := int64(0)
