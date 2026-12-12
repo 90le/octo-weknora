@@ -96,6 +96,8 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | 对外能力 | `mcp-server/`、`internal/mcp/`、`internal/mcpserver/`、`cli/`、`client/` |
 | 测试与 CI | 邻近的 `*_test.go`、`*.test.ts`、`*.test.mjs`，以及 `tests/`、`scripts/`、`.github/workflows/` |
 
+OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重建向量时，后台任务沿用知识库写入授权，每批重新检查文档发布状态、租户与分块归属，保留图片自身的向量。
+
 ## 已落地机制与演进边界
 
 ### 已落地核心机制
