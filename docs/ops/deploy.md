@@ -39,6 +39,8 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 - 记录源码提交号与生成配方的 SHA-256。`scripts/octo_build_recipe.py` 在 `browserskill` 与 `builder` 两个 Rust 阶段校验锚点，上游 Dockerfile 变动时会直接报错；`python3 scripts/test_octo_build_recipe.py` 已接入 `Docs check`。
 - **可选解析器缓存布局**：`python3 scripts/octo_build_recipe.py --cache-parser --output /tmp/Dockerfile.octo` 将 Rust/Anydoc 构建前置到完整业务源码之前以复用缓存层；首次启用新布局须验证完整镜像与解析功能。
 
+应用镜像中的 `qpdf` 供 MinerU Cloud 在上传前拆分 PDF。每片最多 100 页，超过 10 MiB 的多页片继续对半拆分。分片轮询时限由 `WEKNORA_MINERU_CLOUD_TIMEOUT` 控制，默认 30 分钟，仍受外层文档解析时限约束。每个结果包的图片解压总量默认上限 512 MiB，可通过 `WEKNORA_MINERU_MAX_IMAGE_BYTES` 调整。调大前应考虑并发解析和多分片的内存占用，修改后重新创建应用容器。
+
 ### 解析器镜像
 
 应用容器通过 `WEKNORA_PADDLEOCR_VL_CLOUD_TIMEOUT` 分别限制 PaddleOCR-VL 云端上传和轮询时间，默认各 `600s`，两者仍受外层解析时限约束。远程视觉模型的单次补全预算可通过 `VLM_MAX_TOKENS` 设置为正整数，默认 5000。修改后重新创建应用容器。
@@ -80,7 +82,7 @@ docker build --network=host \
 
 ## 5. Compose 编排模板
 
-可用 `WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_MB` 和 `WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_GB` 设置新空间配额。MB 为正数时优先，各项以系统设置中已保存的值为准。详见[新空间的存储配额](../product/configuration.md#新空间的存储配额)。
+若 MCP 与管理页面使用不同地址，在前端容器配置 `MCP_BASE_URL` 并重新创建前端容器。该值仅调整客户端示例与页面展示的地址，可包含路径前缀。留空时优先使用构建变量 `VITE_MCP_BASE_URL`，再回退到 API 所在地址。反向代理仍需将对应的 `/mcp/` 请求转发至后端。
 
 `deploy/octo/compose.yaml` 是自包含、全变量驱动的 Octo 编排模板，覆盖实际使用的服务集：`app`、`frontend`、`docreader`、PostgreSQL（ParadeDB）、Redis 7、Milvus standalone（内嵌 etcd）、Neo4j（首次启动下载 APOC Core 需联网，离线环境改用只读挂载 `/plugins` jar）和 Embedding 适配器（`deploy/octo/embedding-adapter.py`）。变量样例见 `deploy/octo/compose.env.example`（仅向宿主机发布 `FRONTEND_PORT`，文件固定在 `app-data` 持久卷）。
 
@@ -90,6 +92,8 @@ docker build --network=host \
 - `:?` 强校验（缺失即拒绝启动）：`DB_USER`、`DB_PASSWORD`、`DB_NAME`、`REDIS_PASSWORD`、`NEO4J_PASSWORD`、`SYSTEM_AES_KEY`（恰好 32 字节，丢失不可解密已存密文）、`OCTO_EMBEDDING_UPSTREAM`（HTTPS 且不带凭据）。
 - 占位默认值（`:-`，启动前必须替换为本仓库构建镜像）：`OCTO_APP_IMAGE`、`OCTO_UI_IMAGE`、`OCTO_DOCREADER_IMAGE`。
 - 固定安全基线：`AUTO_MIGRATE=false`、`AUTO_RECOVER_DIRTY=false`、`DISABLE_REGISTRATION=true`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=false`、`WEKNORA_SANDBOX_DOCKER_ENABLED=false`。
+
+可用 `WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_MB` 和 `WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_GB` 设置新空间配额。MB 为正数时优先，各项以系统设置中已保存的值为准。详见[新空间的存储配额](../product/configuration.md#新空间的存储配额)。
 
 执行顺序（先初始化数据库与迁移，再起全套服务）：
 

@@ -48,6 +48,7 @@ func (s *vlmUpdateShareStub) CheckTenantKBPermission(
 // workspace or an admin share may change it.
 func TestUpdateKnowledgeBaseVLMConfigRequiresSettingsAccess(t *testing.T) {
 	const withVLM = `{"name":"n","vlm_config":{"enabled":true,"model_id":"vlm-1"}}`
+	const withQuestion = `{"name":"n","config":{"question_generation_config":{"model_id":"questions"}}}`
 	cases := []struct {
 		name        string
 		ownerTenant uint64
@@ -55,6 +56,9 @@ func TestUpdateKnowledgeBaseVLMConfigRequiresSettingsAccess(t *testing.T) {
 		body        string
 		wantStatus  int
 	}{
+		{"share editor with question model", 2, types.OrgRoleEditor, withQuestion, http.StatusForbidden},
+		{"share admin with question model", 2, types.OrgRoleAdmin, withQuestion, http.StatusOK},
+		{"owner workspace with question model", 1, "", withQuestion, http.StatusOK},
 		{"share editor with vlm_config", 2, types.OrgRoleEditor, withVLM, http.StatusForbidden},
 		{"share editor without vlm_config", 2, types.OrgRoleEditor, `{"name":"n"}`, http.StatusOK},
 		{"share admin with vlm_config", 2, types.OrgRoleAdmin, withVLM, http.StatusOK},
