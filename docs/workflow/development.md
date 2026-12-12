@@ -32,9 +32,7 @@
 - Git 钩子可选：`./scripts/install-git-hooks.sh`（pre-commit 对暂存 Go 文件执行 `gofmt -w` 并重新暂存、做空白/文档/身份检查，本机装有 `golangci-lint` 时还会运行 lint；pre-push 按变动范围运行 `app`、`client/`、`cli/` 与 `frontend/` 检查）。哪些机器不该装，见 [上手指南](onboarding.md#git-钩子装不装)。
 - 文档和身份：`python3 scripts/check_docs.py`、`python3 scripts/check_octo_identity.py`。装了 Git 钩子后，提交时会自动运行这两个检查（读取工作区）。
 
-### 六语言文件迁移
-
-主应用仍使用六个独立入口。需要按业务拆分前，先合入并行分支追加的语言键，然后在 `frontend/` 运行 `node --import tsx scripts/split-locales.ts`。默认仅在临时目录生成并逐值核对当前工作树，遇到漏译、未分配的命名空间或已拆分的目录会退出。核对通过后加 `--write` 写入模块及同名入口，并运行 `npm run check-i18n` 和根目录的 `python3 scripts/check_octo_identity.py`。拆分后向 `src/i18n/locales/<locale>/<domain>.ts` 追加翻译，入口仅导入并展开模块。
+应用 CI 和本地 Git 钩子在执行 Go 测试时显式设置空的 `WEKNORA_LOG_FORMAT`，避免开发机的日志模板覆盖测试断言。检索日志测试使用请求级记录器，保持原有日志隐私检查。
 
 ## 4. PR 与 CI
 
@@ -106,3 +104,7 @@
 - 上游在 v0.8.3 之后新增的迁移，编号会和 Octo 的撞（Octo 从 PostgreSQL `000119`、SQLite `000037` 开始），移植时要重新编号。
 - 产品身份和 fork 专属的配置由 `scripts/check_octo_identity.py` 守着：移植时保留 Octo 一侧，有意改动时在同一个提交里更新清单。
 - 仓库里保留的上游发布流水线和交付配置（Docker Hub 镜像、Helm chart、根目录 Compose）不属于 Octo 的交付路径，见 [构建与部署](../ops/deploy.md)。
+
+### 六语言文件迁移
+
+主应用仍使用六个独立入口。需要按业务拆分前，先合入并行分支追加的语言键，然后在 `frontend/` 运行 `node --import tsx scripts/split-locales.ts`。默认仅在临时目录生成并逐值核对当前工作树，遇到漏译、未分配的命名空间或已拆分的目录会退出。核对通过后加 `--write` 写入模块及同名入口，并运行 `npm run check-i18n` 和根目录的 `python3 scripts/check_octo_identity.py`。拆分后向 `src/i18n/locales/<locale>/<domain>.ts` 追加翻译，入口仅导入并展开模块。
