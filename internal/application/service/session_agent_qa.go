@@ -192,7 +192,9 @@ func (s *sessionService) AgentQA(
 	}
 
 	// Resolve model ID using shared helper (AgentQA requires a model, so error if not found)
-	effectiveModelID, err := s.resolveChatModelID(ctx, req, agentConfig.KnowledgeBases, agentConfig.KnowledgeIDs)
+	effectiveModelID, modelTenantID, err := s.resolveChatModelID(
+		ctx, req, agentConfig.KnowledgeBases, agentConfig.KnowledgeIDs,
+	)
 	if err != nil {
 		return err
 	}
@@ -200,9 +202,14 @@ func (s *sessionService) AgentQA(
 		logger.Warnf(ctx, "No summary model configured for custom agent %s", req.CustomAgent.ID)
 		return errors.New("summary model (model_id) is not configured in custom agent settings")
 	}
-	effectiveModelID = s.resolveAgentTurnModelID(ctx, req, agentConfig, effectiveModelID)
-
-	summaryModel, err := s.modelService.GetChatModel(ctx, effectiveModelID)
+	// A deep-task override was authorized in the agent's execution tenant.
+	// Only the KB-selected base model should inherit the KB owner's scope.
+	modelCtx := types.WithExecutionTenant(ctx, modelTenantID)
+	if turnID := s.resolveAgentTurnModelID(ctx, req, agentConfig, effectiveModelID); turnID != effectiveModelID {
+		effectiveModelID = turnID
+		modelCtx = ctx
+	}
+	summaryModel, err := s.modelService.GetChatModel(modelCtx, effectiveModelID)
 	if err != nil {
 		logger.Warnf(ctx, "Failed to get chat model: %v", err)
 		return fmt.Errorf("failed to get chat model: %w", err)
@@ -215,7 +222,7 @@ func (s *sessionService) AgentQA(
 	var agentModelSupportsVision bool
 	modelContextWindow := 0
 	if effectiveModelID != "" {
-		if modelInfo, err := s.modelService.GetModelByID(ctx, effectiveModelID); err == nil && modelInfo != nil {
+		if modelInfo, err := s.modelService.GetModelByID(modelCtx, effectiveModelID); err == nil && modelInfo != nil {
 			agentModelSupportsVision = modelInfo.Parameters.SupportsVision
 			modelContextWindow = modelInfo.Parameters.ContextWindow
 			agentConfig.ModelMaxOutputTokens = modelMaxOutputTokens(modelInfo)
