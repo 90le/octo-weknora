@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -93,7 +94,12 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		}
 		state.FinalAnswer = visibleAnswer.String()
 		terminal := event.AgentFinalAnswerData{Done: true}
-		if strings.TrimSpace(state.FinalAnswer) == "" {
+		if errors.Is(retErr, agenttools.ErrProtocolArtifact) {
+			// Retract rejected provider output without persisting a successful
+			// fallback. The caller still receives the original protocol error.
+			state.FinalAnswer = ""
+			terminal.Replace = visibleAnswer.Len() > 0
+		} else if strings.TrimSpace(state.FinalAnswer) == "" {
 			state.FinalAnswer = finalAnswerSynthesisFallback
 			terminal.Content, terminal.IsFallback = state.FinalAnswer, true
 		}
@@ -136,6 +142,14 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 					return
 				}
 				_, answerContent := splitter.Feed(chunk.Content)
+				if splitter.TakeAnswerReset() {
+					visibleAnswer.Reset()
+					terminalContent = ""
+					_ = e.eventBus.Emit(ctx, event.Event{
+						ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
+						Data: event.AgentFinalAnswerData{Replace: true},
+					})
+				}
 				if chunk.Done {
 					_, tail := splitter.Flush()
 					answerContent += tail
