@@ -66,11 +66,13 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 				oldCursor := &types.SyncCursor{ConnectorCursor: map[string]interface{}{"revision": "old"}}
 				h.ds.LastSyncCursor, _ = oldCursor.ToJSON()
 				c := itemFailureConnector{
-					items: []types.FetchedItem{{Title: "large.pptx", DownloadTooLarge: true, Metadata: map[string]string{
-						"error":             "document exceeds the download limit",
-						"error_reason_code": "dingtalk_document_too_large",
-						"error_reason":      "DingTalk file exceeds the 64 MiB download limit",
-					}}},
+					items: []types.FetchedItem{{
+						Title: "large.pptx", DownloadTooLarge: true,
+						Metadata: map[string]string{
+							"error":             "document exceeds the download limit",
+							"error_reason_code": "dingtalk_document_too_large",
+							"error_reason":      "DingTalk file exceeds the 64 MiB download limit",
+						}}},
 					cursor: &types.SyncCursor{ConnectorCursor: map[string]interface{}{
 						"revision": "healthy-advanced-failed-retained",
 					}},
@@ -197,9 +199,11 @@ func TestSchedulerRestartsAfterOversizedFiles(t *testing.T) {
 			h.svc.kbService = &processSyncKBService{kb: &types.KnowledgeBase{
 				ID: f.ds.KnowledgeBaseID, TenantID: f.ds.TenantID,
 			}}
-			c := itemFailureConnector{items: []types.FetchedItem{{Title: "large.pptx", DownloadTooLarge: true, Metadata: map[string]string{
-				"error": "document exceeds the download limit", "error_reason_code": "dingtalk_document_too_large",
-			}}}}
+			c := itemFailureConnector{items: []types.FetchedItem{{
+				Title: "large.pptx", DownloadTooLarge: true,
+				Metadata: map[string]string{
+					"error": "document exceeds the download limit", "error_reason_code": "dingtalk_document_too_large",
+				}}}}
 			var connector datasource.Connector = c
 			if stream {
 				connector = itemFailureStreamConnector{c}
