@@ -1105,12 +1105,14 @@ export default {
       tokenLabel: '令牌',
       urlLabel: '端点地址',
       snippet: {
-        httpTitle: 'Cursor / VS Code / Claude Desktop',
-        httpDesc: '支持 Streamable HTTP 的客户端直接写入 mcpServers 配置。',
+        httpTitle: 'Streamable HTTP',
+        httpDesc: 'Cursor 可使用此 JSON。VS Code 请使用独立的 VS Code 选项卡。Claude Desktop 需使用可访问的 HTTPS 地址创建自定义连接器，并在可用时选择「无需登录」和 Request headers；否则使用 STDIO 备用配置。',
+        vscodeTitle: 'VS Code',
+        vscodeDesc: '将此 JSON 写入工作区的 .vscode/mcp.json。若文件中已有服务，请将此条目合并到现有的 servers 对象中。',
         claudeCodeTitle: 'Claude Code',
         claudeCodeDesc: '在终端执行一条命令即可添加。',
-        stdioTitle: '仅支持 stdio 的客户端',
-        stdioDesc: '通过 mcp-remote 桥接，需要本地安装 Node.js。'
+        stdioTitle: 'STDIO 备用配置',
+        stdioDesc: '用于不支持原生 HTTP/Bearer 的客户端或配置，包括未开放 Request headers 的 Claude Desktop。客户端需安装 Node.js。'
       },
       loadFailed: '加载 MCP 端点失败',
       nameRequired: '请填写名称',
@@ -2352,6 +2354,11 @@ export default {
       notFound: '未找到内容',
       loadFailed: '加载失败',
       noKbForWiki: '无法识别关联的知识库，无法打开 Wiki'
+    },
+    entityLink: {
+      kb: '知识库',
+      doc: '文档',
+      chunk: '片段'
     },
     tools: {
       searchKnowledge: '知识库检索',
@@ -7443,6 +7450,14 @@ export default {
     baseUrlLabel: '实例地址',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: '请输入 API 密钥',
+    clients: {
+      label: '搜索与网页读取',
+      search: '搜索',
+      fetch: '网页读取',
+      viaApi: '{name} API',
+      local: '内置网页读取器',
+      help: '搜索结果由该引擎返回；智能体读取网页正文时使用上面的网页读取方式。'
+    },
     toasts: {
       providerCreated: '搜索引擎配置已创建',
       providerUpdated: '搜索引擎配置已更新',

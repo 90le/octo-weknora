@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 func TestProviderErrorLogsOmitEchoedQuery(t *testing.T) {
@@ -30,7 +31,7 @@ func TestProviderErrorLogsOmitEchoedQuery(t *testing.T) {
 	defer srv.Close()
 
 	p := &KeenableProvider{client: srv.Client(), baseURL: srv.URL}
-	_, err := p.Search(context.Background(), query, 3, false)
+	_, err := p.Search(context.Background(), types.WebSearchRequest{Query: query, MaxResults: 3})
 	if err == nil || !strings.Contains(err.Error(), echoedResponse) {
 		t.Fatal("provider business error unexpectedly changed")
 	}

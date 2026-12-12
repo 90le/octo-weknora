@@ -2540,6 +2540,14 @@ export default {
     baseUrlLabel: 'Instance URL',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: 'Enter API key',
+    clients: {
+      label: 'Search & page reading',
+      search: 'Search',
+      fetch: 'Page reading',
+      viaApi: '{name} API',
+      local: 'Built-in page reader',
+      help: 'Search results come from this provider; agents read page content with the reader above.'
+    },
     toasts: {
       providerCreated: 'Search provider created',
       providerUpdated: 'Search provider updated',
@@ -7583,6 +7591,11 @@ export default {
       loadFailed: 'Failed to load',
       noKbForWiki: 'Unable to identify associated knowledge base. Cannot open Wiki.'
     },
+    entityLink: {
+      kb: 'Knowledge base',
+      doc: 'Document',
+      chunk: 'Passage'
+    },
     toolSummary: {
       getDocument: 'Get document: {title}',
       document: 'Document',
@@ -8890,12 +8903,14 @@ export default {
       tokenLabel: 'Token',
       urlLabel: 'Endpoint URL',
       snippet: {
-        httpTitle: 'Cursor / VS Code / Claude Desktop',
-        httpDesc: 'Clients that speak Streamable HTTP take this mcpServers block as is.',
+        httpTitle: 'Streamable HTTP',
+        httpDesc: 'Cursor can use this JSON. For VS Code, use the separate VS Code tab. Claude Desktop needs a reachable HTTPS URL and a custom connector with No sign-in and Request headers, when available; otherwise use the STDIO fallback.',
+        vscodeTitle: 'VS Code',
+        vscodeDesc: 'Paste this JSON into .vscode/mcp.json in your workspace. If the file already contains servers, merge this entry into its servers object.',
         claudeCodeTitle: 'Claude Code',
         claudeCodeDesc: 'One command in the terminal.',
-        stdioTitle: 'stdio-only clients',
-        stdioDesc: 'Bridged through mcp-remote; requires Node.js on the client machine.'
+        stdioTitle: 'STDIO fallback',
+        stdioDesc: 'For clients or configurations without native HTTP/Bearer support, including Claude Desktop without Request headers. Requires Node.js.'
       },
       loadFailed: 'Failed to load MCP endpoints',
       nameRequired: 'Name is required',
