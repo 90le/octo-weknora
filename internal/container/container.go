@@ -19,7 +19,6 @@ import (
 
 	modelruntime "github.com/Tencent/WeKnora/internal/models/runtime"
 
-	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	_ "github.com/duckdb/duckdb-go/v2"
 	esv7 "github.com/elastic/go-elasticsearch/v7"
 	"github.com/elastic/go-elasticsearch/v8"
@@ -33,7 +32,6 @@ import (
 	"go.uber.org/dig"
 	"google.golang.org/grpc"
 	"gorm.io/driver/postgres"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/Tencent/WeKnora/internal/agent/approval"
@@ -1041,14 +1039,22 @@ func initRedisClient() (*redis.Client, error) {
 //   - Configured database connection
 //   - Error if connection fails
 func initDatabase(cfg *config.Config) (*gorm.DB, error) {
-	var dialector gorm.Dialector
+	gormCfg := &gorm.Config{
+		NowFunc: func() time.Time {
+			return time.Now().UTC()
+		},
+		Logger: database.NewPrivateGORMLogger(),
+	}
+
+	var db *gorm.DB
+	var err error
 	var migrateDSN string
 	var sqliteDBPath string
 	switch os.Getenv("DB_DRIVER") {
-	case "postgres":
-		sslMode, err := database.ResolvePostgresSSLMode()
-		if err != nil {
-			return nil, err
+	case database.DialectPostgres:
+		sslMode, sslErr := database.ResolvePostgresSSLMode()
+		if sslErr != nil {
+			return nil, sslErr
 		}
 
 		// DSN for GORM (key-value format)
@@ -1060,7 +1066,13 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 			os.Getenv("DB_NAME"),
 			sslMode,
 		)
-		dialector = postgres.Open(gormDSN)
+		db, err = gorm.Open(postgres.Open(gormDSN), gormCfg)
+		if err != nil {
+			if db != nil {
+				_ = database.CloseDB(db)
+			}
+			return nil, err
+		}
 
 		// Check if postgres is in RETRIEVE_DRIVER to determine skip_embedding
 		retrieveDriver := strings.Split(os.Getenv("RETRIEVE_DRIVER"), ",")
@@ -1089,59 +1101,39 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 			os.Getenv("DB_NAME"),
 			sslMode,
 		)
-	case "sqlite":
+	case database.DialectSQLite:
 		dbPath := os.Getenv("DB_PATH")
 		if dbPath == "" {
 			dbPath = "./data/weknora.db"
 		}
-		if dir := filepath.Dir(dbPath); dir != "." && dir != "" {
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return nil, fmt.Errorf("failed to create SQLite data directory %s: %w", dir, err)
+		dbPath = database.ResolveSQLiteStartupPath(dbPath)
+		if fsPath := database.SQLiteFilePathForMkdir(dbPath); fsPath != "" {
+			if dir := filepath.Dir(fsPath); dir != "." && dir != "" {
+				if mkErr := os.MkdirAll(dir, 0o755); mkErr != nil {
+					return nil, fmt.Errorf("failed to create SQLite data directory %s: %w", dir, mkErr)
+				}
 			}
 		}
-		sqlite_vec.Auto()
-		dsn := dbPath + "?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on"
-		dialector = sqlite.Open(dsn)
+		db, err = database.OpenSQLite(dbPath, gormCfg)
+		if err != nil {
+			return nil, err
+		}
 		sqliteDBPath = dbPath
 		migrateDSN = "sqlite3://" + dbPath
 		logger.Infof(context.Background(), "DB Config: driver=sqlite path=%s", dbPath)
 	default:
 		return nil, fmt.Errorf("unsupported database driver: %s", os.Getenv("DB_DRIVER"))
 	}
-	db, err := gorm.Open(dialector, &gorm.Config{
-		// This fork's logger drops the statement and every bound parameter
-		// outright, which is stricter than upstream's newGormLogger (that one
-		// keeps the SQL and only filters the parameter list). Keep this one and
-		// leave the ported gorm_logger.go unused rather than weaken the redaction.
-		Logger: database.NewPrivateGORMLogger(),
-		NowFunc: func() time.Time {
-			return time.Now().UTC()
-		},
-	})
-	if err != nil {
-		return nil, err
-	}
 
-	// Sanity check: dialect-specific code in services (notably the
-	// vector_stores delete guard) compares Dialector.Name() to "postgres" /
-	// "sqlite" string literals. A future driver swap that produces a
-	// different name (e.g., a wrapper dialect for managed PG) would silently
-	// fall back to the SQLite path, dropping the row-level X-lock. Catching
-	// the mismatch at startup is loud and inexpensive.
-	if name := db.Dialector.Name(); name != "postgres" && name != "sqlite" {
+	// Sanity check: dialect-specific code across repositories and services
+	// (e.g. database.IsPostgres / database.IsSQLite) matches the active
+	// GORM dialector name against "postgres" / "sqlite". A future driver
+	// swap with a different name would silently take the wrong branch.
+	if !database.IsPostgres(db) && !database.IsSQLite(db) {
+		_ = database.CloseDB(db)
 		return nil, fmt.Errorf(
 			"unsupported gorm dialector %q; expected postgres or sqlite "+
-				"(see vectorStoreService.isPostgres for impact)", name)
-	}
-
-	if os.Getenv("DB_DRIVER") == "sqlite" {
-		sqlDB, err := db.DB()
-		if err != nil {
-			return nil, fmt.Errorf("failed to get underlying sql.DB: %w", err)
-		}
-		if err := sqlDB.Ping(); err != nil {
-			return nil, fmt.Errorf("failed to ping SQLite database: %w", err)
-		}
+				"(see database.IsPostgres for impact)", database.DialectName(db))
 	}
 
 	// Run database migrations automatically (optional, can be disabled via env var)
@@ -1161,9 +1153,7 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		// Run base migrations (all versioned migrations including embeddings)
 		// The embeddings migration will be conditionally executed based on skip_embedding parameter in DSN
 		if err := database.RunMigrationsWithOptions(migrateDSN, migrationOpts); err != nil {
-			if sqlDB, dbErr := db.DB(); dbErr == nil {
-				_ = sqlDB.Close()
-			}
+			_ = database.CloseDB(db)
 			return nil, fmt.Errorf("database auto-migration failed; startup refused: %w", err)
 		}
 
@@ -1196,23 +1186,18 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		}
 	}
 
-	// Get underlying SQL DB object
-	sqlDB, err := db.DB()
-	if err != nil {
-		return nil, err
-	}
-
-	// Configure connection pool parameters
-	if os.Getenv("DB_DRIVER") == "sqlite" {
-		// SQLite only supports one concurrent writer even in WAL mode.
-		// Limiting to a single open connection serialises all DB access and
-		// prevents "database is locked" errors from concurrent goroutines.
-		sqlDB.SetMaxOpenConns(1)
-	} else {
+	// Configure PostgreSQL connection pool parameters (SQLite write/read pools
+	// are configured inside database.OpenSQLite).
+	if !database.IsSQLite(db) {
+		sqlDB, err := db.DB()
+		if err != nil {
+			_ = database.CloseDB(db)
+			return nil, err
+		}
 		sqlDB.SetMaxIdleConns(10)
 		applyDBMaxOpenConns(context.Background(), sqlDB)
+		sqlDB.SetConnMaxLifetime(time.Duration(10) * time.Minute)
 	}
-	sqlDB.SetConnMaxLifetime(time.Duration(10) * time.Minute)
 
 	// Startup recovery is also needed when the schema is migrated externally.
 	resetPendingTasks(db)
@@ -1319,7 +1304,7 @@ func migrateLegacyStorageBackends(db *gorm.DB) {
 								"config":     desired.Config,
 								"source":     desired.Source,
 								"status":     desired.Status,
-								"updated_at": time.Now(),
+								"updated_at": time.Now().UTC(),
 							}).
 							Error
 					}
@@ -1383,7 +1368,7 @@ func migrateLegacyStorageBackends(db *gorm.DB) {
 // because older code assigned seq_id via application-level MAX()+1, which could
 // advance values past the DB sequence counter and cause duplicate key errors.
 func syncSequences(db *gorm.DB) {
-	if db.Dialector.Name() != "postgres" {
+	if !database.IsPostgres(db) {
 		return
 	}
 	pairs := [][2]string{
@@ -1944,11 +1929,7 @@ func registerDatabaseCleanup(db *gorm.DB, cleaner interfaces.ResourceCleaner) {
 		return
 	}
 	cleaner.RegisterWithName("Database", func() error {
-		sqlDB, err := db.DB()
-		if err != nil {
-			return err
-		}
-		return sqlDB.Close()
+		return database.CloseDB(db)
 	})
 }
 

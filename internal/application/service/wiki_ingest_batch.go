@@ -65,7 +65,7 @@ func (s *wikiIngestService) scheduleFollowUp(
 	if s.redisClient != nil {
 		if counter, ok := s.pendingRepo.(interfaces.TaskPendingOpsClaimableCounter); ok {
 			count, err = counter.ClaimableCount(ctx, wikiTaskType, wikiTaskScope,
-				payload.KnowledgeBaseID, time.Now().Add(-wikiClaimStaleAfter))
+				payload.KnowledgeBaseID, time.Now().UTC().Add(-wikiClaimStaleAfter))
 			if err != nil {
 				logger.Warnf(ctx, "wiki ingest: claimable count failed: %v", err)
 				return s.scheduleFollowUpRecheck(ctx, payload)
@@ -429,7 +429,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 			return errors.New("wiki manual mode requires unclaimed operation cleanup")
 		}
 		return discarder.DiscardUnclaimed(ctx, wikiTaskType, wikiTaskScope, kb.ID,
-			WikiOpRetract, time.Now().Add(-wikiClaimStaleAfter))
+			WikiOpRetract, time.Now().UTC().Add(-wikiClaimStaleAfter))
 	}
 
 	synthesisModelID := wikiSynthesisModelID(kb)
@@ -496,7 +496,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 			return errors.New("wiki ingest: selected document claims are unavailable")
 		}
 		rows, err := claimer.ClaimKnowledge(ctx, wikiTaskType, wikiTaskScope, payload.KnowledgeBaseID,
-			payload.KnowledgeID, time.Now().Add(-wikiClaimStaleAfter))
+			payload.KnowledgeID, time.Now().UTC().Add(-wikiClaimStaleAfter))
 		loadErr = err
 		if err == nil {
 			pendingOps, peekedIDs = s.decodePendingRows(ctx, rows)

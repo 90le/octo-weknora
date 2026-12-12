@@ -22,10 +22,10 @@ const (
 func TestSQLiteDropUnusedWikiIndexesMigrationRoundTrip(t *testing.T) {
 	root := sqliteRepoRoot(t)
 	legacyRoot := copySQLiteMigrationsThrough(t, root, wikiUnusedIndexesSQLiteBaseVersion)
-	chdirAndRestore(t, legacyRoot)
 	dbPath := filepath.Join(t.TempDir(), "wiki-indexes.db")
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
-		SQLiteDBPath: dbPath,
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
 	}))
 
 	chdirAndRestore(t, root)

@@ -831,7 +831,7 @@ func (s *wikiIngestService) tenantIsDeleted(ctx context.Context, tenantID uint64
 func (s *wikiIngestService) releaseIngestForUnavailableWiki(ctx context.Context, kbID, reason string) error {
 	cleanupCtx, cancel := wikiIngestCleanupContext(ctx)
 	defer cancel()
-	staleBefore := time.Now().Add(-wikiClaimStaleAfter)
+	staleBefore := time.Now().UTC().Add(-wikiClaimStaleAfter)
 	var knowledgeIDs []string
 	var err error
 	if s.progressRepo != nil {
@@ -1094,7 +1094,7 @@ func (s *wikiIngestService) claimWikiBatchRows(
 	}
 	claim := func(staleAfter time.Duration) ([]*types.TaskPendingOp, error) {
 		return s.pendingRepo.ClaimBatch(ctx, wikiTaskType, wikiTaskScope, kbID, limit,
-			time.Now().Add(-staleAfter))
+			time.Now().UTC().Add(-staleAfter))
 	}
 	rows, err := claim(wikiClaimStaleAfter)
 	if err != nil || len(rows) > 0 || s.redisClient == nil || s.activeInflightSlots(ctx, kbID) != 1 {
