@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/internal/progresstest"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -50,25 +50,9 @@ func (q *progressTestQueue) Enqueue(task *asynq.Task, options ...asynq.Option) (
 func progressTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	if dsn := os.Getenv("WEKNORA_TEST_POSTGRES_DSN"); dsn != "" {
-		require.Contains(t, dsn, "dbname=weknora_task_progress_test", "use a disposable task-progress database")
-		config := &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)}
-		base, err := gorm.Open(postgres.Open(dsn), config)
-		require.NoError(t, err)
-		schema := fmt.Sprintf("document_progress_%d", time.Now().UnixNano())
-		require.NoError(t, base.Exec("CREATE SCHEMA "+schema).Error)
-		db, err := gorm.Open(postgres.Open(dsn+" search_path="+schema), config)
-		require.NoError(t, err)
+		db := progresstest.Postgres(t, dsn)
 		require.NoError(t, db.AutoMigrate(&types.Tenant{}, &types.KnowledgeBase{}, &types.Knowledge{},
 			&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}, &types.TaskDeadLetter{}))
-		t.Cleanup(func() {
-			connection, err := db.DB()
-			require.NoError(t, err)
-			require.NoError(t, connection.Close())
-			require.NoError(t, base.Exec("DROP SCHEMA "+schema+" CASCADE").Error)
-			connection, err = base.DB()
-			require.NoError(t, err)
-			require.NoError(t, connection.Close())
-		})
 		return db
 	}
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "progress.db")), &gorm.Config{
