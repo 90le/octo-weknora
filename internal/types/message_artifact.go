@@ -143,18 +143,18 @@ type ArtifactLibraryItem struct {
 	ChannelID         string    `json:"channel_id,omitempty" gorm:"column:channel_id"`
 	ChannelPlatform   string    `json:"channel_platform,omitempty" gorm:"column:channel_platform"`
 	IMChannelArtifact bool      `json:"im_channel_artifact" gorm:"column:im_channel_artifact"`
-	SessionID         string    `json:"session_id"    gorm:"column:session_id"`
-	SessionTitle      string    `json:"session_title" gorm:"column:session_title"`
-	MessageID         string    `json:"message_id"    gorm:"column:message_id"`
-	Index             int       `json:"index"         gorm:"column:position"`
+	SessionID         string    `json:"session_id"    gorm:"column:session_id" extensions:"x-agent"`
+	SessionTitle      string    `json:"session_title" gorm:"column:session_title" extensions:"x-agent"`
+	MessageID         string    `json:"message_id"    gorm:"column:message_id" extensions:"x-agent"`
+	Index             int       `json:"index"         gorm:"column:position" extensions:"x-agent"`
 	URL               string    `json:"-"             gorm:"column:url"`
-	Handle            string    `json:"handle,omitempty" gorm:"-"`
-	FileName          string    `json:"file_name"     gorm:"column:file_name"`
-	FileType          string    `json:"file_type"     gorm:"column:file_type"`
-	FileSize          int64     `json:"file_size"     gorm:"column:file_size"`
+	Handle            string    `json:"handle,omitempty" gorm:"-" extensions:"x-agent"`
+	FileName          string    `json:"file_name"     gorm:"column:file_name" extensions:"x-agent"`
+	FileType          string    `json:"file_type"     gorm:"column:file_type" extensions:"x-agent"`
+	FileSize          int64     `json:"file_size"     gorm:"column:file_size" extensions:"x-agent"`
 	SourcePath        string    `json:"source_path"   gorm:"column:source_path"`
-	CreatedAt         time.Time `json:"created_at"    gorm:"column:created_at"`
-	VersionCount      int       `json:"version_count" gorm:"column:version_count"`
+	CreatedAt         time.Time `json:"created_at"    gorm:"column:created_at" extensions:"x-agent"`
+	VersionCount      int       `json:"version_count" gorm:"column:version_count" extensions:"x-agent"`
 }
 
 // ArtifactRef addresses one artifact row by its business key. The primary key
