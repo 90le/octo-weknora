@@ -1,7 +1,9 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -61,17 +63,38 @@ func (s *DataSourceService) clearResyncMarker(ctx context.Context, ds *types.Dat
 	if fresh.TenantID != ds.TenantID || fresh.KnowledgeBaseID != ds.KnowledgeBaseID || fresh.Type != ds.Type {
 		return
 	}
-	cfg, err := fresh.ParseConfig()
-	if err != nil || !requiresFeishuResync(fresh, cfg) {
+	// An edit made during the full pass may itself request a new pass. The
+	// repository's compare-and-set also covers edits after this re-read.
+	if !bytes.Equal(ds.Config, fresh.Config) {
 		return
 	}
-	delete(cfg.Settings, feishuSettingResyncRequired)
-	blob, err := cfg.ToJSON()
+	blob, err := withoutFeishuResyncMarker(fresh)
 	if err != nil {
 		logger.Warnf(ctx, "resync marker configuration encode failed: ds=%s err=%v", ds.ID, err)
+		return
+	}
+	if blob == nil {
 		return
 	}
 	if err := store.ClearFeishuResyncMarker(ctx, fresh, blob); err != nil {
 		logger.Warnf(ctx, "failed to clear resync marker: ds=%s err=%v", ds.ID, err)
 	}
+}
+
+// Change only the marker. Passing a stored config through ParseConfig and
+// ToJSON would also decrypt and rewrite credentials, drop extension fields
+// and round numbers above the exact integer range of float64.
+func withoutFeishuResyncMarker(ds *types.DataSource) (types.JSON, error) {
+	var fields map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(ds.Config))
+	decoder.UseNumber()
+	if err := decoder.Decode(&fields); err != nil {
+		return nil, err
+	}
+	settings, _ := fields["settings"].(map[string]any)
+	if !requiresFeishuResync(ds, &types.DataSourceConfig{Settings: settings}) {
+		return nil, nil
+	}
+	delete(settings, feishuSettingResyncRequired)
+	return json.Marshal(fields)
 }

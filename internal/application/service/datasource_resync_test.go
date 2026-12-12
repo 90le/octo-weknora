@@ -16,7 +16,7 @@ import (
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Feishu deep-adaptation legacy upgrade: legacy feishu data sources carry a
-// one-shot Settings["resync_required"] marker (stamped by migration 000122 /
+// one-shot Settings["resync_required"] marker (stamped by upstream migration 000122 /
 // sqlite 000040). The sync entry upgrades such a sync — even a scheduled
 // incremental one — to a full pass and clears the marker on success.
 // ─────────────────────────────────────────────────────────────────────────────
