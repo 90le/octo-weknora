@@ -39,6 +39,8 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 - 记录源码提交号与生成配方的 SHA-256。`scripts/octo_build_recipe.py` 在 `browserskill` 与 `builder` 两个 Rust 阶段校验锚点，上游 Dockerfile 变动时会直接报错；`python3 scripts/test_octo_build_recipe.py` 已接入 `Docs check`。
 - **可选解析器缓存布局**：`python3 scripts/octo_build_recipe.py --cache-parser --output /tmp/Dockerfile.octo` 将 Rust/Anydoc 构建前置到完整业务源码之前以复用缓存层；首次启用新布局须验证完整镜像与解析功能。
 
+应用镜像中的 `qpdf` 供 MinerU Cloud 在上传前拆分 PDF。每片最多 100 页，超过 10 MiB 的多页片继续对半拆分。分片轮询时限由 `WEKNORA_MINERU_CLOUD_TIMEOUT` 控制，默认 30 分钟，仍受外层文档解析时限约束。每个结果包的图片解压总量默认上限 512 MiB，可通过 `WEKNORA_MINERU_MAX_IMAGE_BYTES` 调整。调大前应考虑并发解析和多分片的内存占用，修改后重新创建应用容器。
+
 ### 解析器镜像
 
 文档解析服务（`docreader`）是独立 gRPC 服务，使用独立镜像（与 `app` 内嵌的 `anydoc` 不同）。以仓库根目录为构建上下文（需复制 `packages/`、`docreader/` 与 `LICENSE`）：
