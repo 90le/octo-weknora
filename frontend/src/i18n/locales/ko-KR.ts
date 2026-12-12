@@ -2572,6 +2572,11 @@ export default {
       loadFailed: '로드 실패',
       noKbForWiki: '연결된 지식베이스를 식별할 수 없어 Wiki를 열 수 없습니다'
     },
+    entityLink: {
+      kb: '지식베이스',
+      doc: '문서',
+      chunk: '청크'
+    },
     tools: {
       searchKnowledge: '지식베이스 검색',
       grepChunks: '텍스트 패턴 검색',
@@ -7680,6 +7685,14 @@ export default {
     baseUrlLabel: '인스턴스 URL',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: 'API 키를 입력하세요',
+    clients: {
+      label: '검색 및 페이지 읽기',
+      search: '검색',
+      fetch: '페이지 읽기',
+      viaApi: '{name} API',
+      local: '내장 페이지 리더',
+      help: '검색 결과는 이 프로바이더에서 가져오며, 에이전트는 위의 방식으로 페이지 본문을 읽습니다.'
+    },
     toasts: {
       providerCreated: '검색 엔진 프로바이더가 생성되었습니다',
       providerUpdated: '검색 엔진 프로바이더가 업데이트되었습니다',

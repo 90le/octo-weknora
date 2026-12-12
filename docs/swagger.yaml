@@ -9634,6 +9634,8 @@ definitions:
     - metaso
     - bocha
     - serply
+    - deepseek
+    - searchapi
     type: string
     x-enum-varnames:
     - WebSearchProviderTypeBrave
@@ -9650,6 +9652,8 @@ definitions:
     - WebSearchProviderTypeMetaso
     - WebSearchProviderTypeBocha
     - WebSearchProviderTypeSerply
+    - WebSearchProviderTypeDeepSeek
+    - WebSearchProviderTypeSearchAPI
   github_com_Tencent_WeKnora_internal_types.WebSearchProviderTypeInfo:
     properties:
       config_fields:

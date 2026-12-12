@@ -44,3 +44,14 @@ test('legacy workspace bookmarks resolve without mounting another settings page'
   assert.equal(router.resolve(groups).fullPath, '/platform/channels/octo?scope=selected')
   assert.equal(router.hasRoute('settings'), false)
 })
+
+test('deployment prefix appears once in Octo links and legacy bookmark redirects', () => {
+  const prefixed = createRouter({
+    history: createMemoryHistory('/octo/'),
+    routes: [{ path: '/platform', children: octoWorkspaceRoutes }],
+  })
+  assert.equal(prefixed.resolve('/platform/issues').href, '/octo/platform/issues')
+  const groups = knowledgeOperationsTarget({ section: 'integration-octo', scope: 'selected' })
+  assert.ok(groups)
+  assert.equal(prefixed.resolve(groups).href, '/octo/platform/channels/octo?scope=selected')
+})
