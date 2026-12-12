@@ -1,5 +1,5 @@
 -- Ported from Tencent/WeKnora migration 000122 (#3497).
--- Migration 000147: feishu deep adaptation — one-shot full-resync marker.
+-- Migration 000157: feishu deep adaptation — one-shot full-resync marker.
 --
 -- Legacy feishu/lark data sources created before the deep-adaptation feature
 -- hold documents ingested through the export path with no knowledge-base
