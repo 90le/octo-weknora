@@ -120,6 +120,8 @@ func TestAutomationDueTaskStillClaimsUnderUTCClock(t *testing.T) {
 	// before the fixture closes SQLite and removes its WAL directory.
 	done := f.settleRun(t, runs[0].ID)
 	require.Equal(t, types.AutomationRunSucceeded, done.Status)
+	require.True(t, done.ScheduledAt.Equal(due))
+	require.Len(t, f.runs(t, a.ID), 1)
 	reloaded := f.reload(t, a.ID)
 	require.False(t, reloaded.Enabled)
 	require.Nil(t, reloaded.NextRunAt)
