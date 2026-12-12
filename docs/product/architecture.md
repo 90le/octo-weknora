@@ -77,6 +77,8 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | 对外能力 | `mcp-server/`、`internal/mcp/`、`internal/mcpserver/`、`cli/`、`client/` |
 | 测试与 CI | 邻近的 `*_test.go`、`*.test.ts`、`*.test.mjs`，以及 `tests/`、`scripts/`、`.github/workflows/` |
 
+聊天界面对原始事件流做展示层折叠，保留未完成步骤和待确认操作。渠道历史翻页同时比较时间与消息 ID，避免同一时间戳的消息被跳过。
+
 ## 已落地机制与演进边界
 
 ### 已落地核心机制

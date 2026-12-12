@@ -2,7 +2,7 @@
   <div class="action-card interaction-inline" :class="{ 'action-pending': !resolved }">
     <div class="action-header no-results">
       <div class="action-title">
-        <ChatTimelineIcon class="action-title-icon" :name="headerIcon" :active="open" />
+        <ChatTimelineIcon class="action-title-icon" :name="headerIcon" :active="!resolved && secondsLeft >= 0" />
         <span class="action-name">{{ mainTitle }}</span>
       </div>
     </div>
