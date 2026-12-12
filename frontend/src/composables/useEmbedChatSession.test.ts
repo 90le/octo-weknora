@@ -43,7 +43,8 @@ test('embedded history remains retryable after a transient page failure', async 
     },
     clearTimeout: () => {},
     require: (id: string) => {
-      if (id === 'vue') return { ...vue, onMounted: (callback: () => void) => callback(), onUnmounted: () => {} }
+      if (id === '@/utils/suspendedRun') return { resumeSuspendedRunKey: Symbol('resume') }
+      if (id === 'vue') return { ...vue, provide: () => {}, onMounted: (callback: () => void) => callback(), onUnmounted: () => {} }
       if (id === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (id === '@/utils/historyPagination') return historyPagination
       if (id === '@/utils/embedToast') return { embedToast: () => {} }

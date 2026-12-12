@@ -41,11 +41,15 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 
 ### 解析器镜像
 
+应用容器通过 `WEKNORA_PADDLEOCR_VL_CLOUD_TIMEOUT` 分别限制 PaddleOCR-VL 云端上传和轮询时间，默认各 `600s`，两者仍受外层解析时限约束。远程视觉模型的单次补全预算可通过 `VLM_MAX_TOKENS` 设置为正整数，默认 5000。修改后重新创建应用容器。
+
 文档解析服务（`docreader`）是独立 gRPC 服务，使用独立镜像（与 `app` 内嵌的 `anydoc` 不同）。以仓库根目录为构建上下文（需复制 `packages/`、`docreader/` 与 `LICENSE`）：
 
 ```sh
 docker build --network=host \
   --build-arg APT_MIRROR=<Debian 镜像源> \
+  --build-arg VERSION_ARG="$(tr -d '[:space:]' < VERSION)" \
+  --build-arg COMMIT_ID_ARG="$revision" \
   -f docker/Dockerfile.docreader \
   -t "local/octo-weknora-docreader:${branch}-${short}" .
 ```
@@ -62,9 +66,11 @@ docker build --network=host \
 ## 4. 数据库迁移与运行时安全红线
 
 - **迁移守卫不生效**：生产设置 `AUTO_MIGRATE=false` 并由独立 `migrate` 工具执行迁移，应用内置启动守卫不会运行；切换前后必须手工完成同等级预检、备份与 `schema_migrations` 回读。
+- PostgreSQL 检索器仅在显式设置 `AUTO_MIGRATE=true` 时，才会在首次写入或检索某个向量维度后检查并按需创建 HNSW 索引。生产环境保持 `false`，避免请求触发后台建索引。
 - **严禁自动清理 dirty**：`AUTO_RECOVER_DIRTY=false` 必须保持关闭；发现 dirty、未知或冲突的 schema 状态立即中止，查明半完成迁移后再手工处理。
 - **down 迁移不是通用回滚**：改过编号的 Octo up 迁移可能遇到升级前已存在的对象，对应的 down 脚本可能误删旧对象和数据。结构性迁移只能恢复切流前的一致性恢复点（覆盖 PostgreSQL、文档文件，及受影响时的 Milvus/etcd、Neo4j）。
 - **关键运行开关**：`DISABLE_REGISTRATION=true` 强制关闭公开与邀请注册；`OCTO_PRESERVE_DELETING_KNOWLEDGE=false` 允许运维巡检把长时间没有进展的“删除中”文档改判为失败并注明原因，把它们从文档列表里清出去（不停止队列内待执行删除任务，切换前仍须按 [上线流程](release-procedure.md) 排空）。
+- **PostgreSQL 连接**：应用与独立迁移服务共用 `DB_SSLMODE`，可选 `disable`（默认）、`require`、`verify-ca` 或 `verify-full`。若启用证书验证，请为两个容器都提供相应的根证书。运行脚本时，`DB_URL` 中显式指定的 `sslmode` 优先。
 - **外部依赖实测**：Embedding 适配器（`deploy/octo/`）须配置独立上游端点并实测真实向量生成与检索；启用 Neo4j 时须确认 APOC 提供图谱写入/重处理/删除所需过程（HTTP 200 不代表可用）。
 - **四层验收分离**：源码检查、自动化测试、隔离环境验收与真实环境验收必须分开记录；未验证组合写入 [发布记录](releases.md) 与 [验收台账](acceptance.md)。
 

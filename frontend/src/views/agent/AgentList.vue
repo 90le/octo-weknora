@@ -267,7 +267,7 @@
                         <t-icon name="folder" size="16px" />
                       </div>
                     </t-tooltip>
-                    <t-tooltip v-if="agent.config?.mcp_services?.length || agent.config?.mcp_selection_mode === 'all'"
+                    <t-tooltip v-if="agentUsesMcp(agent.config)"
                       :content="$t('agent.features.mcp')" placement="top">
                       <div class="feature-badge mcp">
                         <t-icon name="extension" size="16px" />
@@ -438,7 +438,7 @@
                         <t-icon name="folder" size="16px" />
                       </div>
                     </t-tooltip>
-                    <t-tooltip v-if="agent.config?.mcp_services?.length || agent.config?.mcp_selection_mode === 'all'"
+                    <t-tooltip v-if="agentUsesMcp(agent.config)"
                       :content="$t('agent.features.mcp')" placement="top">
                       <div class="feature-badge mcp">
                         <t-icon name="extension" size="16px" />
@@ -574,7 +574,7 @@
                       <div class="feature-badge knowledge"><t-icon name="folder" size="16px" /></div>
                     </t-tooltip>
                     <t-tooltip
-                      v-if="shared.agent?.config?.mcp_services?.length || shared.agent?.config?.mcp_selection_mode === 'all'"
+                      v-if="agentUsesMcp(shared.agent?.config)"
                       :content="$t('agent.features.mcp')" placement="top">
                       <div class="feature-badge mcp"><t-icon name="extension" size="16px" /></div>
                     </t-tooltip>
@@ -738,6 +738,7 @@
 </template>
 
 <script setup lang="ts">
+import { agentUsesMcp } from '../../utils/agentMcp'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'

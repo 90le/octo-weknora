@@ -85,6 +85,13 @@ type AgentEngine struct {
 	allowSteerOverrun bool // one extra ReAct round after a loop-end inject past MaxIterations
 	steerOverruns     int  // how many times this turn has already used the extra round
 	workspaceLayout   sandbox.WorkspaceLayout
+	// suspendable lets a user prompt end the run so it can be resumed later;
+	// suspendRequest is saved with the run for that (see EnableSuspension).
+	suspendable    bool
+	suspendRequest []byte
+	// interactive: the client renders prompt cards and can answer them.
+	interactive bool
+	progress    turnProgress
 }
 
 // maxSteerOverruns caps loop-end injects past MaxIterations. One extra round
@@ -417,6 +424,7 @@ func (e *AgentEngine) Execute(
 	if len(imageURLs) > 0 {
 		imgs = imageURLs[0]
 	}
+	e.beginTurn(query, imgs, state)
 	messages := e.buildMessagesWithLLMContext(systemPrompt, query, sessionID, llmContext, imgs)
 	if e.toolRegistry != nil {
 		e.toolRegistry.RememberMCPHistory(messages)
@@ -526,9 +534,8 @@ func (e *AgentEngine) withinIterationBudget(round int) bool {
 }
 
 // loopGuards is the per-turn state the ReAct loop uses to notice it is not
-// making progress. All three counters exist because a model can keep the loop
-// spinning without ever finishing: empty answers, the same answer repeated,
-// and rounds cut off at the completion-token cap.
+// making progress. The counters cover empty answers, repeated answers,
+// completion-token cutoffs, and identical failed tool calls.
 type loopGuards struct {
 	// emptyRetries counts nudges sent after a stop with no content.
 	emptyRetries int
@@ -547,6 +554,48 @@ type loopGuards struct {
 	// cut the response off inside tool-call arguments.
 	truncatedToolRetryUsed    bool
 	truncatedToolRetryPending bool
+	// failedToolCallSignature and consecutiveFailedToolCalls track identical
+	// failed calls across rounds. A single guidance message is sent per streak.
+	failedToolCallSignature    string
+	consecutiveFailedToolCalls int
+	failedToolCallNudged       bool
+}
+
+// recordFailedToolCall tracks consecutive failures of the same model-facing
+// tool name and arguments. A successful or different call breaks the streak.
+func (g *loopGuards) recordFailedToolCall(call types.ToolCall) (string, int, bool) {
+	if call.Result != nil && call.Result.Success {
+		g.resetFailedToolCallStreak()
+		return "", 0, false
+	}
+	if call.Name == "" {
+		g.resetFailedToolCallStreak()
+		return "", 0, false
+	}
+	args, err := json.Marshal(call.Args)
+	if err != nil {
+		g.resetFailedToolCallStreak()
+		return "", 0, false
+	}
+	signature := call.Name + "\x00" + string(args)
+	if signature != g.failedToolCallSignature {
+		g.failedToolCallSignature = signature
+		g.consecutiveFailedToolCalls = 1
+		g.failedToolCallNudged = false
+	} else {
+		g.consecutiveFailedToolCalls++
+	}
+	if g.consecutiveFailedToolCalls >= maxConsecutiveFailedToolCalls && !g.failedToolCallNudged {
+		g.failedToolCallNudged = true
+		return call.Name, g.consecutiveFailedToolCalls, true
+	}
+	return "", g.consecutiveFailedToolCalls, false
+}
+
+func (g *loopGuards) resetFailedToolCallStreak() {
+	g.failedToolCallSignature = ""
+	g.consecutiveFailedToolCalls = 0
+	g.failedToolCallNudged = false
 }
 
 // closeAnswerStream emits the Done:true marker for an answer that is actually
@@ -718,7 +767,9 @@ loop:
 	// state.FinalAnswer to the generic "Sorry, I was unable to generate a
 	// complete answer." message, which then leaks to the UI as the final
 	// answer for a conversation the user deliberately stopped.
-	if !state.IsComplete && ctx.Err() == nil {
+	// A suspended run has not finished either; it resumes once the user
+	// answers, so no answer is synthesized for it.
+	if !state.IsComplete && ctx.Err() == nil && state.Suspended == nil {
 		if err := e.handleMaxIterations(ctx, query, state, sessionID, messages); err != nil {
 			return state, err
 		}
@@ -948,6 +999,9 @@ func (e *AgentEngine) runReActIteration(
 	// — a model burning its whole budget on reasoning returns empty every
 	// round, which used to land in the else branch and reset the counter, so
 	// the guard could never fire on the one shape that needs it most (#3446).
+	if len(response.ToolCalls) == 0 {
+		guards.resetFailedToolCallStreak()
+	}
 	if len(response.ToolCalls) == 0 && !answerevidence.ShouldHoldStreamingAnswer(ctx) {
 		if guards.sawPlainRound && response.Content == guards.lastResponseContent {
 			guards.consecutiveSameContent++
@@ -1159,14 +1213,46 @@ func (e *AgentEngine) runReActIteration(
 	// Thought.
 
 	// 3. Act: Execute tool calls
-	e.executeToolCalls(ctx, response, &step, state.CurrentRound, sessionID, assistantMessageID)
+	e.beginRound(step, response.ToolCalls)
+	suspended := e.executeToolCalls(ctx, response, &step, state.CurrentRound, sessionID, assistantMessageID)
+	e.endRound()
 	toolCallCount = len(step.ToolCalls)
+	if suspended != nil {
+		// The blocked call and the ones after it have not run, so the round
+		// is not part of the transcript yet; it is completed on resume.
+		logger.Infof(ctx, "[Agent][Round-%d] Suspended waiting on prompt %s", round, suspended.PromptID)
+		state.Suspended = suspended
+		state.SuspendedStep = &step
+		return iterOutcomeBreak, nil
+	}
 	recordAnswerEvidenceFromStep(ctx, step)
 
 	// 4. Observe: Add tool results to messages and write to context
+	var (
+		failedToolName     string
+		failedToolAttempts int
+	)
+	for _, toolCall := range step.ToolCalls {
+		if name, attempts, shouldNudge := guards.recordFailedToolCall(toolCall); shouldNudge {
+			failedToolName = name
+			failedToolAttempts = attempts
+		}
+	}
+
 	state.RoundSteps = append(state.RoundSteps, step)
 	*messagesPtr = e.appendToolResults(*messagesPtr, step)
 	*messagesPtr = e.appendToolImages(ctx, *messagesPtr, step)
+	if failedToolName != "" {
+		logger.Warnf(ctx, "[Agent][Round-%d] Repeated failed call to %q (%d attempts); "+
+			"asking the model to change strategy", round, failedToolName, failedToolAttempts)
+		guidance := fmt.Sprintf(
+			"The tool %q has failed %d consecutive times with identical arguments. "+
+				"Do not call it again with those arguments. Switch to a different tool "+
+				"or use another approach to complete the task.",
+			failedToolName, failedToolAttempts,
+		)
+		*messagesPtr = append(*messagesPtr, chat.Message{Role: "user", Content: guidance})
+	}
 	common.PipelineInfo(ctx, "Agent", "round_end", map[string]interface{}{
 		"iteration":   state.CurrentRound,
 		"round":       round,
@@ -1265,6 +1351,18 @@ const (
 	toolImageDescribeConcurrency = 4
 	toolImageDescribeTimeout     = 120 * time.Second
 )
+
+// DescribeDataURIImages turns user-uploaded data URIs into text with the
+// configured VLM. A chat model that cannot see images uses this instead of
+// dropping the upload. Uploads ask for a full read; tool results keep the
+// prompt that came with the tool call.
+func (e *AgentEngine) DescribeDataURIImages(ctx context.Context, imageDataURIs []string) []string {
+	prompts := make([]string, len(imageDataURIs))
+	for i := range prompts {
+		prompts[i] = toolImageFullPrompt
+	}
+	return e.describeImages(ctx, imageDataURIs, prompts)
+}
 
 // describeImages asks the configured VLM to describe tool result images, a
 // few at a time, each under its own timeout so a slow image cannot starve the

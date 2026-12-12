@@ -202,18 +202,22 @@
                 <t-textarea ref="promptTextareaRef" v-model="formData.config.system_prompt"
                   :placeholder="systemPromptPlaceholder" :autosize="{ minRows: 10, maxRows: 25 }"
                   @input="handlePromptInput" class="system-prompt-textarea" />
-                <PromptTemplateSelector type="agentSystemPrompt" position="corner"
-                  :hasKnowledgeBase="hasKnowledgeBase" @select="handleSystemPromptTemplateSelect"
-                  @reset-default="handleAgentSystemPromptResetDefault" />
+                <div class="textarea-actions">
+                  <PromptTemplateSelector type="agentSystemPrompt" position="inline"
+                    :hasKnowledgeBase="hasKnowledgeBase" @select="handleSystemPromptTemplateSelect"
+                    @reset-default="handleAgentSystemPromptResetDefault" />
+                </div>
               </div>
               <!-- 普通模式：单个提示词 -->
               <div v-else class="textarea-with-template">
                 <t-textarea ref="promptTextareaRef" v-model="formData.config.system_prompt"
                   :placeholder="systemPromptPlaceholder" :autosize="{ minRows: 10, maxRows: 25 }"
                   @input="handlePromptInput" class="system-prompt-textarea" />
-                <PromptTemplateSelector type="systemPrompt" position="corner"
-                  :hasKnowledgeBase="hasKnowledgeBase" @select="handleSystemPromptTemplateSelect"
-                  @reset-default="handleSystemPromptTemplateSelect" />
+                <div class="textarea-actions">
+                  <PromptTemplateSelector type="systemPrompt" position="inline"
+                    :hasKnowledgeBase="hasKnowledgeBase" @select="handleSystemPromptTemplateSelect"
+                    @reset-default="handleSystemPromptTemplateSelect" />
+                </div>
               </div>
               <!-- 占位符提示下拉框 -->
               <Teleport to="body">
@@ -259,9 +263,11 @@
                 <t-textarea ref="contextTemplateTextareaRef" v-model="formData.config.context_template"
                   :placeholder="contextTemplatePlaceholder" :autosize="{ minRows: 8, maxRows: 20 }"
                   @input="handleContextTemplateInput" class="system-prompt-textarea" />
-                <PromptTemplateSelector type="contextTemplate" position="corner"
-                  :hasKnowledgeBase="hasKnowledgeBase" @select="handleContextTemplateSelect"
-                  @reset-default="handleContextTemplateSelect" />
+                <div class="textarea-actions textarea-actions--right">
+                  <PromptTemplateSelector type="contextTemplate" position="inline"
+                    :hasKnowledgeBase="hasKnowledgeBase" @select="handleContextTemplateSelect"
+                    @reset-default="handleContextTemplateSelect" />
+                </div>
               </div>
               <!-- 上下文模板占位符提示下拉框 -->
               <Teleport to="body">
@@ -332,8 +338,10 @@
                       :disabled="props.readOnly || !selectedIntent"
                       :placeholder="currentIntentTemplate?.content || $t('agentEditor.intentPrompts.promptPlaceholder')"
                       @input="handleIntentPromptInput" />
-                    <PromptTemplateSelector type="intentPrompt" position="corner" :intent-id="selectedIntent"
-                      :show-template-picker="false" @reset-default="resetCurrentIntentPrompt" />
+                    <div class="textarea-actions textarea-actions--right">
+                      <PromptTemplateSelector type="intentPrompt" position="inline" :intent-id="selectedIntent"
+                        :show-template-picker="false" @reset-default="resetCurrentIntentPrompt" />
+                    </div>
                   </div>
 
                   <Teleport to="body">
@@ -383,8 +391,10 @@
                   <t-textarea ref="rewriteSystemTextareaRef" v-model="formData.config.rewrite_prompt_system"
                     :placeholder="defaultRewritePromptSystem || $t('agent.editor.rewritePromptSystemPlaceholder')"
                     :autosize="{ minRows: 4, maxRows: 10 }" @input="handleRewriteSystemInput" />
-                  <PromptTemplateSelector type="rewrite" position="corner" @select="handleRewriteTemplateSelect"
-                    @reset-default="handleRewriteTemplateSelect" />
+                  <div class="textarea-actions textarea-actions--right">
+                    <PromptTemplateSelector type="rewrite" position="inline" @select="handleRewriteTemplateSelect"
+                      @reset-default="handleRewriteTemplateSelect" />
+                  </div>
                 </div>
                 <Teleport to="body">
                   <div v-if="rewriteSystemPopup.show && filteredRewriteSystemPlaceholders.length > 0"
@@ -428,8 +438,10 @@
                   <t-textarea ref="rewriteUserTextareaRef" v-model="formData.config.rewrite_prompt_user"
                     :placeholder="defaultRewritePromptUser || $t('agent.editor.rewritePromptUserPlaceholder')"
                     :autosize="{ minRows: 4, maxRows: 10 }" @input="handleRewriteUserInput" />
-                  <PromptTemplateSelector type="rewrite" position="corner" @select="handleRewriteTemplateSelect"
-                    @reset-default="handleRewriteTemplateSelect" />
+                  <div class="textarea-actions textarea-actions--right">
+                    <PromptTemplateSelector type="rewrite" position="inline" @select="handleRewriteTemplateSelect"
+                      @reset-default="handleRewriteTemplateSelect" />
+                  </div>
                 </div>
                 <Teleport to="body">
                   <div v-if="rewriteUserPopup.show && filteredRewriteUserPlaceholders.length > 0"
@@ -479,9 +491,11 @@
                   <t-textarea v-model="formData.config.fallback_response"
                     :placeholder="defaultFallbackResponse || $t('agent.editor.fallbackResponsePlaceholder')"
                     :autosize="{ minRows: 2, maxRows: 6 }" />
-                  <PromptTemplateSelector type="fallback" position="corner" fallbackMode="fixed"
-                    @select="handleFallbackResponseTemplateSelect"
-                    @reset-default="handleFallbackResponseTemplateSelect" />
+                  <div class="textarea-actions textarea-actions--right">
+                    <PromptTemplateSelector type="fallback" position="inline" fallbackMode="fixed"
+                      @select="handleFallbackResponseTemplateSelect"
+                      @reset-default="handleFallbackResponseTemplateSelect" />
+                  </div>
                 </div>
               </div>
             </div>
@@ -508,9 +522,11 @@
                   <t-textarea ref="fallbackPromptTextareaRef" v-model="formData.config.fallback_prompt"
                     :placeholder="defaultFallbackPrompt || $t('agent.editor.fallbackPromptPlaceholder')"
                     :autosize="{ minRows: 4, maxRows: 10 }" @input="handleFallbackPromptInput" />
-                  <PromptTemplateSelector type="fallback" position="corner" fallbackMode="model"
-                    @select="handleFallbackPromptTemplateSelect"
-                    @reset-default="handleFallbackPromptTemplateSelect" />
+                  <div class="textarea-actions textarea-actions--right">
+                    <PromptTemplateSelector type="fallback" position="inline" fallbackMode="model"
+                      @select="handleFallbackPromptTemplateSelect"
+                      @reset-default="handleFallbackPromptTemplateSelect" />
+                  </div>
                 </div>
                 <Teleport to="body">
                   <div v-if="fallbackPromptPopup.show && filteredFallbackPlaceholders.length > 0"
@@ -669,7 +685,7 @@
               </label>
               <p class="desc">
                 {{ $t('agent.editor.rerankModelDesc') }}
-                <template v-if="!needsRerankModel">
+                <template v-if="!isAgentMode && !needsRerankModel">
                   <br />
                   <span class="hint">{{ $t('agent.editor.rerankModelOptionalHint') }}</span>
                 </template>
@@ -2510,6 +2526,7 @@ const keepAllowedToolsUnset = ref(false);
 const toolTexts = computed<Record<string, ToolText>>(() => ({
   thinking: { label: t('agentEditor.tools.thinking'), description: t('agentEditor.tools.thinkingDesc') },
   todo_write: { label: t('agentEditor.tools.todoWrite'), description: t('agentEditor.tools.todoWriteDesc') },
+  ask_user: { label: t('agentEditor.tools.askUser'), description: t('agentEditor.tools.askUserDesc') },
   search_conversations: { label: t('agentEditor.tools.searchConversations'), description: t('agentEditor.tools.searchConversationsDesc') },
   search_knowledge: { label: t('agentEditor.tools.searchKnowledge'), description: t('agentEditor.tools.searchKnowledgeDesc') },
   read_document: { label: t('agentEditor.tools.readDocument'), description: t('agentEditor.tools.readDocumentDesc') },
@@ -2554,7 +2571,7 @@ const hasKnowledgeBase = computed(() => {
 
 const showRerankModelField = computed(() => {
   if (!isAgentMode.value) return hasKnowledgeBase.value;
-  return agentRequiresRerankModel(formData.value.config);
+  return needsRerankModel.value;
 });
 
 // 当前配置下进入到智能体作用域的知识库列表
@@ -3565,9 +3582,13 @@ const contextTemplatePlaceholder = computed(() => {
   return t('agent.editor.contextTemplatePlaceholder');
 });
 
-// 是否需要配置 ReRank 模型（仅当关联的知识库中有 RAG 类型时需要）
 const needsRerankModel = computed(() => {
-  if (isAgentMode.value) return agentRequiresRerankModel(formData.value.config);
+  if (isAgentMode.value) {
+    return agentRequiresRerankModel({
+      kb_selection_mode: kbSelectionMode.value,
+      allowed_tools: allowedToolsToSave(),
+    });
+  }
   if (!hasKnowledgeBase.value) return false;
   const mode = kbSelectionMode.value;
   if (mode === 'all') {
@@ -3958,7 +3979,7 @@ watch(agentMode, (val, _oldVal) => {
     // 用户主动切换模式后列表即为显式选择，不再保持未设置。
     if (!isInitializing.value) keepAllowedToolsUnset.value = false;
     if (!isInitializing.value && formData.value.config.allowed_tools.length === 0) {
-      const tools: string[] = [];
+      const tools: string[] = ['ask_user'];
       if (hasRagKnowledgeBase.value) {
         tools.push(...knowledgeBaseTools);
       }
@@ -6374,10 +6395,37 @@ const handleSave = async () => {
   }
 }
 
-// textarea 与模板选择器容器
+// textarea 与模板选择器容器：按钮全部放在输入框下方操作栏，不再悬浮侵入输入框空间，
+// 避免内容较长时操作按钮（无背景色）与输入文本重叠。
 .textarea-with-template {
-  position: relative;
   width: 100%;
+
+  .textarea-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 32px;
+    margin-top: 4px;
+    padding: 2px 0;
+
+    &--right {
+      justify-content: flex-end;
+    }
+  }
+
+  :deep(.prompt-template-selector) {
+    flex-shrink: 0;
+    max-width: 100%;
+    margin-inline-start: auto;
+  }
+
+  // 停靠侧栏占用较多空间时，模板组内的按钮也需要换行。
+  :deep(.template-btn-group) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 
 .intent-prompts-editor {

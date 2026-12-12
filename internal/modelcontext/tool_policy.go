@@ -157,13 +157,13 @@ var toolHandlePolicies = map[string]toolHandlePolicy{
 		sourceOutput: true,
 	},
 	"wiki_write_page": {
-		sourceIDKeys: map[string]struct{}{"source_refs": {}},
+		sourceIDKeys: map[string]struct{}{"knowledge_base_id": {}, "source_refs": {}},
 	},
 	"wiki_replace_text": {
-		sourceIDKeys: map[string]struct{}{"source_refs": {}},
+		sourceIDKeys: map[string]struct{}{"knowledge_base_id": {}, "source_refs": {}},
 	},
 	"wiki_flag_issue": {
-		sourceIDKeys: map[string]struct{}{"suspected_knowledge_ids": {}},
+		sourceIDKeys: map[string]struct{}{"knowledge_base_id": {}, "suspected_knowledge_ids": {}},
 	},
 	"wiki_search": {
 		sourceIDKeys: map[string]struct{}{"knowledge_base_id": {}, "knowledge_base_ids": {}},
@@ -180,12 +180,14 @@ var toolHandlePolicies = map[string]toolHandlePolicy{
 		encodeKnownIssueIDs: true,
 	},
 	// Mutation tools echo the slug they acted on and surface validation errors
-	// that can quote a durable KB or document ID. They own no source arguments,
-	// but their output must still be compacted before the model sees it.
+	// that can quote a durable KB or document ID. Decode the optional KB selector
+	// and compact their output before the model sees it.
 	"wiki_rename_page": {
+		sourceIDKeys: map[string]struct{}{"knowledge_base_id": {}},
 		sourceOutput: true,
 	},
 	"wiki_delete_page": {
+		sourceIDKeys: map[string]struct{}{"knowledge_base_id": {}},
 		sourceOutput: true,
 	},
 	// Agent-private bookkeeping tools echo model-authored text. They need
@@ -193,6 +195,7 @@ var toolHandlePolicies = map[string]toolHandlePolicy{
 	// never structured source rendering.
 	"thinking":   {},
 	"todo_write": {},
+	"ask_user":   {},
 	// Skill output is user-authored content of unknown shape. Compact known
 	// durable IDs, but do not mine it for source keys: a skill's JSON may use
 	// "url"/"knowledge_id" with unrelated semantics.

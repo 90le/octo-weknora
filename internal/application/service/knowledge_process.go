@@ -104,7 +104,10 @@ func (s *knowledgeService) cloneKnowledge(
 			return fmt.Errorf("clone knowledge: failed to load source knowledge base: %w", kbErr)
 		}
 		srcSvc := s.resolveFileServiceForPath(ctx, srcKB, src.FilePath)
-		dstSvc := s.resolveFileService(ctx, targetKB)
+		dstSvc, dstErr := s.resolveStrictKBFileService(ctx, targetKB)
+		if dstErr != nil {
+			return fmt.Errorf("clone knowledge: failed to resolve destination storage backend: %w", dstErr)
+		}
 		newPath, copyErr := copyOwnedObject(
 			ctx, srcSvc, dstSvc, src.FilePath, targetKB.TenantID, dst.ID,
 			s.resourceCatalog, types.ResourceRelationSourceFile)
@@ -121,9 +124,12 @@ func (s *knowledgeService) cloneKnowledge(
 		}
 		stored, loadErr := s.repo.GetKnowledgeByID(ctx, dst.TenantID, dst.ID)
 		if errors.Is(loadErr, repository.ErrKnowledgeNotFound) {
-			cleanupCopiedObjects(
-				ctx, s.resolveFileService(ctx, targetKB),
-				knowledgeResourceOwners(s.resourceCatalog, dst.ID), copiedFilePaths,
+			dstFallback := s.resolveFileService(ctx, targetKB)
+			cleanupCopiedObjectsWithResolver(
+				ctx,
+				s.newPathFileServiceResolver(ctx, targetKB, dstFallback),
+				knowledgeResourceOwners(s.resourceCatalog, dst.ID),
+				copiedFilePaths,
 			)
 			return
 		}
@@ -599,8 +605,22 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		// 不返回错误，继续处理（可能没有旧数据）
 	}
 	if len(obsoleteImageURLs) > 0 {
-		deleteExtractedImages(ctx, s.resolveFileService(ctx, kb),
-			knowledgeResourceOwners(s.resourceCatalog, knowledge.ID), obsoleteImageURLs)
+		// Never delete or release the document's own source file when an
+		// extracted image shares the same content-deduplicated handle.
+		filtered := make([]string, 0, len(obsoleteImageURLs))
+		for _, url := range obsoleteImageURLs {
+			if url != "" && url != knowledge.FilePath {
+				filtered = append(filtered, url)
+			}
+		}
+		if len(filtered) > 0 {
+			deleteExtractedImagesWithResolver(
+				ctx,
+				s.newPathFileServiceResolver(ctx, kb, s.resolveFileService(ctx, kb)),
+				knowledgeResourceOwners(s.resourceCatalog, knowledge.ID),
+				filtered,
+			)
+		}
 	}
 
 	// 若重解析前使用了不同的 Embedding 模型（或知识库后来关闭了向量索引），一并清理旧维度索引
@@ -3886,6 +3906,9 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
 	ctx = logger.WithRequestID(ctx, payload.RequestId)
 	ctx = logger.WithField(ctx, "manual_process", payload.KnowledgeID)
 	ctx = types.WithExecutionTenant(ctx, payload.TenantID)
+	if payload.Language != "" {
+		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
+	}
 
 	tenantInfo, err := s.tenantRepo.GetTenantByID(ctx, payload.TenantID)
 	if err != nil {
@@ -4627,11 +4650,15 @@ func (s *knowledgeService) convert(
 		// first field access below; treat it as a parse failure instead.
 		err = fmt.Errorf("document parser returned no result")
 	}
-	// Parser resource limits are permanent document rejections, not transient
-	// reader failures: the same bytes can never convert. Report them through
-	// the ReadResult.Error path, which marks the document failed without
-	// burning the retry budget.
-	if errors.Is(err, docparser.ErrCSVMarkdownTooLarge) || errors.Is(err, anydoc.ErrResourceLimit) {
+	// These rejections cannot succeed on a retry of the same document.
+	var rejectionCause error
+	switch {
+	case errors.Is(err, anydoc.ErrEncrypted):
+		rejectionCause = err
+		result, err = &types.ReadResult{
+			Error: "This document is encrypted. Upload a copy without password protection.",
+		}, nil
+	case errors.Is(err, docparser.ErrCSVMarkdownTooLarge), errors.Is(err, anydoc.ErrResourceLimit):
 		result, err = &types.ReadResult{Error: err.Error()}, nil
 	}
 	if err != nil {
@@ -4661,7 +4688,7 @@ func (s *knowledgeService) convert(
 			logger.Errorf(ctx, "failed to persist parser error for %s: %v", knowledge.ID, err)
 		}
 		s.failStage(ctx, knowledge.ID, types.StageDocReader,
-			werrors.ErrCodeDocReaderParseFailed, result.Error, nil)
+			werrors.ErrCodeDocReaderParseFailed, result.Error, rejectionCause)
 		return nil, nil
 	}
 	if !isURL {
@@ -5081,6 +5108,9 @@ func (s *knowledgeService) ProcessKnowledgeListReparse(ctx context.Context, t *a
 		return err
 	}
 	ctx = payload.Initiator.Apply(ctx)
+	if payload.Language != "" {
+		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
+	}
 	taskID, _ := asynq.GetTaskID(ctx)
 	ctx = withKBActivityTask(ctx, taskID, kbActivityTrigger(ctx))
 
