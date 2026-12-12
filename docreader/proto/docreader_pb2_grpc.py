@@ -54,6 +54,11 @@ class DocReaderStub(object):
                 request_serializer=docreader__pb2.PreprocessImageRequest.SerializeToString,
                 response_deserializer=docreader__pb2.PreprocessImageResponse.FromString,
                 _registered_method=True)
+        self.GetInfo = channel.unary_unary(
+                '/docreader.DocReader/GetInfo',
+                request_serializer=docreader__pb2.GetInfoRequest.SerializeToString,
+                response_deserializer=docreader__pb2.GetInfoResponse.FromString,
+                _registered_method=True)
 
 
 class DocReaderServicer(object):
@@ -96,6 +101,13 @@ class DocReaderServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetInfo(self, request, context):
+        """GetInfo reports the build identity of the running docreader instance.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_DocReaderServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -118,6 +130,11 @@ def add_DocReaderServicer_to_server(servicer, server):
                     servicer.PreprocessImage,
                     request_deserializer=docreader__pb2.PreprocessImageRequest.FromString,
                     response_serializer=docreader__pb2.PreprocessImageResponse.SerializeToString,
+            ),
+            'GetInfo': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetInfo,
+                    request_deserializer=docreader__pb2.GetInfoRequest.FromString,
+                    response_serializer=docreader__pb2.GetInfoResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -228,6 +245,33 @@ class DocReader(object):
             '/docreader.DocReader/PreprocessImage',
             docreader__pb2.PreprocessImageRequest.SerializeToString,
             docreader__pb2.PreprocessImageResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetInfo(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/docreader.DocReader/GetInfo',
+            docreader__pb2.GetInfoRequest.SerializeToString,
+            docreader__pb2.GetInfoResponse.FromString,
             options,
             channel_credentials,
             insecure,
