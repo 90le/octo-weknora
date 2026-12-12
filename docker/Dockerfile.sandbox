@@ -192,6 +192,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
           /etc/rc2.d/S??dbus /etc/rc3.d/S??dbus \
           /etc/rc4.d/S??dbus /etc/rc5.d/S??dbus
 
+COPY --chmod=0755 docker/scripts/wk-display.sh /usr/local/bin/wk-display
 COPY docker/scripts/start-desktop.sh /usr/local/bin/start-desktop.sh
 COPY docker/desktop/xfce4-desktop.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml
 RUN chmod 0755 /usr/local/bin/start-desktop.sh \
