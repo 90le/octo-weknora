@@ -68,7 +68,7 @@ func (m *SessionBoundManager) keepAliveSession(
 ) (time.Duration, error) {
 	// IM grants expire with their turn. Background maintenance must never
 	// extend the lifetime of a channel's dedicated sandbox.
-	if _, granted := types.IMSandboxGrantFromContext(ctx); granted || types.HasIMKnowledgeScope(ctx) {
+	if types.IsIMSandboxTurn(ctx) {
 		return 0, nil
 	}
 	if err := m.requireRemoteBackend(); err != nil {

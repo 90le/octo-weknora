@@ -143,7 +143,7 @@ func (t *ShellExecAsyncTool) OutputLimitChars(json.RawMessage) int {
 
 // Execute validates the command, wraps stdin the way shell_exec does, and submits.
 func (t *ShellExecAsyncTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
-	if _, granted := types.IMSandboxGrantFromContext(ctx); granted || types.HasIMKnowledgeScope(ctx) {
+	if types.IsIMSandboxTurn(ctx) {
 		return &types.ToolResult{Success: false, Error: "IM sandbox grants end with the current turn"}, nil
 	}
 	logger.Infof(ctx, "[Tool][ShellExecAsync] Execute started")

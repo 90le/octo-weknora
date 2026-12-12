@@ -330,6 +330,13 @@ func TestShellExecAsyncNeverUsesTurnScopedIMGrant(t *testing.T) {
 	for _, im := range []context.Context{
 		types.WithIMKnowledgeScope(asyncTestCtx(), nil),
 		types.WithIMSandboxGrant(asyncTestCtx(), types.IMSandboxGrant{AllowShell: true}),
+		types.WithIMSandboxGrant(asyncTestCtx(), types.IMSandboxGrant{
+			TenantID: 7, SessionID: "session-1", ConfigID: "config", AllowShell: true,
+			Revalidate: func(context.Context) error { return nil },
+		}),
+		types.WithIMSandboxPolicy(asyncTestCtx(), "policy"),
+		types.WithIMSandboxRequests(asyncTestCtx(), true, false),
+		types.WithoutIMSandboxExecution(asyncTestCtx()),
 	} {
 		result, err := tool.Execute(im, json.RawMessage(`{"command":"true"}`))
 		require.NoError(t, err)

@@ -24,10 +24,7 @@ func (s *agentService) attachBackgroundWork(
 ) {
 	// IM work must finish before its turn barrier seals. Neither a shell
 	// grant nor a skill grant permits a job to outlive the originating turn.
-	if !s.background.Enabled() || sessionID == "" || assistantMessageID == "" || types.HasIMKnowledgeScope(ctx) {
-		return
-	}
-	if _, scoped := types.IMSandboxGrantFromContext(ctx); scoped {
+	if !s.background.Enabled() || sessionID == "" || assistantMessageID == "" || types.IsIMSandboxTurn(ctx) {
 		return
 	}
 	tenantID, ok := types.SandboxTenantIDFromContext(ctx)
@@ -77,7 +74,7 @@ func (s *agentService) registerShellExecAsync(
 	resolver skills.SkillEnvResolver,
 	config *types.AgentConfig,
 ) {
-	if _, granted := types.IMSandboxGrantFromContext(ctx); granted || types.HasIMKnowledgeScope(ctx) {
+	if types.IsIMSandboxTurn(ctx) {
 		return
 	}
 	if s == nil || !s.background.Enabled() || s.shellJobs == nil {

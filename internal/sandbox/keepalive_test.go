@@ -155,6 +155,13 @@ func TestBackgroundKeepAliveSkipsIMSession(t *testing.T) {
 	for _, im := range []context.Context{
 		types.WithIMKnowledgeScope(ctx, nil),
 		types.WithIMSandboxGrant(ctx, types.IMSandboxGrant{AllowShell: true}),
+		types.WithIMSandboxGrant(ctx, types.IMSandboxGrant{
+			TenantID: 7, SessionID: "s1", ConfigID: "config", AllowShell: true,
+			Revalidate: func(context.Context) error { return nil },
+		}),
+		types.WithIMSandboxPolicy(ctx, "policy"),
+		types.WithIMSandboxRequests(ctx, true, false),
+		types.WithoutIMSandboxExecution(ctx),
 	} {
 		next, err := mgr.KeepAliveSessionExpected(im, "s1", id)
 		require.NoError(t, err)

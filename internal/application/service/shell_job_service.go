@@ -207,7 +207,7 @@ func (s *ShellJobService) LocalAvailable() bool { return s != nil && s.local != 
 func (s *ShellJobService) SubmitShellJob(ctx context.Context, ref interfaces.SessionRef,
 	req tools.ShellJobSubmitRequest,
 ) (tools.ShellJobSubmission, error) {
-	if _, granted := types.IMSandboxGrantFromContext(ctx); granted || types.HasIMKnowledgeScope(ctx) {
+	if types.IsIMSandboxTurn(ctx) {
 		return tools.ShellJobSubmission{}, fmt.Errorf("IM sandbox grants end with the current turn")
 	}
 	if s.local != nil && s.onHostSession(ctx, ref) {
