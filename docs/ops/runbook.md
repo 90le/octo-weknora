@@ -22,12 +22,16 @@
 
 ## 数据库与迁移
 
-- 生产 PostgreSQL：版本化迁移位于 `migrations/versioned/`，当前仓库最新迁移版本为 **154**（各环境实际已应用版本以库内 `schema_migrations` 为准）。
+- 生产 PostgreSQL：版本化迁移位于 `migrations/versioned/`，当前仓库最新迁移版本为 **164**（各环境实际已应用版本以库内 `schema_migrations` 为准）。
 - 生产必备环境变量：`AUTO_MIGRATE=false`、`AUTO_RECOVER_DIRTY=false`、`DISABLE_REGISTRATION=true`。
 - `OCTO_PRESERVE_DELETING_KNOWLEDGE=false`（2026-12-07 起）：设为 `false` 后，运维巡检会把超过约 1 小时仍未推进的“删除中”文档改判为失败，并在错误信息里注明是巡检回收的；设为 `true` 会保留这些行不动，历史上它们会一直留在列表里。
 - Wiki 整页重写的输入上限：`WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES`（`0` 表示不启用），取值见 [发布记录](releases.md)；超限直接报错不调用模型，原页面保持不变。
 - 迁移由独立 `migrate` 工具执行，绕过应用启动守卫，详见 [构建与部署](deploy.md)。
-- SQLite（桌面版与测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 70。
+- SQLite（桌面版与测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 80。
+- Wiki 恢复（PostgreSQL 164、SQLite 80）记录重试次数、文档结果和模型用量。共享请求按参与文档展示，不能按文档合计计费。
+- Wiki 续跑（PostgreSQL 162–163、SQLite 78–79）保存逐页进度和领取代次。PostgreSQL 为处理记录加触发器，SQLite 依靠单写入者机制。升级前安排维护窗口并核对一致性备份。
+- 飞书与 Lark 来源升级会在旧数据源设置中加入一次性全量重同步标记，属于数据改写。旧版应用无法消费此标记，升级与回退需核对应用和数据源状态，回退使用切换前的一致性恢复点。
+- 沙箱归属与分配（PostgreSQL 155、156，SQLite 71、72）只新增列、表和索引。旧应用可读旧数据，启用用户共享前须把所有实例升级到支持分配记录的版本。启用后不可直接切回不识别共享分配的旧应用。
 - Wiki 搜索（PostgreSQL 153、SQLite 69）移除未使用的索引，保留目录和来源查询索引。大表建索引可能短暂阻塞写入，升级前核对备份与维护窗口。
 - IM 会话索引（PostgreSQL 146、SQLite 62）调整了非 Octo 渠道的唯一约束，不改写会话。切换时须配套更新应用，旧版可能误选话题会话。结构性迁移回退须恢复切换前的一致性恢复点。
 - 会话内审批（PostgreSQL 147、SQLite 63）新增审批和挂起记录表、索引与消息状态列。旧版本不能恢复挂起的会话，切换前先处理未完成的审批。
@@ -35,6 +39,8 @@
 工作区助手配置（PostgreSQL 148、SQLite 64）增加可空配置列，旧版可忽略。会话分类（PostgreSQL 149、SQLite 65）新增分类列和索引并回填已有助手会话，属于结构性迁移。旧版不能区分普通和助手会话，需随应用切换，回退应恢复切换前的一致性恢复点。
 
 MCP 工具风险（PostgreSQL 151、SQLite 67）增加风险设置与历史观察值。会话授权（PostgreSQL 152、SQLite 68）新增独立授权表及索引，按工作区、身份和作用范围隔离。旧版不会读取这些授权。切换前先处理未完成的审批，回退时应恢复一致的应用与数据库恢复点。
+
+自动化任务按用户隔离。切换前确认全部实例均已完成升级，保留工作区内未处理的审批记录。结构迁移需使用一致的应用与数据库恢复点回退。
 
 ## 磁盘与清理
 

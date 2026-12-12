@@ -55,6 +55,7 @@ type AgentEngine struct {
 	sessionID            string                  // Session ID for logging and event emission
 	systemPromptTemplate string                  // System prompt template (optional, uses default if empty)
 	memoryPrompt         string                  // Long-term memory envelope appended to the system prompt
+	runNote              string                  // How this run was started; see SetRunNote
 	skillsManager        *skills.Manager         // Skills manager for Progressive Disclosure (optional)
 	appConfig            *appconfig.Config       // Application config for prompt template resolution (optional)
 	imageDescriber       ImageDescriberFunc      // VLM function for describing images in tool results (optional)
@@ -90,6 +91,7 @@ type AgentEngine struct {
 	allowSteerOverrun bool // one extra ReAct round after a loop-end inject past MaxIterations
 	steerOverruns     int  // how many times this turn has already used the extra round
 	workspaceLayout   sandbox.WorkspaceLayout
+	desktopEnabled    bool
 	// suspendable lets a user prompt end the run so it can be resumed later;
 	// suspendRequest is saved with the run for that (see EnableSuspension).
 	suspendable    bool
@@ -193,6 +195,15 @@ func (e *AgentEngine) SetWorkspaceLayout(layout sandbox.WorkspaceLayout) {
 	e.workspaceLayout = layout
 }
 
+// SetDesktopEnabled tells the system prompt that the session's sandbox has a
+// graphical desktop the user can watch.
+func (e *AgentEngine) SetDesktopEnabled(enabled bool) {
+	if e == nil {
+		return
+	}
+	e.desktopEnabled = enabled
+}
+
 func (e *AgentEngine) systemPromptOptions(ctx context.Context) *BuildSystemPromptOptions {
 	opts := &BuildSystemPromptOptions{
 		Language:         types.LanguageNameFromContext(ctx),
@@ -201,6 +212,7 @@ func (e *AgentEngine) systemPromptOptions(ctx context.Context) *BuildSystemPromp
 		MemoryPrompt:     e.memoryPrompt,
 		ProtocolPrompt:   e.modelContext.ProtocolPrompt(),
 		WorkspaceLayout:  e.workspaceLayout,
+		DesktopEnabled:   e.desktopEnabled,
 	}
 	if e.skillsManager != nil && e.skillsManager.IsEnabled() {
 		opts.SkillsMetadata = e.skillsManager.GetAllMetadata()
@@ -239,7 +251,15 @@ func (e *AgentEngine) buildSystemPrompt(ctx context.Context) string {
 	if principal, ok := octobusiness.PrincipalFromContext(ctx); ok && !principal.Console {
 		prompt += "\n\n" + octobusiness.DialogueGuidance
 	}
+	if e.runNote != "" {
+		prompt += "\n\n" + e.runNote
+	}
 	return prompt
+}
+
+// SetRunNote adds note to the end of this run's system prompt.
+func (e *AgentEngine) SetRunNote(note string) {
+	e.runNote = strings.TrimSpace(note)
 }
 
 // SetMemoryPrompt supplies the long-term memory envelope for this run. Empty

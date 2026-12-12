@@ -21,16 +21,18 @@ import (
 
 // WikiPageHandler handles HTTP requests for wiki page operations
 type WikiPageHandler struct {
-	wikiService   interfaces.WikiPageService
-	kbService     interfaces.KnowledgeBaseService
-	lintService   *service.WikiLintService
-	auditService  interfaces.AuditLogService
-	memoryService interfaces.MemoryService
-	generation    *service.WikiGenerationService
+	recoveryService *service.WikiRecoveryService
+	wikiService     interfaces.WikiPageService
+	kbService       interfaces.KnowledgeBaseService
+	lintService     *service.WikiLintService
+	auditService    interfaces.AuditLogService
+	memoryService   interfaces.MemoryService
+	generation      *service.WikiGenerationService
 }
 
 // NewWikiPageHandler creates a new wiki page handler
 func NewWikiPageHandler(
+	recoveryService *service.WikiRecoveryService,
 	wikiService interfaces.WikiPageService,
 	kbService interfaces.KnowledgeBaseService,
 	lintService *service.WikiLintService,
@@ -39,12 +41,13 @@ func NewWikiPageHandler(
 	generation *service.WikiGenerationService,
 ) *WikiPageHandler {
 	return &WikiPageHandler{
-		wikiService:   wikiService,
-		kbService:     kbService,
-		lintService:   lintService,
-		auditService:  auditService,
-		memoryService: memoryService,
-		generation:    generation,
+		recoveryService: recoveryService,
+		wikiService:     wikiService,
+		kbService:       kbService,
+		lintService:     lintService,
+		auditService:    auditService,
+		memoryService:   memoryService,
+		generation:      generation,
 	}
 }
 
@@ -94,6 +97,7 @@ const wikiListMaxPageSize = 200
 // @Produce      json
 // @Param        kb_id      path      string  true   "Knowledge base ID"
 // @Param        page_type  query     string  false  "Filter by page type; comma-separated for multiple (e.g. entity,concept)"
+// @Param        source_ref query string false "Source document ID"
 // @Param        status     query     string  false  "Filter by status"
 // @Param        query      query     string  false  "Full-text search"
 // @Param        page       query     int     false  "Page number"
@@ -136,6 +140,7 @@ func (h *WikiPageHandler) ListPages(c *gin.Context) {
 
 	req := &types.WikiPageListRequest{
 		KnowledgeBaseID: kbID,
+		SourceRef:       c.Query("source_ref"),
 		PageType:        c.Query("page_type"),
 		Status:          c.Query("status"),
 		Query:           c.Query("query"),

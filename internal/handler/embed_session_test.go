@@ -51,6 +51,7 @@ func (s *stubSessionServiceForEmbed) SetSessionOwnerID(_ context.Context, tenant
 		return errors.New("session not found")
 	}
 	sess.UserID = ownerID
+	sess.OwnerAuthSource = types.AuthSourceForBoundOwnerID(ownerID)
 	return nil
 }
 
@@ -129,6 +130,10 @@ func (s *sessionEmbedSvc) EmbedChunk(ctx context.Context, ch *types.EmbedChannel
 
 func (s *sessionEmbedSvc) EmbedFileScope(context.Context, *types.EmbedChannel) types.EmbedFileScope {
 	return types.EmbedFileScope{}
+}
+
+func (s *sessionEmbedSvc) EmbedMCPServiceAllowed(context.Context, *types.EmbedChannel, string) (bool, error) {
+	return true, nil
 }
 
 func (s *sessionEmbedSvc) EmbedDisplayTitle(context.Context, *types.EmbedChannel) string {

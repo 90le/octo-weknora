@@ -175,12 +175,13 @@ func EmbedAuth(
 			extra[types.EmbedVisitorContextKey] = boundVisitorID
 		}
 		applyAuthSession(c, authSession{
-			User:      user,
-			Principal: principal,
-			TenantID:  ch.TenantID,
-			Tenant:    tenant,
-			Role:      types.TenantRoleViewer,
-			Extra:     extra,
+			User:       user,
+			Principal:  principal,
+			TenantID:   ch.TenantID,
+			Tenant:     tenant,
+			Role:       types.TenantRoleViewer,
+			Extra:      extra,
+			AuthSource: types.AuthSourceEmbed,
 		})
 		c.Next()
 	}

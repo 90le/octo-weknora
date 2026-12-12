@@ -574,6 +574,7 @@ func (h *EmbedChannelHandler) CreateEmbedSession(c *gin.Context) {
 		logger.Warnf(ctx, "failed to assign embed session owner for %s: %v", created.ID, err)
 	} else {
 		created.UserID = ownerID
+		created.OwnerAuthSource = types.AuthSourceForBoundOwnerID(ownerID)
 	}
 	// Hand back a signed handle bound to this session; the widget must echo it
 	// (X-Embed-Session header) on every subsequent load/chat call.
@@ -675,8 +676,36 @@ func (h *EmbedChannelHandler) EmbedCancelMCPOAuth(c *gin.Context) {
 	h.mcpOAuthHandler.CancelMCPOAuth(c)
 }
 
+// ensureChannelMCPService refuses an MCP service the channel's agent cannot
+// use. EmbedAuth only proves the visitor belongs to the channel, and the
+// delegated OAuth handler looks services up by workspace alone — so without
+// this check any channel visitor could start (or inspect) an authorization for
+// another agent's MCP service in the same tenant.
+func (h *EmbedChannelHandler) ensureChannelMCPService(c *gin.Context) error {
+	ch, ok := middleware.EmbedChannelFromContext(c.Request.Context())
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return apperrors.NewUnauthorizedError("unauthorized")
+	}
+	serviceID := strings.TrimSpace(c.Param("id"))
+	allowed, err := h.embedSvc.EmbedMCPServiceAllowed(c.Request.Context(), ch, serviceID)
+	if err != nil {
+		logger.Error(c.Request.Context(), "embed MCP service scope lookup failed", err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "failed to verify MCP service"})
+		return apperrors.NewInternalServerError("failed to verify MCP service")
+	}
+	if !allowed {
+		c.JSON(http.StatusNotFound, gin.H{"error": "MCP service not found"})
+		return apperrors.NewNotFoundError("MCP service not found")
+	}
+	return nil
+}
+
 func (h *EmbedChannelHandler) EmbedMCPOAuthAuthorizeURL(c *gin.Context) {
 	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	if err := h.ensureChannelMCPService(c); err != nil {
 		return
 	}
 	if h.mcpOAuthHandler == nil {
@@ -688,6 +717,9 @@ func (h *EmbedChannelHandler) EmbedMCPOAuthAuthorizeURL(c *gin.Context) {
 
 func (h *EmbedChannelHandler) EmbedMCPOAuthStatus(c *gin.Context) {
 	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	if err := h.ensureChannelMCPService(c); err != nil {
 		return
 	}
 	if h.mcpOAuthHandler == nil {
@@ -895,7 +927,9 @@ func (h *EmbedChannelHandler) ensureEmbedSession(c *gin.Context) error {
 	// as shareable, credential-free URLs. Pinning it here covers both the
 	// `?resource_urls=public` query parameter and a deployment-wide
 	// RESOURCE_URL_MODE=public default.
-	ctx = storageurl.WithForcedHandleMode(types.WithPrincipal(ctx, principal))
+	ctx = storageurl.WithForcedHandleMode(types.WithPrincipalAuthSource(
+		types.WithPrincipal(ctx, principal), types.AuthSourceEmbed,
+	))
 	c.Request = c.Request.WithContext(ctx)
 	return nil
 }
