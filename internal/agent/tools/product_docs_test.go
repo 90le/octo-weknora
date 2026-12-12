@@ -42,8 +42,8 @@ func TestSearchWeKnoraDocsSchemaListsTheCategories(t *testing.T) {
 		} `json:"properties"`
 	}
 	require.NoError(t, json.Unmarshal(searchWeKnoraDocsSchema(), &schema))
-	require.Len(t, schema.Properties.Category.Enum, len(productdocs.Categories))
-	for i, c := range productdocs.Categories {
+	require.Len(t, schema.Properties.Category.Enum, len(productdocs.AllCategories()))
+	for i, c := range productdocs.AllCategories() {
 		assert.Equal(t, c.Dir, schema.Properties.Category.Enum[i])
 	}
 }

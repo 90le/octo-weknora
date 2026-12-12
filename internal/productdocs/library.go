@@ -78,7 +78,7 @@ var (
 // As with Load, a non-nil library may come with an error naming the pages
 // left out.
 func Default() (*Library, error) {
-	defaultOnce.Do(func() { defaultLib, defaultErr = Load(websitedocs.Pages) })
+	defaultOnce.Do(func() { defaultLib, defaultErr = load(websitedocs.Pages, AllCategories()) })
 	return defaultLib, defaultErr
 }
 
@@ -86,9 +86,14 @@ func Default() (*Library, error) {
 // parsed is left out and reported in the error, alongside a library of the
 // remaining pages, so one broken page does not take the others with it.
 func Load(fsys fs.FS) (*Library, error) {
+	return load(fsys, Categories)
+}
+
+func load(source fs.FS, categories []Category) (*Library, error) {
 	lib := &Library{byPath: map[string]*Doc{}, df: map[string]int{}}
 	var pageErrs []error
-	for _, cat := range Categories {
+	for _, cat := range categories {
+		fsys := categoryPages(cat, source)
 		names, err := fs.Glob(fsys, cat.Dir+"/*.md")
 		if err != nil {
 			return nil, err
@@ -208,6 +213,7 @@ func inCategory(d *Doc, category string) bool {
 func normalizeRef(ref string) (string, string) {
 	ref = strings.TrimSpace(ref)
 	ref, anchor, _ := strings.Cut(ref, "#")
+	ref = strings.TrimPrefix(ref, octoDocsRoot)
 	ref = strings.TrimPrefix(ref, PublicBaseURL)
 	ref = strings.TrimPrefix(ref, "http://"+strings.TrimPrefix(PublicBaseURL, "https://"))
 	ref = strings.TrimPrefix(ref, "/")

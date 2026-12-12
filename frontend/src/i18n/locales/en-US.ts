@@ -3560,7 +3560,7 @@ export default {
       systemActor: 'System',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
-      viaAssistant: 'Via WeKnora Assistant',
+      viaAssistant: 'Via Octo Assistant',
       knowledgeBase: 'Knowledge base',
       countItems: '{count} items',
       titleWithCount: '{title} and {count} more',
@@ -6708,10 +6708,10 @@ export default {
         }
       }
     },
-    title: 'WeKnora Assistant',
+    title: 'Octo Assistant',
     newConversation: 'New conversation',
     welcomeTitle: 'How can I help?',
-    welcomeDesc: 'Ask how WeKnora works, or have me check and handle document parsing, knowledge base activity and Wiki issues in your workspace, or create and configure agents. Whether I ask before a change depends on the access level below the input box.',
+    welcomeDesc: 'Ask how Octo works, or have me check and handle document parsing, knowledge base activity and Wiki issues in your workspace, or create and configure agents. Whether I ask before a change depends on the access level below the input box.',
     startFailed: 'Failed to start the assistant. Please try again.',
     askAboutDocument: 'Ask {name}',
     context: {
@@ -6731,7 +6731,7 @@ export default {
       documentSummary: 'Summarize this document',
       failedDocuments: 'Which documents in this knowledge base failed to parse?',
       recentActivity: 'What changed in this knowledge base recently?',
-      formats: 'Which document formats does WeKnora support?',
+      formats: 'Which document formats does Octo support?',
       createWiki: 'How do I create a Wiki knowledge base?'
     }
   },

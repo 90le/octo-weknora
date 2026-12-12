@@ -52,6 +52,7 @@ test('refreshes Wiki pages, selected content and statistics for its own KB only'
   const getWikiStats = t.mock.fn(async () => ({}))
   const { vm } = f.component(new URL('./wiki/WikiBrowser.vue', import.meta.url), {
     marked,
+    './entityGraphSource': {},
     'vue-router': { useRouter: () => ({}), useRoute: () => ({ query: {} }) },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': { MessagePlugin: { error: assert.fail } },
@@ -101,7 +102,8 @@ test('refreshes the mounted KB list with force for knowledge_base changes only',
     '@/composables/useTenantModelReadiness': { useTenantModelReadiness: () => ({ loaded: vue.ref(true), isReadyForDocumentKb: vue.ref(true) }) },
     '@/composables/useListUrlState': { useListUrlState: () => ({ scope: vue.ref('all'), creator: vue.ref('all'), query: vue.ref('') }) },
     '@/composables/useResourcePins': { useResourcePins: () => ({ favorites: vue.ref([]), recents: vue.ref([]) }) },
-    '@/api/knowledge-base': {}, '@/api/organization': {}, '@/config/contextualGuides': {},
+    '@/api/knowledge-base': {}, '@/api/organization': {}, '@/api/octo': {},
+    '@/views/integrations/octoKBUsesDisplay': {}, '@/config/contextualGuides': {},
     '@/utils/index': {}, '@/utils/kbPermission': {},
     '@/utils/resourceListSearch': {}, '@/utils/card-list-badge': {}, '@/utils/resourceSorting': sorting,
   })
