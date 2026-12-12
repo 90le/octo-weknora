@@ -265,6 +265,35 @@ func (s *embedChannelService) PublicConfig(ctx context.Context, ch *types.EmbedC
 	}
 }
 
+// EmbedFileScope requires explicit knowledge access. Only "all" authorizes
+// a workspace-wide lookup. Every lookup still requires a published binding.
+func (s *embedChannelService) EmbedFileScope(ctx context.Context, ch *types.EmbedChannel) types.EmbedFileScope {
+	if ch == nil || ch.TenantID == 0 {
+		return types.EmbedFileScope{}
+	}
+	agent, err := s.agentService.GetAgentByID(ctx, ch.AgentID)
+	if err != nil || agent == nil || agent.TenantID != ch.TenantID {
+		return types.EmbedFileScope{}
+	}
+	switch agent.Config.KBSelectionMode {
+	case "all":
+		return types.EmbedFileScope{Allowed: true}
+	case "selected":
+		kbIDs := make([]string, 0, len(agent.Config.KnowledgeBases))
+		for _, kbID := range agent.Config.KnowledgeBases {
+			if kbID = strings.TrimSpace(kbID); kbID != "" {
+				kbIDs = append(kbIDs, kbID)
+			}
+		}
+		if len(kbIDs) == 0 {
+			return types.EmbedFileScope{}
+		}
+		return types.EmbedFileScope{Allowed: true, KnowledgeBaseIDs: kbIDs}
+	default:
+		return types.EmbedFileScope{}
+	}
+}
+
 func (s *embedChannelService) EmbedChunk(
 	ctx context.Context, ch *types.EmbedChannel, chunkID string,
 ) (*types.Chunk, error) {

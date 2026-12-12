@@ -313,7 +313,7 @@ func (r *messageRepository) ListArtifactLibrary(
 		where []string
 		args  []any
 	)
-	where = append(where, "s.tenant_id = ?", "s.deleted_at IS NULL", "ma.deleted_at IS NULL")
+	where = append(where, "s.tenant_id = ?", "s.kind = ''", "s.deleted_at IS NULL", "ma.deleted_at IS NULL")
 	args = append(args, q.TenantID)
 	webScope := "(s.description IS NULL OR s.description NOT LIKE ?) AND " + webSessionPredicate
 	webArgs := []any{types.SkillMaintenanceSessionMarker + "%"}

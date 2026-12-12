@@ -39,6 +39,32 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 - 记录源码提交号与生成配方的 SHA-256。`scripts/octo_build_recipe.py` 在 `browserskill` 与 `builder` 两个 Rust 阶段校验锚点，上游 Dockerfile 变动时会直接报错；`python3 scripts/test_octo_build_recipe.py` 已接入 `Docs check`。
 - **可选解析器缓存布局**：`python3 scripts/octo_build_recipe.py --cache-parser --output /tmp/Dockerfile.octo` 将 Rust/Anydoc 构建前置到完整业务源码之前以复用缓存层；首次启用新布局须验证完整镜像与解析功能。
 
+应用镜像中的 `qpdf` 供 MinerU Cloud 在上传前拆分 PDF。每片最多 100 页，超过 10 MiB 的多页片继续对半拆分。分片轮询时限由 `WEKNORA_MINERU_CLOUD_TIMEOUT` 控制，默认 30 分钟，仍受外层文档解析时限约束。每个结果包的图片解压总量默认上限 512 MiB，可通过 `WEKNORA_MINERU_MAX_IMAGE_BYTES` 调整。调大前应考虑并发解析和多分片的内存占用，修改后重新创建应用容器。
+
+### 部署在子路径下
+
+默认入口为根路径。若使用 `https://example.com/octo/`，前端镜像构建时增加 `--build-arg VITE_BASE_PATH=/octo/`，本地构建则在 `frontend/` 执行 `VITE_BASE_PATH=/octo/ npm run build`。修改前缀需要重新构建前端。后端配置 `FRONTEND_BASE_URL=https://example.com/octo`，并在身份提供方登记完整的回调地址 `https://example.com/octo/api/v1/auth/oidc/callback`。
+
+前端与 API 共用公开入口。外层反向代理将 `/octo` 重定向为 `/octo/`，转给内部前端服务前去掉前缀。下面的 Nginx 示例假定已配置 `octo_frontend` 上游和 WebSocket 连接映射 `$connection_upgrade`。保留 `proxy_pass` 末尾斜杠，以便将 `/octo/api/v1/...` 转成 `/api/v1/...`。
+
+```nginx
+location = /octo { return 308 /octo/; }
+location ^~ /octo/ {
+    proxy_pass http://octo_frontend/;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+}
+```
+
+上线前分别核对真实身份提供方登录、失败回跳、切换空间、渠道与知识运营页面的直达和刷新，以及嵌入页和外部集成回调。
+
 ### 解析器镜像
 
 应用容器通过 `WEKNORA_PADDLEOCR_VL_CLOUD_TIMEOUT` 分别限制 PaddleOCR-VL 云端上传和轮询时间，默认各 `600s`，两者仍受外层解析时限约束。远程视觉模型的单次补全预算可通过 `VLM_MAX_TOKENS` 设置为正整数，默认 5000。修改后重新创建应用容器。
@@ -48,6 +74,8 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 ```sh
 docker build --network=host \
   --build-arg APT_MIRROR=<Debian 镜像源> \
+  --build-arg VERSION_ARG="$(tr -d '[:space:]' < VERSION)" \
+  --build-arg COMMIT_ID_ARG="$revision" \
   -f docker/Dockerfile.docreader \
   -t "local/octo-weknora-docreader:${branch}-${short}" .
 ```
@@ -57,9 +85,15 @@ docker build --network=host \
 
 ## 3. 替换与持久存储边界
 
+应用容器可设置 `WEKNORA_AGENT_MCP_DIRECTORY_MAX_AGE` 指定 MCP 工具目录的刷新间隔，默认 1 小时，接受 Go 时长或秒数。负数关闭按时长刷新。服务版本、说明或工具定义变化仍可触发刷新。
+
 - **替换边界**：仅重建受影响的容器（`app`、`frontend`，有变更时加上 `docreader`），保留既有卷挂载、网络、密钥、Embedding 适配器、PostgreSQL 与解析器配置。**禁止执行 `docker compose down -v`。** 公共 Octo 知识助理仅由原生 WeKnora IM 接收，不读取其他 Bot/运行时配置、凭据或工作区。
 - **持久化目录**：应用数据、源码快照（`DATASOURCE_SNAPSHOT_DIR`）、Git 缓存、解析临时目录（`TMPDIR`）、构建缓存与私有发布证据必须位于持久数据卷内；`TMPDIR` 必须解析到持久卷挂载路径内。
 - **磁盘与文件系统**：不要只因外盘空间更大就迁移容器运行时，目标文件系统必须兼容 OverlayFS；切流期间严禁格式化活跃数据卷或大范围 prune 镜像/卷。完整镜像构建前容器快照所在文件系统建议保留 ≥20 GiB 可用空间，低于 10 GiB 停止构建；用 `df` 核对物理可用空间，不轻信 `docker system df` 的逻辑可回收统计。若缺少支持 OverlayFS 的本地目录而采用预分配 ext4 loop 镜像，须预先规划内外容量监控、离线备份、完整停服、失败闭环先挂载后启动 containerd 及重启校验。
+
+### Docker Desktop 的可选兼容模式
+
+仅限专用的本地开发容器。默认仍拒绝补充 GID 0。Docker Desktop 在默认位置挂载的套接字若为 `root:root 0660`，可显式设置 `OCTO_DOCKER_DESKTOP_SOCKET=enabled` 并重新创建 app 容器。该模式会让应用用户加入容器内的 root 补充组，可访问此组获授权的其他文件，且套接字授予 Docker 控制能力。不要在生产环境或资料挂载代理部署中启用。关闭时取消变量并重建容器以清除之前的组成员关系。入口脚本不修改套接字属主或权限。
 
 ## 4. 数据库迁移与运行时安全红线
 
@@ -68,17 +102,21 @@ docker build --network=host \
 - **严禁自动清理 dirty**：`AUTO_RECOVER_DIRTY=false` 必须保持关闭；发现 dirty、未知或冲突的 schema 状态立即中止，查明半完成迁移后再手工处理。
 - **down 迁移不是通用回滚**：改过编号的 Octo up 迁移可能遇到升级前已存在的对象，对应的 down 脚本可能误删旧对象和数据。结构性迁移只能恢复切流前的一致性恢复点（覆盖 PostgreSQL、文档文件，及受影响时的 Milvus/etcd、Neo4j）。
 - **关键运行开关**：`DISABLE_REGISTRATION=true` 强制关闭公开与邀请注册；`OCTO_PRESERVE_DELETING_KNOWLEDGE=false` 允许运维巡检把长时间没有进展的“删除中”文档改判为失败并注明原因，把它们从文档列表里清出去（不停止队列内待执行删除任务，切换前仍须按 [上线流程](release-procedure.md) 排空）。
+- **PostgreSQL 连接**：应用与独立迁移服务共用 `DB_SSLMODE`，可选 `disable`（默认）、`require`、`verify-ca` 或 `verify-full`。若启用证书验证，请为两个容器都提供相应的根证书。运行脚本时，`DB_URL` 中显式指定的 `sslmode` 优先。
 - **外部依赖实测**：Embedding 适配器（`deploy/octo/`）须配置独立上游端点并实测真实向量生成与检索；启用 Neo4j 时须确认 APOC 提供图谱写入/重处理/删除所需过程（HTTP 200 不代表可用）。
 - **四层验收分离**：源码检查、自动化测试、隔离环境验收与真实环境验收必须分开记录；未验证组合写入 [发布记录](releases.md) 与 [验收台账](acceptance.md)。
 
 ## 5. Compose 编排模板
+
+若 MCP 与管理页面使用不同地址，在前端容器配置 `MCP_BASE_URL` 并重新创建前端容器。该值仅调整客户端示例与页面展示的地址，可包含路径前缀。留空时优先使用构建变量 `VITE_MCP_BASE_URL`，再回退到 API 所在地址。反向代理仍需将对应的 `/mcp/` 请求转发至后端。
 
 `deploy/octo/compose.yaml` 是自包含、全变量驱动的 Octo 编排模板，覆盖实际使用的服务集：`app`、`frontend`、`docreader`、PostgreSQL（ParadeDB）、Redis 7、Milvus standalone（内嵌 etcd）、Neo4j（首次启动下载 APOC Core 需联网，离线环境改用只读挂载 `/plugins` jar）和 Embedding 适配器（`deploy/octo/embedding-adapter.py`）。变量样例见 `deploy/octo/compose.env.example`（仅向宿主机发布 `FRONTEND_PORT`，文件固定在 `app-data` 持久卷）。
 
 模板**不覆盖**：独立沙箱虚拟机（`deploy/octo/sandbox-limit.py` 所在 VM）、独立 Nginx 入口容器、TLS 终止、服务器资料空间私有绑定挂载与生产真实取值。
 
 启动前必填配置：
-- `:?` 强校验（缺失即拒绝启动）：`DB_USER`、`DB_PASSWORD`、`DB_NAME`、`REDIS_PASSWORD`、`NEO4J_PASSWORD`、`SYSTEM_AES_KEY`（恰好 32 字节，丢失不可解密已存密文）、`OCTO_EMBEDDING_UPSTREAM`（HTTPS 且不带凭据）。
+- `SYSTEM_AES_KEY` 优先按 32 字节原文读取，也接受解码后恰好 32 字节的十六进制或 Base64 编码。非空无效配置会阻止服务端、桌面端启动。升级时沿用原配置，勿转换编码，签名回退依赖原始文本。
+- `:?` 强校验（缺失即拒绝启动）：`DB_USER`、`DB_PASSWORD`、`DB_NAME`、`REDIS_PASSWORD`、`NEO4J_PASSWORD`、`SYSTEM_AES_KEY`（解码后恰好 32 字节，丢失不可解密已存密文）、`OCTO_EMBEDDING_UPSTREAM`（HTTPS 且不带凭据）。
 - 占位默认值（`:-`，启动前必须替换为本仓库构建镜像）：`OCTO_APP_IMAGE`、`OCTO_UI_IMAGE`、`OCTO_DOCREADER_IMAGE`。
 - 固定安全基线：`AUTO_MIGRATE=false`、`AUTO_RECOVER_DIRTY=false`、`DISABLE_REGISTRATION=true`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=false`、`WEKNORA_SANDBOX_DOCKER_ENABLED=false`。
 

@@ -128,14 +128,9 @@ func (s *sessionService) restrictTagScopesToAgentScope(
 // resolveChatModelID resolves the effective chat model ID and its execution tenant.
 // KB-derived models are scoped only after checking read access to the KB.
 //
-// When a user-configured agent is selected, its model configuration must be
-// complete and valid. The internal wiki fixer is the one exception: it is not
-// exposed in the agent UI, so an empty model_id falls back to KB/system model
-// selection. A request-level override may choose another valid model for this
-// request, but it must not make an unconfigured or stale agent appear usable.
-//
-// Without an agent, the KB / system fallback remains
-// available for non-agent callers.
+// User-configured agents need a valid model even when a request supplies
+// an override. Only internal agents accepted by UsesWorkspaceModelFallback
+// and requests without an agent can rely on the KB or system model.
 func (s *sessionService) resolveChatModelID(
 	ctx context.Context,
 	req *types.QARequest,
@@ -155,8 +150,7 @@ func (s *sessionService) resolveChatModelID(
 
 	if customAgent != nil {
 		configuredAgentModelID = strings.TrimSpace(customAgent.Config.ModelID)
-		allowWorkspaceModel := customAgent.IsBuiltin && customAgent.ID == types.BuiltinWikiFixerID
-		if configuredAgentModelID == "" && !allowWorkspaceModel {
+		if configuredAgentModelID == "" && !types.UsesWorkspaceModelFallback(customAgent) {
 			return "", 0, fmt.Errorf("chat model is not configured: please set model_id on agent %s", customAgent.ID)
 		}
 		if configuredAgentModelID != "" {
@@ -167,11 +161,10 @@ func (s *sessionService) resolveChatModelID(
 				)
 			}
 		} else {
-			// The wiki fixer is an internal agent and is intentionally omitted
-			// from the agent-management list. It therefore cannot receive a
-			// user-configured model_id; resolve it from the current Wiki KB or
-			// the normal system KnowledgeQA fallback below instead.
-			logger.Infof(ctx, "No model_id configured for internal wiki fixer %s, using KB/system fallback", customAgent.ID)
+			// Internal built-in agents are omitted from the agent-management
+			// list, so they cannot receive a user-configured model_id; resolve
+			// it from the current KB or the system KnowledgeQA fallback below.
+			logger.Infof(ctx, "No model_id configured for internal agent %s, using KB/system fallback", customAgent.ID)
 		}
 	}
 

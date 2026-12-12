@@ -169,7 +169,8 @@ func TestResolveChatModelIDWikiFixerFallsBackToKnowledgeBaseModel(t *testing.T) 
 	req := &types.QARequest{
 		Session: &types.Session{},
 		CustomAgent: &types.CustomAgent{
-			ID: types.BuiltinWikiFixerID, IsBuiltin: true,
+			ID:        types.BuiltinWikiFixerID,
+			IsBuiltin: true,
 		},
 	}
 
@@ -194,7 +195,8 @@ func TestResolveChatModelIDWikiFixerFallsBackToAvailableModel(t *testing.T) {
 	req := &types.QARequest{
 		Session: &types.Session{},
 		CustomAgent: &types.CustomAgent{
-			ID: types.BuiltinWikiFixerID, IsBuiltin: true,
+			ID:        types.BuiltinWikiFixerID,
+			IsBuiltin: true,
 		},
 	}
 
@@ -210,20 +212,24 @@ func TestResolveChatModelIDFallbackIsLimitedToInternalBuiltins(t *testing.T) {
 			availableModels: []*types.Model{{ID: "system-chat", Type: types.ModelTypeKnowledgeQA}},
 		},
 	}
-	assistant := &types.QARequest{
-		Session:     &types.Session{},
-		CustomAgent: &types.CustomAgent{ID: types.BuiltinWikiFixerID, IsBuiltin: true},
-	}
-	modelID, _, err := svc.resolveChatModelID(context.Background(), assistant, nil, nil)
-	require.NoError(t, err)
-	assert.Equal(t, "system-chat", modelID)
+	for _, id := range []string{types.BuiltinWikiFixerID, types.BuiltinWeKnoraAssistantID} {
+		t.Run(id, func(t *testing.T) {
+			assistant := &types.QARequest{
+				Session:     &types.Session{},
+				CustomAgent: &types.CustomAgent{ID: id, IsBuiltin: true},
+			}
+			modelID, _, err := svc.resolveChatModelID(context.Background(), assistant, nil, nil)
+			require.NoError(t, err)
+			assert.Equal(t, "system-chat", modelID)
 
-	stored := &types.QARequest{
-		Session:     &types.Session{},
-		CustomAgent: &types.CustomAgent{ID: types.BuiltinWikiFixerID},
+			stored := &types.QARequest{
+				Session:     &types.Session{},
+				CustomAgent: &types.CustomAgent{ID: id},
+			}
+			_, _, err = svc.resolveChatModelID(context.Background(), stored, nil, nil)
+			assert.Error(t, err, "an agent record that only reuses the ID gets no fallback")
+		})
 	}
-	_, _, err = svc.resolveChatModelID(context.Background(), stored, nil, nil)
-	assert.Error(t, err, "an agent record that only reuses the ID gets no fallback")
 }
 
 // A shared agent executes in its owner's workspace; the override would pick

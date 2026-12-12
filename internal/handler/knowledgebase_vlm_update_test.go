@@ -48,6 +48,7 @@ func (s *vlmUpdateShareStub) CheckTenantKBPermission(
 // workspace or an admin share may change it.
 func TestUpdateKnowledgeBaseVLMConfigRequiresSettingsAccess(t *testing.T) {
 	const withVLM = `{"name":"n","vlm_config":{"enabled":true,"model_id":"vlm-1"}}`
+	const withQuestion = `{"name":"n","config":{"question_generation_config":{"model_id":"questions"}}}`
 	cases := []struct {
 		name        string
 		ownerTenant uint64
@@ -55,6 +56,9 @@ func TestUpdateKnowledgeBaseVLMConfigRequiresSettingsAccess(t *testing.T) {
 		body        string
 		wantStatus  int
 	}{
+		{"share editor with question model", 2, types.OrgRoleEditor, withQuestion, http.StatusForbidden},
+		{"share admin with question model", 2, types.OrgRoleAdmin, withQuestion, http.StatusOK},
+		{"owner workspace with question model", 1, "", withQuestion, http.StatusOK},
 		{"share editor with vlm_config", 2, types.OrgRoleEditor, withVLM, http.StatusForbidden},
 		{"share editor without vlm_config", 2, types.OrgRoleEditor, `{"name":"n"}`, http.StatusOK},
 		{"share admin with vlm_config", 2, types.OrgRoleAdmin, withVLM, http.StatusOK},
@@ -75,16 +79,30 @@ func TestUpdateKnowledgeBaseVLMConfigRequiresSettingsAccess(t *testing.T) {
 				c.Set(types.TenantIDContextKey.String(), uint64(1))
 				c.Next()
 			})
-			r.PUT("/:id", middleware.RequireKBAccess(
+			access := middleware.RequireKBAccess(
 				middleware.KBIDFromParam("id"), types.OrgRoleEditor, svc, shares, nil,
 				&config.Config{Tenant: &config.TenantConfig{EnableRBAC: &enabled}},
-			), h.UpdateKnowledgeBase)
+			)
+			r.PUT("/:id", access, h.UpdateKnowledgeBase)
+			r.PATCH("/:id", access, h.PatchKnowledgeBase)
 
 			w := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPut, "/kb-1", strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", "application/json")
 			r.ServeHTTP(w, req)
 
+			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
+			require.Equal(t, tc.wantStatus == http.StatusOK, svc.updated)
+
+			if tc.body != withQuestion {
+				return
+			}
+			svc.updated = false
+			w = httptest.NewRecorder()
+			req = httptest.NewRequest(http.MethodPatch, "/kb-1",
+				strings.NewReader(`{"name":"n","question_generation_config":{"model_id":"questions"}}`))
+			req.Header.Set("Content-Type", "application/json")
+			r.ServeHTTP(w, req)
 			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
 			require.Equal(t, tc.wantStatus == http.StatusOK, svc.updated)
 		})

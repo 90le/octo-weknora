@@ -8,7 +8,7 @@ import (
 )
 
 func TestConnectorRegistryIncludesDingTalk(t *testing.T) {
-	registry, err := initConnectorRegistry(nil)
+	registry, err := initConnectorRegistry()
 	if err != nil {
 		t.Fatalf("initConnectorRegistry() error = %v", err)
 	}
@@ -22,7 +22,7 @@ func TestConnectorRegistryIncludesDingTalk(t *testing.T) {
 }
 
 func TestConnectorRegistryIncludesSeafile(t *testing.T) {
-	registry, err := initConnectorRegistry(nil)
+	registry, err := initConnectorRegistry()
 	if err != nil {
 		t.Fatalf("initConnectorRegistry() error = %v", err)
 	}
@@ -39,7 +39,7 @@ func TestConnectorRegistryIncludesSeafile(t *testing.T) {
 }
 
 func TestConnectorRegistryIncludesNextcloud(t *testing.T) {
-	registry, err := initConnectorRegistry(nil)
+	registry, err := initConnectorRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}

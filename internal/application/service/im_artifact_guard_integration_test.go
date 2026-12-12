@@ -18,6 +18,7 @@ func TestIMArtifactCollectorUsesGuardedDockerSession(t *testing.T) {
 	image := "sha256:" + strings.Repeat("a", 64)
 	t.Setenv(sandbox.IMTrustedImageEnv, image)
 	t.Setenv(sandbox.DockerBackendEnabledEnv, "true")
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	t.Setenv("WEKNORA_SKILL_OUTPUT_DIR", "")
 	sandbox.ClearDockerBackendEnabledOverride()
 	t.Cleanup(sandbox.ClearDockerBackendEnabledOverride)
