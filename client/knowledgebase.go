@@ -52,16 +52,6 @@ type KnowledgeBaseConfig struct {
 	AutoTagConfig         *AutoTagConfig        `json:"auto_tag_config,omitempty"`
 }
 
-// IndexingStrategy reports which indexes a knowledge base keeps enabled.
-// Upstream declares it with the assistant knowledge-base tools; the response
-// fields and their tests arrive earlier, so the type lives here on its own.
-type IndexingStrategy struct {
-	VectorEnabled  bool `json:"vector_enabled"`
-	KeywordEnabled bool `json:"keyword_enabled"`
-	WikiEnabled    bool `json:"wiki_enabled"`
-	GraphEnabled   bool `json:"graph_enabled"`
-}
-
 // ChunkingConfig represents document chunking configuration
 type ChunkingConfig struct {
 	EnableParentChild         bool     `json:"enable_parent_child,omitempty"`
@@ -77,6 +67,14 @@ type ChunkingConfig struct {
 	Separators   []string `json:"separators"`    // Separators
 	// ParserEngineRules selects the parser engine for each group of file types.
 	ParserEngineRules []ParserEngineRule `json:"parser_engine_rules,omitempty"`
+}
+
+// IndexingStrategy selects which indexing pipelines are active.
+type IndexingStrategy struct {
+	VectorEnabled  bool `json:"vector_enabled"`
+	KeywordEnabled bool `json:"keyword_enabled"`
+	WikiEnabled    bool `json:"wiki_enabled"`
+	GraphEnabled   bool `json:"graph_enabled"`
 }
 
 // FAQConfig represents faq-specific configuration
@@ -386,9 +384,6 @@ func (c *Client) UpdateKnowledgeBase(ctx context.Context,
 // PatchKnowledgeBaseRequest changes only the fields it carries.
 // A nil field is left unchanged. Nested objects use pointers so a false or
 // zero value can be sent without the other fields being cleared.
-//
-// Upstream declares this alongside the assistant knowledge-base tools; the
-// surface that relies on it arrives earlier, so it lives here.
 type PatchKnowledgeBaseRequest struct {
 	Name             *string                     `json:"name,omitempty"`
 	Description      *string                     `json:"description,omitempty"`

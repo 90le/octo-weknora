@@ -65,6 +65,13 @@ func setupEmbedVisitorE2E(t *testing.T) (
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
+	// An SQLite :memory: database belongs to one physical connection.
+	// DeleteSession starts asynchronous cleanup while the next request
+	// loads the channel, so both must use the same fixture database.
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	require.NoError(t, db.AutoMigrate(
 		&types.EmbedChannel{},
 		&types.Session{},
@@ -157,7 +164,7 @@ func setupEmbedVisitorE2E(t *testing.T) (
 	sessionH := sessionhandler.NewHandler(sessionSvc,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 	)
 	messageH := handler.NewMessageHandler(messageSvc, nil, nil, nil)
 	oauthH := handler.NewMCPOAuthHandler(oauthMgr, nil, mcpSvc, nil, nil)
@@ -224,6 +231,16 @@ func TestEmbedHostBoundVisitorIsolationAndRecovery(t *testing.T) {
 		UserID:      types.EmbedUserPrincipal(ch.TenantID, "other-channel", "customer-a").StorageID(),
 		Title:       "Other Channel",
 		Description: service.EmbedSessionDescription("other-channel"),
+	}).Error)
+
+	// Assistant history is separate even when a row has the visitor's exact owner and channel.
+	require.NoError(t, db.Create(&types.Session{
+		ID:          "assistant-history-session",
+		TenantID:    ch.TenantID,
+		UserID:      types.EmbedUserPrincipal(ch.TenantID, ch.ID, "customer-a").StorageID(),
+		Kind:        types.SessionKindAssistant,
+		Title:       "Assistant History",
+		Description: service.EmbedSessionDescription(ch.ID),
 	}).Error)
 
 	// 1. Exchange validation checks: conflict, invalid chars, malformed JSON, session-token rejection.
