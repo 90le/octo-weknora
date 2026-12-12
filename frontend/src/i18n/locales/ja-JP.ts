@@ -1017,6 +1017,7 @@ export default {
     channelYuque: 'Yuque',
     channelGitLab: 'GitLab',
     channelGitHub: 'GitHub',
+    channelNextcloud: 'Nextcloud',
     channelSeafile: 'Seafile',
     channelIma: 'Tencent IMA',
     channelUpload: 'アップロード',
@@ -5505,6 +5506,7 @@ export default {
       baseUrlPlaceholderVllm: '例: http://localhost:11434/v1',
       baseUrlPlaceholderAsr: '例: https://api.openai.com/v1',
       apiKeyOptional: 'APIキー（任意）',
+      apiKey: 'APIキー',
       apiKeyPlaceholder: 'APIキーを入力してください',
       customHeadersLabel: 'カスタムリクエストヘッダー（任意）',
       customHeadersDesc: 'リモートモデルAPIへのリクエストに追加するHTTPヘッダーです（企業ゲートウェイの認証やトレースなどに利用）。Authorization / Content-Typeなどの予約ヘッダーは無視されます。',
@@ -5981,6 +5983,7 @@ export default {
     toolsStale: '再同期が必要'
   },
   modelSettings: {
+    moreActions: 'その他の操作',
     title: 'モデル設定',
     description: 'ローカルのOllamaやリモートAPIなど、さまざまな種類のAIモデルを管理します',
     typeShort: {
@@ -7862,6 +7865,17 @@ export default {
       addProject: 'プロジェクトを追加',
       projectRequired: 'GitLabプロジェクトを1つ以上追加してください'
     },
+    nextcloud: {
+      baseUrl: 'Nextcloud URL',
+      baseUrlHint: 'https://nextcloud.example.com/cloud のようなインストール先を指定します。/remote.php/dav は含めません。プライベート環境では既存の SSRF_WHITELIST を設定してください。',
+      username: 'ユーザー名',
+      appPassword: 'アプリパスワード',
+      appPasswordHint: '「個人設定 → セキュリティ → デバイスとセッション」で作成したユーザー名とアプリパスワードを使用します。',
+      selectionRequired: 'フォルダーまたはファイルを1つ以上選択してください',
+      includeExtensions: '含める拡張子（任意）',
+      excludeExtensions: '除外する拡張子（任意）',
+      extensionsHint: '.pdf, .md のようにカンマで区切ります。含める拡張子が空なら対応する全形式が対象です。除外が優先され、変更は削除の照合範囲にも影響します。',
+    },
     seafile: {
       baseUrl: 'Seafile URL',
       apiToken: 'APIトークン',
@@ -7882,6 +7896,10 @@ export default {
     guideStep1_notion: '同期したいページまたはデータベースをNotionで開きます',
     guideStep2_notion: '右上の「···」メニューをクリックし、「Connect to」または「Add connections」を選択します',
     guideStep3_notion: '作成したIntegrationアプリを検索して選択し、戻って「再試行」をクリックします',
+    noResourcesDesc_nextcloud: 'アクセス可能なフォルダーや対応ファイルがありません',
+    guideStep1_nextcloud: 'Nextcloud にログインし、対象フォルダーの読み取り権限を確認します',
+    guideStep2_nextcloud: '「個人設定 → セキュリティ → デバイスとセッション」でアプリパスワードを作成します',
+    guideStep3_nextcloud: 'ここで認証情報を置き換え、リソースを再読み込みします',
     noResourcesDesc_seafile: 'このトークンでアクセスできるライブラリがないか、すべて暗号化ライブラリです（暗号化ライブラリは同期できません）',
     guideStep1_seafile: 'Seafileにサインインし、アカウントが暗号化されていないライブラリを1つ以上読めることを確認します',
     guideStep2_seafile: '「設定 → Web APIトークン」でトークンを生成または再生成します',
@@ -7947,6 +7965,7 @@ export default {
       local_folder: 'Server folder',
       github: 'GitHub',
       gitlab: 'GitLab',
+      nextcloud: 'Nextcloud',
       seafile: 'Seafile'
     },
     connectorDesc: {
@@ -7963,6 +7982,7 @@ export default {
       local_folder: 'Read approved server directories as documents or source code',
       github: 'Sync repository documents or browse full source code',
       gitlab: 'GitLabプロジェクトからファイルを同期します',
+      nextcloud: 'WebDAV 経由で Nextcloud のフォルダーとファイルを同期',
       seafile: 'Seafileライブラリのフォルダとファイルを同期します'
     },
     drive: {
@@ -7992,6 +8012,8 @@ export default {
       confluenceEditionCloud: 'Cloud',
       confluenceBaseUrl: 'Confluence URL',
       confluenceUsername: 'ユーザー名またはメールアドレス',
+      confluencePat: 'Server/DC 個人アクセストークン（PAT）',
+      confluencePatHint: '任意。指定すると Bearer 認証を使用し、ユーザー名とパスワードは不要です。',
       confluencePassword: 'Server/DC パスワード',
       confluenceApiToken: 'Cloud API トークン',
       imaClientId: 'IMA ClientID',
@@ -8105,6 +8127,14 @@ export default {
       deletion_lookup_failed: '削除前の項目の照会に失敗しました。サーバログを確認してください',
       deletion_failed: '削除に失敗しました。サーバログを確認してください',
       ingest_failed: '取り込みに失敗しました。サーバログを確認してください',
+      nextcloud_permission_denied: 'Nextcloud ファイルへのアクセスが拒否されました。権限を確認してください。',
+      nextcloud_not_found: '一覧取得後に Nextcloud ファイルが消失しました。次回再試行します。',
+      nextcloud_file_too_large: 'Nextcloud ファイルが MAX_FILE_SIZE_MB を超えています。',
+      nextcloud_empty_file: 'Nextcloud ファイルが空のためスキップしました。',
+      nextcloud_source_changed: 'ダウンロード中に Nextcloud ファイルが変更されました。次回再試行します。',
+      nextcloud_invalid_response: 'Nextcloud の WebDAV 応答が無効または不完全です。',
+      nextcloud_ssrf_blocked: 'SSRF ポリシーが Nextcloud リクエストを拒否しました。SSRF_WHITELIST を確認してください。',
+      nextcloud_fetch_failed: 'Nextcloud ファイルの取得に失敗しました。次回再試行します。',
       seafile_permission_denied: 'Seafileファイルへのアクセスが拒否されました。トークン所有者のライブラリ権限を確認してください。',
       seafile_not_found: 'Seafileファイルが存在しないか移動されました。次回の同期で再試行します。',
       seafile_file_too_large: 'Seafileファイルがサイズ上限を超えています。MAX_FILE_SIZE_MBを引き上げるかファイルを小さくしてください。',

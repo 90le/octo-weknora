@@ -96,7 +96,7 @@ func TestOctoAgentCitationSurvivesOutboundCleanup(t *testing.T) {
 	answer := registry.DecodeOutputText(`Octo CLI 可安装。<ref id="c1"/>`)
 	service := &Service{knowledgeService: knowledge}
 	prepared := service.appendOctoSources(octoCitationContext(), answer, registry.CitedKnowledgeReferences(answer))
-	visible := formatIMOutboundAnswer(context.Background(), prepared, nil, nil)
+	visible := formatIMOutboundAnswer(context.Background(), prepared, nil)
 	require.NotContains(t, visible, "<kb")
 	require.NotContains(t, visible, "chunk")
 	require.Contains(t, visible, "Octo CLI README")

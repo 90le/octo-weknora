@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { indexEmbeddedSourceImages } from '@/utils/sourceImage';
 import { ref, shallowRef, watch, onMounted, onUnmounted, nextTick, defineAsyncComponent } from 'vue';
-import { previewKnowledgeFile } from '@/api/knowledge-base/index';
+import { getKnowledgeDetails, listKnowledgeFiles, previewKnowledgeFile } from '@/api/knowledge-base/index';
 import { previewTemporaryAttachment } from '@/api/chat/temporary-attachments';
 import { downloadArtifact } from '@/api/chat';
 import { downloadChannelArtifact } from '@/api/artifacts';
@@ -10,13 +10,20 @@ import hljs from 'highlight.js';
 import 'highlight.js/styles/github.css';
 import 'katex/dist/katex.min.css';
 import { useI18n } from 'vue-i18n';
-import { sanitizeHTML, sanitizeMarkdownHTML } from '@/utils/security';
+import { sanitizeHTML, sanitizeMarkdownHTML, hydrateProtectedFileImages } from '@/utils/security';
+import { resolveProtectedFileAccess, type ProtectedFileAccessContext } from '@/utils/protectedFileAccess';
 import { preparePptxPreview, isCompletePptxRender } from '@/utils/pptxPreview';
 import { findMarkdownSourceRange } from '@/utils/markdownSourceLocate';
 import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown';
 import { resolveRepositoryHTMLLinks } from '@/utils/repositoryLinks';
+import {
+  neutralizeRelativePreviewImages,
+  PREVIEW_IMAGE_PAGE_SIZE,
+  rewriteKnowledgeMarkdownImages,
+} from '@/utils/markdownPreviewImages';
 import { buildHtmlPreview } from '@/utils/htmlPreview';
 import MermaidFilePreview from './mermaid-file/MermaidFilePreview.vue';
+import { renderMermaidImages } from './mermaid-file/renderImages';
 import {
   FILE_PREVIEW_SNIFF_BYTES,
   getHighlightLang as resolveHighlightLang,
@@ -56,6 +63,7 @@ const props = defineProps<{
   sourceBlob?: Blob;
   sourceUrl?: string;
   knowledgeId?: string;
+  knowledgeBaseId?: string;
   sessionId?: string;
   attachmentId?: string;
   messageId?: string;
@@ -111,6 +119,14 @@ const docxContainer = ref<HTMLElement | null>(null);
 const imageNaturalWidth = ref(0);
 const imageNaturalHeight = ref(0);
 let loadedForId = '';
+let resolvedKnowledgeBaseId = '';
+let markdownImageGeneration = 0;
+let markdownImageUrls: string[] = [];
+
+function revokeMarkdownImageUrls() {
+  for (const url of markdownImageUrls) URL.revokeObjectURL(url);
+  markdownImageUrls = [];
+}
 
 const isFullscreen = ref(false);
 const previewRoot = ref<HTMLElement | null>(null);
@@ -336,8 +352,46 @@ function renderTextContent(text: string, fileType: string) {
   highlightedCode.value = auto.value;
 }
 
-async function renderMarkdown(blob: Blob) {
+const markdownBody = ref<HTMLElement | null>(null);
+
+watch([() => props.active, markdownHtml, markdownBody], ([active, , body], _, onCleanup) => {
+  if (!active || !body) return;
+  const blocks = [...body.querySelectorAll<HTMLPreElement>('pre[data-preview-mermaid]:not([hidden])')];
+  if (!blocks.length) return;
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  void renderMarkdownDiagrams(blocks, controller.signal);
+}, { flush: 'post' });
+
+async function renderMarkdownDiagrams(blocks: HTMLPreElement[], signal: AbortSignal) {
+  try {
+    const images = await renderMermaidImages(blocks.map(block => block.textContent ?? ''), signal);
+    const replaced = await Promise.all(blocks.map(async (block, index) => {
+      const src = images[index];
+      if (!src || signal.aborted) return false;
+      const image = document.createElement('img');
+      image.className = 'markdown-mermaid-diagram';
+      image.alt = t('mermaid.diagram');
+      image.src = src;
+      // Keep the source visible if the browser cannot load the generated image.
+      await image.decode().catch(() => {});
+      if (!image.naturalWidth || signal.aborted || !block.isConnected) return false;
+      block.after(image);
+      // Keep the original text in the source index for citations that span the diagram.
+      block.hidden = true;
+      return true;
+    }));
+    if (!signal.aborted && replaced.some(Boolean)) scheduleLocate();
+  } catch {
+    // The sanitized code blocks remain visible if the renderer is unavailable.
+  }
+}
+
+async function renderMarkdown(blob: Blob, generation: number, sourceKey: string) {
   const text = await blob.text();
+  if (generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey) {
+    return;
+  }
 
   // 校验文本内容是否有效
   if (!text || typeof text !== 'string') {
@@ -345,13 +399,142 @@ async function renderMarkdown(blob: Blob) {
     return;
   }
 
-  markdownHtml.value = resolveRepositoryHTMLLinks(renderDocumentPreviewMarkdown(text), props.sourceUrl);
+  revokeMarkdownImageUrls();
+  const previewOptions = {
+    // 预览工具栏已经显示文件名；正文第一行的同名 H1 属于重复标题。
+    titles: [props.fileName],
+    renderMermaid: true,
+  };
+  // Keep repository links pinned to the cited commit in both render passes.
+  const renderPreview = (markdown: string) =>
+    resolveRepositoryHTMLLinks(renderDocumentPreviewMarkdown(markdown, undefined, previewOptions), props.sourceUrl);
+  // Relative images stay on a data URI unless a sibling file replaces them.
+  // Painting the original href makes the browser request it from the page route.
+  let source = props.knowledgeId ? neutralizeRelativePreviewImages(text) : text;
+  if (props.knowledgeId) {
+    markdownHtml.value = renderPreview(source);
+    try {
+      const rewritten = await rewriteKnowledgeMarkdownImages(text, props.knowledgeId, {
+        getKnowledge: async (id) => {
+          const res = await getKnowledgeDetails(id);
+          const data = res?.data || res;
+          if (!data || typeof data !== 'object') return null;
+          if (
+            generation === markdownImageGeneration &&
+            getPreviewSourceKey() === sourceKey &&
+            typeof data.knowledge_base_id === 'string' &&
+            data.knowledge_base_id.trim()
+          ) {
+            resolvedKnowledgeBaseId = data.knowledge_base_id.trim();
+          }
+          return {
+            knowledgeBaseId: data.knowledge_base_id || '',
+            folderPath: data.folder_path || '',
+          };
+        },
+        listFiles: async (knowledgeBaseId, folderPath, page) => {
+          const res = await listKnowledgeFiles(knowledgeBaseId, {
+            page,
+            page_size: PREVIEW_IMAGE_PAGE_SIZE,
+            folder_path: folderPath,
+          });
+          const rows = Array.isArray(res?.data) ? res.data : [];
+          return {
+            total: Number(res?.total ?? rows.length),
+            rows: rows.map((row: { id?: string; file_name?: string; folder_path?: string }) => ({
+              id: String(row?.id || ''),
+              fileName: String(row?.file_name || ''),
+              folderPath: row?.folder_path || '',
+            })),
+          };
+        },
+        loadPreview: (id) => previewKnowledgeFile(id),
+      });
+      if (generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey) {
+        for (const url of rewritten.objectUrls) URL.revokeObjectURL(url);
+        return;
+      }
+      markdownImageUrls = rewritten.objectUrls;
+      source = neutralizeRelativePreviewImages(rewritten.markdown);
+    } catch (err) {
+      console.warn('Relative markdown images were left unresolved', err);
+    }
+  }
+  if (generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey) return;
+  markdownHtml.value = renderPreview(source);
 }
 
 function onImageLoad(e: Event) {
   const img = e.target as HTMLImageElement;
   imageNaturalWidth.value = img.naturalWidth;
   imageNaturalHeight.value = img.naturalHeight;
+}
+
+async function resolveMarkdownFileAccess(
+  sourceKey: string,
+  generation: number,
+): Promise<ProtectedFileAccessContext | undefined> {
+  const kbId = (props.knowledgeBaseId || resolvedKnowledgeBaseId || '').trim();
+  if (kbId) {
+    return { mode: 'knowledgeBase', kbId };
+  }
+  const sessionId = (props.sessionId || '').trim();
+  const messageId = (props.messageId || '').trim();
+  if (sessionId && messageId) {
+    return { mode: 'message', sessionId, messageId };
+  }
+  const knowledgeId = (props.knowledgeId || '').trim();
+  if (!knowledgeId || !previewContent.value?.querySelector('img[data-protected-src]')) {
+    return undefined;
+  }
+  try {
+    const res = await getKnowledgeDetails(knowledgeId);
+    if (generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey) {
+      return undefined;
+    }
+    const data = res?.data || res;
+    const fetchedKbId = typeof data?.knowledge_base_id === 'string' ? data.knowledge_base_id.trim() : '';
+    if (fetchedKbId) {
+      resolvedKnowledgeBaseId = fetchedKbId;
+      return { mode: 'knowledgeBase', kbId: fetchedKbId };
+    }
+  } catch {
+    // Fall through to the default auth plane if metadata cannot be loaded.
+  }
+  return undefined;
+}
+
+async function hydratePreviewMarkdownImages(sourceKey: string, generation: number): Promise<void> {
+  await nextTick();
+  if (generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey || !previewContent.value) {
+    return;
+  }
+  const access = await resolveMarkdownFileAccess(sourceKey, generation);
+  if (generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey || !previewContent.value) {
+    return;
+  }
+  await hydrateProtectedFileImages(previewContent.value, access);
+  // Markdown artifacts can embed same-workspace images that appear only inside
+  // the artifact body (not in message.Content / AgentSteps). The message proxy
+  // rejects those with 403; retry only still-unhydrated nodes against the
+  // default tenant-scoped /files proxy so owners keep access without weakening
+  // cross-tenant or embed isolation.
+  if (
+    access?.mode === 'message' &&
+    resolveProtectedFileAccess(access).mode === 'message' &&
+    generation === markdownImageGeneration &&
+    getPreviewSourceKey() === sourceKey &&
+    previewContent.value
+  ) {
+    const unhydrated = Array.from(
+      previewContent.value.querySelectorAll<HTMLImageElement>('img[data-protected-src]'),
+    ).filter(
+      (img) => img.dataset.authHydrated !== '1' && img.getAttribute('data-protected-hidden') !== '1',
+    );
+    if (unhydrated.length > 0) {
+      await hydrateProtectedFileImages({ querySelectorAll: () => unhydrated } as unknown as ParentNode);
+    }
+  }
 }
 
 function getPreviewSourceKey(): string {
@@ -411,6 +594,8 @@ async function loadPreview() {
   if (loadedForId === sourceKey && (!loadedMermaidBlob || loadedMermaidBlob === sourceBlob)) return;
 
   cleanup();
+  const generation = markdownImageGeneration;
+  const isStaleLoad = () => generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey;
   loading.value = true;
   error.value = '';
   htmlViewMode.value = allowsHtmlScriptPreview() ? 'render' : 'source';
@@ -420,9 +605,11 @@ async function loadPreview() {
 
   try {
     const rawBlob = await fetchPreviewBlob();
+    if (isStaleLoad()) return;
     let kind = resolvePreviewKind(ft);
     if (kind === 'unsupported') {
       const sample = new Uint8Array(await rawBlob.slice(0, FILE_PREVIEW_SNIFF_BYTES).arrayBuffer());
+      if (isStaleLoad()) return;
       const sniffed = sniffPreview(sample);
       kind = sniffed.kind;
       if (sniffed.ext) ft = sniffed.ext;
@@ -439,12 +626,15 @@ async function loadPreview() {
 
     loading.value = false;
     await nextTick();
+    if (isStaleLoad()) return;
 
     previewExt = ft;
     switch (kind) {
       case 'pdf': {
         if (props.sourceMode) {
-          pdfData.value = await blob.arrayBuffer();
+          const buf = await blob.arrayBuffer();
+          if (isStaleLoad()) return;
+          pdfData.value = buf;
         } else {
           blobUrl.value = URL.createObjectURL(blob);
         }
@@ -458,6 +648,10 @@ async function loadPreview() {
       }
       case 'epub': {
         const rendered = await renderEpubPreview(await blob.arrayBuffer());
+        if (isStaleLoad()) {
+          for (const url of rendered.objectUrls) URL.revokeObjectURL(url);
+          return;
+        }
         epubObjectUrls = rendered.objectUrls;
         epubHtml.value = sanitizeHTML(rendered.html);
         break;
@@ -465,6 +659,7 @@ async function loadPreview() {
       case 'html': {
         if (allowsHtmlScriptPreview()) {
           const previewHtml = buildHtmlPreview(await blob.text());
+          if (isStaleLoad()) return;
           blobUrl.value = URL.createObjectURL(new Blob([previewHtml], { type: 'text/html;charset=utf-8' }));
         }
         await renderText(blob, ft || 'html');
@@ -483,36 +678,46 @@ async function loadPreview() {
         break;
       }
       case 'markdown': {
-        await renderMarkdown(blob);
+        await renderMarkdown(blob, generation, sourceKey);
+        if (isStaleLoad()) return;
+        // Markdown 里的 resource:// 等受保护图片需要按知识库/消息作用域带鉴权换 blob，
+        // 避免跨空间共享知识库退回租户级 /files 返回 403。已换过的元素幂等跳过。
+        await hydratePreviewMarkdownImages(sourceKey, generation);
         break;
       }
       case 'pptx': {
         const prepared = await preparePptxPreview(await blob.arrayBuffer());
-        if (getPreviewSourceKey() !== sourceKey || !props.active) return;
+        if (isStaleLoad() || !props.active) return;
         pptxSlideCount = prepared.slideCount;
         pptxData.value = prepared.data;
         break;
       }
       case 'mermaid': {
         const source = await blob.text();
-        if (getPreviewSourceKey() === sourceKey && props.sourceBlob === sourceBlob && props.active) {
+        if (!isStaleLoad() && props.sourceBlob === sourceBlob && props.active) {
           loadedMermaidBlob = sourceBlob;
           mermaidSource.value = source;
         }
         break;
       }
     }
+    if (isStaleLoad()) return;
     // PPTX renders asynchronously and locates from its rendered event.
     if (kind !== 'pptx') scheduleLocate();
   } catch (err: any) {
+    if (generation !== markdownImageGeneration) return;
     console.error('Document preview failed:', err);
     error.value = err?.message || t('preview.loadFailed');
   } finally {
-    loading.value = false;
+    if (generation === markdownImageGeneration) {
+      loading.value = false;
+    }
   }
 }
 
 function cleanup() {
+  markdownImageGeneration += 1;
+  revokeMarkdownImageUrls();
   if (blobUrl.value) {
     URL.revokeObjectURL(blobUrl.value);
     blobUrl.value = '';
@@ -535,6 +740,7 @@ function cleanup() {
   imageNaturalWidth.value = 0;
   imageNaturalHeight.value = 0;
   loadedForId = '';
+  resolvedKnowledgeBaseId = '';
   if (docxContainer.value) {
     docxContainer.value.innerHTML = '';
   }
@@ -893,6 +1099,16 @@ function applyLocate() {
 }
 
 watch(
+  () => props.knowledgeBaseId,
+  (kbId) => {
+    if (!kbId?.trim() || previewType.value !== 'markdown' || !props.active || !previewContent.value) return;
+    const sourceKey = getPreviewSourceKey();
+    if (!sourceKey || loadedForId !== sourceKey) return;
+    void hydratePreviewMarkdownImages(sourceKey, markdownImageGeneration);
+  },
+);
+
+watch(
   () => [props.active, props.knowledgeId, props.sessionId, props.attachmentId, props.messageId, props.artifactIndex, props.sourceBlob, props.fileName, props.fileType],
   ([active]) => {
     if (active && getPreviewSourceKey()) {
@@ -1020,7 +1236,7 @@ onUnmounted(() => {
 
     <!-- Markdown -->
     <div v-else-if="previewType === 'markdown' && markdownHtml" ref="previewContent" tabindex="0" :aria-label="fileName" class="preview-markdown">
-      <div class="markdown-body" v-html="markdownHtml" />
+      <div ref="markdownBody" class="markdown-body" v-html="markdownHtml" />
     </div>
 
     <!-- Text / Code -->
@@ -1502,9 +1718,12 @@ onUnmounted(() => {
 
 :deep(.markdown-body) {
   font-size: var(--app-text-base);
-  line-height: 1.7;
+  line-height: 1.75;
   color: @text-primary;
   word-break: break-word;
+  // 正文窄栏：全屏 / 宽抽屉下限制行宽，避免中文长行难以阅读。
+  max-width: 680px;
+  margin-inline: auto;
 
   h1, h2, h3, h4, h5, h6 {
     margin-top: 20px;
@@ -1512,20 +1731,62 @@ onUnmounted(() => {
     font-weight: 600;
     line-height: 1.4;
   }
+  h1:first-child,
+  h2:first-child,
+  h3:first-child,
+  h4:first-child,
+  h5:first-child,
+  h6:first-child { margin-top: 0; }
+  // 标题层级：旧规则里 h4~h6 没有字号，会退回正文字号（14px），和 h3 的
+  // 17px 几乎看不出差别；这里补齐 24 / 20 / 18 / 16 / 15 / 14 的完整层级。
   h1 { font-size: var(--app-text-4xl); border-bottom: 1px solid @border-color; padding-bottom: 8px; }
   h2 { font-size: var(--app-text-3xl); border-bottom: 1px solid @border-color; padding-bottom: 6px; }
-  h3 { font-size: 17px; }
+  h3 { font-size: var(--app-text-2xl); }
+  h4 { font-size: var(--app-text-xl); margin-top: 16px; margin-bottom: 8px; }
+  h5 { font-size: var(--app-text-lg); margin-top: 14px; margin-bottom: 6px; }
+  h6 { font-size: var(--app-text-base); margin-top: 12px; margin-bottom: 6px; }
 
-  p { margin: 8px 0; }
+  p { margin: 10px 0; }
+  p:last-child { margin-bottom: 0; }
   blockquote {
-    margin: 12px 0;
-    padding: 8px 16px;
+    margin: 14px 0;
+    padding: 10px 16px;
     border-left: 4px solid @border-color;
     background: @bg-subtle;
     color: var(--td-text-color-secondary);
   }
-  ul, ol { padding-left: 24px; margin: 8px 0; }
-  li { margin: 4px 0; }
+  blockquote > :first-child { margin-top: 0; }
+  blockquote > :last-child { margin-bottom: 0; }
+  ul, ol { padding-left: 28px; margin: 10px 0; }
+  li { margin: 4px 0; line-height: 1.75; }
+  li > ul, li > ol { margin: 4px 0; padding-left: 24px; }
+  li > p { margin: 4px 0; }
+  ul li:has(> .task-checkbox) { list-style: none; }
+  .task-checkbox {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    margin-right: 6px;
+    border: 1px solid @border-color;
+    border-radius: var(--app-radius-xs);
+    vertical-align: -2px;
+    position: relative;
+    &.checked {
+      background: @accent;
+      border-color: @accent;
+      &::after {
+        content: '';
+        position: absolute;
+        left: 4px;
+        top: 1px;
+        width: 4px;
+        height: 8px;
+        border: solid #fff;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+    }
+  }
 
   table {
     .preview-table(@bg-muted; var(--td-bg-color-container-hover));
@@ -1544,11 +1805,16 @@ onUnmounted(() => {
   }
   code {
     background: var(--td-bg-color-secondarycontainer);
-    padding: 2px 6px;
-    border-radius: 3px;
-    font-size: 0.9em;
+    padding: 1px 5px;
+    border-radius: var(--app-radius-xs);
+    font-size: 0.92em;
   }
   img { max-width: 100%; border-radius: var(--app-radius-xs); }
+  .markdown-mermaid-diagram {
+    display: block;
+    height: auto;
+    margin: 12px auto;
+  }
   hr { border: none; border-top: 1px solid @border-color; margin: 20px 0; }
   a { color: @accent; text-decoration: none; &:hover { color: @accent-hover; text-decoration: underline; } }
   strong { font-weight: 600; }
