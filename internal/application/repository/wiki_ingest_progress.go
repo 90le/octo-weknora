@@ -142,7 +142,7 @@ func wikiProgressOwnersActive(tx *gorm.DB, claims []types.WikiProgressClaim) err
 	return nil
 }
 
-// lockWikiSourceAttempts pairs with migration 148's shared span-writer fence.
+// lockWikiSourceAttempts pairs with migration 149's shared span-writer fence.
 // Acquire it before owner/claim locks: a newer INSERT must either commit before
 // the following READ COMMITTED snapshot or wait until this authorized write ends.
 func lockWikiSourceAttempts(tx *gorm.DB, claims []types.WikiProgressClaim) error {
@@ -174,7 +174,7 @@ func lockWikiSourceAttempts(tx *gorm.DB, claims []types.WikiProgressClaim) error
 	// A missing migration, disabled trigger, or fixed old snapshot must fail
 	// closed rather than silently publishing without the source-attempt barrier.
 	if !available {
-		return errors.New("wiki source attempt fence unavailable: require migration 148 and READ COMMITTED")
+		return errors.New("wiki source attempt fence unavailable: require migration 149 and READ COMMITTED")
 	}
 	ordered := make([]string, 0, len(ids))
 	for id := range ids {

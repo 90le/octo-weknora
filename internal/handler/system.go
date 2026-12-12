@@ -298,6 +298,8 @@ type GetSystemInfoResponse struct {
 	CommitID            string `json:"commit_id,omitempty"`
 	BuildTime           string `json:"build_time,omitempty"`
 	GoVersion           string `json:"go_version,omitempty"`
+	DocReaderVersion    string `json:"docreader_version,omitempty"`
+	DocReaderCommitID   string `json:"docreader_commit_id,omitempty"`
 	KeywordIndexEngine  string `json:"keyword_index_engine,omitempty"`
 	VectorStoreEngine   string `json:"vector_store_engine,omitempty"`
 	GraphDatabaseEngine string `json:"graph_database_engine,omitempty"`
@@ -370,12 +372,27 @@ func (h *SystemHandler) GetSystemInfo(c *gin.Context) {
 		uptimeSec = int64(runtime.ServerUptime().Seconds())
 	}
 
+	var docReaderVersion, docReaderCommitID string
+	if reader, ok := h.documentReader.(interface {
+		GetVersionInfo(context.Context) (string, string, error)
+	}); ok {
+		// A disconnected or older docreader must not fail system/info.
+		versionCtx, cancel := context.WithTimeout(ctx, time.Second)
+		version, commitID, err := reader.GetVersionInfo(versionCtx)
+		cancel()
+		if err == nil {
+			docReaderVersion, docReaderCommitID = version, commitID
+		}
+	}
+
 	response := GetSystemInfoResponse{
 		Version:             Version,
 		Edition:             Edition,
 		CommitID:            CommitID,
 		BuildTime:           BuildTime,
 		GoVersion:           GoVersion,
+		DocReaderVersion:    docReaderVersion,
+		DocReaderCommitID:   docReaderCommitID,
 		KeywordIndexEngine:  keywordIndexEngine,
 		VectorStoreEngine:   vectorStoreEngine,
 		GraphDatabaseEngine: graphDatabaseEngine,

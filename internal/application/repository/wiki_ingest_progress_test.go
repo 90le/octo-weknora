@@ -71,7 +71,7 @@ func wikiProgressTestDB(t *testing.T, dialect string) *gorm.DB {
 	).Error)
 	if dialect == "postgres" {
 		fence, readErr := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "versioned",
-			"000148_wiki_source_attempt_fence.up.sql"))
+			"000149_wiki_source_attempt_fence.up.sql"))
 		require.NoError(t, readErr)
 		require.NoError(t, db.Exec(string(fence)).Error)
 	}
@@ -831,17 +831,17 @@ func TestWikiProgressMigrationUpgradeDowngradeAndCascade(t *testing.T) {
 		require.NoError(t, db.Exec("DROP TABLE wiki_ingest_page_progress").Error)
 		require.NoError(t, db.Exec("DROP TABLE wiki_ingest_plans").Error)
 		require.NoError(t, db.Exec("ALTER TABLE task_pending_ops DROP COLUMN claim_epoch").Error)
-		dialect, name := "sqlite", "000063_wiki_ingest_progress"
+		dialect, name := "sqlite", "000064_wiki_ingest_progress"
 		if db.Name() == "postgres" {
-			dialect, name = "versioned", "000147_wiki_ingest_progress"
+			dialect, name = "versioned", "000148_wiki_ingest_progress"
 		}
 		up, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", dialect, name+".up.sql"))
 		require.NoError(t, err)
 		down, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", dialect, name+".down.sql"))
 		require.NoError(t, err)
-		budget := "000065_wiki_ingest_budget"
+		budget := "000066_wiki_ingest_budget"
 		if dialect == "versioned" {
-			budget = "000149_wiki_ingest_budget"
+			budget = "000150_wiki_ingest_budget"
 		}
 		migrate := func(direction string) {
 			sql, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", dialect, budget+"."+direction+".sql"))
