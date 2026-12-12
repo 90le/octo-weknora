@@ -4,8 +4,10 @@ import (
 	"context"
 
 	"github.com/Tencent/WeKnora/internal/agent"
+	"github.com/Tencent/WeKnora/internal/agent/skills"
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/background"
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -56,4 +58,35 @@ func (s *agentService) attachBackgroundWork(
 		s.background.Handler, ref, assistantMessageID, run, pending, submitters,
 	))
 	registry.RegisterTool(tools.NewWorkCancelTool(s.background.Handler, ref, run))
+}
+
+// shellJobSource is the part of *ShellJobService the agent asks about
+// availability. Submit is asserted to tools.ShellJobSubmitter at registration.
+type shellJobSource interface {
+	RemoteAvailable() bool
+	LocalAvailable() bool
+}
+
+// registerShellExecAsync registers the background shell when this process can
+// submit a job. The submitter assertion and the availability check are both
+// required. && binds tighter than ||, so the availability disjunction is grouped.
+func (s *agentService) registerShellExecAsync(
+	ctx context.Context,
+	toolRegistry *tools.ToolRegistry,
+	executor tools.SandboxCommandExecutor,
+	resolver skills.SkillEnvResolver,
+	config *types.AgentConfig,
+) {
+	if _, granted := types.IMSandboxGrantFromContext(ctx); granted || types.HasIMKnowledgeScope(ctx) {
+		return
+	}
+	if s == nil || !s.background.Enabled() || s.shellJobs == nil {
+		return
+	}
+	if submitter, ok := s.shellJobs.(tools.ShellJobSubmitter); ok &&
+		(s.shellJobs.RemoteAvailable() || s.shellJobs.LocalAvailable()) {
+		toolRegistry.RegisterTool(tools.NewShellExecAsyncTool(submitter, executor, resolver).
+			WithEnvCapture(s.skillEnvCapture(config)))
+		logger.Infof(ctx, "Registered shell_exec_async tool")
+	}
 }
