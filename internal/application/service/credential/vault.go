@@ -1,3 +1,4 @@
+// Package credential manages encrypted, owner-scoped account labels for websites.
 package credential
 
 import (
