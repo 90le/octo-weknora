@@ -7214,6 +7214,7 @@ export default {
     },
     operations: {
       names: {
+        artifact: { list: 'List generated files' },
         data_source: {
           list: "List data sources",
           get: "Get data source details",

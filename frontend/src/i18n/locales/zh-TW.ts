@@ -2304,6 +2304,7 @@ export default {
     },
     operations: {
       names: {
+        artifact: { list: '取得產物清單' },
         data_source: {
           list: "取得資料來源清單",
           get: "取得資料來源詳情",

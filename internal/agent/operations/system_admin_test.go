@@ -120,6 +120,8 @@ func TestSystemAdminPaginationAndSafeProjections(t *testing.T) {
 	text := projectJSON(t, queues, `{
   "available": false,
   "queues_error": true,
+  "wiki_backlog": {"knowledge_bases":[{"name":"private-name"}]},
+  "octo_runtime": {"state":"private-state"},
   "workers_error": true,
   "models_error": true,
   "queues": [],
@@ -141,6 +143,8 @@ func TestSystemAdminPaginationAndSafeProjections(t *testing.T) {
     }
   ]
 }`)
+	assert.NotContains(t, text, "wiki_backlog")
+	assert.NotContains(t, text, "octo_runtime")
 	assert.Contains(t, text, `"available":false`)
 	assert.Contains(t, text, `"queues_error":true`)
 	assert.Contains(t, text, `"cluster_capacity":16`)
