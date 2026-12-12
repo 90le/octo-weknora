@@ -145,13 +145,15 @@ func holdbackCutoff(chunk string) int {
 }
 
 // formatIMOutboundAnswer strips thinking/tool blocks and applies IM content cleanup.
-func formatIMOutboundAnswer(ctx context.Context, raw string, tenant *types.Tenant, defaultFileSvc interfaces.FileService, storageResolvers ...interfaces.StorageBackendResolver) string {
-	return cleanIMContent(ctx, FormatIMDisplayContent(raw, StreamDisplayFinal), tenant, defaultFileSvc, storageResolvers...)
+func formatIMOutboundAnswer(ctx context.Context, raw string, resolver *storageurl.FileServiceResolver) string {
+	return cleanIMContent(ctx, FormatIMDisplayContent(raw, StreamDisplayFinal), resolver)
 }
 
-func (s *Service) formatIMStreamFinal(ctx context.Context, parts IMStreamParts, refs []*types.SearchResult, tenant *types.Tenant) string {
+func (s *Service) formatIMStreamFinal(
+	ctx context.Context, parts IMStreamParts, refs []*types.SearchResult, resolver *storageurl.FileServiceResolver,
+) string {
 	answer := s.appendOctoSources(ctx, FormatIMFinalFromParts(parts), refs)
-	return cleanIMContent(ctx, answer, tenant, s.defaultFileSvc, s.storageResolver)
+	return cleanIMContent(ctx, answer, resolver)
 }
 
 // formatIMOutboundAnswerOrFallback guarantees that cleanup cannot turn a
@@ -161,11 +163,9 @@ func (s *Service) formatIMStreamFinal(ctx context.Context, parts IMStreamParts, 
 func formatIMOutboundAnswerOrFallback(
 	ctx context.Context,
 	raw string,
-	tenant *types.Tenant,
-	defaultFileSvc interfaces.FileService,
-	storageResolvers ...interfaces.StorageBackendResolver,
+	resolver *storageurl.FileServiceResolver,
 ) string {
-	content := formatIMOutboundAnswer(ctx, raw, tenant, defaultFileSvc, storageResolvers...)
+	content := formatIMOutboundAnswer(ctx, raw, resolver)
 	if strings.TrimSpace(content) == "" {
 		content = imNoAnswerFallback
 	}
@@ -203,11 +203,13 @@ func imQAFailureReplyForContext(ctx context.Context, err error) string {
 // cleanIMContent applies all IM-specific content transformations:
 //  1. Collapse <image> XML blocks back to plain markdown
 //  2. Strip <kb/> and <web/> citation tags
-//  3. Rewrite provider:// URLs to HTTP URLs (scheme-aware per tenant config)
-func cleanIMContent(ctx context.Context, content string, tenant *types.Tenant, defaultFileSvc interfaces.FileService, storageResolvers ...interfaces.StorageBackendResolver) string {
+//  3. Rewrite storage references to HTTP URLs using their owning storage instance
+func cleanIMContent(ctx context.Context, content string, resolver *storageurl.FileServiceResolver) string {
 	content = stripImageXMLTags(content)
 	content = stripIMCitationTags(content)
-	resolver := newIMFileServiceResolver(tenant, defaultFileSvc, storageResolvers...).WithContext(ctx)
+	if resolver != nil {
+		resolver.WithContext(ctx)
+	}
 	content = rewriteStorageURLs(ctx, content, resolver)
 	return content
 }
@@ -221,6 +223,21 @@ func newIMFileServiceResolver(
 	storageResolvers ...interfaces.StorageBackendResolver,
 ) *storageurl.FileServiceResolver {
 	return storageurl.NewFileServiceResolver(tenant, defaultSvc, storageResolvers...)
+}
+
+// Every platform and output mode uses the same resource-aware resolver. Keep
+// it scoped to the reply so shared KB images select their owner's backend and
+// multiple images on the same instance reuse its client during streaming.
+func (s *Service) newOutboundFileServiceResolver(
+	tenant *types.Tenant,
+	agent *types.CustomAgent,
+	kbIDs []string,
+) *storageurl.FileServiceResolver {
+	return newIMFileServiceResolver(tenant, s.defaultFileSvc, s.storageResolver).
+		WithResources(s.resourceCatalog, s.tenantService).
+		WithAuthorization(func(ctx context.Context, reference string) error {
+			return s.authorizeOutboundResource(ctx, tenant, agent, kbIDs, reference)
+		})
 }
 
 func buildIMFileServiceForProvider(
@@ -317,7 +334,8 @@ type Service struct {
 	knowledgeService interfaces.KnowledgeService
 
 	// kbService is used by slash-commands (/info) to list and inspect knowledge bases.
-	kbService interfaces.KnowledgeBaseService
+	kbService      interfaces.KnowledgeBaseService
+	kbShareService interfaces.KBShareService
 
 	// oauthManager builds MCP OAuth authorization URLs so IM users can authorize
 	// OAuth-enabled MCP services out-of-band (IM cannot resolve the in-conversation
@@ -335,6 +353,7 @@ type Service struct {
 	artifactCollector imArtifactCollector
 	documentReader    interfaces.DocumentReader
 	storageResolver   interfaces.StorageBackendResolver
+	resourceCatalog   interfaces.ResourceCatalog
 
 	// cmdRegistry holds all registered slash-commands.
 	cmdRegistry *CommandRegistry
@@ -1029,6 +1048,8 @@ func NewService(
 	redisClient *redis.Client,
 	appCfg *config.Config,
 	storageResolver interfaces.StorageBackendResolver,
+	resourceCatalog interfaces.ResourceCatalog,
+	kbShareService interfaces.KBShareService,
 ) *Service {
 	// Resolve IM configuration with defaults.
 	workers, maxQueue, maxPerUser, globalMaxWorkers, rlWindow, rlMax := resolveIMConfig(appCfg)
@@ -1054,6 +1075,8 @@ func NewService(
 		defaultFileSvc:   defaultFileSvc,
 		documentReader:   documentReader,
 		storageResolver:  storageResolver,
+		resourceCatalog:  resourceCatalog,
+		kbShareService:   kbShareService,
 		oauthManager:     oauthManager,
 		cmdRegistry:      registry,
 		channels:         make(map[string]*channelState),
@@ -2363,7 +2386,8 @@ func (s *Service) executeQARequestCore(req *qaRequest) {
 
 	outCtx := imOutboundContext(ctx)
 	reply := &ReplyMessage{
-		Content: formatIMOutboundAnswerOrFallback(outCtx, answer, req.tenant, s.defaultFileSvc, s.storageResolver),
+		Content: formatIMOutboundAnswerOrFallback(outCtx, answer,
+			s.newOutboundFileServiceResolver(req.tenant, req.agent, kbIDs)),
 		IsFinal: true,
 	}
 	if err := req.adapter.SendReply(outCtx, req.msg, reply); err != nil {
@@ -2416,7 +2440,8 @@ func (s *Service) handleMessageFullOutput(
 	// QA (and /stop) may have cancelled ctx. Platform updates must still run so
 	// the thinking card is replaced instead of hanging forever.
 	outCtx := imOutboundContext(ctx)
-	finalContent := formatIMOutboundAnswerOrFallback(outCtx, answer, tenant, s.defaultFileSvc, s.storageResolver)
+	finalContent := formatIMOutboundAnswerOrFallback(outCtx, answer,
+		s.newOutboundFileServiceResolver(tenant, customAgent, kbIDs))
 
 	finalizeErr := streamer.FinalizeStream(outCtx, msg, streamID, finalContent)
 	if finalizeErr != nil {
@@ -3249,6 +3274,7 @@ func (s *Service) handleMessageStream(ctx context.Context, msg *IncomingMessage,
 	// XML tags that straddle a chunk boundary (see holdbackCutoff).
 	ticker := time.NewTicker(streamFlushInterval)
 	defer ticker.Stop()
+	fileResolver := s.newOutboundFileServiceResolver(tenant, customAgent, kbIDs)
 
 	flush := func() {
 		bufMu.Lock()
@@ -3271,7 +3297,7 @@ func (s *Service) handleMessageStream(ctx context.Context, msg *IncomingMessage,
 			displaySource = displaySource[:cut]
 		}
 
-		display := cleanIMContent(ctx, sanitizeOctoGitHubLineLinks(ctx, displaySource), tenant, s.defaultFileSvc, s.storageResolver)
+		display := cleanIMContent(ctx, sanitizeOctoGitHubLineLinks(ctx, displaySource), fileResolver)
 		if err := streamer.UpdateStreamContent(ctx, msg, streamID, display); err != nil {
 			logger.Warnf(ctx, "[IM] UpdateStreamContent failed: %v", err)
 		}
@@ -3327,7 +3353,7 @@ loop:
 	}
 	parts.Answer = answer
 	finalDisplay := s.formatIMStreamFinal(outCtx, parts, []*types.SearchResult(assistantMsg.KnowledgeReferences),
-		tenant)
+		fileResolver)
 	if noVisibleContent || finalDisplay == "" {
 		fallback := imNoAnswerFallback
 		if finalErr != nil {
@@ -3399,7 +3425,8 @@ func (s *Service) fallbackNonStream(ctx context.Context, msg *IncomingMessage, s
 
 	outCtx := imOutboundContext(ctx)
 	return adapter.SendReply(outCtx, msg, &ReplyMessage{
-		Content: formatIMOutboundAnswerOrFallback(outCtx, answer, tenant, s.defaultFileSvc, s.storageResolver),
+		Content: formatIMOutboundAnswerOrFallback(outCtx, answer,
+			s.newOutboundFileServiceResolver(tenant, customAgent, kbIDs)),
 		IsFinal: true,
 	})
 }
