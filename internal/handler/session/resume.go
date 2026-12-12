@@ -189,9 +189,16 @@ func (h *Handler) buildResumeRequest(
 			ctx, customAgent, session.TenantID, types.TenantRoleFromContext(ctx), req.KnowledgeBaseIDs,
 		)
 	}
-	if types.IsBuiltinAgentID(req.AgentID) && req.AgentTenantID != 0 &&
-		req.AgentTenantID != session.TenantID && effectiveTenantID != req.AgentTenantID {
-		return nil, state, fmt.Errorf("shared KB workspace is no longer available for agent %s", req.AgentID)
+	if types.IsBuiltinAgentID(req.AgentID) {
+		// A local run has no tenant override. Recheck both directions: it
+		// must not become a shared run if the KB moved while waiting.
+		originalOverride := req.AgentTenantID
+		if originalOverride == session.TenantID {
+			originalOverride = 0
+		}
+		if effectiveTenantID != originalOverride {
+			return nil, state, fmt.Errorf("shared KB workspace is no longer available for agent %s", req.AgentID)
+		}
 	}
 
 	// Mark the message as generating again before the run publishes itself
