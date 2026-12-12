@@ -937,6 +937,7 @@ import {
   expandWikiDirectoryPath,
 } from './wikiDirectoryState'
 import { resolveWikiBacklinkTitle } from './wikiBacklinkTitles'
+import { createWikiMarkdownRenderer, renderWikiMermaid } from './wikiMermaid'
 import { buildGraphLayout, graphNodeRadius, stepGraphLayout, visibleGraphLabels, graphPointBounds, initialGraphViewport, graphClusterOutline, graphLandmarkTitle, type GraphBounds, type GraphCluster } from './wikiGraphLayout'
 import {
   getEntityGraph, getEntityGraphDetails, probeEntityFrontier, searchGraphEntities,
@@ -991,7 +992,7 @@ class WikiRenderer extends Renderer {
     return super.link(token)
   }
 }
-const wikiRenderer = new WikiRenderer()
+const wikiRenderer = createWikiMarkdownRenderer(new WikiRenderer())
 
 const { t } = useI18n()
 
@@ -1799,6 +1800,7 @@ watch(graphDrawerContent, async () => {
   await nextTick()
   if (drawerBodyRef.value) {
     await hydrateProtectedFileImages(drawerBodyRef.value, kbFileAccess.value)
+    await renderWikiMermaid(drawerBodyRef.value)
   }
 })
 
@@ -1811,7 +1813,7 @@ function renderMarkdown(content: string): string {
     return `<a href="#" class="wiki-content-link" data-slug="${slug}">${display}</a>`
   })
 
-  const html = marked.parse(preprocessed, { breaks: true, async: false, renderer: wikiRenderer })
+  const html = marked.parse(preprocessed, { breaks: true, async: false, renderer: wikiRenderer }) as string
   return sanitizeMarkdownHTML(html)
 }
 
@@ -2344,12 +2346,15 @@ const indexHasMore = computed(() => {
   return true
 })
 
-watch(renderedContent, async () => {
+async function refreshReaderBody() {
   await nextTick()
   if (readerBodyRef.value) {
     await hydrateProtectedFileImages(readerBodyRef.value, kbFileAccess.value)
+    await renderWikiMermaid(readerBodyRef.value)
   }
-})
+}
+
+watch(renderedContent, refreshReaderBody)
 
 // Index body may contain image markdown from an LLM-generated intro;
 // hydrate the same way as regular page content so protected URLs
@@ -2358,6 +2363,7 @@ watch(renderedIndexMarkdown, async () => {
   await nextTick()
   if (indexBodyRef.value) {
     await hydrateProtectedFileImages(indexBodyRef.value, kbFileAccess.value)
+    await renderWikiMermaid(indexBodyRef.value)
   }
 })
 
@@ -3235,6 +3241,14 @@ async function loadStats() {
 // --- Manual page editing / version management ---------------------------
 
 const editingPage = ref(false)
+
+// The reader body is `v-if="!editingPage"`, so saving or cancelling an edit
+// mounts a fresh element whose protected images and diagrams are pending again;
+// renderedContent may not change (cancel), so refresh the body when editing ends.
+watch(editingPage, (editing) => {
+  if (!editing) refreshReaderBody()
+})
+
 const savingPage = ref(false)
 const editForm = ref({ title: '', summary: '', content: '' })
 // Version the user started editing from — the optimistic-lock guard sent
@@ -5476,6 +5490,7 @@ watch(() => props.view, (v) => {
     nextTick(async () => {
       if (readerBodyRef.value && renderedContent.value) {
         await hydrateProtectedFileImages(readerBodyRef.value, kbFileAccess.value)
+        await renderWikiMermaid(readerBodyRef.value)
       }
     })
   }
@@ -6563,6 +6578,19 @@ onUnmounted(() => {
   line-height: 1.6;
   font-size: var(--app-text-base);
   color: var(--td-text-color-primary);
+
+  :deep(pre.mermaid) {
+    margin: 12px 0;
+    padding: 12px;
+    background: transparent;
+    text-align: center;
+    overflow-x: auto;
+
+    svg {
+      max-width: 100%;
+      height: auto;
+    }
+  }
 
   :deep(h1) {
     font-size: var(--app-text-4xl);
