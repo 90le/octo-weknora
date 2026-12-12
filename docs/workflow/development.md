@@ -36,6 +36,10 @@
 
 ## 4. PR 与 CI
 
+提交前应确认需求来源或缺陷的复现步骤，逐项复核自动生成的代码，列出实际测试及其限制。相关变更按主题归并，避免为同一个问题重复开 PR。
+
+上游贡献频率规则只在 `Tencent/WeKnora` 运行。普通贡献者在滚动 24 小时内最多提交 3 个 PR，同时最多保留 20 个打开的 PR。Octo 通过仓库条件禁用自动评论和关闭操作。维护规则时运行 `node --test .github/scripts/pr-rate-limit.test.mjs`，测试使用内存中的模拟仓库。
+
 - PR 标题遵循 Conventional Commits（模板见 `.github/pull_request_template.md`）。
 - 检查项（`main` 受保护：改动只能经 PR 进入，`Docs check` 和 `Octo identity guard` 是必需检查；其余检查要通过才合并，因路径过滤而没有触发的检查除外）：
   - **Format, vet, test, and build**：许可证打包脚本、gofmt、model-catalog 校验、Git 钩子测试、`go vet` / `go test`（含 desktop tag 测试）、`go build ./cmd/server`
@@ -106,3 +110,7 @@
 - 上游在 v0.8.3 之后新增的迁移，编号会和 Octo 的撞（Octo 从 PostgreSQL `000119`、SQLite `000037` 开始），移植时要重新编号。
 - 产品身份和 fork 专属的配置由 `scripts/check_octo_identity.py` 守着：移植时保留 Octo 一侧，有意改动时在同一个提交里更新清单。
 - 仓库里保留的上游发布流水线和交付配置（Docker Hub 镜像、Helm chart、根目录 Compose）不属于 Octo 的交付路径，见 [构建与部署](../ops/deploy.md)。
+
+### 六语言文件迁移
+
+主应用仍使用六个独立入口。需要按业务拆分前，先合入并行分支追加的语言键，然后在 `frontend/` 运行 `node --import tsx scripts/split-locales.ts`。默认仅在临时目录生成并逐值核对当前工作树，遇到漏译、未分配的命名空间或已拆分的目录会退出。核对通过后加 `--write` 写入模块及同名入口，并运行 `npm run check-i18n` 和根目录的 `python3 scripts/check_octo_identity.py`。拆分后向 `src/i18n/locales/<locale>/<domain>.ts` 追加翻译，入口仅导入并展开模块。
