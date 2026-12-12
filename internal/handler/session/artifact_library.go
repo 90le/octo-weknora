@@ -10,6 +10,19 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// artifactLibraryResponse preserves the result's null or empty data and the
+// channel filters acknowledged by the service.
+type artifactLibraryResponse struct {
+	Success       bool                         `json:"success"`
+	Data          any                          `json:"data"`
+	Total         int64                        `json:"total"`
+	Page          int                          `json:"page"`
+	PageSize      int                          `json:"page_size"`
+	SourceOptions []types.ArtifactSourceOption `json:"source_options"`
+	Source        string                       `json:"source"`
+	ChannelID     string                       `json:"channel_id"`
+}
+
 // ListArtifactLibrary godoc
 // @Summary      列出我的产物
 // @Description  跨会话列出当前用户可见会话中技能生成的文件，每个文件只返回最新版本（不含存储 URL）
@@ -21,7 +34,7 @@ import (
 // @Param        channel_id  query  string  false  "按已绑定渠道 ID 精确筛选，需 source=channel"
 // @Param        page        query  int     false  "页码"
 // @Param        page_size   query  int     false  "每页数量（最大 100）"
-// @Success      200  {object}  map[string]interface{}
+// @Success      200  {object}  artifactLibraryResponse{data=[]types.ArtifactLibraryItem}
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @Router       /artifacts [get]
@@ -60,14 +73,14 @@ func (h *Handler) ListArtifactLibrary(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"success":        true,
-		"data":           result.Data,
-		"total":          result.Total,
-		"page":           result.Page,
-		"page_size":      result.PageSize,
-		"source_options": query.SourceOptions,
-		"source":         query.Source,
-		"channel_id":     query.ChannelID,
+	c.JSON(http.StatusOK, artifactLibraryResponse{
+		Success:       true,
+		Data:          result.Data,
+		Total:         result.Total,
+		Page:          result.Page,
+		PageSize:      result.PageSize,
+		SourceOptions: query.SourceOptions,
+		Source:        query.Source,
+		ChannelID:     query.ChannelID,
 	})
 }
