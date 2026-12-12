@@ -24,10 +24,15 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, getCurrentInstance } from 'vue'
+import { ensureEmbedChatTDesign } from '@/embed-tdesign'
 import type { PendingHostQuery } from '@/composables/useEmbedBridge'
 
-const EmbedChatCore = defineAsyncComponent(() => import('@/views/embed/EmbedChatCore.vue'))
+const app = getCurrentInstance()?.appContext.app
+const EmbedChatCore = defineAsyncComponent(async () => {
+  await ensureEmbedChatTDesign(app)
+  return import('@/views/embed/EmbedChatCore.vue')
+})
 
 defineProps<{
   sessionId: string
