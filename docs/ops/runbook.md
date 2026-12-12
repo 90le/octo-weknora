@@ -18,14 +18,15 @@
 
 ## 数据库与迁移
 
-- 生产 PostgreSQL：版本化迁移位于 `migrations/versioned/`，当前仓库最新迁移版本为 **148**（各环境实际已应用版本以库内 `schema_migrations` 为准）。
+- 生产 PostgreSQL：版本化迁移位于 `migrations/versioned/`，当前仓库最新迁移版本为 **156**（各环境实际已应用版本以库内 `schema_migrations` 为准）。
 - 生产必备环境变量：`AUTO_MIGRATE=false`、`AUTO_RECOVER_DIRTY=false`、`DISABLE_REGISTRATION=true`。
 - `OCTO_PRESERVE_DELETING_KNOWLEDGE=false`（2026-12-07 起）：设为 `false` 后，运维巡检会把超过约 1 小时仍未推进的“删除中”文档改判为失败，并在错误信息里注明是巡检回收的；设为 `true` 会保留这些行不动，历史上它们会一直留在列表里。
 - Wiki 整页重写的输入上限：`WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES`（`0` 表示不启用），取值见 [发布记录](releases.md)；超限直接报错不调用模型，原页面保持不变。
 - 迁移由独立 `migrate` 工具执行，绕过应用启动守卫，详见 [构建与部署](deploy.md)。
-- SQLite（桌面版与测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 64。
-- 沙箱归属与分配（PostgreSQL 147、148，SQLite 63、64）只新增列、表和索引。旧应用可读旧数据，启用用户共享前须把所有实例升级到支持分配记录的版本。启用后不可直接切回不识别共享分配的旧应用。
+- SQLite（桌面版与测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 72。
+- 沙箱归属与分配（PostgreSQL 155、156，SQLite 71、72）只新增列、表和索引。旧应用可读旧数据，启用用户共享前须把所有实例升级到支持分配记录的版本。启用后不可直接切回不识别共享分配的旧应用。
 - IM 会话索引（PostgreSQL 146、SQLite 62）调整了非 Octo 渠道的唯一约束，不改写会话。切换时须配套更新应用，旧版可能误选话题会话。结构性迁移回退须恢复切换前的一致性恢复点。
+- 会话内审批（PostgreSQL 147、SQLite 63）新增审批和挂起记录表、索引与消息状态列。旧版本不能恢复挂起的会话，切换前先处理未完成的审批。
 
 ## 磁盘与清理
 
