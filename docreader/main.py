@@ -18,7 +18,8 @@ from docreader.config import CONFIG
 from docreader.parser import Parser
 from docreader.preprocess import PreprocessLimits, PreprocessRunner
 from docreader.parser.stream import ParsedDocumentStream
-from docreader.proto import docreader_pb2_grpc
+from docreader.proto import docreader_pb2_grpc, legacy_excel_pb2_grpc
+from docreader.legacy_excel import LegacyExcelServicer
 from docreader.parser.registry import registry
 from docreader.proto.docreader_pb2 import (
     ReadRequest,
@@ -407,6 +408,7 @@ def main():
 
     servicer = DocReaderServicer()
     docreader_pb2_grpc.add_DocReaderServicer_to_server(servicer, server)
+    legacy_excel_pb2_grpc.add_LegacyExcelServicer_to_server(LegacyExcelServicer(), server)
 
     health_servicer = HealthServicer()
     health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
