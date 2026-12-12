@@ -67,6 +67,7 @@ async function fixture(graphSource?: 'entities') {
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (name === '@/stores/assistant') return { useAssistantStore: () => ({ visible: false }) }
       if (name === '@/composables/useAssistantPageContext') return { useAssistantPageContext() {} }
+      if (name === '@/utils/assistantDataChange') return { useAssistantDataChange() {} }
       if (name === '@/stores/settings') return { useSettingsStore: () => ({}) }
       if (name === '@/api/wiki') return api
       if (name === './entityGraphSource') return entitySource

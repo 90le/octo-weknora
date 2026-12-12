@@ -7,6 +7,7 @@ import * as vue from 'vue'
 import * as finalContent from '../utils/finalArtifactContent.ts'
 import * as history from '../utils/rag-pipeline-history.ts'
 import * as timestamps from '../utils/messageTimestamp.ts'
+import * as dataChange from '../utils/assistantDataChange.ts'
 import * as steering from '../utils/steerStreamFork.ts'
 import * as thinkBlocks from '../utils/thinkBlocks.ts'
 import type { useChatStreamHandler as StreamHandler } from './useChatStreamHandler.ts'
@@ -24,6 +25,7 @@ const modules: Record<string, unknown> = {
   '@/utils/rag-pipeline-history': history,
   '@/utils/messageTimestamp': timestamps,
   '@/utils/steerStreamFork': steering,
+  '@/utils/assistantDataChange': dataChange,
   '@/utils/thinkBlocks': thinkBlocks,
 }
 const exports: { useChatStreamHandler?: typeof StreamHandler } = {}

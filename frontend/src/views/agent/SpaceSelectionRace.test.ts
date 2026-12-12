@@ -23,6 +23,7 @@ function commonDeps(scopeRef: vue.Ref<string>) {
       MessagePlugin: { success() {}, error() {}, warning() {}, info() {} },
       Icon: {},
     },
+    '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
     '@/stores/auth': {
       useAuthStore: () => ({ hasRole: () => true, user: { id: 'u-1' }, isLiteMode: false }),
     },
