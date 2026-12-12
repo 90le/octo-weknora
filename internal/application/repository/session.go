@@ -406,7 +406,7 @@ func (r *sessionRepository) ListByExactOwnerAndDescription(
 				WHERE m.session_id = s.id AND m.deleted_at IS NULL
 			) AS has_messages`).
 		Where("s.tenant_id = ? AND s.user_id = ? AND s.user_id <> '' "+
-			"AND s.description = ? AND s.deleted_at IS NULL",
+			"AND s.description = ? AND s.kind = '' AND s.deleted_at IS NULL",
 			tenantID, ownerID, description).
 		Order("s.updated_at DESC, s.id DESC").
 		Limit(limit).
