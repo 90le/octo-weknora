@@ -32,6 +32,10 @@
 - Git 钩子可选：`./scripts/install-git-hooks.sh`（pre-commit 对暂存 Go 文件执行 `gofmt -w` 并重新暂存、做空白/文档/身份检查，本机装有 `golangci-lint` 时还会运行 lint；pre-push 按变动范围运行 `app`、`client/`、`cli/` 与 `frontend/` 检查）。哪些机器不该装，见 [上手指南](onboarding.md#git-钩子装不装)。
 - 文档和身份：`python3 scripts/check_docs.py`、`python3 scripts/check_octo_identity.py`。装了 Git 钩子后，提交时会自动运行这两个检查（读取工作区）。
 
+### Swagger 生成与校验
+
+修改接口注解、请求或响应类型、`docs/swag.overrides` 后，运行 `make docs` 更新 JSON 和 YAML。生成器使用 `go.mod` 锁定的版本，`docs/docs.go` 直接嵌入 JSON。用 `make docs-check` 对照代码注解检查两份产物和运行时接口契约。仅修改规范或覆盖规则也会触发 App CI。
+
 ## 4. PR 与 CI
 
 - PR 标题遵循 Conventional Commits（模板见 `.github/pull_request_template.md`）。
