@@ -10,6 +10,7 @@ import * as timestamps from '../utils/messageTimestamp.ts'
 import * as dataChange from '../utils/assistantDataChange.ts'
 import * as steering from '../utils/steerStreamFork.ts'
 import * as thinkBlocks from '../utils/thinkBlocks.ts'
+import * as hostApproval from '../views/chat/components/hostApproval.ts'
 import type { useChatStreamHandler as StreamHandler } from './useChatStreamHandler.ts'
 
 // Regression tests for #3132 / #3099: literal tag markup in code examples must
@@ -27,6 +28,7 @@ const modules: Record<string, unknown> = {
   '@/utils/steerStreamFork': steering,
   '@/utils/assistantDataChange': dataChange,
   '@/utils/thinkBlocks': thinkBlocks,
+  '@/views/chat/components/hostApproval': hostApproval,
 }
 const exports: { useChatStreamHandler?: typeof StreamHandler } = {}
 vm.runInNewContext(compiled, {
