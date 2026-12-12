@@ -2,7 +2,7 @@
   <div class="action-card interaction-inline" :class="{ 'action-pending': !resolved }">
     <div class="action-header no-results">
       <div class="action-title">
-        <t-icon class="action-title-icon" :name="headerIcon" />
+        <ChatTimelineIcon class="action-title-icon" :name="headerIcon" :active="!resolved && secondsLeft >= 0" />
         <span class="action-name">{{ mainTitle }}</span>
       </div>
     </div>
@@ -38,58 +38,13 @@
         <span v-else-if="argsDirty" class="args-status args-dirty">
           {{ $t('agentStream.toolApproval.argsModified') }}
         </span>
-      </button>
-      <t-textarea v-if="argsExpanded" v-model="argsText" class="prompt-args-input"
-        :autosize="{ minRows: 2, maxRows: 10 }" placeholder="{}" />
-    </div>
-
-    <div v-if="grantLapsedText" class="prompt-grant-lapsed">{{ grantLapsedText }}</div>
-    <t-checkbox v-if="grantScope" v-model="allowInSession" class="prompt-grant">
-      {{ $t('agentStream.toolApproval.allowInSession') }}
-      <span class="prompt-grant-scope">{{ grantScope }}</span>
-    </t-checkbox>
-
-    <div class="prompt-footer">
-      <div class="prompt-footer-meta">
-        <span v-if="parked" class="action-timer">{{ parkedText }}</span>
-        <span v-else-if="secondsLeft >= 0" class="action-timer" :class="timerClass">{{ countdownText }}</span>
-      </div>
-      <div class="prompt-footer-actions">
-        <button type="button" class="prompt-btn" :disabled="submitting" @click="submit('reject')">
-          {{ $t('agentStream.toolApproval.reject') }}
-        </button>
-        <button type="button" class="prompt-btn is-primary" :disabled="submitting || !isJsonValid"
-          @click="submit('approve')">
-          {{ $t('agentStream.toolApproval.approve') }}<span class="prompt-btn-key" aria-hidden="true">↵</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <div v-else class="action-card interaction-inline approval-inline" :class="{ 'action-pending': open }">
-    <div class="action-header no-results">
-      <div class="action-title">
-        <ChatTimelineIcon class="action-title-icon" :name="headerIcon" :active="!resolved && secondsLeft >= 0" />
-        <component :is="hasArgs ? 'button' : 'span'" class="approval-heading"
-          :type="hasArgs ? 'button' : undefined" :aria-expanded="hasArgs ? argsExpanded : undefined"
-          @click.stop="hasArgs && toggleArgs()">
-          <span v-if="delegatedTask" class="approval-task">{{ $t('agentStream.toolApproval.delegatedTask') }} · {{ delegatedTask }}</span>
-          <span class="action-name">{{ inlineTitle }}</span>
-          <span class="approval-status" role="status">
-            {{ awaitingInDock ? $t('agentStream.promptDock.waiting') : statusLine }}
-          </span>
-          <ChatTimelineIcon v-if="hasArgs" width="14" height="14" class="args-toggle-icon" :name="argsExpanded ? 'chevron-down' : 'chevron-right'" />
-        </component>
-        <button v-if="awaitingInDock" type="button" class="inline-action is-primary" @click.stop="dock?.focus(pendingId)">
-          {{ $t('agentStream.promptDock.handle') }}
-        </button>
       </div>
     </div>
 
     <div v-if="hasArgs" class="interaction-status-summary is-clickable" @click="toggleArgs">
       <div class="results-summary-text args-toggle-row">
         <span>{{ $t('agentStream.toolApproval.argsLabel') }}</span>
-        <t-icon class="args-toggle-icon" :name="argsExpanded ? 'chevron-down' : 'chevron-right'" />
+        <ChatTimelineIcon width="14" height="14" class="args-toggle-icon" :name="argsExpanded ? 'chevron-down' : 'chevron-right'" />
       </div>
     </div>
 

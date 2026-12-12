@@ -681,7 +681,7 @@
 import ChatTimelineIcon from '@/components/ChatTimelineIcon.vue';
 import { readDocumentReferences } from '@/utils/readDocumentReferences';
 import { isAssistantTurnComplete } from '@/utils/steerStreamFork';
-import { inject, ref, computed, watch, onMounted, onBeforeUnmount, onUpdated, nextTick } from 'vue';
+import { inject, type Ref, ref, computed, watch, onMounted, onBeforeUnmount, onUpdated, nextTick } from 'vue';
 import { useStreamingHeightFloor } from '@/composables/useStreamingHeightFloor';
 import { useRouter, useRoute } from 'vue-router';
 import { marked } from 'marked';
@@ -1525,7 +1525,7 @@ const isThinkingActive = (eventId: string): boolean => {
   return activeThinkingIds.value.has(eventId);
 };
 
-const readingHistory = inject('chatReadingHistory', ref(false));
+const readingHistory = inject<Ref<boolean> | null>('chatReadingHistory', null) ?? ref(false);
 const deferredThinkingFolds = new Set<string>();
 
 // Auto-expanded reasoning streams inside a short window: letting it grow to
