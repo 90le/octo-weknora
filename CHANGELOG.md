@@ -12,6 +12,7 @@
 
 ### 新增
 
+- **Nextcloud 数据源**：支持通过 WebDAV 选取目录和文件、按扩展名过滤及增量同步（上游 `76cbed812`）。
 - **前端吸收 96 笔上游提交**（PR [#334](https://github.com/90le/octo-weknora/pull/334)）：新增 455 个前端测试，`package.json` 未动，无新依赖。业问 / Octo / 秒针的产品名与主题样式未被覆盖，`check_octo_identity.py` 全程通过。
 - **Confluence Server 和 Data Center** 支持使用个人访问令牌连接，仍可使用原有用户名与密码。Cloud 的登录方式保持不变（上游 `0c3c7c5cc`）。
 - **数据库迁移**：上游新增两个迁移，因编号与本仓已有的 `000123`、`000141` 冲突，顺延为 `000143`、`000144`。迁移头从 `142` 变为 `144`，SQLite 仍为 `60`（PR [#333](https://github.com/90le/octo-weknora/pull/333)）。
