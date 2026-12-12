@@ -1,3 +1,4 @@
+import type { PageActionPrompt } from '@/utils/pageActionResponder'
 import type { ArtifactMeta, SessionIMOrigin } from './index'
 import type { MessageSuggestionSet } from '@/api/message-suggestion'
 import type { MentionRequestItem } from '@/types/mention'
@@ -35,52 +36,6 @@ export interface ShellJobPayload {
   note?: string
 }
 
-export type PageTextEditOp = 'replace' | 'insert_before' | 'insert_after' | 'replace_selection' | 'append'
-export interface PageTextEdit {
-  op: PageTextEditOp
-  old_text?: string
-  anchor?: string
-  text: string
-}
-export interface AssistantPageLink {
-  display_type: 'open_page'
-  page:
-    | 'knowledge_base' | 'wiki' | 'agent_editor' | 'settings_models' | 'mcp_services'
-    | 'settings' | 'toolbox' | 'agents' | 'knowledge_bases' | 'organizations' | 'automations'
-  label: string
-  detail?: string
-  note?: string
-  knowledge_base_id?: string
-  knowledge_id?: string
-  wiki_slug?: string
-  agent_id?: string
-  automation_id?: string
-  section?: string
-  /** A tab inside a settings section, e.g. system-global's users. */
-  panel?: string
-  model_id?: string
-  model_draft?: Record<string, unknown>
-  mcp_service_id?: string
-  mcp_service_draft?: Record<string, unknown>
-  /** The assistant opened the page itself; return_path is where the user was. */
-  navigated?: boolean
-  return_path?: string
-}
-export interface PageActionPrompt {
-  pending_id?: string
-  tool_call_id?: string
-  requested_at?: number
-  timeout_seconds?: number
-  request?: {
-    action?: string
-    ref?: string
-    start_line?: number
-    line_count?: number
-    changes?: Array<{ ref: string; value?: unknown; edits?: PageTextEdit[] }>
-    target?: Omit<AssistantPageLink, 'display_type' | 'label'>
-  }
-}
-
 /**
  * Active Octo backend `ResponseType` constants declared in `internal/types/chat.go`.
  * Verified against Go source by `streamTypes.contract.test.ts`.
@@ -111,6 +66,7 @@ export const BACKEND_STREAM_RESPONSE_TYPES = [
   'run_resumed',
   'agent_prompt_required',
   'agent_prompt_resolved',
+  'progress',
   'install_prompt',
 ] as const
 
@@ -122,6 +78,8 @@ export type BackendStreamResponseType = (typeof BACKEND_STREAM_RESPONSE_TYPES)[n
  * - `stop`: `internal/handler/session/stream.go` (`event.EventStop`)
  */
 export const EXTRA_WIRE_STREAM_RESPONSE_TYPES = [
+  'collaboration_status',
+  'heartbeat',
   'stop',
 ] as const
 
@@ -130,12 +88,9 @@ export type ExtraWireStreamResponseType = (typeof EXTRA_WIRE_STREAM_RESPONSE_TYP
 // Additional variants understood by the upstream protocol. Keep them distinct
 // from the active Go constants and wire events checked against this fork.
 export const UPSTREAM_STREAM_RESPONSE_TYPES = [
-  'progress',
   'work_started',
   'work_event',
   'work_finished',
-  'collaboration_status',
-  'heartbeat',
 ] as const
 
 export const STREAM_RESPONSE_TYPES = [

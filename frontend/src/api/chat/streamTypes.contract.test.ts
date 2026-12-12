@@ -19,6 +19,8 @@ import * as finalContent from '../../utils/finalArtifactContent.ts'
 import * as history from '../../utils/rag-pipeline-history.ts'
 import * as timestamps from '../../utils/messageTimestamp.ts'
 import * as steering from '../../utils/steerStreamFork.ts'
+import * as dataChange from '../../utils/assistantDataChange.ts'
+import * as thinkBlocks from '../../utils/thinkBlocks.ts'
 import type { useChatStreamHandler as StreamHandler } from '../../composables/useChatStreamHandler.ts'
 
 const repoRootDir = fileURLToPath(new URL('../../../../', import.meta.url))
@@ -119,8 +121,8 @@ function extractGoWireLiteralResponseTypes(): string[] {
 test('frontend BACKEND_STREAM_RESPONSE_TYPES matches every Go ResponseType constant in internal/types', () => {
   const backendTypes = extractBackendResponseTypes()
   assert.ok(
-    backendTypes.length >= 26,
-    `expected at least 26 Go ResponseType constants in internal/types/chat.go, found ${backendTypes.length}`,
+    backendTypes.length >= 27,
+    `expected at least 27 Go ResponseType constants in internal/types/chat.go, found ${backendTypes.length}`,
   )
 
   const backendSet = new Set(backendTypes)
@@ -205,6 +207,8 @@ const handlerModules: Record<string, unknown> = {
   '@/utils/rag-pipeline-history': history,
   '@/utils/messageTimestamp': timestamps,
   '@/utils/steerStreamFork': steering,
+  '@/utils/assistantDataChange': dataChange,
+  '@/utils/thinkBlocks': thinkBlocks,
 }
 const handlerExports: { useChatStreamHandler?: typeof StreamHandler } = {}
 vm.runInNewContext(compiledHandler, {
@@ -276,6 +280,9 @@ test('typed agent SSE lifecycle dispatches core events end to end', () => {
       },
     },
     {
+      response_type: 'heartbeat',
+    },
+    {
       // Another tab may finish authorization before this tab receives the card.
       response_type: 'mcp_oauth_resolved',
       id: 'req-1',
@@ -300,6 +307,13 @@ test('typed agent SSE lifecycle dispatches core events end to end', () => {
       content: '',
       done: true,
       data: { event_id: 'think-1', duration_ms: 420 },
+    },
+    {
+      response_type: 'progress',
+      id: 'req-1',
+      content: 'Reading docs',
+      done: true,
+      data: { event_id: 'prog-1', iteration: 0 },
     },
     {
       response_type: 'references',
@@ -380,6 +394,24 @@ test('typed agent SSE lifecycle dispatches core events end to end', () => {
       data: { pending_id: 'prompt-1' },
     },
     {
+      response_type: 'collaboration_status',
+      id: 'req-1',
+      data: {
+        group_id: 'grp-1',
+        revision: 2,
+        tasks: [
+          {
+            id: 't1',
+            name: 'auditor',
+            agent_id: 'a1',
+            session_id: 'child-1',
+            run_id: 'run-1',
+            status: 'succeeded',
+          },
+        ],
+      },
+    },
+    {
       response_type: 'artifacts_pending',
       id: 'req-1',
       data: { count: 1 },
@@ -418,6 +450,7 @@ test('typed agent SSE lifecycle dispatches core events end to end', () => {
   assert.equal(msg.content, 'Stream complete.')
   assert.equal(msg.knowledge_references?.length, 1)
   assert.equal(msg.knowledge_references?.[0].knowledge_title, 'SSE Spec')
+  assert.equal(msg.collaborationStatus?.revision, 2)
   assert.equal(msg.artifacts?.length, 1)
   assert.equal(msg.artifacts?.[0].file_name, 'report.md')
   assert.equal(msg.artifactsCollecting, false)
@@ -425,12 +458,12 @@ test('typed agent SSE lifecycle dispatches core events end to end', () => {
 
   const timeline = msg.agentEventStream || []
   assert.equal(timeline.find((e) => e.type === 'thinking')?.duration_ms, 420)
+  assert.equal(timeline.find((e) => e.type === 'progress')?.content, 'Reading docs')
   const toolEvent = timeline.find((e) => e.type === 'tool_call')
   assert.equal(toolEvent?.pending, false)
   assert.equal(toolEvent?.success, true)
   assert.equal(toolEvent?.output, 'ok\n')
   assert.equal(toolEvent?.command_output?.output, 'ok\n')
-
   const promptEvent = timeline.find((e) => e.type === 'agent_prompt_required')
   assert.equal(promptEvent?.resolved, true)
   assert.equal(promptEvent?.answered, true)

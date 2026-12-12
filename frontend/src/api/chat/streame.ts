@@ -3,6 +3,7 @@ import { ref, onUnmounted } from 'vue';
 import { generateRandomString } from '@/utils/index';
 import i18n from '@/i18n';
 import { getApiBaseUrl } from '@/utils/api-base';
+import type { AssistantAccessLevel } from '@/api/assistant';
 export type {
   BackendStreamResponseType,
   ExtraWireStreamResponseType,
@@ -33,10 +34,30 @@ import {
 
 /** The WeKnora page the user has open; agent-chat only. */
 export interface PageContextPayload {
-  knowledge_base_id: string
+  page?: string
+  section?: string
+  agent_id?: string
+  knowledge_base_id?: string
   knowledge_id?: string
   wiki_slug?: string
   wiki_issue_ids?: string[]
+  model_id?: string
+  mcp_service_id?: string
+  session_id?: string
+  message_id?: string
+  /** The page's name as the sidebar shows it. */
+  title?: string
+  /** The dialog or drawer open over the page. */
+  view?: string
+  selection?: PageSelectionPayload
+}
+
+export interface PageSelectionPayload {
+  text: string
+  field?: string
+  ref?: string
+  start_line?: number
+  end_line?: number
 }
 
 export interface StreamMentionedItem {
@@ -72,6 +93,7 @@ export interface StreamStartParams {
   suggestion_attribution?: { suggestion_set_id: string; question_id: string }
   question_origin?: { knowledge_base_id: string; knowledge_id?: string }
   page_context?: PageContextPayload
+  assistant_access?: AssistantAccessLevel
   method: 'GET' | 'POST' | string
   url: string
   embed_token?: string
@@ -101,6 +123,7 @@ interface StreamPostBody extends Record<string, unknown> {
   suggestion_attribution?: { suggestion_set_id: string; question_id: string }
   question_origin?: { knowledge_base_id: string; knowledge_id?: string }
   page_context?: PageContextPayload
+  assistant_access?: AssistantAccessLevel
 }
 
 export function useStream() {
@@ -152,6 +175,15 @@ export function useStream() {
     const sentAt = performance.now();
     const requestID = generateRandomString(12);
     let firstAnswerLogged = false;
+    let receivedAssistantId = '';
+    let receivedTerminal = false;
+    let reconnectAttempts = 0;
+    let streamMethod = params.method;
+    // Never repeat an accepted POST: recovery attaches to its persisted message.
+    const canReconnect = () => !embedToken && receivedAssistantId && !receivedTerminal &&
+      (params.url === '/api/v1/agent-chat' || params.url === '/api/v1/sessions/continue-stream') &&
+      myGeneration === streamGeneration && !streamAbort.signal.aborted;
+
 
     try {
       let url =
@@ -231,6 +263,9 @@ export function useStream() {
       if (params.page_context) {
         postBody.page_context = params.page_context;
       }
+      if (params.assistant_access) {
+        postBody.assistant_access = params.assistant_access;
+      }
       postBody.channel = embedToken ? "embed" : "web";
 
       lastStreamRequest.value = {
@@ -244,8 +279,25 @@ export function useStream() {
       // Wrapped so an expired access token can be refreshed and the request
       // replayed once. Nothing has been streamed to the UI yet when the
       // handshake 401s, so the replay is invisible to the user.
-      const runStream = (authToken: string) => fetchEventSource(url, {
-        method: params.method,
+      const runStream = async (authToken: string) => {
+        const connection = new AbortController();
+        const abortConnection = () => connection.abort();
+        streamAbort.signal.addEventListener('abort', abortConnection, { once: true });
+        let idleTimer: ReturnType<typeof setTimeout>;
+        let rejectIdle: (reason: Error) => void;
+        const idle = new Promise<never>((_, reject) => { rejectIdle = reject; });
+        const armIdle = () => {
+          clearTimeout(idleTimer);
+          if (!canReconnect()) return;
+          idleTimer = setTimeout(() => {
+            rejectIdle(new Error('stream heartbeat timed out'));
+            connection.abort();
+          }, 30000);
+        };
+        armIdle();
+        try {
+          await Promise.race([idle, fetchEventSource(url, {
+        method: streamMethod,
         headers: {
           "Content-Type": "application/json",
           "Authorization": embedToken ? `Embed ${embedToken}` : `Bearer ${authToken}`,
@@ -256,10 +308,10 @@ export function useStream() {
           ...(params.embed_visitor_id ? { "X-Embed-Visitor": params.embed_visitor_id } : {}),
         },
         body:
-          params.method == "POST"
+          streamMethod == "POST"
             ? JSON.stringify(postBody)
             : null,
-        signal: streamAbort.signal,
+        signal: connection.signal,
         openWhenHidden: true,
 
         onopen: async (res) => {
@@ -267,12 +319,19 @@ export function useStream() {
           if (res.status === 401) throw new StreamAuthError(res.status);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           console.log(`[TTFB] response:headers request_id=${requestID} elapsed_ms=${(performance.now() - sentAt).toFixed(1)}`);
-          isLoading.value = false;
+          if (myGeneration === streamGeneration) isLoading.value = false;
         },
 
         onmessage: (ev) => {
           if (myGeneration !== streamGeneration) return
           const parsed = JSON.parse(ev.data) as ChatStreamChunk;
+          reconnectAttempts = 0;
+          if (parsed?.response_type === 'agent_query' && typeof parsed.assistant_message_id === 'string') {
+            receivedAssistantId = parsed.assistant_message_id;
+          }
+          if (['complete', 'stop', 'error'].includes(parsed?.response_type)) receivedTerminal = true;
+          armIdle();
+          if (parsed?.response_type === 'heartbeat') return;
           // Log first answer chunk for end-to-end TTFB measurement.
           // Filter by event type so non-answer events (references, tool
           // calls, etc.) don't count as the "first token" arrival.
@@ -296,23 +355,52 @@ export function useStream() {
           // POST may still be open waiting for the session title. Both share one
           // controller, so only the current stream may stop it; otherwise the
           // old connection closing cuts the follow-up off mid-answer.
+          if (canReconnect()) throw new Error('stream closed before the turn completed');
           if (myGeneration === streamGeneration) stopStream();
         },
-      });
+          })]);
+        } finally {
+          clearTimeout(idleTimer!);
+          streamAbort.signal.removeEventListener('abort', abortConnection);
+          connection.abort();
+        }
+      };
 
-      await runStreamWithAuthRetry({
-        run: runStream,
-        initialToken: token,
-        isEmbed: Boolean(embedToken),
-        isCurrent: () => myGeneration === streamGeneration && !streamAbort.signal.aborted,
-        refreshAccessToken: () => refreshAccessTokenShared({
-          messages: {
-            pleaseRelogin: i18n.global.t('error.pleaseRelogin'),
-            tokenRefreshFailed: i18n.global.t('error.tokenRefreshFailed'),
-          },
-        }),
-        reloginMessage: i18n.global.t('error.pleaseRelogin'),
-      });
+      while (myGeneration === streamGeneration && !streamAbort.signal.aborted) {
+        try {
+          await runStreamWithAuthRetry({
+            run: runStream,
+            initialToken: token,
+            isEmbed: Boolean(embedToken),
+            isCurrent: () => myGeneration === streamGeneration && !streamAbort.signal.aborted,
+            refreshAccessToken: () => refreshAccessTokenShared({
+              messages: {
+                pleaseRelogin: i18n.global.t('error.pleaseRelogin'),
+                tokenRefreshFailed: i18n.global.t('error.tokenRefreshFailed'),
+              },
+            }),
+            reloginMessage: i18n.global.t('error.pleaseRelogin'),
+          });
+          break;
+        } catch (err) {
+          if (!canReconnect() || isStreamAuthError(err) || reconnectAttempts >= 8) throw err;
+          reconnectAttempts++;
+          // The server may still be restarting. A stop/new turn invalidates
+          // this retry before it can attach or change visible state.
+          await new Promise<void>((resolve) => {
+            const done = () => {
+              clearTimeout(timer);
+              streamAbort.signal.removeEventListener('abort', done);
+              resolve();
+            };
+            const timer = setTimeout(done, Math.min(1000 * 2 ** (reconnectAttempts - 1), 5000));
+            streamAbort.signal.addEventListener('abort', done, { once: true });
+          });
+          if (myGeneration !== streamGeneration || streamAbort.signal.aborted) return;
+          streamMethod = 'GET';
+          url = `${apiUrl}/api/v1/sessions/continue-stream/${encodeURIComponent(params.session_id)}?message_id=${encodeURIComponent(receivedAssistantId)}`;
+        }
+      }
     } catch (err) {
       // A superseded stream failing must not surface as the current error or
       // abort the stream that replaced it (see onclose).
