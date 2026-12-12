@@ -64,7 +64,7 @@ var versionedSQLiteColumns = map[string][]string{
 	"users":                 {"is_system_admin"},                          // 000053
 	"knowledges":            {"pending_subtasks_count", "profile"},        // 000056, 000101
 	"knowledge_bases":       {"profile_config", "generated_profile"},      // 000101
-	// 000034/085/097/105/146
+	// 000034/085/097/105/147
 	"messages": {"attachments", "usage", "sandbox_checkpoint", "context_checkpoint", "run_state"},
 	"sessions": {
 		"kind",
@@ -92,7 +92,7 @@ var versionedSQLiteColumns = map[string][]string{
 	"octo_report_schedules":   {"sender_channel_id", "delivery_targets_json", "scope_filter_json"},
 }
 
-const expectedSQLiteMigrationVersion = 64
+const expectedSQLiteMigrationVersion = 65
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)

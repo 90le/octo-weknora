@@ -743,7 +743,9 @@ loop:
 	// A suspended run has not finished either; it resumes once the user
 	// answers, so no answer is synthesized for it.
 	if !state.IsComplete && ctx.Err() == nil && state.Suspended == nil {
-		e.handleMaxIterations(ctx, query, state, sessionID, messages)
+		if err := e.handleMaxIterations(ctx, query, state, sessionID, messages); err != nil {
+			return state, err
+		}
 	}
 
 	return state, nil

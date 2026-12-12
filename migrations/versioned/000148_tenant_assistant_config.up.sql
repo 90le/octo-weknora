@@ -1,5 +1,5 @@
 -- Ported from upstream versioned migration 000120.
-DO $$ BEGIN RAISE NOTICE '[Migration 000147] Adding tenants.assistant_config...'; END $$;
+DO $$ BEGIN RAISE NOTICE '[Migration 000148] Adding tenants.assistant_config...'; END $$;
 
 -- Workspace setting of the WeKnora assistant: display name and the highest
 -- access level a member may pick.

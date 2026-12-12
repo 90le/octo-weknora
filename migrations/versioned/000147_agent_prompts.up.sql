@@ -1,5 +1,5 @@
 -- Upstream Tencent/WeKnora #4250, original migration 000119.
-DO $$ BEGIN RAISE NOTICE '[Migration 000146] Creating agent_prompts and agent_run_suspensions...'; END $$;
+DO $$ BEGIN RAISE NOTICE '[Migration 000147] Creating agent_prompts and agent_run_suspensions...'; END $$;
 
 -- One row per human-in-the-loop prompt raised by an agent run: a tool
 -- approval, an in-conversation OAuth authorization, a question for the user.
@@ -55,4 +55,4 @@ CREATE INDEX IF NOT EXISTS idx_agent_run_suspensions_session
 
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS run_state VARCHAR(32) NOT NULL DEFAULT '';
 
-DO $$ BEGIN RAISE NOTICE '[Migration 000146] agent_prompts ready'; END $$;
+DO $$ BEGIN RAISE NOTICE '[Migration 000147] agent_prompts ready'; END $$;

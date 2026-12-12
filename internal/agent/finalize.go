@@ -2,9 +2,11 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/agent/compaction"
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/answerevidence"
 	"github.com/Tencent/WeKnora/internal/common"
@@ -16,6 +18,14 @@ import (
 
 const finalAnswerSynthesisFallback = "抱歉，回答生成失败，请稍后重试。"
 
+// Keep the final instruction separate from tool output and account for it
+// during compaction. The fork sends this as the last user message.
+const finalSynthesisNotice = "Tool execution has ended for this run. Respond to the current task, including " +
+	"the latest user corrections and source restrictions in the conversation. Base claims on " +
+	"the evidence actually obtained; distinguish completed work from remaining work and explain " +
+	"any missing evidence. Use the user's requested language and format. Do not claim that an " +
+	"unperformed action succeeded."
+
 // streamFinalAnswerToEventBus streams the final answer generation through EventBus
 func (e *AgentEngine) streamFinalAnswerToEventBus(
 	ctx context.Context,
@@ -23,7 +33,10 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 	state *types.AgentState,
 	sessionID string,
 	conversation []chat.Message,
-) error {
+) (retErr error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	// Max-iteration/error synthesis has no new tool phase. If the active
 	// contract still lacks its required evidence, asking an LLM to summarize
 	// would merely give it another chance to invent a conclusion. Finish with
@@ -60,128 +73,222 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 	// messages. Tool output must retain its role and call ID; never promote it
 	// into user instructions during error recovery or iteration-limit synthesis.
 	messages := append([]chat.Message(nil), conversation...)
-	messages = append(messages, chat.Message{
-		Role: "user",
-		Content: "Tool execution has ended for this run. Respond to the current task, including " +
-			"the latest user corrections and source restrictions in the conversation. Base claims on " +
-			"the evidence actually obtained; distinguish completed work from remaining work and explain " +
-			"any missing evidence. Use the user's requested language and format. Do not claim that an " +
-			"unperformed action succeeded.",
-	})
+	runtimeNotice := finalSynthesisNotice
+	if e.finalAnswerNeedsCompaction(messages, runtimeNotice) {
+		messages, _ = e.compactFinalAnswerContext(ctx, messages, state.CurrentRound+1,
+			runtimeNotice, compaction.ReasonThreshold)
+	}
 
 	// Generate a single ID for this entire final answer stream
 	answerID := generateEventID("answer")
 	logger.Debugf(ctx, "[Agent][FinalAnswer] AnswerID: %s", answerID)
-	answerDoneEmitted := false
 	var visibleAnswer strings.Builder
+	// Gateway and budgeting failures must close the IM stream exactly once.
+	// Preserve already emitted text and never append a second, unrelated answer.
+	defer func() {
+		if retErr == nil || ctx.Err() != nil {
+			return
+		}
+		state.FinalAnswer = visibleAnswer.String()
+		terminal := event.AgentFinalAnswerData{Done: true}
+		if strings.TrimSpace(state.FinalAnswer) == "" {
+			state.FinalAnswer = finalAnswerSynthesisFallback
+			terminal.Content, terminal.IsFallback = state.FinalAnswer, true
+		}
+		_ = e.eventBus.Emit(ctx, event.Event{
+			ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID, Data: terminal,
+		})
+	}()
+	providerDone := false
+	terminalContent := ""
+	splitter := agenttools.NewThinkStreamSplitter()
 
-	budget := e.clampCompletionBudgetToContext(e.tokenEstimator.EstimateMessages(messages))
-	llmResult, err := e.streamLLMToEventBus(
-		ctx,
-		messages,
-		&chat.ChatOptions{
-			Temperature:         e.config.Temperature,
-			MaxCompletionTokens: budget,
-			PromptCacheKey:      sessionID,
-		}, // Thinking disabled for final answer synthesis
-		func(chunk *types.StreamResponse, _ string) {
-			// Defensive filter: only emit answer content, skip thinking chunks
-			if chunk.ResponseType == types.ResponseTypeThinking {
-				return
-			}
-			if chunk.Content != "" {
-				visibleAnswer.WriteString(chunk.Content)
-				logger.Debugf(ctx, "[Agent][FinalAnswer] Emitting answer chunk: %d chars", len(chunk.Content))
-				e.eventBus.Emit(ctx, event.Event{
-					ID:        answerID,
-					Type:      event.EventAgentFinalAnswer,
-					SessionID: sessionID,
-					Data: event.AgentFinalAnswerData{
-						Content: chunk.Content,
-						Done:    chunk.Done,
-					},
-				})
-				if chunk.Done {
-					answerDoneEmitted = true
+	var llmResult *streamLLMResult
+	var err error
+	// This phase has its own single overflow retry. The last tool results and
+	// the tool-free synthesis request differ from the preceding ReAct round.
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		inputTokens := e.finalAnswerInputTokens(messages, runtimeNotice)
+		budget := e.clampCompletionBudgetToContext(inputTokens)
+		if e.config.MaxContextTokens > 0 && inputTokens+budget > e.config.MaxContextTokens {
+			return fmt.Errorf("final answer synthesis cannot fit after compaction: estimated input %d tokens "+
+				"plus completion budget %d exceeds context window %d", inputTokens, budget, e.config.MaxContextTokens)
+		}
+		llmResult, err = e.streamLLMToEventBus(
+			ctx,
+			append(messages, chat.Message{Role: "user", Content: runtimeNotice}),
+			&chat.ChatOptions{
+				Temperature:         e.config.Temperature,
+				MaxCompletionTokens: budget,
+				PromptCacheKey:      sessionID,
+				Thinking:            new(false), // A nil preference can enable the provider's default thinking mode.
+			},
+			func(chunk *types.StreamResponse, _ string) {
+				// Defensive filter: only emit answer content, skip thinking chunks
+				if chunk.ResponseType == types.ResponseTypeThinking {
+					return
 				}
+				_, answerContent := splitter.Feed(chunk.Content)
+				if chunk.Done {
+					_, tail := splitter.Flush()
+					answerContent += tail
+					providerDone = true
+				}
+				// Do not close the answer until the whole stream has succeeded: a
+				// later error may require replacing this attempt with a retry.
+				if providerDone {
+					terminalContent += answerContent
+					return
+				}
+				if answerContent != "" {
+					logger.Debugf(ctx, "[Agent][FinalAnswer] Emitting answer chunk: %d chars", len(answerContent))
+					_ = e.eventBus.Emit(ctx, event.Event{
+						ID:        answerID,
+						Type:      event.EventAgentFinalAnswer,
+						SessionID: sessionID,
+						Data: event.AgentFinalAnswerData{
+							Content: answerContent,
+						},
+					})
+					visibleAnswer.WriteString(answerContent)
+				}
+			},
+		)
+		// A provider can report a full window as a length stop instead of an
+		// HTTP/stream error. Reuse the ReAct detector, and account for every
+		// measured attempt even when its answer is replaced by recovery.
+		overflow := compaction.IsOverflowError(err)
+		if llmResult != nil && llmResult.Usage != nil {
+			state.TurnUsage.Accumulate(*llmResult.Usage)
+			if err == nil && e.responseHitContextLimit(&types.ChatResponse{
+				FinishReason: llmResult.FinishReason, Usage: *llmResult.Usage,
+			}) {
+				overflow = true
+				err = fmt.Errorf("final answer synthesis reached the context window: finish=%s prompt=%d completion=%d",
+					llmResult.FinishReason, llmResult.Usage.PromptTokens, llmResult.Usage.CompletionTokens)
 			}
-		},
-	)
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		if err == nil || attempt == 1 || !overflow {
+			break
+		}
+		logger.Warnf(ctx, "[Agent][FinalAnswer] Context overflow; compacting before one retry: error_type=%T", err)
+		compacted, changed := e.compactFinalAnswerContext(ctx, messages, state.CurrentRound+1,
+			runtimeNotice, compaction.ReasonOverflow)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		if !changed {
+			break // Sending the same rejected context again cannot recover.
+		}
+		messages = compacted
+		if visibleAnswer.Len() > 0 {
+			_ = e.eventBus.Emit(ctx, event.Event{
+				ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
+				Data: event.AgentFinalAnswerData{Replace: true},
+			})
+		}
+		visibleAnswer.Reset()
+		providerDone, terminalContent = false, ""
+		splitter = agenttools.NewThinkStreamSplitter()
+	}
 	if err != nil {
 		logger.Errorf(ctx, "[Agent][FinalAnswer] Final answer generation failed: error_type=%T", err)
 		common.PipelineError(ctx, "Agent", "final_answer_stream_failed", map[string]interface{}{
 			"session_id": sessionID,
-			"error":      err.Error(),
-		})
-		// A gateway can reject the synthesis request before it emits a single
-		// chunk. Close the final-answer stream ourselves so IM consumers do not
-		// wait forever for Done or EventError. If visible content already arrived,
-		// preserve it and only close the stream; adding a fallback after it would
-		// produce a misleading half-answer plus an unrelated second answer.
-		partial := agenttools.StripThinkBlocks(visibleAnswer.String())
-		if strings.TrimSpace(partial) != "" {
-			state.FinalAnswer = partial
-			if !answerDoneEmitted {
-				e.eventBus.Emit(ctx, event.Event{
-					ID:        answerID,
-					Type:      event.EventAgentFinalAnswer,
-					SessionID: sessionID,
-					Data: event.AgentFinalAnswerData{
-						Content: "",
-						Done:    true,
-					},
-				})
-			}
-			return err
-		}
-		state.FinalAnswer = finalAnswerSynthesisFallback
-		e.eventBus.Emit(ctx, event.Event{
-			ID:        answerID,
-			Type:      event.EventAgentFinalAnswer,
-			SessionID: sessionID,
-			Data: event.AgentFinalAnswerData{
-				Content:    state.FinalAnswer,
-				Done:       true,
-				IsFallback: true,
-			},
+			"error_type": fmt.Sprintf("%T", err),
 		})
 		return err
 	}
-
-	if !answerDoneEmitted {
-		e.eventBus.Emit(ctx, event.Event{
-			ID:        answerID,
-			Type:      event.EventAgentFinalAnswer,
-			SessionID: sessionID,
-			Data: event.AgentFinalAnswerData{
-				Content: "",
-				Done:    true,
-			},
-		})
-	}
-
-	// The synthesis call is often the largest of the turn — fold its usage
-	// into the turn aggregate like every ReAct round.
-	if llmResult.Usage != nil {
-		state.TurnUsage.Accumulate(*llmResult.Usage)
-	}
-
-	// Safety net: strip any residual <think> blocks that may have leaked through
+	// Validate the visible answer before publishing a successful terminal event.
 	fullAnswer := agenttools.StripThinkBlocks(llmResult.Content)
+	if strings.TrimSpace(fullAnswer) == "" {
+		return fmt.Errorf("final answer synthesis returned no visible content")
+	}
+	_, tail := splitter.Flush()
+	truncated := isLengthFinishReason(llmResult.FinishReason)
+	_ = e.eventBus.Emit(ctx, event.Event{
+		ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
+		Data: event.AgentFinalAnswerData{Content: terminalContent + tail, Done: true, Truncated: truncated},
+	})
+
 	logger.Infof(ctx, "[Agent][FinalAnswer] Final answer generated: %d characters", len(fullAnswer))
 	common.PipelineInfo(ctx, "Agent", "final_answer_done", map[string]interface{}{
 		"session_id": sessionID,
 		"answer_len": len(fullAnswer),
 	})
+	// History is rebuilt from steps, not live answer events. Record a partial
+	// synthesis so reloads retain the cap.
+	if truncated {
+		state.RoundSteps = append(state.RoundSteps, types.AgentStep{
+			Iteration: state.CurrentRound,
+			Thought:   fullAnswer, Truncated: true, Timestamp: time.Now(),
+		})
+	}
 	state.FinalAnswer = fullAnswer
 	return nil
 }
 
+// Measure the same handle-encoded conversation sent by streamLLMToEventBus,
+// plus the final instruction appended to the conversation.
+func (e *AgentEngine) finalAnswerInputTokens(messages []chat.Message, notice string) int {
+	return e.tokenEstimator.EstimateMessages(e.modelContext.EncodeMessages(messages)) +
+		e.tokenEstimator.EstimateMessage(&chat.Message{Role: "user", Content: notice})
+}
+
+func (e *AgentEngine) finalAnswerInputBudget() int {
+	return max(e.config.MaxContextTokens-e.getCompletionTokenBudget()-contextSafetyTokens, 1)
+}
+
+func (e *AgentEngine) finalAnswerNeedsCompaction(messages []chat.Message, notice string) bool {
+	return e.config.MaxContextTokens > 0 && e.finalAnswerInputTokens(messages, notice) > e.finalAnswerInputBudget()
+}
+
+// Reuse normal compaction and checkpoint persistence. A last tool result can
+// exceed the entire window on its own; after summarizing older history, trim
+// it to the space left by the fixed prompt, notice and completion budget.
+func (e *AgentEngine) compactFinalAnswerContext(
+	ctx context.Context, messages []chat.Message, round int, notice string, reason compaction.Reason,
+) ([]chat.Message, bool) {
+	if ctx.Err() != nil || e.config.MaxContextTokens <= 0 {
+		return messages, false
+	}
+	before := e.finalAnswerInputTokens(messages, notice)
+	compacted, changed := e.runCompaction(ctx, messages, round, reason)
+	if ctx.Err() != nil {
+		return messages, false
+	}
+	inputTokens := e.finalAnswerInputTokens(compacted, notice)
+	if inputTokens > e.finalAnswerInputBudget() || (reason == compaction.ReasonOverflow && !changed) {
+		toolTokens := 0
+		for _, msg := range e.modelContext.EncodeMessages(compacted) {
+			if msg.Role == "tool" {
+				toolTokens += e.tokenEstimator.EstimateMessage(&msg)
+			}
+		}
+		budget := min(toolResultBudget(e.config.MaxContextTokens),
+			max(e.finalAnswerInputBudget()-(inputTokens-toolTokens), 1))
+		var trimmed bool
+		compacted, trimmed = trimToolResultsToBudget(compacted, e.tokenEstimator, budget)
+		if trimmed {
+			e.contextRewrites++
+			logger.Infof(ctx, "[Agent][FinalAnswer] Trimmed tool results to %d tokens", budget)
+		}
+	}
+	return compacted, e.finalAnswerInputTokens(compacted, notice) < before
+}
+
 // handleMaxIterations generates a final answer when the agent loop exhausted all iterations
-// without the LLM producing a natural stop. It marks state.IsComplete = true.
+// without the LLM producing a natural stop. Completion still persists the
+// fallback and prior steps on failure, while the error remains observable.
 func (e *AgentEngine) handleMaxIterations(
 	ctx context.Context, query string, state *types.AgentState, sessionID string, messages []chat.Message,
-) {
+) error {
 	logger.Info(ctx, "Reached max iterations, generating final answer")
 	common.PipelineWarn(ctx, "Agent", "max_iterations_reached", map[string]interface{}{
 		"iterations": state.CurrentRound,
@@ -192,10 +299,13 @@ func (e *AgentEngine) handleMaxIterations(
 	if err := e.streamFinalAnswerToEventBus(ctx, query, state, sessionID, messages); err != nil {
 		logger.Errorf(ctx, "Failed to synthesize final answer: error_type=%T", err)
 		common.PipelineError(ctx, "Agent", "final_answer_failed", map[string]interface{}{
-			"error": err.Error(),
+			"error_type": fmt.Sprintf("%T", err),
 		})
+		state.IsComplete = true
+		return fmt.Errorf("failed to synthesize final answer after max iterations: %w", err)
 	}
 	state.IsComplete = true
+	return nil
 }
 
 // emitCompletionEvent emits the EventAgentComplete event with execution summary.
