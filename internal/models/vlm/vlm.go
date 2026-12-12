@@ -134,10 +134,13 @@ func NewVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
 	return wrapVLMConcurrency(v, config.MaxConcurrency, err)
 }
 
-func newVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
-	ifType := strings.ToLower(config.InterfaceType)
+// UsesOllama reports whether the VLM uses the server-configured Ollama client.
+func UsesOllama(source types.ModelSource, interfaceType string) bool {
+	return strings.ToLower(interfaceType) == "ollama" || source == types.ModelSourceLocal
+}
 
-	if ifType == "ollama" || config.Source == types.ModelSourceLocal {
+func newVLM(config *Config, ollamaService *ollama.OllamaService) (VLM, error) {
+	if UsesOllama(config.Source, config.InterfaceType) {
 		return NewOllamaVLM(config, ollamaService)
 	}
 
