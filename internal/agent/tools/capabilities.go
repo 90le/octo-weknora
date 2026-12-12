@@ -63,6 +63,7 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 	"source_browse":             {},
 	"github_release_lookup":     {},
 	"todo_write":                {},
+	"ask_user":                  {},
 
 	// ---- RAG / chunk retrieval (need at least one chunk-indexed KB) ----
 	"search_knowledge":      {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},

@@ -48,6 +48,8 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 ```sh
 docker build --network=host \
   --build-arg APT_MIRROR=<Debian 镜像源> \
+  --build-arg VERSION_ARG="$(tr -d '[:space:]' < VERSION)" \
+  --build-arg COMMIT_ID_ARG="$revision" \
   -f docker/Dockerfile.docreader \
   -t "local/octo-weknora-docreader:${branch}-${short}" .
 ```
@@ -61,6 +63,10 @@ docker build --network=host \
 - **持久化目录**：应用数据、源码快照（`DATASOURCE_SNAPSHOT_DIR`）、Git 缓存、解析临时目录（`TMPDIR`）、构建缓存与私有发布证据必须位于持久数据卷内；`TMPDIR` 必须解析到持久卷挂载路径内。
 - **磁盘与文件系统**：不要只因外盘空间更大就迁移容器运行时，目标文件系统必须兼容 OverlayFS；切流期间严禁格式化活跃数据卷或大范围 prune 镜像/卷。完整镜像构建前容器快照所在文件系统建议保留 ≥20 GiB 可用空间，低于 10 GiB 停止构建；用 `df` 核对物理可用空间，不轻信 `docker system df` 的逻辑可回收统计。若缺少支持 OverlayFS 的本地目录而采用预分配 ext4 loop 镜像，须预先规划内外容量监控、离线备份、完整停服、失败闭环先挂载后启动 containerd 及重启校验。
 
+### Docker Desktop 的可选兼容模式
+
+仅限专用的本地开发容器。默认仍拒绝补充 GID 0。Docker Desktop 在默认位置挂载的套接字若为 `root:root 0660`，可显式设置 `OCTO_DOCKER_DESKTOP_SOCKET=enabled` 并重新创建 app 容器。该模式会让应用用户加入容器内的 root 补充组，可访问此组获授权的其他文件，且套接字授予 Docker 控制能力。不要在生产环境或资料挂载代理部署中启用。关闭时取消变量并重建容器以清除之前的组成员关系。入口脚本不修改套接字属主或权限。
+
 ## 4. 数据库迁移与运行时安全红线
 
 - **迁移守卫不生效**：生产设置 `AUTO_MIGRATE=false` 并由独立 `migrate` 工具执行迁移，应用内置启动守卫不会运行；切换前后必须手工完成同等级预检、备份与 `schema_migrations` 回读。
@@ -68,6 +74,7 @@ docker build --network=host \
 - **严禁自动清理 dirty**：`AUTO_RECOVER_DIRTY=false` 必须保持关闭；发现 dirty、未知或冲突的 schema 状态立即中止，查明半完成迁移后再手工处理。
 - **down 迁移不是通用回滚**：改过编号的 Octo up 迁移可能遇到升级前已存在的对象，对应的 down 脚本可能误删旧对象和数据。结构性迁移只能恢复切流前的一致性恢复点（覆盖 PostgreSQL、文档文件，及受影响时的 Milvus/etcd、Neo4j）。
 - **关键运行开关**：`DISABLE_REGISTRATION=true` 强制关闭公开与邀请注册；`OCTO_PRESERVE_DELETING_KNOWLEDGE=false` 允许运维巡检把长时间没有进展的“删除中”文档改判为失败并注明原因，把它们从文档列表里清出去（不停止队列内待执行删除任务，切换前仍须按 [上线流程](release-procedure.md) 排空）。
+- **PostgreSQL 连接**：应用与独立迁移服务共用 `DB_SSLMODE`，可选 `disable`（默认）、`require`、`verify-ca` 或 `verify-full`。若启用证书验证，请为两个容器都提供相应的根证书。运行脚本时，`DB_URL` 中显式指定的 `sslmode` 优先。
 - **外部依赖实测**：Embedding 适配器（`deploy/octo/`）须配置独立上游端点并实测真实向量生成与检索；启用 Neo4j 时须确认 APOC 提供图谱写入/重处理/删除所需过程（HTTP 200 不代表可用）。
 - **四层验收分离**：源码检查、自动化测试、隔离环境验收与真实环境验收必须分开记录；未验证组合写入 [发布记录](releases.md) 与 [验收台账](acceptance.md)。
 
