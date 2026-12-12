@@ -3039,7 +3039,9 @@ defineExpose({
               </svg>
             </div>
           </t-tooltip>
+          <slot name="background-work" />
           </template>
+          <slot v-if="embeddedMode" name="background-work" />
 
           <!-- 模型显示 -->
           <t-tooltip :content="modelTriggerTooltip" :disabled="!modelTriggerTooltip">

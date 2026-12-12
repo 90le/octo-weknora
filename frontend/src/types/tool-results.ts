@@ -33,7 +33,8 @@ export type DisplayType =
     | 'read_skill'
     | 'image_view'
     | 'mcp_discovery'
-    | 'mcp_call';
+    | 'mcp_call'
+    | 'work_wait';
 
 // Search result item
 export interface SearchResultItem {
