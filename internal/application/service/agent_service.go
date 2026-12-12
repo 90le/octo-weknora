@@ -1459,6 +1459,12 @@ func (s *agentService) registerTools(
 				repository.NewDataSourceRepository(s.db), s.knowledgeBaseService, config.SearchTargets,
 				s.githubReleaseCache, nil,
 			)
+		case tools.ToolAskUser:
+			asker, ok := s.toolApprovalGate.(approval.UserAsker)
+			if !ok || asker == nil {
+				continue
+			}
+			toolToRegister = tools.NewAskUserTool(asker)
 		case tools.ToolSearchKnowledge:
 			toolToRegister = tools.NewSearchKnowledgeTool(
 				s.knowledgeBaseService,

@@ -1,61 +1,35 @@
 package service
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"os"
-	"strings"
-
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
-// Preserve all metadata until these deletions succeed. Catalog-bound objects
-// shared with another KB or message are retained. A retry after a successful
-// unlink treats a missing local file as success, not a permanent cleanup failure.
-func (s *knowledgeBaseService) deleteKnowledgeBaseFiles(ctx context.Context, knowledge []*types.Knowledge, images []string, plan *interfaces.KBDeletionPlan) error {
-	protected := map[string]bool{}
-	known := map[string]bool{}
-	candidates := map[string]bool{}
-	if plan != nil {
-		for _, entry := range plan.Resources {
-			resource := entry.Resource
-			ref := types.BuildResourcePath(resource.Handle)
-			known[ref] = true
-			known[resource.PhysicalPath] = true
-			if entry.Shared || resource.DeletedAt.Valid || resource.State == types.ResourceStateDeleted {
-				protected[ref] = true
-				protected[resource.PhysicalPath] = true
-			} else {
-				candidates[ref] = true
-			}
-		}
+// applyKBDeletionPlan keeps Octo's transactional cleanup separate from backend
+// selection. The plan includes even soft-deleted documents and tracks shared
+// objects by both handle and physical path. FinalizeKnowledgeBaseCleanup retires
+// bindings and quota together, only after all physical deletions succeed.
+func applyKBDeletionPlan(targets []kbDeleteFileTarget, plan *interfaces.KBDeletionPlan) []kbDeleteFileTarget {
+	if plan == nil {
+		return targets
 	}
-	for _, item := range knowledge {
-		if item.FilePath != "" && !known[item.FilePath] {
-			candidates[item.FilePath] = true
-		}
-	}
-	for _, image := range images {
-		if image != "" && !known[image] {
-			candidates[image] = true
-		}
-	}
-	for ref := range candidates {
-		if protected[ref] {
+	known := make(map[string]bool, 2*len(plan.Resources))
+	out := make([]kbDeleteFileTarget, 0, len(targets))
+	for _, entry := range plan.Resources {
+		resource := entry.Resource
+		ref := types.BuildResourcePath(resource.Handle)
+		known[ref] = true
+		known[resource.PhysicalPath] = true
+		if entry.Shared || resource.DeletedAt.Valid || resource.State == types.ResourceStateDeleted {
 			continue
 		}
-		// Original remote images are not application-owned storage objects.
-		if strings.HasPrefix(ref, "https://") || strings.HasPrefix(ref, "http://") {
-			continue
-		}
-		if s.fileSvc == nil {
-			return errors.New("file service unavailable during KB cleanup")
-		}
-		if err := s.fileSvc.DeleteFile(ctx, ref); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("delete KB stored file: %w", err)
+		// No ownerIDs: leave bindings in place for transaction finalization.
+		out = append(out, kbDeleteFileTarget{path: ref})
+	}
+	for _, target := range targets {
+		if !known[target.path] {
+			out = append(out, target)
 		}
 	}
-	return nil
+	return out
 }
