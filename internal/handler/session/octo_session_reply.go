@@ -286,7 +286,7 @@ func (h *Handler) RelayMessageToOcto(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "message not found"})
 		return
 	}
-	if msg.Role != "assistant" || !msg.IsCompleted {
+	if msg.Role != "assistant" || !msg.IsCompleted || msg.RunState == types.MessageRunStateAwaitingInput {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "仅支持回传已完成的 AI 答复消息"})
 		return
 	}

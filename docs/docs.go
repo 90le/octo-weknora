@@ -7220,6 +7220,78 @@ const docTemplate = `{
                 }
             }
         },
+        "/knowledge-bases/{id}/rebuild-index": {
+            "post": {
+                "description": "默认重新解析知识库文档。mode=reembed 使用已保存的分块与生成问题重建索引，仅调用向量模型。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "重建整个知识库的索引",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Rebuild mode, defaults to reparse",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.RebuildIndexRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "任务已提交",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "请求参数错误",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "403": {
+                        "description": "权限不足",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库不存在",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "409": {
+                        "description": "有文档正在迁移中",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ]
+            }
+        },
         "/knowledge-bases/{id}/shares": {
             "get": {
                 "security": [
@@ -18450,7 +18522,7 @@ const docTemplate = `{
         },
         "/system/admin/users": {
             "get": {
-                "description": "Retrieve a paginated list of every user across tenants (SystemAdmin only).\nSupports ` + "`" + `offset` + "`" + ` (default 0) and ` + "`" + `limit` + "`" + ` (default 50, max 200).\nPassword/hashes are never serialised — only the redacted UserInfo shape.",
+                "description": "Retrieve a paginated list of every user across tenants (SystemAdmin only).\nSupports ` + "`" + `offset` + "`" + ` (default 0), ` + "`" + `limit` + "`" + ` (default 50, max 200), and optional ` + "`" + `q` + "`" + `.\n` + "`" + `q` + "`" + ` performs case-insensitive substring matching against username or email.\nPassword/hashes are never serialised — only the redacted UserInfo shape.",
                 "produces": [
                     "application/json"
                 ],
@@ -18459,6 +18531,12 @@ const docTemplate = `{
                 ],
                 "summary": "List all platform users",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by username or email",
+                        "name": "q",
+                        "in": "query"
+                    },
                     {
                         "type": "integer",
                         "default": 0,
@@ -34565,6 +34643,19 @@ const docTemplate = `{
                 "success": {
                     "type": "boolean",
                     "example": true
+                }
+            }
+        },
+        "internal_handler.RebuildIndexRequest": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "description": "Mode is \"reparse\" (the default) or \"reembed\".",
+                    "type": "string",
+                    "enum": [
+                        "reparse",
+                        "reembed"
+                    ]
                 }
             }
         },
