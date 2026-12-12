@@ -39,14 +39,12 @@ type credentialVaultCreateRequest struct {
 	Site     string   `json:"site"`
 	Domains  []string `json:"domains"`
 	Username string   `json:"username"`
-	Password string   `json:"password"`
 }
 
 type credentialVaultUpdateRequest struct {
 	Title    *string  `json:"title"`
 	Domains  []string `json:"domains"`
 	Username *string  `json:"username"`
-	Password *string  `json:"password"`
 }
 
 func decodeVaultBody(c *gin.Context, dst any) bool {
@@ -74,8 +72,8 @@ func vaultOwner(c *gin.Context) (credential.Owner, bool) {
 }
 
 // List godoc
-// @Summary      列出我保存的登录凭据
-// @Description  只返回元数据（站点、域名、用户名、最近使用时间），不返回密码。available 表示服务端是否可以保存凭据。
+// @Summary      列出我保存的站点账号别名
+// @Description  只返回元数据（站点、域名、账号别名），不返回密码。available 表示服务端是否可以保存凭据。
 // @Tags         Me
 // @Produce      json
 // @Param        site  query     string                  false  "只列出该站点"
@@ -96,13 +94,13 @@ func (h *CredentialVaultHandler) List(c *gin.Context) {
 }
 
 // Create godoc
-// @Summary      保存一条登录凭据
+// @Summary      保存一条站点账号别名
 // @Tags         Me
 // @Accept       json
 // @Produce      json
-// @Param        request  body      credentialVaultCreateRequest  true  "站点、域名、用户名与密码"
+// @Param        request  body      credentialVaultCreateRequest  true  "站点、域名、账号别名"
 // @Success      200      {object}  map[string]interface{}        "保存的元数据"
-// @Failure      409      {object}  apperrors.AppError            "该站点与用户名已存在"
+// @Failure      409      {object}  apperrors.AppError            "该站点与账号别名已存在"
 // @Security     Bearer
 // @Router       /me/credential-vault [post]
 func (h *CredentialVaultHandler) Create(c *gin.Context) {
@@ -119,9 +117,8 @@ func (h *CredentialVaultHandler) Create(c *gin.Context) {
 		return
 	}
 	item, err := h.vault.Create(c.Request.Context(), owner, credential.LoginInput{
-		Title: req.Title, Site: req.Site, Domains: req.Domains, Username: req.Username, Password: req.Password,
+		Title: req.Title, Site: req.Site, Domains: req.Domains, Username: req.Username,
 	})
-	req.Password = ""
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -130,8 +127,8 @@ func (h *CredentialVaultHandler) Create(c *gin.Context) {
 }
 
 // Update godoc
-// @Summary      修改一条登录凭据
-// @Description  可修改标题、域名、用户名，或设置新密码（只写不读）。
+// @Summary      修改一条站点账号别名
+// @Description  可修改标题、域名、账号别名，或设置新密码（只写不读）。
 // @Tags         Me
 // @Accept       json
 // @Produce      json
@@ -154,7 +151,7 @@ func (h *CredentialVaultHandler) Update(c *gin.Context) {
 		return
 	}
 	item, err := h.vault.Update(c.Request.Context(), owner, c.Param("id"), credential.LoginPatch{
-		Title: req.Title, Domains: req.Domains, Username: req.Username, Password: req.Password,
+		Title: req.Title, Domains: req.Domains, Username: req.Username,
 	})
 	if err != nil {
 		_ = c.Error(err)
@@ -164,7 +161,7 @@ func (h *CredentialVaultHandler) Update(c *gin.Context) {
 }
 
 // Delete godoc
-// @Summary      删除一条登录凭据
+// @Summary      删除一条站点账号别名
 // @Tags         Me
 // @Produce      json
 // @Param        id   path      string                  true  "凭据 ID"

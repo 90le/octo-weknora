@@ -6,7 +6,6 @@ export interface CredentialVaultItem {
   site: string
   domains: string[]
   username: string
-  last_used_at?: string
   updated_at?: string
 }
 
@@ -20,14 +19,12 @@ export interface CredentialVaultInput {
   site: string
   domains: string[]
   username: string
-  password: string
 }
 
 export interface CredentialVaultChanges {
   title?: string
   domains?: string[]
   username?: string
-  password?: string
 }
 
 export async function listCredentialVault(site?: string): Promise<CredentialVaultList> {

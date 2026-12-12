@@ -73,9 +73,9 @@ func TestCredentialVaultHandler(t *testing.T) {
 	assert.NotContains(t, w.Body.String(), "sentinel", "ciphertext never leaves the server")
 
 	w = postJSON(r, "/me/credential-vault",
-		`{"site":"a.com","domains":["a.com"],"username":"u","password":"pw-sentinel"}`)
+		`{"site":"a.com","domains":["a.com"],"username":"u"}`)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	assert.Equal(t, "pw-sentinel", v.created.Password)
+	assert.Equal(t, "u", v.created.Username)
 	assert.NotContains(t, w.Body.String(), "sentinel")
 
 	w = httptest.NewRecorder()
@@ -84,7 +84,7 @@ func TestCredentialVaultHandler(t *testing.T) {
 	r.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.NotNil(t, v.patched.Title)
-	assert.Nil(t, v.patched.Password)
+	assert.Nil(t, v.patched.Username)
 	assert.Nil(t, v.patched.Domains)
 
 	w = httptest.NewRecorder()
@@ -137,7 +137,7 @@ func TestCredentialVaultHandlerRejectsTrailingJSON(t *testing.T) {
 	r := vaultRouter(v)
 
 	w := postJSON(r, "/me/credential-vault",
-		`{"site":"a.com","password":"pw-sentinel"} {"site":"evil.com","password":"x"} trailing`)
+		`{"site":"a.com","username":"u"} {"site":"other.example"} trailing`)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	assert.Zero(t, v.created, "nothing is saved from a body with trailing content")
 	assert.NotContains(t, w.Body.String(), "sentinel")
@@ -150,7 +150,26 @@ func TestCredentialVaultHandlerRejectsTrailingJSON(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	assert.Nil(t, v.patched.Title)
 
-	w = postJSON(r, "/me/credential-vault", "{\"site\":\"a.com\",\"password\":\"pw-sentinel\"}\n \n")
+	w = postJSON(r, "/me/credential-vault", "{\"site\":\"a.com\",\"username\":\"u\"}\n \n")
 	assert.Equal(t, http.StatusOK, w.Code, w.Body.String(), "whitespace after the object is still fine")
 	assert.Equal(t, "a.com", v.created.Site)
+}
+
+func TestAccountLabelsNeverAcceptPasswords(t *testing.T) {
+	t.Setenv("OCTO_CREDENTIAL_VAULT", "enabled")
+	t.Setenv("SYSTEM_AES_KEY", "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk")
+	v := &fakeVault{}
+	r := vaultRouter(v)
+	for _, method := range []string{http.MethodPost, http.MethodPatch} {
+		path := "/me/credential-vault"
+		if method == http.MethodPatch {
+			path += "/i1"
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(method, path, bytes.NewBufferString("{\"username\":\"u\",\"password\":\"sentinel\"}")))
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		require.NotContains(t, w.Body.String(), "sentinel")
+	}
+	require.Zero(t, v.created)
+	require.Zero(t, v.patched)
 }

@@ -24,7 +24,7 @@
           <div class="vault-item__title">{{ item.title }}</div>
           <div class="vault-item__meta">
             {{ item.site }} · {{ item.username || '—' }} ·
-            {{ item.last_used_at ? t('credentialVault.lastUsed', { time: formatTime(item.last_used_at) }) : t('credentialVault.never') }}
+            {{ item.updated_at ? t('credentialVault.updated', { time: formatTime(item.updated_at) }) : '—' }}
           </div>
           <div class="vault-item__domains">{{ t('credentialVault.domains') }}：{{ item.domains.join(', ') }}</div>
         </div>
@@ -52,10 +52,6 @@
         <t-form-item :label="t('credentialVault.username')">
           <t-input v-model="form.username" autocomplete="off" :maxlength="256" />
         </t-form-item>
-        <t-form-item :label="editing ? t('credentialVault.newPassword') : t('credentialVault.password')"
-          :help="editing ? t('credentialVault.passwordHint') : ''">
-          <t-input v-model="form.password" type="password" autocomplete="new-password" />
-        </t-form-item>
       </t-form>
     </t-dialog>
   </div>
@@ -80,8 +76,7 @@ const loadError = ref('')
 const dialogVisible = ref(false)
 const saving = ref(false)
 const editing = ref<CredentialVaultItem | null>(null)
-// The password is write-only: it lives here only while the dialog is open.
-const form = reactive({ title: '', site: '', domains: '', username: '', password: '' })
+const form = reactive({ title: '', site: '', domains: '', username: '' })
 
 const errorMessage = (e: any, fallback: string) =>
   e?.response?.data?.error?.message || e?.error?.message || e?.message || fallback
@@ -105,7 +100,7 @@ async function load() {
 }
 
 function resetForm() {
-  Object.assign(form, { title: '', site: '', domains: '', username: '', password: '' })
+  Object.assign(form, { title: '', site: '', domains: '', username: '' })
   editing.value = null
 }
 
@@ -128,12 +123,11 @@ async function save() {
       const changes: CredentialVaultChanges = {
         title: form.title, domains: parseDomains(form.domains), username: form.username,
       }
-      if (form.password) changes.password = form.password
       await updateCredentialVaultItem(editing.value.id, changes)
     } else {
       await createCredentialVaultItem({
         title: form.title, site: form.site, domains: parseDomains(form.domains),
-        username: form.username, password: form.password,
+        username: form.username,
       })
     }
     MessagePlugin.success(t('credentialVault.saved'))
@@ -143,7 +137,6 @@ async function save() {
   } catch (e) {
     MessagePlugin.error(errorMessage(e, t('credentialVault.saveFailed')))
   } finally {
-    form.password = ''
     saving.value = false
   }
 }

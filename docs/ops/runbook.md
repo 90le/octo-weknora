@@ -28,7 +28,7 @@
 - Wiki 整页重写的输入上限：`WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES`（`0` 表示不启用），取值见 [发布记录](releases.md)；超限直接报错不调用模型，原页面保持不变。
 - 迁移由独立 `migrate` 工具执行，绕过应用启动守卫，详见 [构建与部署](deploy.md)。
 - SQLite（桌面版与测试用）：版本常量在 `internal/database/migration_sqlite_versioned_schema_test.go`，当前是 69。
-- 个人凭据保险库（PostgreSQL 153、SQLite 69）新增表和索引。默认关闭，不读写原有业务表。回退时保留新表与原密钥，勿直接执行降级脚本。
+- 站点账号登记册（PostgreSQL 153、SQLite 69）新增表和索引。默认关闭，不读写原有业务表。回退时保留新表与原密钥，勿直接执行降级脚本。
 - IM 会话索引（PostgreSQL 146、SQLite 62）调整了非 Octo 渠道的唯一约束，不改写会话。切换时须配套更新应用，旧版可能误选话题会话。结构性迁移回退须恢复切换前的一致性恢复点。
 - 会话内审批（PostgreSQL 147、SQLite 63）新增审批和挂起记录表、索引与消息状态列。旧版本不能恢复挂起的会话，切换前先处理未完成的审批。
 

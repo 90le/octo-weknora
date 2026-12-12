@@ -32,7 +32,7 @@ func newCredentialVaultTestRepo(t *testing.T) interfaces.CredentialVaultReposito
 func vaultItem(id, user, site, username string) *types.CredentialVaultItem {
 	now := time.Now()
 	return &types.CredentialVaultItem{
-		ID: id, TenantID: 1, UserID: user, Kind: types.CredentialKindLogin, Title: site, Site: site,
+		ID: id, TenantID: 1, UserID: user, Kind: types.CredentialKindLabel, Title: site, Site: site,
 		Domains: types.StringArray{site}, Username: username, SecretCiphertext: "enc:v1:x",
 		CreatedAt: now, UpdatedAt: now,
 	}
@@ -54,7 +54,6 @@ func TestCredentialVaultRepositoryLifecycle(t *testing.T) {
 	site, err := repo.List(ctx, 1, "web_user:a", "github.com")
 	require.NoError(t, err)
 	require.Len(t, site, 1)
-	require.Empty(t, site[0].SecretCiphertext)
 	assert.Equal(t, types.StringArray{"github.com"}, site[0].Domains)
 
 	other, err := repo.Get(ctx, 1, "web_user:b", "i1")

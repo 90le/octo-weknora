@@ -2,8 +2,8 @@ package credential
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,118 +13,80 @@ import (
 	"github.com/Tencent/WeKnora/internal/utils"
 )
 
-func TestVaultCreateAndOpen(t *testing.T) {
+func TestVaultOnlyStoresEncryptedLabels(t *testing.T) {
 	v, db := newTestVault(t)
 	ctx := context.Background()
-	item, err := v.Create(ctx, alice, LoginInput{
-		Site: "GitHub.com", Domains: []string{"api.github.com"},
-		Username: " alice ", Password: "s3cret-Δ",
-	})
+	in := LoginInput{Site: "Accounts.example.com", Username: "  demo-label  ", Domains: []string{"sso.example.com"}}
+	item, err := v.Create(ctx, alice, in)
 	require.NoError(t, err)
-	assert.Equal(t, "github.com", item.Site)
-	assert.Equal(t, "github.com", item.Title, "title defaults to the site")
-	assert.Equal(t, types.StringArray{"github.com", "api.github.com"}, item.Domains)
-	assert.Equal(t, "alice", item.Username)
-
+	require.Equal(t, "accounts.example.com", item.Title)
+	require.Equal(t, "demo-label", item.Username)
+	require.Empty(t, item.SecretCiphertext)
 	var raw types.CredentialVaultItem
 	require.NoError(t, db.First(&raw, "id = ?", item.ID).Error)
-	requireNoSecret(t, "s3cret-Δ", raw.SecretCiphertext)
-
-	got, pw, err := verifySyntheticSeal(v, ctx, alice, item.ID)
+	require.True(t, strings.HasPrefix(raw.SecretCiphertext, utils.EncPrefix))
+	requireNoSecret(t, "demo-label", raw.Username, raw.SecretCiphertext)
+	_, err = v.Create(ctx, alice, in)
+	require.Equal(t, http.StatusConflict, httpStatus(t, err))
+	all, err := v.List(ctx, alice, "accounts.example.com")
 	require.NoError(t, err)
-	assert.Equal(t, "s3cret-Δ", pw)
-	assert.Equal(t, item.ID, got.ID)
-
-	_, _, err = verifySyntheticSeal(v, ctx, bob, item.ID)
-	require.ErrorIs(t, err, types.ErrCredentialUnavailable)
+	require.Len(t, all, 1)
+	require.Empty(t, all[0].SecretCiphertext)
+	require.Equal(t, "demo-label", all[0].Username)
 	_, err = v.Get(ctx, bob, item.ID)
-	assert.Equal(t, http.StatusNotFound, httpStatus(t, err))
+	require.Equal(t, http.StatusNotFound, httpStatus(t, err))
+	_, err = v.Get(ctx, Owner{TenantID: 2, UserID: alice.UserID}, item.ID)
+	require.Equal(t, http.StatusNotFound, httpStatus(t, err))
+	title, label := "work", "updated"
+	updated, err := v.Update(ctx, alice, item.ID, LoginPatch{Title: &title, Username: &label, Domains: []string{}})
+	require.NoError(t, err)
+	require.Equal(t, "work", updated.Title)
+	require.Equal(t, types.StringArray{"accounts.example.com"}, updated.Domains)
+	got, err := v.Get(ctx, alice, item.ID)
+	require.NoError(t, err)
+	require.Equal(t, "updated", got.Username)
+	require.Equal(t, http.StatusNotFound, httpStatus(t, v.Delete(ctx, bob, item.ID)))
+	require.NoError(t, v.Delete(ctx, alice, item.ID))
+	_, err = v.Get(ctx, alice, item.ID)
+	require.Equal(t, http.StatusNotFound, httpStatus(t, err))
 }
 
 func TestVaultRejectsSwappedCiphertext(t *testing.T) {
 	v, db := newTestVault(t)
 	ctx := context.Background()
-	a, err := v.Create(ctx, alice, LoginInput{Site: "a.com", Username: "x", Password: "pw-a"})
+	a, err := v.Create(ctx, alice, LoginInput{Site: "a.example", Username: "first"})
 	require.NoError(t, err)
-	b, err := v.Create(ctx, alice, LoginInput{Site: "b.com", Username: "x", Password: "pw-b"})
+	b, err := v.Create(ctx, alice, LoginInput{Site: "b.example", Username: "second"})
 	require.NoError(t, err)
-	var rowB types.CredentialVaultItem
-	require.NoError(t, db.First(&rowB, "id = ?", b.ID).Error)
-	require.NoError(t, db.Model(&types.CredentialVaultItem{}).Where("id = ?", a.ID).
-		Update("secret_ciphertext", rowB.SecretCiphertext).Error)
-	_, _, err = verifySyntheticSeal(v, ctx, alice, a.ID)
-	require.ErrorIs(t, err, types.ErrCredentialUnavailable)
+	var other types.CredentialVaultItem
+	require.NoError(t, db.First(&other, "id = ?", b.ID).Error)
+	require.NoError(t, db.Model(&types.CredentialVaultItem{}).Where("id = ?", a.ID).Update("secret_ciphertext", other.SecretCiphertext).Error)
+	_, err = v.Get(ctx, alice, a.ID)
+	require.Equal(t, http.StatusServiceUnavailable, httpStatus(t, err))
 }
 
-func TestVaultValidation(t *testing.T) {
+func TestVaultValidatesSiteAndLabel(t *testing.T) {
 	v, _ := newTestVault(t)
 	ctx := context.Background()
-	_, err := v.Create(ctx, alice, LoginInput{Site: "https://a.com", Password: "p"})
-	assert.Equal(t, http.StatusBadRequest, httpStatus(t, err))
-	_, err = v.Create(ctx, alice, LoginInput{Site: "a.com"})
-	assert.Equal(t, http.StatusBadRequest, httpStatus(t, err), "a password is required")
-	_, err = v.Create(ctx, alice, LoginInput{Site: "a.com", Password: string(make([]byte, 4097))})
-	assert.Equal(t, http.StatusBadRequest, httpStatus(t, err))
-	_, err = v.Create(ctx, alice, LoginInput{Site: "a.com", Username: "u", Password: "p"})
-	require.NoError(t, err)
-	_, err = v.Create(ctx, alice, LoginInput{Site: "a.com", Username: "u", Password: "q"})
-	assert.Equal(t, http.StatusConflict, httpStatus(t, err))
-}
-
-func TestVaultItemLimit(t *testing.T) {
-	v, _ := newTestVault(t)
+	for _, in := range []LoginInput{
+		{Site: "https://example.org", Username: "label"}, {Site: "example.org"},
+		{Site: "example.org", Username: strings.Repeat("a", 257)},
+	} {
+		_, err := v.Create(ctx, alice, in)
+		require.Equal(t, http.StatusBadRequest, httpStatus(t, err))
+	}
 	v.maxItems = 1
-	ctx := context.Background()
-	_, err := v.Create(ctx, alice, LoginInput{Site: "a.com", Password: "p"})
+	_, err := v.Create(ctx, alice, LoginInput{Site: "example.org", Username: "first"})
 	require.NoError(t, err)
-	_, err = v.Create(ctx, alice, LoginInput{Site: "b.com", Password: "p"})
-	assert.Equal(t, http.StatusBadRequest, httpStatus(t, err))
-}
-
-func TestVaultUpsertReplacesPasswordButKeepsDomains(t *testing.T) {
-	v, _ := newTestVault(t)
-	ctx := context.Background()
-	first, err := v.Upsert(ctx, alice, LoginInput{Site: "a.com", Username: "u", Password: "old"})
-	require.NoError(t, err)
-	second, err := v.Upsert(ctx, alice, LoginInput{
-		Site: "a.com", Domains: []string{"sso.a.com"}, Username: "u", Password: "new",
-	})
-	require.NoError(t, err)
-	assert.Equal(t, first.ID, second.ID)
-	assert.Equal(t, types.StringArray{"a.com"}, second.Domains, "a card never widens a saved login")
-	stored, err := v.Get(ctx, alice, first.ID)
-	require.NoError(t, err)
-	assert.Equal(t, types.StringArray{"a.com"}, stored.Domains)
-	_, pw, err := verifySyntheticSeal(v, ctx, alice, first.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "new", pw)
-}
-
-func TestVaultUpdateAndDelete(t *testing.T) {
-	v, _ := newTestVault(t)
-	ctx := context.Background()
-	item, err := v.Create(ctx, alice, LoginInput{Site: "a.com", Username: "u", Password: "p"})
-	require.NoError(t, err)
-	title, pw := "工作", "p2"
-	updated, err := v.Update(ctx, alice, item.ID, LoginPatch{Title: &title, Domains: []string{}, Password: &pw})
-	require.NoError(t, err)
-	assert.Equal(t, "工作", updated.Title)
-	assert.Equal(t, types.StringArray{"a.com"}, updated.Domains, "the site always stays allowed")
-	_, got, err := verifySyntheticSeal(v, ctx, alice, item.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "p2", got)
-
-	assert.Equal(t, http.StatusNotFound, httpStatus(t, v.Delete(ctx, bob, item.ID)))
-	require.NoError(t, v.Delete(ctx, alice, item.ID))
-	_, _, err = verifySyntheticSeal(v, ctx, alice, item.ID)
-	require.ErrorIs(t, err, types.ErrCredentialUnavailable)
+	_, err = v.Create(ctx, alice, LoginInput{Site: "example.org", Username: "second"})
+	require.Equal(t, http.StatusBadRequest, httpStatus(t, err))
 }
 
 func TestVaultWithoutKey(t *testing.T) {
 	v, _ := newTestVault(t)
 	t.Setenv("SYSTEM_AES_KEY", "")
 	assert.False(t, Available())
-	_, err := v.Create(context.Background(), alice, LoginInput{Site: "a.com", Password: "p"})
+	_, err := v.Create(context.Background(), alice, LoginInput{Site: "a.com", Username: "label"})
 	assert.Equal(t, http.StatusServiceUnavailable, httpStatus(t, err))
 }
 
@@ -141,27 +103,11 @@ func TestOwnerFromContext(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, httpStatus(t, err))
 }
 
-// Verify synthetic rows against the fixed in-memory test key only. The
-// production vault has no plaintext read, export or autofill method.
-func verifySyntheticSeal(v *Vault, ctx context.Context, owner Owner, id string) (*types.CredentialVaultItem, string, error) {
-	item, err := v.repo.Get(ctx, owner.TenantID, owner.UserID, id)
-	if err != nil || item == nil {
-		return nil, "", types.ErrCredentialUnavailable
-	}
-	raw, err := utils.DecryptAESGCM(item.SecretCiphertext, []byte(testAESKey))
-	var decoded sealed
-	if err != nil || json.Unmarshal([]byte(raw), &decoded) != nil ||
-		decoded.ItemID != item.ID || decoded.UserID != item.UserID {
-		return nil, "", types.ErrCredentialUnavailable
-	}
-	return item, decoded.Password, nil
-}
-
 func TestVaultRequiresDeploymentOptIn(t *testing.T) {
 	v, _ := newTestVault(t)
 	t.Setenv("OCTO_CREDENTIAL_VAULT", "")
 	require.False(t, Available())
-	_, err := v.Create(context.Background(), alice, LoginInput{Site: "example.org", Password: "sentinel"})
+	_, err := v.Create(context.Background(), alice, LoginInput{Site: "example.org", Username: "demo-label"})
 	require.Equal(t, http.StatusServiceUnavailable, httpStatus(t, err))
 	require.Error(t, v.Delete(context.Background(), alice, "synthetic"))
 }
@@ -179,7 +125,7 @@ func TestVaultRejectsDelegatedAndIMOwners(t *testing.T) {
 func TestVaultRestrictsDomainsToTheOriginalSite(t *testing.T) {
 	v, _ := newTestVault(t)
 	ctx := context.Background()
-	in := LoginInput{Site: "a.example.com", Password: "sentinel", Domains: []string{"other.example.org"}}
+	in := LoginInput{Site: "a.example.com", Username: "demo-label", Domains: []string{"other.example.org"}}
 	_, err := v.Create(ctx, alice, in)
 	require.Equal(t, http.StatusBadRequest, httpStatus(t, err))
 	in.Domains = nil

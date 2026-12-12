@@ -2,6 +2,9 @@ package credential
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,22 +56,20 @@ func errUnavailable() error {
 
 func badRequest(err error) error { return apperrors.NewBadRequestError(err.Error()) }
 
-// LoginInput is a login to store.
+// LoginInput is a site and a private account label to store.
 type LoginInput struct {
 	Title    string
 	Site     string
 	Domains  []string
 	Username string
-	Password string
 }
 
-// LoginPatch changes some fields of a saved login. Nil leaves a field as is;
+// LoginPatch changes some fields of a saved account label. Nil leaves a field as is;
 // a non-nil empty Domains resets the list to the site alone.
 type LoginPatch struct {
 	Title    *string
 	Domains  []string
 	Username *string
-	Password *string
 }
 
 // Vault stores logins for their owner.
@@ -83,24 +84,57 @@ func NewVault(repo interfaces.CredentialVaultRepository) *Vault {
 	return &Vault{repo: repo, now: time.Now, maxItems: types.CredentialVaultMaxItems}
 }
 
-// sealed binds the password to its row so a ciphertext copied onto another
-// row does not open.
-type sealed struct {
-	ItemID   string `json:"item_id"`
-	UserID   string `json:"user_id"`
-	Password string `json:"password"`
+// Only account labels are encrypted. No password or other login material
+// belongs in this metadata store. An exact kind check prevents a different
+// vault record format from being interpreted as an account label.
+type sealedLabel struct {
+	ItemID   string
+	TenantID uint64
+	UserID   string
+	Site     string
+	Label    string
 }
 
-func seal(itemID, userID, password string) (string, error) {
+// aliasIndex preserves per-owner uniqueness without storing a label in clear.
+func aliasIndex(key []byte, row *types.CredentialVaultItem, label string) string {
+	mac := hmac.New(sha256.New, key)
+	_, _ = fmt.Fprintf(mac, "octo/account-label/v1\x00%d\x00%s\x00%s\x00%s", row.TenantID, row.UserID, row.Site, label)
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func sealLabel(item *types.CredentialVaultItem) (*types.CredentialVaultItem, error) {
 	key := utils.GetAESKey()
-	if key == nil {
-		return "", errUnavailable()
+	if len(key) == 0 || item.Kind != types.CredentialKindLabel {
+		return nil, errUnavailable()
 	}
-	raw, err := json.Marshal(sealed{ItemID: itemID, UserID: userID, Password: password})
+	data, err := json.Marshal(sealedLabel{
+		ItemID: item.ID, TenantID: item.TenantID, UserID: item.UserID, Site: item.Site, Label: item.Username,
+	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return utils.EncryptAESGCM(string(raw), key)
+	row := *item
+	row.Username = aliasIndex(key, item, item.Username)
+	row.SecretCiphertext, err = utils.EncryptAESGCM(string(data), key)
+	return &row, err
+}
+
+func ownerLabel(item *types.CredentialVaultItem, owner Owner) error {
+	key := utils.GetAESKey()
+	if len(key) == 0 || item.Kind != types.CredentialKindLabel || item.TenantID != owner.TenantID || item.UserID != owner.UserID ||
+		!strings.HasPrefix(item.SecretCiphertext, utils.EncPrefix) {
+		return errUnavailable()
+	}
+	data, err := utils.DecryptAESGCM(item.SecretCiphertext, key)
+	var label sealedLabel
+	if err != nil || json.Unmarshal([]byte(data), &label) != nil ||
+		label.ItemID != item.ID || label.UserID != owner.UserID || label.TenantID != owner.TenantID ||
+		label.Site != item.Site || !hmac.Equal([]byte(item.Username), []byte(aliasIndex(key, item, label.Label))) {
+		return errUnavailable()
+	}
+	item.Username = label.Label
+	item.SecretCiphertext = ""
+	return nil
 }
 
 func normalizeTitle(title, site string) (string, error) {
@@ -117,21 +151,14 @@ func normalizeTitle(title, site string) (string, error) {
 
 func normalizeUsername(username string) (string, error) {
 	u := strings.TrimSpace(username)
+	if u == "" {
+		return "", apperrors.NewBadRequestError("account label is required")
+	}
 	if utf8.RuneCountInString(u) > types.SecureFormMaxUsernameLen {
 		return "", apperrors.NewBadRequestError(
 			fmt.Sprintf("username exceeds %d characters", types.SecureFormMaxUsernameLen))
 	}
 	return u, nil
-}
-
-func checkPassword(password string) error {
-	if password == "" {
-		return apperrors.NewBadRequestError("password is required")
-	}
-	if len(password) > types.SecureFormMaxValueBytes {
-		return apperrors.NewBadRequestError(fmt.Sprintf("password exceeds %d bytes", types.SecureFormMaxValueBytes))
-	}
-	return nil
 }
 
 func mapRepoErr(err error) error {
@@ -144,7 +171,7 @@ func mapRepoErr(err error) error {
 	return err
 }
 
-// List returns the owner's saved logins, optionally for one site.
+// List returns the owner's saved account labels, optionally for one site.
 func (v *Vault) List(ctx context.Context, owner Owner, site string) ([]*types.CredentialVaultItem, error) {
 	if !Available() {
 		return []*types.CredentialVaultItem{}, nil
@@ -163,11 +190,19 @@ func (v *Vault) List(ctx context.Context, owner Owner, site string) ([]*types.Cr
 	if items == nil {
 		items = []*types.CredentialVaultItem{}
 	}
+	for _, item := range items {
+		if err := ownerLabel(item, owner); err != nil {
+			return nil, err
+		}
+	}
 	return items, nil
 }
 
-// Get returns one saved login of the owner.
+// Get returns one saved account label of the owner.
 func (v *Vault) Get(ctx context.Context, owner Owner, id string) (*types.CredentialVaultItem, error) {
+	if !Available() {
+		return nil, errUnavailable()
+	}
 	item, err := v.repo.Get(ctx, owner.TenantID, owner.UserID, strings.TrimSpace(id))
 	if err != nil {
 		return nil, err
@@ -175,10 +210,13 @@ func (v *Vault) Get(ctx context.Context, owner Owner, id string) (*types.Credent
 	if item == nil {
 		return nil, apperrors.NewNotFoundError("saved credential not found")
 	}
+	if err := ownerLabel(item, owner); err != nil {
+		return nil, err
+	}
 	return item, nil
 }
 
-// Create stores a new login.
+// Create stores a new account label.
 func (v *Vault) Create(ctx context.Context, owner Owner, in LoginInput) (*types.CredentialVaultItem, error) {
 	if !Available() {
 		return nil, errUnavailable()
@@ -202,9 +240,6 @@ func (v *Vault) Create(ctx context.Context, owner Owner, in LoginInput) (*types.
 	if err != nil {
 		return nil, err
 	}
-	if err := checkPassword(in.Password); err != nil {
-		return nil, err
-	}
 	n, err := v.repo.Count(ctx, owner.TenantID, owner.UserID)
 	if err != nil {
 		return nil, err
@@ -213,60 +248,23 @@ func (v *Vault) Create(ctx context.Context, owner Owner, in LoginInput) (*types.
 		return nil, apperrors.NewBadRequestError(fmt.Sprintf("at most %d saved credentials", v.maxItems))
 	}
 	id := uuid.NewString()
-	ciphertext, err := seal(id, owner.UserID, in.Password)
+	now := v.now()
+	item := &types.CredentialVaultItem{
+		ID: id, TenantID: owner.TenantID, UserID: owner.UserID, Kind: types.CredentialKindLabel,
+		Title: title, Site: site, Domains: types.StringArray(domains), Username: username,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	row, err := sealLabel(item)
 	if err != nil {
 		return nil, err
 	}
-	now := v.now()
-	item := &types.CredentialVaultItem{
-		ID: id, TenantID: owner.TenantID, UserID: owner.UserID, Kind: types.CredentialKindLogin,
-		Title: title, Site: site, Domains: types.StringArray(domains), Username: username,
-		SecretCiphertext: ciphertext, CreatedAt: now, UpdatedAt: now,
-	}
-	if err := v.repo.Create(ctx, item); err != nil {
+	if err := v.repo.Create(ctx, row); err != nil {
 		return nil, mapRepoErr(err)
 	}
 	return item, nil
 }
 
-// Upsert stores a login, replacing only the password of the owner's existing
-// login for the same site and username. Its domains stay as they are: the
-// card's domains come from the agent, and only the vault settings widen them.
-func (v *Vault) Upsert(ctx context.Context, owner Owner, in LoginInput) (*types.CredentialVaultItem, error) {
-	if !Available() {
-		return nil, errUnavailable()
-	}
-	site, err := types.NormalizeHost(in.Site)
-	if err != nil {
-		return nil, badRequest(err)
-	}
-	username, err := normalizeUsername(in.Username)
-	if err != nil {
-		return nil, err
-	}
-	existing, err := v.repo.FindBySiteUsername(ctx, owner.TenantID, owner.UserID, site, username)
-	if err != nil {
-		return nil, err
-	}
-	if existing == nil {
-		return v.Create(ctx, owner, in)
-	}
-	if err := checkPassword(in.Password); err != nil {
-		return nil, err
-	}
-	ciphertext, err := seal(existing.ID, owner.UserID, in.Password)
-	if err != nil {
-		return nil, err
-	}
-	existing.SecretCiphertext = ciphertext
-	existing.UpdatedAt = v.now()
-	if err := v.repo.Update(ctx, existing); err != nil {
-		return nil, mapRepoErr(err)
-	}
-	return existing, nil
-}
-
-// Update applies a patch to a saved login.
+// Update applies a patch to a saved account label.
 func (v *Vault) Update(ctx context.Context, owner Owner, id string, p LoginPatch) (*types.CredentialVaultItem, error) {
 	if !Available() {
 		return nil, errUnavailable()
@@ -295,22 +293,18 @@ func (v *Vault) Update(ctx context.Context, owner Owner, id string, p LoginPatch
 			return nil, err
 		}
 	}
-	if p.Password != nil {
-		if err := checkPassword(*p.Password); err != nil {
-			return nil, err
-		}
-		if item.SecretCiphertext, err = seal(item.ID, owner.UserID, *p.Password); err != nil {
-			return nil, err
-		}
-	}
 	item.UpdatedAt = v.now()
-	if err := v.repo.Update(ctx, item); err != nil {
+	row, err := sealLabel(item)
+	if err != nil {
+		return nil, err
+	}
+	if err := v.repo.Update(ctx, row); err != nil {
 		return nil, mapRepoErr(err)
 	}
 	return item, nil
 }
 
-// Delete removes a saved login.
+// Delete removes a saved account label.
 func (v *Vault) Delete(ctx context.Context, owner Owner, id string) error {
 	if !Available() {
 		return errUnavailable()

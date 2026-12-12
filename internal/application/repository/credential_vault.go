@@ -71,7 +71,7 @@ func (r *credentialVaultRepository) List(
 		q = q.Where("site = ?", site)
 	}
 	var items []*types.CredentialVaultItem
-	if err := q.Omit("secret_ciphertext").Order("site ASC, username ASC").Find(&items).Error; err != nil {
+	if err := q.Order("site ASC, username ASC").Find(&items).Error; err != nil {
 		return nil, fmt.Errorf("list credential vault items: %w", err)
 	}
 	return items, nil

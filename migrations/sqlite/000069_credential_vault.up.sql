@@ -1,11 +1,11 @@
 -- Octo 000069 (upstream 000052, 64fb9c0cc). Personal encrypted storage only.
 -- Per-user encrypted vault items.
--- The password is only in secret_ciphertext (AES-256-GCM, SYSTEM_AES_KEY).
+-- Only the account label is sealed. No passwords are collected.
 CREATE TABLE IF NOT EXISTS credential_vault_items (
     id VARCHAR(36) PRIMARY KEY,
     tenant_id BIGINT NOT NULL,
     user_id VARCHAR(128) NOT NULL,
-    kind VARCHAR(16) NOT NULL DEFAULT 'login',
+    kind VARCHAR(16) NOT NULL DEFAULT 'account_label',
     title VARCHAR(200) NOT NULL,
     site VARCHAR(255) NOT NULL,
     domains TEXT NOT NULL DEFAULT '[]',
