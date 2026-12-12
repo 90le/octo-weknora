@@ -49,10 +49,10 @@ var versionedSQLiteTables = []string{
 	"tenant_skill_snapshots",
 	"tenant_skill_catalog",
 	"tenant_user_env_vars",
-	"session_sandbox_assignments",
-	"sandbox_user_machines",
 	"agent_prompts",
 	"agent_run_suspensions",
+	"session_sandbox_assignments",
+	"sandbox_user_machines",
 }
 
 // versionedSQLiteColumns maps each existing table to the columns that the
@@ -74,7 +74,7 @@ var versionedSQLiteColumns = map[string][]string{
 		"parent_session_id", "forked_from_message_id", "fork_bootstrap", // 000097
 		"sandbox_config_tenant_id", // 000027
 		"host_workspace_dir",       // 000029
-		"owner_auth_source",        // 000063
+		"owner_auth_source",        // 000071
 	},
 	"tenant_invitations":          {"token", "accepted_count"},                                   // 000054
 	"embed_channels":              {"allow_memory"},                                              // 000060
@@ -85,7 +85,7 @@ var versionedSQLiteColumns = map[string][]string{
 	"mcp_services":                {"usage_instructions"},                                        // 000092
 	"message_artifacts":           {"deleted_at"},                                                // 000107
 	"data_sources":                {"restart_recovery_lease_id", "restart_recovery_lease_until"}, // 000046
-	"session_sandbox_assignments": {"released_at", "cleanup_due_at"},                             // 000064
+	"session_sandbox_assignments": {"released_at", "cleanup_due_at"},                             // 000072
 	"tenant_skills": {
 		"envs", "served", "catalog_id", "install_session_id", "install_message_id",
 	}, // 000028

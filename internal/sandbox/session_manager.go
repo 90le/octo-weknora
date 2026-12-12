@@ -64,6 +64,14 @@ const skillOutputEnvVar = "WEKNORA_SKILL_OUTPUT_DIR"
 // the same paths the skills framework uses.
 const sessionInputEnvVar = "WEKNORA_SESSION_INPUT_DIR"
 
+// Injected into every exec so the agent-browser wrapper can isolate one
+// session from the others on a shared machine. Set last: neither config nor
+// model-supplied env may redirect them.
+const (
+	sessionIDEnvVar   = "WEKNORA_SESSION_ID"
+	browserRootEnvVar = "WEKNORA_BROWSER_ROOT"
+)
+
 // SessionWorkspaceRoot is the writable workspace root inside remote sandboxes.
 // shell_exec work_dir must stay underneath this path.
 const SessionWorkspaceRoot = workspace.Root
@@ -415,10 +423,12 @@ func (m *SessionBoundManager) Execute(ctx context.Context, cfg *ExecuteConfig) (
 		return nil, err
 	}
 	if !sc.user {
-		return m.ephemeral.ExecuteOnHandle(ctx, handle, cfg)
+		sessCfg := *cfg
+		sessCfg.Env = browserEnvForSession(ctx, cfg.Env, sc.key.SessionID, sc.layout)
+		return m.ephemeral.ExecuteOnHandle(ctx, handle, &sessCfg)
 	}
 	userCfg := *cfg
-	userCfg.Env = withSessionEnv(cfg.Env, sc.layout)
+	userCfg.Env = browserEnvForSession(ctx, withSessionEnv(cfg.Env, sc.layout), sc.key.SessionID, sc.layout)
 	return m.ephemeral.ExecuteOnHandleIn(ctx, handle, &userCfg, sc.layout.Root, userScriptDir(sc.layout))
 }
 
@@ -1240,6 +1250,7 @@ func (m *SessionBoundManager) execShellCommandWithOutputSnapshot(
 	if sc.user {
 		env = withSessionEnv(opts.Env, sc.layout)
 	}
+	env = browserEnvForSession(ctx, env, sc.key.SessionID, sc.layout)
 
 	start := time.Now()
 	execResult, execErr := m.client.Exec(ctx, handle, RemoteExecRequest{
@@ -1377,6 +1388,7 @@ func (m *SessionBoundManager) OpenSessionTerminal(
 		// owner; a client-supplied PID could attach another session's shell.
 		opts.AttachPID = 0
 	}
+	opts.Envs = browserEnvForSession(ctx, opts.Envs, sc.key.SessionID, sc.layout)
 	// The PTY outlives this call: admit it on a context detached from the
 	// HTTP request; heldTerminalSession releases it on Close.
 	opCtx, release, err := m.admitUser(context.WithoutCancel(ctx), sc, "pty")
@@ -1538,12 +1550,23 @@ func (m *SessionBoundManager) OpenSessionDesktop(
 	sessionID string,
 	opts RemoteDesktopOptions,
 ) (*SessionDesktopConn, error) {
-	if m.SessionDesktopManager() == nil {
+	if types.HasIMKnowledgeScope(ctx) || m.SessionDesktopManager() == nil {
 		return nil, ErrDesktopUnsupported
 	}
 	desktop, ok := DesktopManagerFrom(m.client)
 	if !ok {
 		return nil, ErrDesktopUnsupported
+	}
+	// A legacy screen may be used only on a dedicated machine. Never let
+	// an old image on a shared machine expose another session's display.
+	if !DesktopSeatIsolated(opts.Token) {
+		sc, err := m.scope(ctx, sessionID)
+		if err != nil {
+			return nil, err
+		}
+		if sc.user {
+			return nil, ErrDesktopUnsupported
+		}
 	}
 	handle, found, err := m.lookupSessionHandle(ctx, sessionID)
 	if err != nil {
@@ -1567,6 +1590,18 @@ func (m *SessionBoundManager) OpenSessionDesktop(
 }
 
 var _ SessionDesktopProvider = (*SessionBoundManager)(nil)
+
+// DesktopEnabledForPrompt is true when the sandbox configuration turns the
+// desktop on and the backend can serve it. Unlike SessionDesktopManager it
+// does consult Config.DesktopEnabled.
+func (m *SessionBoundManager) DesktopEnabledForPrompt() bool {
+	if m == nil || m.config == nil || !m.config.DesktopEnabled {
+		return false
+	}
+	return m.SessionDesktopManager() != nil
+}
+
+var _ SessionDesktopPromptReporter = (*SessionBoundManager)(nil)
 
 // Cleanup marks the manager closed. Session sandboxes are not force-deleted
 // here: their lifecycle is authoritative in the binding store and would
@@ -2405,12 +2440,17 @@ func (m *SessionBoundManager) DeleteSessionWorkspaces(
 		}
 	}
 	var targets []string
+	var releases []string
 	for _, id := range ready {
 		l, err := UserWorkspaceLayout(id)
 		if err != nil {
 			return nil, err
 		}
-		targets = append(targets, ShellQuote(l.Root), ShellQuote(l.GitDir))
+		targets = append(targets, ShellQuote(l.Root), ShellQuote(l.GitDir), ShellQuote(l.BrowserRoot))
+		// Idle disconnect keeps the screen so the same session can resume.
+		// Delete is what drops it, so a removed session does not leave an X
+		// server on the shared machine. Missing wk-display is a no-op.
+		releases = append(releases, "wk-display release "+ShellQuote(id))
 	}
 	// Refuse a symlinked parent instead of following it: an agent on this
 	// machine runs as root and may have replaced one.
@@ -2420,7 +2460,10 @@ for p in /workspace /workspace/sessions /var/lib/weknora /var/lib/weknora/sessio
 done
 for t in ` + strings.Join(targets, " ") + `; do
   if [ -L "$t" ]; then rm -f -- "$t"; else rm -rf -- "$t"; fi
-done`
+done
+if command -v wk-display >/dev/null 2>&1; then
+  ` + strings.Join(releases, "\n  ") + `
+fi`
 	result, err := m.client.Exec(guarded, handle, RemoteExecRequest{
 		Shell: true, Command: script, User: "root", Timeout: sessionWorkspaceCleanupTimeout,
 	})
@@ -2485,6 +2528,58 @@ func (s sessionScope) allowsPath(p string) bool {
 		}
 	}
 	return false
+}
+
+// sessionDisplayPrefix runs at the start of an agent shell command. The seat
+// number lives only inside the sandbox, so the model cannot be told it ahead
+// of time, and an unset DISPLAY makes X clients fail closed rather than open
+// the shared :0 screen. A seat is claimed only where screen intent exists:
+// agent-browser --headed, the Desktop tab connect (ensure.sh), or the model
+// running wk-display claim itself. This prefix never claims; it pins the
+// shell to the seat the session already holds and refreshes that seat's
+// idleness clock (mtime), so a session that nobody watches runs headless and
+// never pays for a screen. A missing wk-display (older image, local shell)
+// leaves the command untouched.
+const sessionDisplayPrefix = `if command -v wk-display >/dev/null 2>&1 && [ -n "${WEKNORA_SESSION_ID:-}" ]; then
+  _wk_seat=$(wk-display where "$WEKNORA_SESSION_ID" 2>/dev/null) || true
+  case "${_wk_seat:-}" in
+    ''|*[!0-9]*) unset DISPLAY WK_SEAT ;;
+    *) export DISPLAY=":$_wk_seat" WK_SEAT="$_wk_seat" ;;
+  esac
+  unset _wk_seat
+fi
+`
+
+// WithSessionDisplay pins the command to the screen this session holds.
+// The command itself still runs when the lookup fails.
+func WithSessionDisplay(command string) string {
+	return sessionDisplayPrefix + command
+}
+
+// IM commands have isolated workspaces and never receive desktop metadata.
+func browserEnvForSession(
+	ctx context.Context, env map[string]string, sessionID string, layout WorkspaceLayout,
+) map[string]string {
+	if types.HasIMKnowledgeScope(ctx) {
+		return env
+	}
+	return withBrowserEnv(env, sessionID, layout)
+}
+
+// withBrowserEnv overlays the session identity and browser state root. Unlike
+// withSessionEnv it applies in both modes: a session-mode machine has one
+// session, but the wrapper still requires the variables (it fails closed).
+func withBrowserEnv(env map[string]string, sessionID string, layout WorkspaceLayout) map[string]string {
+	if layout.BrowserRoot == "" || sessionID == "" {
+		return env
+	}
+	out := make(map[string]string, len(env)+2)
+	for k, v := range env {
+		out[k] = v
+	}
+	out[sessionIDEnvVar] = sessionID
+	out[browserRootEnvVar] = layout.BrowserRoot
+	return out
 }
 
 // userScriptDir is where an uploaded skill script lands on a shared machine.
