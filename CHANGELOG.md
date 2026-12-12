@@ -24,6 +24,7 @@
 - **模型默认值按槽位挑选**：`selectInitialModelId` 以前只认 `is_default`，现在认 `default_for`，并把支持视觉的 `KnowledgeQA` 模型当作 `VLLM` 候选。用户在会话里选过但已下架的模型，会回落到工作区声明的默认模型，而不是列表里的第一个（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
 - **仓库文档的原始链接**：`doc-content.vue` 现在同时认同步文档的 `metadata.source_url` 与本仓自己的 GitHub 来源判断，两条路径都显示原文链接（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
 - **知识库文档预览**：Markdown 恢复标题、列表与表格排版，按文档所在目录查找相对路径图片，跳过代码示例。仓库链接仍指向同步时的提交（上游 `48788693b`、`006dc38c5`、`70817bce5`、`a5f0fb381`）。
+- **共享知识库图片**：预览、FAQ、Wiki 和问答引用按知识库或消息权限加载图片。切换工作区或退出时清除旧图片，丢弃晚到的旧请求（上游 `8ded8208c`）。
 - **图表与 PDF 引用**：Markdown 和 Wiki 支持 Mermaid 图表，PDF 原文预览从前端本地加载字符映射、字体和解码器（上游 `be0f8457e`、`13475f7f2`、`f89a15e61`、`dd0ce098b`）。
 - **嵌入式输入框保留草稿**：路由更新时不再清空嵌入式助手的草稿与待上传文件，这部分由宿主页面管理（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
 - **本机前端测试与 CI 结论一致**：`.gitattributes` 给 `frontend/**` 钉 `eol=lf`。以前 `core.autocrlf=true` 的 Windows 检出会让按 `'\n\n'` 切源码的测试切错段，凭空多出一批 CI 上不存在的失败（PR [#335](https://github.com/90le/octo-weknora/pull/335)）。

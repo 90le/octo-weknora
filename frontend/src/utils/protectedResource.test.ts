@@ -278,3 +278,30 @@ test('a 403 in a new scope clears an optimistically cached blob URL and clearPro
   assert.doesNotMatch(afterClearHtml, /blob:/)
   assert.match(afterClearHtml, /data-img-loading="1"/)
 })
+
+test('a late image response cannot refill the cache after a workspace switch', async (t) => {
+  hydrationEnvironment(t)
+  t.after(clearProtectedFileCache)
+  const source = 'resource://CaChEdBlObLeAkGuArD002'
+  const old = imageRoot(source)
+  let finish!: (response: Response) => void
+  let calls = 0
+  globalThis.fetch = async () => {
+    calls++
+    if (calls === 1) return new Promise<Response>(resolve => { finish = resolve })
+    return new Response(null, { status: 403 })
+  }
+
+  const pending = hydrateProtectedFileImages(old.root, messageAccess)
+  clearProtectedFileCache()
+  finish(pngResponse())
+  await pending
+  assert.doesNotMatch(old.img.src, /^blob:/)
+  assert.doesNotMatch(protectProviderImageSrcInHTML('<img src="' + source + '">'), /blob:/)
+
+  const current = imageRoot(source)
+  await hydrateProtectedFileImages(current.root, messageAccess)
+  assert.equal(calls, 2)
+  assert.equal(current.img.dataset.authHydrated, '0')
+  assert.doesNotMatch(current.img.src, /^blob:/)
+})

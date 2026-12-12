@@ -448,6 +448,7 @@ type ProtectedFileCacheState = {
   failures: Map<string, number>;
   inflight: Map<string, Promise<ProtectedFileLoadResult>>;
   retryGeneration: number;
+  identityGeneration: number;
   imageRequests: WeakMap<HTMLImageElement, string>;
   hiddenImages: WeakMap<HTMLImageElement, HiddenProtectedImage>;
 };
@@ -463,6 +464,7 @@ const protectedFileCacheState = (() => {
     failures: new Map(),
     inflight: new Map(),
     retryGeneration: 0,
+    identityGeneration: 0,
     imageRequests: new WeakMap(),
     hiddenImages: new WeakMap(),
   });
@@ -471,6 +473,7 @@ const protectedFileCacheState = (() => {
     __weknoraProtectedFileCacheV4__?: ProtectedFileCacheState;
   };
   scope.__weknoraProtectedFileCacheV4__ ||= fresh();
+  scope.__weknoraProtectedFileCacheV4__.identityGeneration ??= 0;
   return scope.__weknoraProtectedFileCacheV4__;
 })();
 
@@ -515,7 +518,9 @@ export function clearProtectedFileFailureCache(): void {
  * 避免 SPA 导航下后续账号/工作空间复用上一身份的缓存字节。
  */
 export function clearProtectedFileCache(): void {
-  protectedFileCacheState.retryGeneration++;
+  // Account changes invalidate active downloads. A completion signal, in
+  // contrast, only reopens failed requests under the same identity.
+  protectedFileCacheState.identityGeneration++;
   if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
     const revoked = new Set<string>();
     for (const file of protectedFileBlobCache.values()) {
@@ -676,7 +681,8 @@ export async function hydrateProtectedFileImages(
       return;
     }
     const { url: requestURL, headers } = request;
-    const requestKey = JSON.stringify([requestURL, headers]);
+    const identity = protectedFileCacheState.identityGeneration;
+    const requestKey = JSON.stringify([identity, requestURL, headers]);
     if (img.dataset.authHydrated === '1' && src.startsWith('blob:') && protectedImageRequests.get(img) === requestKey) {
       return;
     }
@@ -714,6 +720,7 @@ export async function hydrateProtectedFileImages(
               headers,
               credentials: 'include',
             });
+            if (identity !== protectedFileCacheState.identityGeneration) return { status: 'failed' };
             if (!resp.ok) {
               if (attempt === 0 && generation !== protectedFileCacheState.retryGeneration) continue;
               if (resp.status === 404) {
@@ -723,12 +730,14 @@ export async function hydrateProtectedFileImages(
               throw new Error(`HTTP ${resp.status}`);
             }
             const blob = await resp.blob();
+            if (identity !== protectedFileCacheState.identityGeneration) return { status: 'failed' };
             const blobURL = URL.createObjectURL(blob);
             const file = { blobURL, blob, fileName: responseFileName(resp.headers.get("Content-Disposition"), sourceURL) };
             protectedFileBlobCache.set(requestKey, file);
             protectedFileFailureCache.delete(requestKey);
             return { status: 'loaded', ...file };
           } catch (error) {
+            if (identity !== protectedFileCacheState.identityGeneration) return { status: 'failed' };
             if (attempt === 0 && generation !== protectedFileCacheState.retryGeneration) continue;
             console.warn('[security] hydrateProtectedFileImages failed:', error);
             protectedFileFailureCache.set(requestKey, Date.now());
@@ -742,7 +751,7 @@ export async function hydrateProtectedFileImages(
     const result = await loadTask;
     // A late response for an old message ID must not remove or overwrite an
     // image that has since been reauthorized under its persisted message ID.
-    if (protectedImageRequests.get(img) !== requestKey) return;
+    if (identity !== protectedFileCacheState.identityGeneration || protectedImageRequests.get(img) !== requestKey) return;
     if (result.status === 'loaded') {
       protectedFileBySource.set(sourceURL, result);
       protectedFileMissingRequests.delete(requestKey);
