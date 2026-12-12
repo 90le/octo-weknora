@@ -47,7 +47,7 @@ const (
 
 // backgroundSubmissionTools are the tools that start background work. A run
 // gets work_wait and work_cancel only when it has at least one of them.
-var backgroundSubmissionTools []string
+var backgroundSubmissionTools = []string{ToolShellExecAsync}
 
 // RegisteredBackgroundSubmitters returns the background submission tools
 // registered in r, in declaration order.
