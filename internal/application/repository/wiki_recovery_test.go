@@ -396,7 +396,8 @@ func TestWikiRecoveryReportsActiveDocumentAsRunning(t *testing.T) {
 func TestWikiRecoveryManualRetryKeepsOriginalParseCounter(t *testing.T) {
 	repo, db := setupWikiRecovery(t)
 	seedWikiFailure(t, db, "manual")
-	require.NoError(t, db.Exec("UPDATE task_dead_letters SET payload = json_set(payload, '$.manual_retry', json('true')) WHERE related_id = ?", "manual").Error)
+	payload := json.RawMessage(`{"op":"ingest","knowledge_id":"manual","attempt":1,"manual_retry":true}`)
+	require.NoError(t, db.Exec("UPDATE task_dead_letters SET payload = ? WHERE related_id = ?", payload, "manual").Error)
 	count, err := repo.RetryDocuments(context.Background(), 1, "kb", []string{"manual"})
 	require.NoError(t, err)
 	require.Equal(t, 1, count)

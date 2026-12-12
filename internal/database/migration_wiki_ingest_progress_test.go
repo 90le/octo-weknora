@@ -35,10 +35,11 @@ func TestSQLiteWikiIngestProgressMigrationRoundTrip(t *testing.T) {
 	require.Equal(t, wikiProgressSQLiteBaseVersion, version)
 	require.False(t, dirty)
 	seedWikiProgressMigrationSentinels(t, db)
-	_, err = db.Exec(`INSERT INTO credential_vault_items
-		(id, tenant_id, user_id, title, site, username, secret_ciphertext, created_at, updated_at)
-		VALUES ('wiki-progress-credential', 1, 'user', 'preserved', 'example.invalid',
-		'user', 'fixture', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
+	// Octo's unrelated scope permissions must survive both directions.
+	_, err = db.Exec(`INSERT INTO octo_scopes
+		(id, tenant_id, account_id, group_id, display_name, allow_public_web, created_at, updated_at)
+		VALUES ('wiki-progress-scope', 1, 'test-account', 'test-group', 'preserved', FALSE,
+			CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
 	require.NoError(t, err)
 
 	driver, err := sqlite3migrate.WithInstance(db, &sqlite3migrate.Config{})
@@ -55,11 +56,13 @@ func TestSQLiteWikiIngestProgressMigrationRoundTrip(t *testing.T) {
 	require.NoError(t, m.Migrate(wikiProgressSQLiteBaseVersion))
 	assertWikiProgressMigrationRemoved(t, db)
 	assertWikiProgressMigrationSentinels(t, db)
-	var title string
+	var name string
+	var allowWeb bool
 	require.NoError(t, db.QueryRow(
-		"SELECT title FROM credential_vault_items WHERE id = 'wiki-progress-credential'",
-	).Scan(&title))
-	require.Equal(t, "preserved", title)
+		"SELECT display_name, allow_public_web FROM octo_scopes WHERE id = 'wiki-progress-scope'",
+	).Scan(&name, &allowWeb))
+	require.Equal(t, "preserved", name)
+	require.False(t, allowWeb)
 
 	require.NoError(t, m.Migrate(wikiProgressSQLiteVersion))
 	assertWikiProgressMigrationReset(t, db)

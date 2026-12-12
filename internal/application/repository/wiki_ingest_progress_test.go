@@ -1228,7 +1228,7 @@ func TestWikiProgressManualRetryDoesNotReleaseParseCounter(t *testing.T) {
 	forWikiProgressDialects(t, func(t *testing.T, db *gorm.DB) {
 		claim := seedWikiProgressClaim(t, db, "manual")
 		require.NoError(t, db.Exec("UPDATE task_pending_ops SET payload = ? WHERE id = ?",
-			`{"attempt":3,"manual_retry":true}`, claim.PendingOpID).Error)
+			json.RawMessage(`{"attempt":3,"manual_retry":true}`), claim.PendingOpID).Error)
 		settled, err := wikiProgressRepo(t, db).SettleWikiIngestClaim(context.Background(), claim, true, true)
 		require.NoError(t, err)
 		require.True(t, settled)
@@ -1243,7 +1243,7 @@ func TestWikiDrainDoesNotReleaseManualRetryParseCounter(t *testing.T) {
 	forWikiProgressDialects(t, func(t *testing.T, db *gorm.DB) {
 		claim := seedWikiProgressClaim(t, db, "manual")
 		require.NoError(t, db.Exec("UPDATE task_pending_ops SET payload = ?, claimed_at = NULL WHERE id = ?",
-			`{"attempt":3,"manual_retry":true}`, claim.PendingOpID).Error)
+			json.RawMessage(`{"attempt":3,"manual_retry":true}`), claim.PendingOpID).Error)
 		ids, err := wikiProgressRepo(t, db).DrainWikiIngest(context.Background(), "kb", time.Now().Add(-time.Hour))
 		require.NoError(t, err)
 		require.Empty(t, ids)
