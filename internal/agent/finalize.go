@@ -317,6 +317,9 @@ func (e *AgentEngine) emitCompletionEvent(
 	// final decoded answer so IM delivery can resolve their published sources.
 	state.KnowledgeRefs = e.modelContext.CitedKnowledgeReferences(state.FinalAnswer)
 	steps := state.RoundSteps
+	if state.SuspendedStep != nil {
+		steps = append(append([]types.AgentStep(nil), steps...), *state.SuspendedStep)
+	}
 	if len(state.PendingSteerMessages) > 0 {
 		// A stop or model failure can arrive after delivery but before the next
 		// response exists. Preserve that boundary without inventing an answer.
@@ -345,6 +348,9 @@ func (e *AgentEngine) emitCompletionEvent(
 	// when a request override falls back to the agent's model.
 	if e.chatModel != nil {
 		data.ModelID = e.chatModel.GetModelID()
+	}
+	if state.Suspended != nil {
+		data.Suspended = state.Suspended
 	}
 	e.eventBus.Emit(ctx, event.Event{
 		ID:        generateEventID("complete"),
