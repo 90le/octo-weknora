@@ -29,7 +29,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { MessagePlugin } from 'tdesign-vue-next'
+import { MessagePlugin } from 'tdesign-vue-next/es/message'
 import { useI18n } from 'vue-i18n'
 import { getHostApprovalMode, setHostApprovalMode } from '@/api/chat/index'
 import { HOST_APPROVAL_MODES, modeAfterLoad, parseHostApprovalMode, readModeResponse, type HostApprovalMode } from './hostApprovalMode'
