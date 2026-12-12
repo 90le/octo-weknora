@@ -131,6 +131,10 @@ func (s *sessionEmbedSvc) EmbedFileScope(context.Context, *types.EmbedChannel) t
 	return types.EmbedFileScope{}
 }
 
+func (s *sessionEmbedSvc) EmbedMCPServiceAllowed(context.Context, *types.EmbedChannel, string) (bool, error) {
+	return true, nil
+}
+
 func (s *sessionEmbedSvc) EmbedDisplayTitle(context.Context, *types.EmbedChannel) string {
 	return ""
 }
