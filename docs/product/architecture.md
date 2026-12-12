@@ -33,6 +33,7 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 
 | 位置 | 内容 | 与上游的关系 |
 |---|---|---|
+| `internal/background/`、`internal/types/interfaces/background.go`、`internal/stream/notice_inbox_redis.go` | 后台任务登记、按租户和会话隔离的通知及生命周期回调。任务提供方实现 `WorkHandler`，按需注册停止、删除回调。通知由持久化消息确认，停止失败时保留任务供重试。接口本身不启动命令或授予沙箱权限 | 上游基础接口，Octo 补充租户隔离 |
 | `internal/im/octo/` | Octo 渠道适配器：消息准入、机器人策略、渠道内置 skills。说明见 [模块 README](../../internal/im/octo/README.md) 和 [能力清单](../../internal/im/octo/CAPABILITIES.md) | Octo 新增 |
 | `internal/octobusiness/` | 知识业务：问题登记与处理、联系人、报告与订阅、AI 质量复核、运营统计 | Octo 新增 |
 | `internal/octointegration/` | 群／子区范围、连接、目录授权和好友校验的集成代码与隔离测试 | Octo 新增 |
@@ -104,11 +105,10 @@ OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重
 
 ### 已落地核心机制
 
-- **MCP 工具目录**：按租户和服务隔离保存的工具目录，OAuth 服务另按授权主体隔离。相同目录的并发刷新合并执行，旧请求不能覆盖较新的目录。
-
 - **会话内人工确认**：网页会话通过 `internal/agent/hitl/` 持久化工具审批、授权与问题。恢复时重新核对会话与助手权限，保留已完成步骤的证据，已执行的调用不再重放。独立的 Octo 群内维护确认仍校验原发起人、操作编号、资源版本和有效期。
 
 - **多来源组合证据与受控回答**：每轮严格区分原始用户问题、原生引用、`GROUP.md`／`THREAD.md`、附件与历史摘要，后者不得扩大后端硬性证据类别或授权。基于 `internal/answerevidence/` 组合已发布文档 RAG、经审核 Wiki、固定提交源码快照与正式 GitHub Release 元数据，支持回答已核实部分并显式声明边界。
+- **MCP 工具目录**：按租户和服务隔离保存的工具目录，OAuth 服务另按授权主体隔离。相同目录的并发刷新合并执行，旧请求不能覆盖较新的目录。
 - **GitHub 对象缓存与断点续接同步**：服务端使用私有 Git 缓存读取固定提交（支持同租户、同规范仓库、同凭据指纹的可选开关 `DATASOURCE_GITHUB_SHARED_GIT_CACHE`），提供同步前范围预览、可断点续接文档计划、错峰 6 小时定时与卡片健康摘要，详见 [数据源与来源读取](datasources.md)。
 - **通用会话产物与隔离沙箱**：会话产物登记、独立无网 Docker 沙箱（资源限额与锁屏障见 [IM 沙箱](im-sandbox.md)，镜像构建见 [沙箱镜像构建说明](../../deploy/octo/SANDBOX-ARTIFACTS.md)）、原会话投递与旧 `allow_generated_files` 兼容路径已在代码落地；能力边界见 [能力清单](../../internal/im/octo/CAPABILITIES.md)。
 
