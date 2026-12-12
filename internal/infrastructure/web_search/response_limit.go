@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 )
 
 // maxJSONResponseBytes bounds every provider response body. A search result set
@@ -47,4 +48,11 @@ func readCapped(body io.Reader, limit int64) ([]byte, error) {
 func readErrorPreview(body io.Reader) []byte {
 	data, _ := io.ReadAll(io.LimitReader(body, maxErrorPreviewBytes))
 	return data
+}
+
+// errorPreviewString bounds a failed provider response before converting to text.
+// Remove partial UTF-8 at the boundary and invalid sequences inside the preview.
+func errorPreviewString(body []byte) string {
+	body = body[:min(len(body), maxErrorPreviewBytes)]
+	return strings.TrimSpace(strings.ToValidUTF8(string(body), ""))
 }
