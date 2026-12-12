@@ -2606,8 +2606,7 @@ export default {
     },
     hostApproval: {
       titleDelete: '刪除檔案前需要你確認',
-      titleDangerous: '危險操作確認',
-      titleDenied: '命令被沙盒攔截，需要存取以下目錄',
+      titleDenied: 'WeKnora 想要存取以下目錄',
       titleGeneric: '需要你確認',
       command: '命令',
       cwd: '目錄',
@@ -2625,7 +2624,25 @@ export default {
       rejectedTag: '已拒絕',
       submitted: '已提交',
       submitFailed: '提交失敗',
-      userRejected: '使用者拒絕'
+      userRejected: '使用者拒絕',
+      titleFileWrite: '寫入工作區外的檔案',
+      fileOnly: '只授權這一個檔案',
+      writeMode: '方式',
+      writeModeOverwrite: '覆寫',
+      writeModeAppend: '附加',
+      writeModeEdit: '編輯',
+      writeBytes: '{bytes} 位元組',
+      preview: '內容',
+      previewTruncated: '只顯示前 64 KB',
+      env: '環境變數',
+      skillName: '技能',
+      stdin: '標準輸入',
+      script: '命令執行的腳本'
+    },
+    hostReview: {
+      reviewing: '自動審批中…',
+      approved: '已自動批准：{reason}',
+      denied: '自動審批已拒絕：{reason}'
     }
   },
   kbSettings: {
@@ -6521,7 +6538,14 @@ export default {
     placeholderWithContext: '输入问题，将基于上方选中的知识库/文件回答',
     placeholderWebOnly: '输入问题，将结合网络搜索回答',
     placeholderKbAndWeb: '输入问题，将基于知识库和网络搜索回答',
-    placeholderAgent: '向 {name} 提问'
+    placeholderAgent: '向 {name} 提问',
+    hostApprovalMode: {
+      ask: '請求批准',
+      askHint: '刪除和工作區外的寫入都要你確認',
+      auto: '替我審批',
+      autoHint: '由模型審核額外存取，刪除仍需你確認',
+      switchFailed: '切換審批模式失敗'
+    }
   },
   manualEditor: {
     assistant: {
@@ -8022,6 +8046,10 @@ export default {
       dataExtensions: '資料與擴展',
       systemAdministration: '系統管理',
       platform: '平台'
+    },
+    hostApprovalDefault: {
+      title: '預設執行權限審批',
+      description: '設定工作區外寫入的預設審核方式，刪除仍需你確認。可在每個對話的輸入框左側切換。'
     }
   },
   agent: {

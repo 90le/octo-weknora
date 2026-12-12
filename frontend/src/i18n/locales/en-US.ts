@@ -2508,6 +2508,10 @@ export default {
       saveFailed: 'Save failed',
       unknownError: 'Unknown error',
       requestFailed: 'Request failed'
+    },
+    hostApprovalDefault: {
+      title: 'Default execution approval',
+      description: 'Choose who reviews requests to write outside the workspace. Deletions still need your approval. You can change the mode for each conversation.'
     }
   },
   webSearchSettings: {
@@ -3317,7 +3321,27 @@ export default {
     placeholderWithContext: 'Enter your question, will answer based on selected knowledge bases/files above',
     placeholderWebOnly: 'Enter your question, will answer with web search',
     placeholderKbAndWeb: 'Enter your question, will answer based on knowledge base and web search',
-    placeholderAgent: 'Ask {name}'
+    placeholderAgent: 'Ask {name}',
+    voiceTooltip: 'Hold to talk ({shortcut})',
+    voicePreparing: 'Opening microphone, start talking when the button turns red',
+    voiceRecording: 'Recording, release to finish',
+    voiceReleasedEarly: 'The microphone was not ready yet. Hold until the button turns red, then talk.',
+    voiceTranscribing: 'Transcribing…',
+    voiceUnsupported: 'This browser does not support audio recording',
+    voiceInsecureContext: 'Voice input requires HTTPS or localhost',
+    voicePermissionDenied: 'Microphone access was denied. Allow it in your browser settings.',
+    voiceDeviceError: 'No microphone available',
+    voiceDecodeError: 'Could not process the recording. Please try again.',
+    voiceTranscribeFailed: "Transcription failed. Check the agent's ASR model settings.",
+    voiceEmptyResult: 'No speech detected',
+    goToAgentSettings: 'Go to agent settings',
+    hostApprovalMode: {
+      ask: 'Ask me',
+      askHint: 'Asks you before deletes and writes outside the workspace',
+      auto: 'Approve for me',
+      autoHint: 'A model reviews requests for additional access. Deletion still requires your approval.',
+      switchFailed: 'Could not switch the approval mode'
+    }
   },
   createChat: {
     title: 'Hi, I am 业问 — your knowledge, within reach',
@@ -7459,8 +7483,7 @@ export default {
     },
     hostApproval: {
       titleDelete: 'Confirm before deleting files',
-      titleDangerous: 'Confirm a dangerous operation',
-      titleDenied: 'The sandbox blocked this command; it needs access to',
+      titleDenied: 'WeKnora wants to access the following directory',
       titleGeneric: 'Needs your confirmation',
       command: 'Command',
       cwd: 'Directory',
@@ -7478,7 +7501,25 @@ export default {
       rejectedTag: 'Rejected',
       submitted: 'Submitted',
       submitFailed: 'Submission failed',
-      userRejected: 'Rejected by user'
+      userRejected: 'Rejected by user',
+      titleFileWrite: 'Write a file outside the workspace',
+      fileOnly: 'Only this file is opened',
+      writeMode: 'Mode',
+      writeModeOverwrite: 'Overwrite',
+      writeModeAppend: 'Append',
+      writeModeEdit: 'Edit',
+      writeBytes: '{bytes} bytes',
+      preview: 'Content',
+      previewTruncated: 'Showing the first 64 KB',
+      env: 'Environment variables',
+      skillName: 'Skill',
+      stdin: 'Standard input',
+      script: 'Script this command runs'
+    },
+    hostReview: {
+      reviewing: 'Auto review in progress…',
+      approved: 'Auto-approved: {reason}',
+      denied: 'Auto review denied: {reason}'
     },
     mcpOAuth: {
       waiting: 'Awaiting authorization · {target}',

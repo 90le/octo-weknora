@@ -2794,8 +2794,7 @@ export default {
     },
     hostApproval: {
       titleDelete: 'Подтвердите удаление файлов',
-      titleDangerous: 'Подтвердите опасную операцию',
-      titleDenied: 'Песочница заблокировала команду; нужен доступ к каталогу',
+      titleDenied: 'WeKnora хочет получить доступ к следующему каталогу',
       titleGeneric: 'Нужно ваше подтверждение',
       command: 'Команда',
       cwd: 'Каталог',
@@ -2813,7 +2812,25 @@ export default {
       rejectedTag: 'Отклонено',
       submitted: 'Отправлено',
       submitFailed: 'Не удалось отправить',
-      userRejected: 'Отклонено пользователем'
+      userRejected: 'Отклонено пользователем',
+      titleFileWrite: 'Запись файла вне рабочей области',
+      fileOnly: 'Разрешается только этот файл',
+      writeMode: 'Режим',
+      writeModeOverwrite: 'Перезапись',
+      writeModeAppend: 'Добавление',
+      writeModeEdit: 'Правка',
+      writeBytes: '{bytes} байт',
+      preview: 'Содержимое',
+      previewTruncated: 'Показаны первые 64 КБ',
+      env: 'Переменные окружения',
+      skillName: 'Навык',
+      stdin: 'Стандартный ввод',
+      script: 'Скрипт, который запускает команда'
+    },
+    hostReview: {
+      reviewing: 'Идёт автопроверка…',
+      approved: 'Одобрено автоматически: {reason}',
+      denied: 'Автопроверка отклонила: {reason}'
     }
   },
   kbSettings: {
@@ -6709,7 +6726,14 @@ export default {
     placeholderWithContext: 'Введите вопрос, ответ будет основан на выбранных выше базах знаний/файлах',
     placeholderWebOnly: 'Введите вопрос, ответ будет основан на веб-поиске',
     placeholderKbAndWeb: 'Введите вопрос, ответ будет основан на базе знаний и веб-поиске',
-    placeholderAgent: 'Спросить {name}'
+    placeholderAgent: 'Спросить {name}',
+    hostApprovalMode: {
+      ask: 'Спрашивать меня',
+      askHint: 'Удаление и запись вне рабочей области требуют вашего подтверждения',
+      auto: 'Одобрять за меня',
+      autoHint: 'Модель проверяет дополнительный доступ. Для удаления нужно ваше подтверждение.',
+      switchFailed: 'Не удалось сменить режим одобрения'
+    }
   },
   manualEditor: {
     assistant: {
@@ -8210,6 +8234,10 @@ export default {
       dataExtensions: 'Данные и расширения',
       systemAdministration: 'Системное администрирование',
       platform: 'Платформа'
+    },
+    hostApprovalDefault: {
+      title: 'Одобрение действий по умолчанию',
+      description: 'Выберите, кто одобряет запись за пределами рабочей области. Для удаления нужно ваше подтверждение. Режим можно менять для каждого чата.'
     }
   },
   agent: {
