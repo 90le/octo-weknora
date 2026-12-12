@@ -55,6 +55,7 @@ type PendingNotification struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// NotificationPage combines a page of history with the owner's read counts and pending actions.
 type NotificationPage struct {
 	Items      []*types.Notification  `json:"items"`
 	Pending    []*PendingNotification `json:"pending"`
