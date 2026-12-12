@@ -697,7 +697,7 @@ onUnmounted(() => { alive = false; listVersion++; detailVersion++ })
     font-weight: 500;
     letter-spacing: 0.01em;
     white-space: nowrap;
-    background-color: var(--td-bg-color-secondarycontainer) !important;
+    background-color: var(--td-bg-color-secondarycontainer);
   }
 
   &:deep(.t-table td) {
