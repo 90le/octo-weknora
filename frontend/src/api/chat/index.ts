@@ -4,6 +4,14 @@ export async function createSessions(data: Record<string, unknown> = {}) {
   return post("/api/v1/sessions", data);
 }
 
+export async function getSessionsList(page: number, page_size: number, source?: string) {
+  const params = new URLSearchParams({ page: String(page), page_size: String(page_size) });
+  if (source) {
+    params.set("source", source);
+  }
+  return get(`/api/v1/sessions?${params.toString()}`);
+}
+
 export interface VoiceTranscription {
   text: string;
   duration?: number;
@@ -25,14 +33,6 @@ export async function transcribeVoice(
   if (locale) form.append("locale", locale);
   // Upstream ASR services can take a while on long clips.
   return postUpload("/api/v1/sessions/transcriptions", form, undefined, { timeout: 120000 });
-}
-
-export async function getSessionsList(page: number, page_size: number, source?: string) {
-  const params = new URLSearchParams({ page: String(page), page_size: String(page_size) });
-  if (source) {
-    params.set("source", source);
-  }
-  return get(`/api/v1/sessions?${params.toString()}`);
 }
 
 export async function pinSession(session_id: string) {

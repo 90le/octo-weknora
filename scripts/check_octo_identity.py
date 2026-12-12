@@ -53,6 +53,7 @@ BRAND_ASSETS = [
 # Jobs in upstream's workflows that this fork must not run: they publish
 # artifacts that belong to the upstream repository or need its secrets.
 GUARDED_JOBS = {
+    ".github/workflows/pr-rate-limit.yml": ["rate-limit"],
     ".github/workflows/docker-image.yml": ["build-ui", "build-docreader", "build-sandbox", "build-app", "merge"],
     ".github/workflows/mcp-server.yml": ["publish"],
     ".github/workflows/dsh-plugin.yml": ["e2e", "drift", "publish"],
@@ -111,6 +112,10 @@ class Rule:
 
 
 def rules():
+    yield Rule(
+        "fork", "Docker Desktop 与挂载代理权限分离", "scripts/docker-entrypoint.sh", "contains",
+        ['"${OCTO_DOCKER_DESKTOP_SOCKET:-}" != "enabled"', 'grant_mount_broker_group_to_appuser "$OCTO_MOUNT_BROKER_SOCKET"'],
+    )
     yield Rule("identity", "浏览器标签标题", "frontend/index.html", "contains", [f"<title>{TITLE}</title>"])
     yield Rule("identity", "嵌入页标题和图标", "frontend/embed.html", "contains", [f"<title>{TITLE}</title>", "/brand/yewen-favicon.svg"])
     for asset in BRAND_ASSETS:
@@ -123,6 +128,8 @@ def rules():
         ["'yewen-mark'", "'yewen-horizontal'", "? '' : '业问'"],
     )
     for locale, floor in LOCALES.items():
+        embed = Path(locale).parent / "embed" / Path(locale).name
+        yield Rule("identity", f"嵌入页目录授权品牌（{embed.stem}）", embed.as_posix(), "contains", ['"titleDenied": "业问'])
         yield Rule("identity", f"界面文案里的产品名（{Path(locale).stem}）", locale, "count", (NAME, floor))
         yield Rule("identity", f"界面文案里的 Octo 字样（{Path(locale).stem}）", locale, "count", (r"\bOcto\b", 4))
         yield Rule("identity", f"默认会话标题（{Path(locale).stem}）", locale, "contains", ["defaultChatTitle: '业问'"])
@@ -198,6 +205,18 @@ def directory_has_file(path: Path):
     return path.is_dir() and any(child.is_file() for child in path.rglob("*"))
 
 
+LOCALE_DOMAINS = ("common", "auth", "chat", "agent", "knowledge", "datasource", "model", "settings", "system", "octo")
+
+
+def locale_modules(entry):
+    return [entry.with_suffix("") / (domain + ".ts") for domain in LOCALE_DOMAINS]
+
+
+def locale_barrel(locale):
+    imports = [f"import {d} from './{locale}/{d}.ts'" for d in LOCALE_DOMAINS]
+    return "\n".join([*imports, "", "export default {", *(f"  ...{d}," for d in LOCALE_DOMAINS), "}", ""])
+
+
 def broken(rule):
     """Return a reason when the rule does not hold, else None."""
     if rule.kind == "exists":
@@ -207,6 +226,14 @@ def broken(rule):
     if not rule.path.is_file():
         return "文件不存在"
     text = read_text(rule.path)
+    if rule.path.relative_to(ROOT).as_posix() in LOCALES and rule.path.with_suffix("").is_dir():
+        if text != locale_barrel(rule.path.stem):
+            return "语言入口必须导入并展开全部业务模块"
+        modules = locale_modules(rule.path)
+        for module in modules:
+            if not module.is_file():
+                return f"缺少语言模块 {module.name}"
+        text = "\n".join(read_text(module) for module in modules)
     if rule.kind == "contains":
         missing = [item for item in rule.value if item not in text]
         return f"找不到 {missing[0]}" if missing else None
@@ -234,11 +261,15 @@ def broken(rule):
 
 def pinned_paths(group=None):
     """Paths the identity and fork rules read: the files a port must not revert."""
-    return {
+    paths = {
         rule.path.relative_to(ROOT).as_posix()
         for rule in rules()
         if rule.kind != "exists" and (group is None or rule.group == group)
     }
+    for locale in LOCALES:
+        if locale in paths and (ROOT / locale).with_suffix("").is_dir():
+            paths.update(module.relative_to(ROOT).as_posix() for module in locale_modules(ROOT / locale))
+    return paths
 
 
 def main():

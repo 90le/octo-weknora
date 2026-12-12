@@ -21,6 +21,7 @@ OCTO_IM_SANDBOX_CLEAN_IMAGE_ID=sha256:<64位本地镜像ID>
 
 ## 边界与限制
 
+- 仅在确实需要访问私网沙箱端点的可信环境中设置 `WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS=true`，并在对应沙箱配置中允许私网端点。默认关闭，升级前检查已有配置，缺少部署许可的存量私网配置也会被拒绝。此开关不授予 IM 容器联网能力。更换服务商、地址、代理或注入请求头的适用范围后，需重新输入相应的密钥。
 - 每容器的硬上限是 CPU 2 核、内存 3 GiB、PIDs 384。管理员配置更低的值会保留，调高不能突破这些上限。这些是单容器的上限；同时运行多少个容器由沙箱虚拟机的准入插件按数量限制（见 [日常维护](../ops/maintenance.md#沙箱)），没有 CPU、内存或并发总量的统一护栏。
 - Docker 强制 `network=none`、丢弃全部 capabilities 且不添加 capabilities，不注入租户环境变量、`system-{tenant}` 用户密钥或 Skill 凭据，不使用宿主/Lite 后备，不挂载用户配置的卷。实际隔离还依赖可信的 Docker 守护进程、经过审计的镜像与真实挂载检查。
 - 命令最长 120 秒；stdout 和 stderr 各最多 128 KiB，IM 不发送实时 shell 输出。目录枚举最多 1000 个文件及目录、深度 16、编码结果约 120 KiB、运行 10 秒；受控文件投递单文件上限 20 MiB。
