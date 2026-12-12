@@ -1285,9 +1285,11 @@ func (s *agentService) registerSandboxShellTool(
 			))
 		} else {
 			resolver := s.userEnvResolver(ctx, config)
-			toolRegistry.RegisterTool(
-				tools.NewShellExecTool(executor, resolver).WithEnvCapture(s.skillEnvCapture(config)),
-			)
+			shell := tools.NewShellExecTool(executor, resolver).WithEnvCapture(s.skillEnvCapture(config))
+			if gate, ok := s.toolApprovalGate.(tools.HostApproval); ok {
+				shell = shell.WithHostApproval(gate)
+			}
+			toolRegistry.RegisterTool(shell)
 		}
 		logger.Infof(ctx, "Registered shell_exec tool")
 	} else {
