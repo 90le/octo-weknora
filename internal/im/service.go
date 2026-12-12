@@ -2657,7 +2657,7 @@ func imInitialSessionTitle(msg *IncomingMessage, identityTitle func(*IncomingMes
 }
 
 // resolveUserSession finds or creates a ChannelSession keyed by (platform, user_id, chat_id, tenant_id, agent_id).
-// This is the original session resolution strategy.
+// Non-Octo user sessions have no thread ID. Octo keys sessions by bot channel instead.
 //
 // Invariant: a cache miss creates a brand-new session — we never attach a second
 // mapping to an existing session. The session-list source filter (repository
@@ -2669,12 +2669,13 @@ func (s *Service) resolveUserSession(ctx context.Context, msg *IncomingMessage, 
 	}
 	var cs ChannelSession
 	lookup := func() *gorm.DB {
-		query := s.db.WithContext(ctx).Where("platform = ? AND user_id = ? AND chat_id = ? AND tenant_id = ? AND agent_id = ? AND deleted_at IS NULL",
+		query := s.db.WithContext(ctx).Where(
+			"platform = ? AND user_id = ? AND chat_id = ? AND tenant_id = ? AND agent_id = ? AND deleted_at IS NULL",
 			string(msg.Platform), msg.UserID, msg.ChatID, tenantID, agentID)
 		if msg.Platform == "octo" {
-			query = query.Where("im_channel_id = ?", imChannelID)
+			return query.Where("im_channel_id = ?", imChannelID)
 		}
-		return query
+		return query.Where("thread_id = ''")
 	}
 	result := lookup().First(&cs)
 

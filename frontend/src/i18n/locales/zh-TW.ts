@@ -1200,6 +1200,8 @@ export default {
       confluenceEditionCloud: 'Cloud',
       confluenceBaseUrl: 'Confluence 地址',
       confluenceUsername: '使用者名或電子信箱',
+      confluencePat: 'Server/DC 個人存取權杖（PAT）',
+      confluencePatHint: '選填。填寫後使用 Bearer 驗證，無需使用者名稱和密碼。',
       confluencePassword: 'Server/DC 密碼',
       confluenceApiToken: 'Cloud API 權杖',
       clientId: 'Client ID',
@@ -2992,6 +2994,7 @@ export default {
     }
   },
   modelSettings: {
+    moreActions: '更多操作',
     title: '模型設定',
     description: '管理不同類型的 AI 模型，支持 Ollama 本地模型和遠程 API',
     copySuffix: ' 副本',
@@ -3513,6 +3516,7 @@ export default {
       baseUrlPlaceholderVllm: '例如：http://localhost:11434/v1',
       baseUrlPlaceholderAsr: '例如：https://api.openai.com/v1',
       apiKeyOptional: 'API Key（可選）',
+      apiKey: 'API Key',
       apiKeyPlaceholder: '輸入 API Key',
       customHeadersLabel: '自定義請求頭（可選）',
       customHeadersDesc: '呼叫遠程模型 API 時附加的 HTTP 請求頭，常用於企業閘道鑑權、鏈路追蹤等情境；Authorization、Content-Type 等保留頭會被自動忽略。',

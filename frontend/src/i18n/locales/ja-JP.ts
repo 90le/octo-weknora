@@ -5565,6 +5565,7 @@ export default {
       baseUrlPlaceholderVllm: '例: http://localhost:11434/v1',
       baseUrlPlaceholderAsr: '例: https://api.openai.com/v1',
       apiKeyOptional: 'APIキー（任意）',
+      apiKey: 'APIキー',
       apiKeyPlaceholder: 'APIキーを入力してください',
       customHeadersLabel: 'カスタムリクエストヘッダー（任意）',
       customHeadersDesc: 'リモートモデルAPIへのリクエストに追加するHTTPヘッダーです（企業ゲートウェイの認証やトレースなどに利用）。Authorization / Content-Typeなどの予約ヘッダーは無視されます。',
@@ -6041,6 +6042,7 @@ export default {
     toolsStale: '再同期が必要'
   },
   modelSettings: {
+    moreActions: 'その他の操作',
     title: 'モデル設定',
     description: 'ローカルのOllamaやリモートAPIなど、さまざまな種類のAIモデルを管理します',
     typeShort: {
@@ -8052,6 +8054,8 @@ export default {
       confluenceEditionCloud: 'Cloud',
       confluenceBaseUrl: 'Confluence URL',
       confluenceUsername: 'ユーザー名またはメールアドレス',
+      confluencePat: 'Server/DC 個人アクセストークン（PAT）',
+      confluencePatHint: '任意。指定すると Bearer 認証を使用し、ユーザー名とパスワードは不要です。',
       confluencePassword: 'Server/DC パスワード',
       confluenceApiToken: 'Cloud API トークン',
       imaClientId: 'IMA ClientID',
