@@ -1,4 +1,9 @@
 export default {
+  assistantEntryGuide: {
+    stepOf: 'New feature',
+    skip: 'Got it',
+    interactHint: 'Click the highlighted entry to open the assistant.',
+  },
   assistantSettings: {
     title: 'Assistant',
     description: 'Choose where {name} opens from, how it opens and how far it may act.',
@@ -625,6 +630,10 @@ export default {
     done: 'Done',
     reopen: 'Product tour',
     steps: {
+      assistant: {
+        title: 'Meet the Octo Assistant',
+        desc: 'Ask about Octo versions, features and setup. Using the current page as context, the assistant can create agents, schedule tasks and organize knowledge on your behalf, within your permissions.'
+      },
       welcome: {
         title: 'Welcome to 业问',
         desc: 'A few quick steps to get you familiar with knowledge bases, chat and agents. Click "Next" to begin.'

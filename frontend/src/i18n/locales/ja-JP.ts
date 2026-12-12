@@ -1,4 +1,9 @@
 export default {
+  assistantEntryGuide: {
+    stepOf: '新機能',
+    skip: 'わかりました',
+    interactHint: '強調表示された入口をクリックしてアシスタントを開いてみましょう。',
+  },
   assistantSettings: {
     title: 'アシスタント',
     description: '{name}の入口、開き方、権限レベルを設定します。',
@@ -625,6 +630,10 @@ export default {
     done: '完了',
     reopen: 'プロダクトツアー',
     steps: {
+      assistant: {
+        title: 'Octo アシスタントのご紹介',
+        desc: 'Octo のバージョン、機能、設定について質問できます。現在のページをもとに、あなたの権限でエージェントの作成、定期タスクの設定、ナレッジの整理も行えます。'
+      },
       welcome: {
         title: '业问へようこそ',
         desc: '数ステップでナレッジベース、チャット、エージェントの使い方をご紹介します。「次へ」をクリックして開始してください。'
