@@ -253,6 +253,7 @@ func (t *ShellExecAsyncTool) Execute(ctx context.Context, args json.RawMessage) 
 	request := ShellJobSubmitRequest{
 		Command:        execCommand,
 		DisplayCommand: command,
+		ProgramStdin:   programStdin(command, input.Stdin),
 		WorkDir:        workDir,
 		Env:            env,
 		Description:    shellJobLabel(input.Description, command),
@@ -261,9 +262,6 @@ func (t *ShellExecAsyncTool) Execute(ctx context.Context, args json.RawMessage) 
 		OutputDir:      outputDir,
 		OutputSeen:     outputSeen,
 		OutputBefore:   outputBefore,
-	}
-	if input.Stdin != "" && shellStdinIsProgram(command) {
-		request.ProgramStdin = input.Stdin
 	}
 	if meta, ok := ToolExecFromContext(ctx); ok && meta != nil {
 		request.ParentMessageID = meta.AssistantMessageID

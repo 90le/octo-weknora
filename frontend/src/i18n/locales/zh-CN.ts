@@ -2811,6 +2811,46 @@ export default {
         smartReasoning: '智能推理',
         indexSep: '、'
       }
+    },
+    hostApproval: {
+      titleDelete: '删除文件前需要你确认',
+      titleDenied: 'WeKnora 想要访问以下目录',
+      titleGeneric: '需要你确认',
+      command: '命令',
+      cwd: '目录',
+      grantPath: '需要访问',
+      accessWrite: '读写',
+      accessRead: '只读',
+      firstAttemptRan: '这条命令已经执行过一次并失败，批准后会整条重新执行',
+      snippet: '拦截详情',
+      sessionRules: '本会话允许后，同目录下这类删除不再询问（文件名可以不同）',
+      reject: '拒绝',
+      approveOnce: '允许一次',
+      approveSession: '本会话允许',
+      approvedOnce: '已允许一次',
+      approvedSession: '本会话已允许',
+      rejectedTag: '已拒绝',
+      submitted: '已提交',
+      submitFailed: '提交失败',
+      userRejected: '用户拒绝',
+      titleFileWrite: '写入工作区外的文件',
+      fileOnly: '只授权这一个文件',
+      writeMode: '方式',
+      writeModeOverwrite: '覆盖',
+      writeModeAppend: '追加',
+      writeModeEdit: '编辑',
+      writeBytes: '{bytes} 字节',
+      preview: '内容',
+      previewTruncated: '只显示前 64 KB',
+      env: '环境变量',
+      skillName: '技能',
+      stdin: '标准输入',
+      script: '命令运行的脚本'
+    },
+    hostReview: {
+      reviewing: '自动审批中…',
+      approved: '已自动批准：{reason}',
+      denied: '自动审批已拒绝：{reason}'
     }
   },
   kbSettings: {
@@ -6730,7 +6770,14 @@ export default {
     placeholderWithContext: '输入问题，将基于上方选中的知识库/文件回答',
     placeholderWebOnly: '输入问题，将结合网络搜索回答',
     placeholderKbAndWeb: '输入问题，将基于知识库和网络搜索回答',
-    placeholderAgent: '向 {name} 提问'
+    placeholderAgent: '向 {name} 提问',
+    hostApprovalMode: {
+      ask: '请求批准',
+      askHint: '删除和工作区外的写入都要你确认',
+      auto: '替我审批',
+      autoHint: '由模型审核额外访问，删除仍需你确认',
+      switchFailed: '切换审批模式失败'
+    }
   },
   manualEditor: {
     assistant: {
@@ -8258,6 +8305,10 @@ export default {
       dataExtensions: '数据与扩展',
       systemAdministration: '系统管理',
       platform: '平台'
+    },
+    hostApprovalDefault: {
+      title: '默认执行权限审批',
+      description: '设置工作区外写入的默认审核方式，删除仍需你确认。可以在每个会话的输入框左侧切换。'
     }
   },
   agent: {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
@@ -39,6 +40,10 @@ func (h *Handler) lookupHostModeSession(c *gin.Context, write bool) (string, boo
 	ctx := c.Request.Context()
 	if h.hostModes == nil {
 		_ = c.Error(errors.NewNotFoundError("host approval mode is only available in WeKnora Lite"))
+		return "", false
+	}
+	if !types.CanManageHostApprovals(ctx) {
+		_ = c.Error(errors.NewForbiddenError("host approval mode requires a signed-in user"))
 		return "", false
 	}
 	id := secutils.SanitizeForLog(c.Param("id"))
