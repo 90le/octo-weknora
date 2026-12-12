@@ -1192,6 +1192,75 @@ func recordSyncErrorWithClass(result *types.SyncResult, item types.SyncItemError
 	}
 }
 
+// recordSyncDeletedItem appends a source-deleted item sample to
+// result.DeletedItems (capped at maxSyncResultErrors and deduplicated),
+// resolving a human-readable title from the item, KB row, or prior sync result.
+func recordSyncDeletedItem(
+	result *types.SyncResult, ds *types.DataSource,
+	existing *types.Knowledge, item *types.FetchedItem,
+) {
+	if result == nil || item == nil || len(result.DeletedItems) >= maxSyncResultErrors {
+		return
+	}
+	for _, d := range result.DeletedItems {
+		if d.ExternalID == item.ExternalID && d.SourceResourceID == item.SourceResourceID {
+			return
+		}
+	}
+	result.DeletedItems = append(result.DeletedItems, types.SyncDeletedItem{
+		ExternalID:       item.ExternalID,
+		SourceResourceID: item.SourceResourceID,
+		Title:            resolveDeletedItemTitle(ds, existing, item),
+	})
+}
+
+func resolveDeletedItemTitle(
+	ds *types.DataSource, existing *types.Knowledge, item *types.FetchedItem,
+) string {
+	if t := strings.TrimSpace(item.Title); t != "" {
+		return t
+	}
+	if existing != nil {
+		if t := strings.TrimSpace(existing.Title); t != "" {
+			return t
+		}
+		if t := strings.TrimSpace(existing.FileName); t != "" {
+			return t
+		}
+	}
+	if ds != nil && len(ds.LastSyncResult) > 0 {
+		var prev types.SyncResult
+		if err := json.Unmarshal(ds.LastSyncResult, &prev); err == nil {
+			if item.ExternalID != "" {
+				for _, d := range prev.DeletedItems {
+					if d.Title != "" && d.ExternalID == item.ExternalID {
+						return d.Title
+					}
+				}
+			}
+			if item.SourceResourceID != "" {
+				matchedTitle := ""
+				ambiguous := false
+				for _, d := range prev.DeletedItems {
+					if d.Title == "" || d.SourceResourceID != item.SourceResourceID {
+						continue
+					}
+					if matchedTitle == "" {
+						matchedTitle = d.Title
+					} else if matchedTitle != d.Title {
+						ambiguous = true
+						break
+					}
+				}
+				if matchedTitle != "" && !ambiguous {
+					return matchedTitle
+				}
+			}
+		}
+	}
+	return ""
+}
+
 // syncErrorItemLabel formats a user-facing item label for sync error samples.
 // When FileName carries a folder path (e.g. Feishu Drive/Wiki path-qualified
 // names) and Title is a bare name, combine them so operators can immediately
@@ -1272,7 +1341,18 @@ func (s *DataSourceService) ingestFetchedItem(
 	tagIDs []string, result *types.SyncResult, streaming bool,
 ) (string, error) {
 	if item.IsDeleted {
+		selectedDeleted := item.Metadata[types.MetaKeySelectedResourceDeleted] == "true"
 		if !ds.SyncDeletions {
+			if selectedDeleted {
+				var existing *types.Knowledge
+				if s.knowledgeService != nil && s.knowledgeService.GetRepository() != nil && item.ExternalID != "" {
+					existing, _ = s.knowledgeService.GetRepository().FindByDataSourceExternalID(
+						ctx, ds.TenantID, ds.KnowledgeBaseID, ds.ID, item.ExternalID,
+					)
+				}
+				result.Skipped++
+				recordSyncDeletedItem(result, ds, existing, item)
+			}
 			// Sync deletion disabled: neither count nor delete.
 			return "", nil
 		}
@@ -1302,7 +1382,11 @@ func (s *DataSourceService) ingestFetchedItem(
 		if existing == nil {
 			// Deletion is idempotent: the source item may already have been
 			// removed manually or by an earlier sync.
+			s.sweepStaleSubtree(ctx, ds, item)
 			result.Skipped++
+			if selectedDeleted {
+				recordSyncDeletedItem(result, ds, nil, item)
+			}
 			return "", nil
 		}
 		if deleteErr := s.knowledgeService.DeleteKnowledge(ctx, existing.ID); deleteErr != nil {
@@ -1332,7 +1416,9 @@ func (s *DataSourceService) ingestFetchedItem(
 			})
 			return "deletion_failed", nil
 		}
+		s.sweepStaleSubtree(ctx, ds, item)
 		result.Deleted++
+		recordSyncDeletedItem(result, ds, existing, item)
 		return "", nil
 	}
 
@@ -1503,6 +1589,12 @@ func mergeSyncResult(dst, delta *types.SyncResult) {
 		for code, count := range delta.FailureCodes {
 			dst.FailureCodes[code] += count
 		}
+	}
+	for _, deleted := range delta.DeletedItems {
+		if len(dst.DeletedItems) >= maxSyncResultErrors {
+			break
+		}
+		dst.DeletedItems = append(dst.DeletedItems, deleted)
 	}
 	for _, itemErr := range delta.Errors {
 		if len(dst.Errors) >= maxSyncResultErrors {
@@ -1825,6 +1917,12 @@ func (s *DataSourceService) processSyncStreaming(
 	autoTagIDs := s.resolveAutoTagIDs(ctx, ds)
 
 	forceFull := payload.ForceFull || ds.SyncMode == types.SyncModeFull
+	if requiresFeishuResync(ds, config) {
+		// One-shot legacy upgrade (design §7). The marker is cleared only
+		// after the run succeeds below; a failure keeps it so the retry
+		// resumes the upgraded pass from its checkpoint.
+		forceFull = true
+	}
 	attempt, _, _ := syncTaskAttempt(ctx)
 	startCursor, err := streamStartCursor(ds, forceFull, attempt)
 	if err != nil {
@@ -1959,6 +2057,12 @@ func (s *DataSourceService) processSyncStreaming(
 		status, errMsg, wasPaused, false); err != nil {
 		return err
 	}
+	// The upgraded full pass succeeded (success or partial — per-document
+	// failures are a normal retryable condition): retire the marker so it
+	// never fires again. Failed runs returned earlier and keep it.
+	if requiresFeishuResync(ds, config) {
+		s.clearResyncMarker(ctx, ds)
+	}
 	logger.Infof(ctx, "streaming sync completed: ds=%s created=%d updated=%d deleted=%d skipped=%d failed=%d",
 		payload.DataSourceID, result.Created, result.Updated, result.Deleted, result.Skipped, result.Failed)
 	return nil
@@ -1981,6 +2085,35 @@ func (s *DataSourceService) cancelSyncLog(
 		return fmt.Errorf("record canceled sync log: %w", err)
 	}
 	return nil
+}
+
+func mergeDeletedItems(cur, prev []types.SyncDeletedItem) []types.SyncDeletedItem {
+	if len(prev) == 0 {
+		return cur
+	}
+	out := make([]types.SyncDeletedItem, 0, min(len(cur)+len(prev), maxSyncResultErrors))
+	for _, d := range cur {
+		if len(out) >= maxSyncResultErrors {
+			return out
+		}
+		out = append(out, d)
+	}
+	for _, p := range prev {
+		if len(out) >= maxSyncResultErrors {
+			break
+		}
+		seen := false
+		for _, existing := range out {
+			if existing.ExternalID == p.ExternalID && existing.SourceResourceID == p.SourceResourceID {
+				seen = true
+				break
+			}
+		}
+		if !seen {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func (s *DataSourceService) updateSyncRunResult(
@@ -2047,7 +2180,20 @@ func (s *DataSourceService) updateSyncRunResult(
 		ds.Status = types.DataSourceStatusActive
 	}
 	ds.ErrorMessage = errorMessage
-	ds.LastSyncResult = resultJSON
+	dsResultJSON := resultJSON
+	if status == types.SyncLogStatusFailed && result != nil {
+		if prev, err := ds.ParseSyncResult(); err == nil && prev != nil && len(prev.DeletedItems) > 0 {
+			mergedItems := mergeDeletedItems(result.DeletedItems, prev.DeletedItems)
+			if len(mergedItems) > len(result.DeletedItems) {
+				merged := *result
+				merged.DeletedItems = mergedItems
+				if b, merr := merged.ToJSON(); merr == nil {
+					dsResultJSON = b
+				}
+			}
+		}
+	}
+	ds.LastSyncResult = dsResultJSON
 	persistCtx, cancelPersist := detachedSyncRunPersistenceContext(ctx)
 	defer cancelPersist()
 	var (
@@ -2331,6 +2477,9 @@ func (s *DataSourceService) ingestItem(
 
 	// Case 1: content already fetched → build a FileHeader from bytes and call CreateKnowledgeFromFile
 	if len(item.Content) > 0 {
+		// Images ride inline as base64 data URIs; ProcessDocument's image
+		// resolver stores them on the file service and swaps in persistent
+		// provider:// URLs before chunking.
 		fh, err := bytesToFileHeader(item.Content, item.FileName)
 		if err != nil {
 			return false, fmt.Errorf("build file header: %w", err)

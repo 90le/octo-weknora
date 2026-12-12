@@ -1492,6 +1492,71 @@ WHERE typeof(updated_at) = 'text'
     )
   );
 
+-- notifications
+UPDATE notifications
+SET created_at = COALESCE(
+    CASE
+        WHEN created_at LIKE '%Z' THEN
+            CASE
+                WHEN instr(created_at, '.') > 0
+                THEN datetime(substr(created_at, 1, instr(created_at, '.') - 1))
+                     || rtrim(rtrim(substr(created_at, instr(created_at, '.'), length(created_at) - instr(created_at, '.')), '0'), '.')
+                     || '+00:00'
+                ELSE datetime(created_at) || '+00:00'
+            END
+        WHEN instr(created_at, '.') > 0
+        THEN datetime(substr(created_at, 1, instr(created_at, '.') - 1) || substr(created_at, length(created_at) - 5))
+             || rtrim(rtrim(substr(created_at, instr(created_at, '.'), length(created_at) - 5 - instr(created_at, '.')), '0'), '.')
+             || '+00:00'
+        ELSE datetime(created_at) || '+00:00'
+    END,
+    created_at
+)
+WHERE typeof(created_at) = 'text'
+  AND (
+    created_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][ T][0-9][0-9]:[0-9][0-9]:[0-9][0-9]*[+-][0-9][0-9]:[0-9][0-9]'
+    OR created_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][ T][0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z'
+  )
+  AND NOT (
+    created_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]+00:00'
+    OR (
+      created_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9].*[1-9]+00:00'
+      AND instr(created_at, 'T') = 0
+    )
+  );
+
+UPDATE notifications
+SET read_at = COALESCE(
+    CASE
+        WHEN read_at LIKE '%Z' THEN
+            CASE
+                WHEN instr(read_at, '.') > 0
+                THEN datetime(substr(read_at, 1, instr(read_at, '.') - 1))
+                     || rtrim(rtrim(substr(read_at, instr(read_at, '.'), length(read_at) - instr(read_at, '.')), '0'), '.')
+                     || '+00:00'
+                ELSE datetime(read_at) || '+00:00'
+            END
+        WHEN instr(read_at, '.') > 0
+        THEN datetime(substr(read_at, 1, instr(read_at, '.') - 1) || substr(read_at, length(read_at) - 5))
+             || rtrim(rtrim(substr(read_at, instr(read_at, '.'), length(read_at) - 5 - instr(read_at, '.')), '0'), '.')
+             || '+00:00'
+        ELSE datetime(read_at) || '+00:00'
+    END,
+    read_at
+)
+WHERE typeof(read_at) = 'text'
+  AND (
+    read_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][ T][0-9][0-9]:[0-9][0-9]:[0-9][0-9]*[+-][0-9][0-9]:[0-9][0-9]'
+    OR read_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][ T][0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z'
+  )
+  AND NOT (
+    read_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]+00:00'
+    OR (
+      read_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9].*[1-9]+00:00'
+      AND instr(read_at, 'T') = 0
+    )
+  );
+
 -- sync_logs
 UPDATE sync_logs
 SET started_at = COALESCE(

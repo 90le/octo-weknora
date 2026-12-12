@@ -410,6 +410,11 @@ func (s *sessionService) AgentQA(
 	}
 
 	engine.SetRunMode(req.Mode)
+	if req.RunNote != "" {
+		if noted, ok := engine.(interface{ SetRunNote(string) }); ok {
+			noted.SetRunNote(req.RunNote)
+		}
+	}
 	collaborating := false
 	if bound, ok := engine.(interface{ HasCollaboration() bool }); ok {
 		collaborating = bound.HasCollaboration()
@@ -496,6 +501,7 @@ func logAgentQAStart(ctx context.Context, req *types.QARequest, agentTenantID ui
 // run elsewhere. Session, attachments and images are reloaded from storage.
 func resumableAgentRequest(ctx context.Context, req *types.QARequest) types.ResumableAgentRequest {
 	r := types.ResumableAgentRequest{
+		ActingVia:           types.ActingViaFromContext(ctx),
 		Query:               req.Query,
 		SummaryModelID:      req.SummaryModelID,
 		ReasoningEffort:     req.ReasoningEffort,
