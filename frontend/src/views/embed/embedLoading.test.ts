@@ -7,6 +7,8 @@ function source(path: string) {
 }
 
 test('the embed shell defers chat controls and the local fallback icon sprite', () => {
+  assert.match(source('../../../embed.html'), /src="%BASE_URL%config\.js"/)
+  assert.match(source('../../components/EmbedTIcon.ts'), /import\.meta\.env\?\.BASE_URL/)
   assert.doesNotMatch(source('../../../embed.html'), /<script[^>]*tdesign-icons/)
   assert.doesNotMatch(source('../../embed-main.ts'), /from ['"]tdesign-vue-next['"]/)
   assert.match(source('../../embed-tdesign.ts'), /import\('\.\/embed-tdesign-chat'\)/)
