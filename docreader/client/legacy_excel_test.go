@@ -29,7 +29,8 @@ func TestLegacyExcelImageConversion(t *testing.T) {
 	book, err := excelize.OpenReader(bytes.NewReader(resp.GetContent()))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = book.Close() })
-	sales, err := book.GetRows("销售")
+	// Compare stored values. LibreOffice can display the same 12.5 as 12.50.
+	sales, err := book.GetRows("销售", excelize.Options{RawCellValue: true})
 	require.NoError(t, err)
 	require.Equal(t, [][]string{{"名称", "数量"}, {"苹果", "3"}, {"梨", "12.5"}}, sales)
 	stock, err := book.GetRows("库存")
