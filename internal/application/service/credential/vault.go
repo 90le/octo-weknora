@@ -44,7 +44,7 @@ func OwnerFromContext(ctx context.Context) (Owner, error) {
 	return Owner{TenantID: tenantID, UserID: p.StorageID()}, nil
 }
 
-// Available reports whether secrets can be stored. EncryptAESGCM returns its
+// Available reports whether personal account labels can be stored. EncryptAESGCM returns its
 // input unchanged without a key, so nothing here may run without one.
 func Available() bool {
 	return os.Getenv("OCTO_CREDENTIAL_VAULT") == "enabled" && utils.GetAESKey() != nil
@@ -72,7 +72,7 @@ type LoginPatch struct {
 	Username *string
 }
 
-// Vault stores logins for their owner.
+// Vault stores account labels for their owner.
 type Vault struct {
 	repo     interfaces.CredentialVaultRepository
 	now      func() time.Time
@@ -121,7 +121,8 @@ func sealLabel(item *types.CredentialVaultItem) (*types.CredentialVaultItem, err
 
 func ownerLabel(item *types.CredentialVaultItem, owner Owner) error {
 	key := utils.GetAESKey()
-	if len(key) == 0 || item.Kind != types.CredentialKindLabel || item.TenantID != owner.TenantID || item.UserID != owner.UserID ||
+	if len(key) == 0 || item.Kind != types.CredentialKindLabel ||
+		item.TenantID != owner.TenantID || item.UserID != owner.UserID ||
 		!strings.HasPrefix(item.SecretCiphertext, utils.EncPrefix) {
 		return errUnavailable()
 	}
@@ -154,9 +155,9 @@ func normalizeUsername(username string) (string, error) {
 	if u == "" {
 		return "", apperrors.NewBadRequestError("account label is required")
 	}
-	if utf8.RuneCountInString(u) > types.SecureFormMaxUsernameLen {
+	if utf8.RuneCountInString(u) > types.CredentialVaultMaxLabelLen {
 		return "", apperrors.NewBadRequestError(
-			fmt.Sprintf("username exceeds %d characters", types.SecureFormMaxUsernameLen))
+			fmt.Sprintf("username exceeds %d characters", types.CredentialVaultMaxLabelLen))
 	}
 	return u, nil
 }

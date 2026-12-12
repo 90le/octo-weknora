@@ -211,7 +211,7 @@ func RegisterMyEnvVarRoutes(r *gin.RouterGroup, h *handler.MeEnvVarHandler) {
 	}
 }
 
-// RegisterMyCredentialVaultRoutes wires the caller's saved logins under
+// RegisterMyCredentialVaultRoutes wires the caller's site account labels under
 // /me/credential-vault. Like /me/env-vars it has no role gate: the values are
 // the caller's own, and the service derives the owner from the context.
 // No endpoint returns a password. Undeclared for API keys (default-deny).

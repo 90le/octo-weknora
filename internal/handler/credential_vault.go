@@ -73,7 +73,7 @@ func vaultOwner(c *gin.Context) (credential.Owner, bool) {
 
 // List godoc
 // @Summary      列出我保存的站点账号别名
-// @Description  只返回元数据（站点、域名、账号别名），不返回密码。available 表示服务端是否可以保存凭据。
+// @Description  只返回元数据（站点、域名、账号别名），不返回密码。available 表示服务端是否可以保存账号别名。
 // @Tags         Me
 // @Produce      json
 // @Param        site  query     string                  false  "只列出该站点"
@@ -128,11 +128,11 @@ func (h *CredentialVaultHandler) Create(c *gin.Context) {
 
 // Update godoc
 // @Summary      修改一条站点账号别名
-// @Description  可修改标题、域名、账号别名，或设置新密码（只写不读）。
+// @Description  可修改标题、域名和账号别名。不接受密码字段。
 // @Tags         Me
 // @Accept       json
 // @Produce      json
-// @Param        id       path      string                        true  "凭据 ID"
+// @Param        id       path      string                        true  "记录 ID"
 // @Param        request  body      credentialVaultUpdateRequest  true  "要修改的字段"
 // @Success      200      {object}  map[string]interface{}        "修改后的元数据"
 // @Security     Bearer
