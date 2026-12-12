@@ -63,6 +63,9 @@ func modeRequest(t *testing.T, h *Handler, method, id, body string) (*httptest.R
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(method, "/api/v1/sessions/"+id+"/host-approval-mode", bytes.NewBufferString(body))
+	c.Request = c.Request.WithContext(types.WithPrincipal(c.Request.Context(), types.Principal{
+		Type: types.PrincipalWebUser, ID: "u1",
+	}))
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Params = gin.Params{{Key: "id", Value: id}}
 	if method == http.MethodGet {
@@ -137,4 +140,29 @@ func TestHostApprovalModeIsLiteOnly(t *testing.T) {
 	h := &Handler{sessionService: modeSessionService{owned: map[string]bool{"s1": true}}}
 	_, c := modeRequest(t, h, http.MethodGet, "s1", "")
 	require.Equal(t, http.StatusNotFound, lastAppError(t, c).HTTPCode)
+}
+
+func TestHostApprovalModeRejectsDelegatedAndUnattendedIdentities(t *testing.T) {
+	web := types.Principal{Type: types.PrincipalWebUser, ID: "u1"}
+	direct := types.WithPrincipal(context.Background(), web)
+	delegated := web
+	delegated.ActingVia = "automation"
+	for name, ctx := range map[string]context.Context{
+		"missing":   context.Background(),
+		"delegated": types.WithPrincipal(context.Background(), delegated),
+		"IM":        types.WithIMKnowledgeScope(direct, nil),
+		"API":       types.WithTenantAPIKeyScope(direct, types.TenantAPIKeyScope{FullAccess: true}),
+		"embedded":  types.WithPrincipal(direct, types.Principal{Type: types.PrincipalEmbedVisitor, ID: "visitor"}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			modes := &fakeHostModes{modes: map[string]string{}}
+			h := &Handler{sessionService: modeSessionService{owned: map[string]bool{"s1": true}}, hostModes: modes}
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequestWithContext(ctx, http.MethodPut, "/", bytes.NewBufferString(`{"mode":"auto"}`))
+			c.Params = gin.Params{{Key: "id", Value: "s1"}}
+			h.SetHostApprovalMode(c)
+			require.Equal(t, http.StatusForbidden, lastAppError(t, c).HTTPCode)
+			require.Empty(t, modes.modes)
+		})
+	}
 }

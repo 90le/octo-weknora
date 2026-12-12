@@ -911,6 +911,10 @@ func (h *MCPServiceHandler) ResolveToolApproval(c *gin.Context) {
 		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
+	if (dec.Scope != "" || dec.Access != "") && !types.CanManageHostApprovals(ctx) {
+		_ = c.Error(errors.NewForbiddenError("host approval requires a signed-in user"))
+		return
+	}
 	principal, _ := types.PrincipalFromContext(ctx)
 	gateUserID := principal.StorageID()
 	// Reject calls without an authenticated principal up front. The gate's

@@ -363,7 +363,7 @@ func (s *agentService) CreateAgentEngine(
 	// when no shell is available. File access still follows the sandbox
 	// capability independently of the existing SkillsEnabled execution gate.
 	var hostApprovals tools.HostApprovals
-	if !types.HasIMKnowledgeScope(ctx) {
+	if types.RunModeFromContext(ctx).Attended() && types.CanManageHostApprovals(ctx) {
 		hostApprovals = s.hostApprovals(chatModel)
 	}
 	s.registerSandboxShellIfAllowed(ctx, toolRegistry, sessionID, config, hostApprovals)
