@@ -53,6 +53,7 @@ BRAND_ASSETS = [
 # Jobs in upstream's workflows that this fork must not run: they publish
 # artifacts that belong to the upstream repository or need its secrets.
 GUARDED_JOBS = {
+    ".github/workflows/pr-rate-limit.yml": ["rate-limit"],
     ".github/workflows/docker-image.yml": ["build-ui", "build-docreader", "build-sandbox", "build-app", "merge"],
     ".github/workflows/mcp-server.yml": ["publish"],
     ".github/workflows/dsh-plugin.yml": ["e2e", "drift", "publish"],
@@ -111,14 +112,20 @@ class Rule:
 
 
 def rules():
-    yield Rule("identity", "业问内置助手", "config/builtin_agents.yaml", "contains",
-               ['name: "业问助手"', 'name: "Octo Assistant"', 'name: "業問助手"'])
-    yield Rule("identity", "工作区助手身份", "config/prompt_templates/agent_system_prompt.yaml", "contains",
-               ["You are the 业问 (Octo) assistant from Miaozhen."])
     yield Rule(
         "fork", "Docker Desktop 与挂载代理权限分离", "scripts/docker-entrypoint.sh", "contains",
         ['"${OCTO_DOCKER_DESKTOP_SOCKET:-}" != "enabled"', 'grant_mount_broker_group_to_appuser "$OCTO_MOUNT_BROKER_SOCKET"'],
     )
+    yield Rule("identity", "业问内置助手", "config/builtin_agents.yaml", "contains",
+               ['name: "业问助手"', 'name: "Octo Assistant"', 'name: "業問助手"'])
+    yield Rule("identity", "工作区助手身份", "config/prompt_templates/agent_system_prompt.yaml", "contains",
+               ["You are the 业问 (Octo) assistant from Miaozhen."])
+    yield Rule("identity", "助手引导标志", "frontend/src/config/contextualGuides.ts", "contains",
+               ["octo:assistant-entry-guide-done:v1"])
+    yield Rule("identity", "助手引导中文标题", "frontend/src/i18n/locales/zh-CN.ts", "contains",
+               ["认识 业问 助手"])
+    yield Rule("identity", "助手引导英文标题", "frontend/src/i18n/locales/en-US.ts", "contains",
+               ["Meet the Octo Assistant"])
     yield Rule("identity", "浏览器标签标题", "frontend/index.html", "contains", [f"<title>{TITLE}</title>"])
     yield Rule("identity", "嵌入页标题和图标", "frontend/embed.html", "contains", [f"<title>{TITLE}</title>", "/brand/yewen-favicon.svg"])
     for asset in BRAND_ASSETS:

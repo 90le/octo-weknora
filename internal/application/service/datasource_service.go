@@ -118,7 +118,7 @@ func (s *DataSourceService) CreateDataSource(ctx context.Context, ds *types.Data
 			ds.Config = blob
 		}
 	}
-	if err := s.validateDataSourceConfig(ctx, ds); err != nil {
+	if err := s.validateDataSourceConfig(ctx, ds, ds.Status == types.DataSourceStatusPaused); err != nil {
 		return nil, err
 	}
 
@@ -276,9 +276,21 @@ func (s *DataSourceService) updateDataSource(
 		configActuallyChanged = !reflect.DeepEqual(*mergedCfg, *existingParsedCfg)
 	}
 	hasCreds := mergedCfg != nil && mergedCfg.HasConfiguredCredentials(ds.Type)
-	if (hasCreds || ds.Type == types.ConnectorTypeGitHub || ds.Type == localfolder.Type) &&
-		(ds.Type != existing.Type || configActuallyChanged) {
-		if err := s.validateDataSourceConfig(ctx, ds); err != nil {
+	// A paused DingTalk draft may have passed discovery-only validation.
+	connectorType := ds.Type
+	if connectorType == "" {
+		connectorType = existing.Type
+	}
+	activatingDingTalk := connectorType == types.ConnectorTypeDingTalk &&
+		existing.Status == types.DataSourceStatusPaused && ds.Status == types.DataSourceStatusActive
+	requiresValidation := hasCreds || connectorType == types.ConnectorTypeGitHub || connectorType == localfolder.Type
+	if activatingDingTalk || requiresValidation && (connectorType != existing.Type || configActuallyChanged) {
+		candidate := *ds
+		candidate.Type = connectorType
+		if len(candidate.Config) == 0 {
+			candidate.Config = existing.Config
+		}
+		if err := s.validateDataSourceConfig(ctx, &candidate, false); err != nil {
 			return nil, err
 		}
 	}
@@ -352,7 +364,7 @@ func (s *DataSourceService) UpdateDataSourceCredentials(
 	// Run live validation now that the credentials are in place — surfaces
 	// "wrong token" feedback immediately to the user instead of waiting for
 	// the next scheduled sync.
-	if err := s.validateDataSourceConfig(ctx, existing); err != nil {
+	if err := s.validateDataSourceConfig(ctx, existing, false); err != nil {
 		return nil, err
 	}
 	if err := s.dsRepo.Update(ctx, existing); err != nil {
@@ -723,6 +735,11 @@ func (s *DataSourceService) ResumeDataSource(ctx context.Context, id string) err
 		return err
 	}
 
+	if ds.Type == types.ConnectorTypeDingTalk {
+		if err := s.validateDataSourceConfig(ctx, ds, false); err != nil {
+			return err
+		}
+	}
 	ds.Status = types.DataSourceStatusActive
 	if err := s.dsRepo.UpdateStatus(ctx, id, types.DataSourceStatusActive); err != nil {
 		logger.Errorf(ctx, "failed to resume data source: %v", err)
@@ -1015,6 +1032,7 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 	// Auto-tag: find or create a tag for this data source so synced items are easily identifiable
 	autoTagIDs := s.resolveAutoTagIDs(ctx, ds)
 
+	var ingestErr error
 	for index, item := range items {
 		if err := runGuard.beforeItem(ctx, index); err != nil {
 			if errors.Is(err, errSyncRunTerminated) {
@@ -1026,7 +1044,10 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 			return s.stopSyncAfterAccessChange(ctx, ds, syncLog, result, wasPaused, err)
 		}
 		item := item
-		s.applyFetchedItem(withKBActivitySuppressed(ctx), ds, &item, autoTagIDs, result)
+		_, itemErr := s.applyFetchedItem(withKBActivitySuppressed(ctx), ds, &item, autoTagIDs, result)
+		if itemErr != nil && ingestErr == nil && ds.Type != types.ConnectorTypeGitHub && ds.Type != localfolder.Type {
+			ingestErr = itemErr
+		}
 	}
 	if err := ensureSyncRunActive(ctx, runGuard); err != nil {
 		return s.finishSyncRunGuardError(ctx, ds, syncLog, result, wasPaused, err)
@@ -1036,7 +1057,15 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 	}
 
 	resultJSON, _ := result.ToJSON()
-	if err := allFetchedItemsFailedError(result); err != nil {
+	if ingestErr != nil {
+		if updateErr := s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON,
+			types.SyncLogStatusFailed, ingestErr.Error(), wasPaused, true); updateErr != nil {
+			return updateErr
+		}
+		return ingestErr
+	}
+	if err := allFetchedItemsFailedError(result); err != nil &&
+		(ds.Type == types.ConnectorTypeGitHub || ds.Type == localfolder.Type || hasRetryableSyncFailures(result)) {
 		logger.Errorf(ctx, "data source sync failed while processing fetched items: %v", err)
 		retryable := allFetchedItemsRetryable(ds.Type, result)
 		if updateErr := s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON,
@@ -1163,6 +1192,50 @@ func recordSyncErrorWithClass(result *types.SyncResult, item types.SyncItemError
 	}
 }
 
+// syncErrorItemLabel formats a user-facing item label for sync error samples.
+// When FileName carries a folder path (e.g. Feishu Drive/Wiki path-qualified
+// names) and Title is a bare name, combine them so operators can immediately
+// locate the failing file.
+func syncErrorItemLabel(item *types.FetchedItem) string {
+	if item == nil {
+		return ""
+	}
+	title := strings.TrimSpace(item.Title)
+	fileName := strings.TrimSpace(item.FileName)
+	if fileName != "" {
+		folder, base := types.SplitKnowledgeRelativePath(fileName)
+		if folder != "" {
+			if title == "" {
+				if base != "" {
+					return folder + "/" + base
+				}
+				return fileName
+			}
+			if !strings.Contains(title, "/") {
+				return folder + "/" + title
+			}
+		}
+	}
+	if title != "" {
+		return title
+	}
+	return fileName
+}
+
+// isGlobalIngestAbortError reports whether an ingestion error reflects a
+// workspace/context-level failure that affects all remaining items and must
+// abort streaming immediately rather than isolating per item.
+func isGlobalIngestAbortError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var quotaErr *types.StorageQuotaExceededError
+	return errors.As(err, &quotaErr)
+}
+
 // fetchFailureSyncError maps a connector error item into a structured, user-
 // facing sample. Connectors that classify their errors (Feishu) provide a stable
 // i18n code + params via metadata so the frontend localises it to the viewer's
@@ -1170,7 +1243,7 @@ func recordSyncErrorWithClass(result *types.SyncResult, item types.SyncItemError
 // without codes keep the raw text as a Message fallback. Best practice per
 // Airbyte/Fivetran/Onyx: humanised, actionable, localised UI; raw detail in logs.
 func fetchFailureSyncError(item *types.FetchedItem, rawMsg string) types.SyncItemError {
-	e := types.SyncItemError{Title: item.Title}
+	e := types.SyncItemError{Title: syncErrorItemLabel(item)}
 	if code := item.Metadata["error_reason_code"]; code != "" {
 		e.Code = code
 		if v := item.Metadata["error_reason_code_value"]; v != "" {
@@ -1190,16 +1263,23 @@ func fetchFailureSyncError(item *types.FetchedItem, rawMsg string) types.SyncIte
 func (s *DataSourceService) applyFetchedItem(
 	ctx context.Context, ds *types.DataSource, item *types.FetchedItem,
 	tagIDs []string, result *types.SyncResult,
-) string {
+) (string, error) {
+	return s.ingestFetchedItem(ctx, ds, item, tagIDs, result, false)
+}
+
+func (s *DataSourceService) ingestFetchedItem(
+	ctx context.Context, ds *types.DataSource, item *types.FetchedItem,
+	tagIDs []string, result *types.SyncResult, streaming bool,
+) (string, error) {
 	if item.IsDeleted {
 		if !ds.SyncDeletions {
 			// Sync deletion disabled: neither count nor delete.
-			return ""
+			return "", nil
 		}
 		if item.ExternalID == "" {
 			logger.Warnf(ctx, "skipping deletion for item %q: empty external_id", item.Title)
 			result.Skipped++
-			return ""
+			return "", nil
 		}
 		// Perform real KB deletion, scoped to items owned by this data source
 		// so identical external IDs from different data sources cannot collide.
@@ -1217,13 +1297,13 @@ func (s *DataSourceService) applyFetchedItem(
 				Code:    "deletion_lookup_failed",
 				Message: "Failed to look up the item before deletion; see server logs",
 			})
-			return "deletion_lookup_failed"
+			return "deletion_lookup_failed", nil
 		}
 		if existing == nil {
 			// Deletion is idempotent: the source item may already have been
 			// removed manually or by an earlier sync.
 			result.Skipped++
-			return ""
+			return "", nil
 		}
 		if deleteErr := s.knowledgeService.DeleteKnowledge(ctx, existing.ID); deleteErr != nil {
 			// The cursor is already past this item, so a failed deletion normally
@@ -1238,7 +1318,7 @@ func (s *DataSourceService) applyFetchedItem(
 				Code:    "deletion_failed",
 				Message: "Deletion failed; see server logs",
 			})
-			return "deletion_failed"
+			return "deletion_failed", nil
 		}
 		if herr := repo.HardDeleteKnowledge(ctx, ds.TenantID, existing.ID); herr != nil {
 			result.Failed++
@@ -1250,10 +1330,10 @@ func (s *DataSourceService) applyFetchedItem(
 				Code:    "deletion_failed",
 				Message: "Deletion failed; see server logs",
 			})
-			return "deletion_failed"
+			return "deletion_failed", nil
 		}
 		result.Deleted++
-		return ""
+		return "", nil
 	}
 
 	if len(item.Content) == 0 && item.ContentStream == nil && item.URL == "" {
@@ -1262,18 +1342,27 @@ func (s *DataSourceService) applyFetchedItem(
 			logger.Warnf(ctx, "item %q (external_id=%s) fetch failed: %s", item.Title, item.ExternalID, errMsg)
 			result.Failed++
 			failure := fetchFailureSyncError(item, errMsg)
-			recordSyncError(result, failure)
-			return failure.Code
+			// Only a trusted connector signal can advance a cursor. A free-form
+			// error_reason_code in remote metadata must not grant that privilege.
+			if item.DownloadTooLarge && failure.Code == "dingtalk_document_too_large" {
+				recordDeterministicSyncError(result, failure)
+			} else {
+				recordSyncError(result, failure)
+			}
+			return failure.Code, nil
 		} else {
 			logger.Infof(ctx, "skipping item %q (external_id=%s): no content or URL", item.Title, item.ExternalID)
 			result.Skipped++
 		}
-		return ""
+		return "", nil
 	}
 
 	isUpdate, err := s.ingestItem(ctx, ds, item, tagIDs)
 	if err != nil {
 		var dupErr *types.DuplicateKnowledgeError
+		var quotaErr *types.StorageQuotaExceededError
+		var appErr *werrors.AppError
+		itemLabel := syncErrorItemLabel(item)
 		switch {
 		case errors.As(err, &dupErr):
 			// Duplicate file/URL is not a failure — count as skipped.
@@ -1282,9 +1371,28 @@ func (s *DataSourceService) applyFetchedItem(
 		case errors.Is(err, ErrInvalidFileType):
 			result.Failed++
 			recordDeterministicSyncError(result, types.SyncItemError{
-				Title: item.Title, Code: "unsupported_file_type", Message: "Document file type is not supported",
+				Title: itemLabel, Code: "unsupported_file_type", Message: "Document file type is not supported",
 			})
-			return "unsupported_file_type"
+			return "unsupported_file_type", nil
+		case errors.Is(err, ErrInvalidURL):
+			result.Failed++
+			recordDeterministicSyncError(result, types.SyncItemError{
+				Title: itemLabel, Code: "invalid_url", Message: "Invalid or unsafe URL",
+			})
+			return "invalid_url", nil
+		case errors.Is(err, errInvalidJSONContent):
+			result.Failed++
+			recordDeterministicSyncError(result, types.SyncItemError{
+				Title: itemLabel, Code: "invalid_json_content", Message: "Invalid or empty JSON file content",
+			})
+			return "invalid_json_content", nil
+		case errors.As(err, &appErr) && appErr.Code == werrors.ErrValidation:
+			result.Failed++
+			recordDeterministicSyncError(result, types.SyncItemError{
+				Title: itemLabel, Code: "invalid_item_name",
+				Message: "File name or folder path contains invalid characters",
+			})
+			return "invalid_item_name", nil
 		case isImportPrerequisiteMissing(err):
 			// A missing VLM/ASR model can never succeed on replay: the file
 			// waits for the operator to configure one. Classify it as a
@@ -1292,16 +1400,17 @@ func (s *DataSourceService) applyFetchedItem(
 			// force every later sync to re-fetch the same items (4712).
 			result.Failed++
 			recordDeterministicSyncError(result, types.SyncItemError{
-				Title: item.Title, Code: "prerequisite_not_configured", Message: appErrorMessage(err),
+				Title: itemLabel, Code: "prerequisite_not_configured", Message: appErrorMessage(err),
 			})
-			return "prerequisite_not_configured"
+			return "prerequisite_not_configured", nil
 		case errors.Is(err, errPreparedFileOwnedByAnotherSource):
 			result.Failed++
 			recordDeterministicSyncError(result, types.SyncItemError{
-				Title: item.Title, Code: "duplicate_other_source", Message: "Identical content belongs to another source; existing document was preserved",
+				Title: itemLabel, Code: "duplicate_other_source",
+				Message: "Identical content belongs to another source; existing document was preserved",
 			})
-			return "duplicate_other_source"
-		case item.Metadata["embedded_image"] == "true":
+			return "duplicate_other_source", nil
+		case !streaming && item.Metadata["embedded_image"] == "true":
 			// An image extracted from a document for OCR is a best-effort
 			// enrichment, not the document itself. If the KB cannot ingest it
 			// (VLM/object-storage not configured for images, or a transient error),
@@ -1315,23 +1424,25 @@ func (s *DataSourceService) applyFetchedItem(
 			logger.Warnf(ctx, "failed to ingest item %q (external_id=%s): %v", item.Title, item.ExternalID, err)
 			result.Failed++
 			failure := types.SyncItemError{
-				Title:   item.Title,
+				Title:   itemLabel,
 				Code:    "ingest_failed",
 				Message: "Ingest failed; see server logs",
 			}
 			var stageFailure *sourceIngestFailure
-			if errors.As(err, &stageFailure) {
+			if errors.As(err, &quotaErr) {
+				failure.Code, failure.Message = "storage_quota_exceeded", "Storage quota exceeded"
+			} else if errors.As(err, &stageFailure) {
 				failure.Code, failure.Message = stageFailure.code, stageFailure.message
 			}
 			recordSyncError(result, failure)
-			return failure.Code
+			return failure.Code, &dataSourceIngestError{cause: err}
 		}
 	} else if isUpdate {
 		result.Updated++
 	} else {
 		result.Created++
 	}
-	return ""
+	return "", nil
 }
 
 // streamStartCursor decides which cursor a streaming fetch should resume from.
@@ -1346,18 +1457,33 @@ func streamStartCursor(ds *types.DataSource, forceFull bool, attempt int) (*type
 	return ds.ParseSyncCursor()
 }
 
+// Bound isolated failures so a backend outage does not exhaust the provider API budget.
+const maxConsecutiveIsolatedIngestFailures = 10
+
 // streamSyncHandler adapts a streaming fetch to the knowledge-base ingest path.
 // Emit ingests each item as it arrives (bounding memory) and Checkpoint persists
 // the connector cursor plus live progress counts at page boundaries.
 type streamSyncHandler struct {
-	mu       sync.Mutex
-	svc      *DataSourceService
-	ds       *types.DataSource
-	tagIDs   []string
-	result   *types.SyncResult
-	syncLog  *types.SyncLog
-	guard    *syncAccessGuard
-	runGuard *syncRunGuard
+	unchangedItems            int
+	isolateItemFailures       bool
+	consecutiveIngestFailures int
+	ingestErr                 error // protected by mu, fences checkpoints after a rejected write
+	mu                        sync.Mutex
+	svc                       *DataSourceService
+	ds                        *types.DataSource
+	tagIDs                    []string
+	result                    *types.SyncResult
+	syncLog                   *types.SyncLog
+	guard                     *syncAccessGuard
+	runGuard                  *syncRunGuard
+}
+
+// RecordUnchanged tracks healthy cursor hits without inflating the displayed
+// number of fetched documents. A quiet incremental run can still be partial.
+func (h *streamSyncHandler) RecordUnchanged() {
+	h.mu.Lock()
+	h.unchangedItems++
+	h.mu.Unlock()
 }
 
 func mergeSyncResult(dst, delta *types.SyncResult) {
@@ -1386,17 +1512,22 @@ func mergeSyncResult(dst, delta *types.SyncResult) {
 	}
 }
 
-// Emit ingests one streamed item. A canceled context aborts the stream so the
-// connector stops fetching; per-item ingest failures are recorded in result and
-// do NOT abort (matching the batch loop, which never fails the whole sync for
-// one bad document).
+// Emit stops a linear stream before the first unaccepted write. The local
+// folder connector uses EmitWithOutcome and its own per-file acknowledgement.
 func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) error {
-	_, _, err := h.emit(ctx, item)
+	_, _, err := h.emit(ctx, item, true)
 	return err
 }
 
-func (h *streamSyncHandler) emit(ctx context.Context, item types.FetchedItem) (string, *types.SyncResult, error) {
+func (h *streamSyncHandler) emit(
+	ctx context.Context, item types.FetchedItem, linear bool,
+) (string, *types.SyncResult, error) {
 	h.mu.Lock()
+	if h.ingestErr != nil {
+		err := h.ingestErr
+		h.mu.Unlock()
+		return "", nil, err
+	}
 	totalSoFar := h.result.Total
 	h.mu.Unlock()
 	if h.runGuard != nil {
@@ -1434,12 +1565,26 @@ func (h *streamSyncHandler) emit(ctx context.Context, item types.FetchedItem) (s
 		return "", &types.SyncResult{Total: 1, Skipped: 1, SkippedUnsupported: 1}, nil
 	}
 	itemResult := &types.SyncResult{Total: 1}
-	reason := h.svc.applyFetchedItem(withKBActivitySuppressed(ctx), h.ds, &item, h.tagIDs, itemResult)
+	reason, ingestErr := h.svc.ingestFetchedItem(
+		withKBActivitySuppressed(ctx), h.ds, &item, h.tagIDs, itemResult, linear,
+	)
 	h.mu.Lock()
 	h.result.Total++
 	mergeSyncResult(h.result, itemResult)
-	h.mu.Unlock()
-	return reason, itemResult, nil
+	defer h.mu.Unlock()
+	if itemResult.Created > 0 || itemResult.Updated > 0 {
+		h.consecutiveIngestFailures = 0
+	}
+	if linear && ingestErr != nil && h.ingestErr == nil {
+		if h.isolateItemFailures && !isGlobalIngestAbortError(ingestErr) {
+			h.consecutiveIngestFailures++
+			if h.consecutiveIngestFailures < maxConsecutiveIsolatedIngestFailures {
+				return reason, itemResult, fmt.Errorf("%w: %w", datasource.ErrItemIngestFailed, ingestErr)
+			}
+		}
+		h.ingestErr = ingestErr
+	}
+	return reason, itemResult, h.ingestErr
 }
 
 func (h *streamSyncHandler) IsCurrent(ctx context.Context, externalID, version string) (bool, error) {
@@ -1541,7 +1686,7 @@ func (s *DataSourceService) ListLocalFileStates(
 }
 
 func (h *streamSyncHandler) EmitWithOutcome(ctx context.Context, item types.FetchedItem) (bool, string, error) {
-	reason, itemResult, err := h.emit(ctx, item)
+	reason, itemResult, err := h.emit(ctx, item, false)
 	if err != nil {
 		return false, "", err
 	}
@@ -1603,6 +1748,9 @@ func (h *streamSyncHandler) Checkpoint(ctx context.Context, cursor *types.SyncCu
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.ingestErr != nil {
+		return h.ingestErr
+	}
 	cursorJSON, err := cursor.ToJSON()
 	if err != nil {
 		return err
@@ -1700,6 +1848,9 @@ func (s *DataSourceService) processSyncStreaming(
 		runGuard: runGuard,
 	}
 
+	if iso, ok := sc.(datasource.ItemFailureIsolatingConnector); ok {
+		handler.isolateItemFailures = iso.IsolatesItemIngestFailures()
+	}
 	fullBaseline := startCursor
 	if forceFull {
 		if _, ok := sc.(datasource.FullStreamingConnector); ok {
@@ -1727,6 +1878,14 @@ func (s *DataSourceService) processSyncStreaming(
 	if errors.Is(fetchErr, errSyncAccessChanged) {
 		return s.stopSyncAfterAccessChange(ctx, ds, syncLog, result, wasPaused, fetchErr)
 	}
+	// A connector might swallow an Emit failure and still supply a final cursor.
+	abortMessage := ""
+	if handler.ingestErr != nil {
+		fetchErr = handler.ingestErr
+		abortMessage = fetchErr.Error()
+	} else if fetchErr != nil {
+		abortMessage = fmt.Sprintf("Fetch failed: %v", fetchErr)
+	}
 	if fetchErr != nil {
 		// Progress so far is already checkpointed onto ds.LastSyncCursor; leave
 		// it in place so the Asynq retry resumes from there. Persist counts.
@@ -1735,7 +1894,7 @@ func (s *DataSourceService) processSyncStreaming(
 		result.RetryNotBefore = policy.DeferUntil
 		resultJSON, _ := result.ToJSON()
 		if updateErr := s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON,
-			types.SyncLogStatusFailed, fmt.Sprintf("Fetch failed: %v", fetchErr), wasPaused,
+			types.SyncLogStatusFailed, abortMessage, wasPaused,
 			policy.QueueRetry); updateErr != nil {
 			return updateErr
 		}
@@ -1746,7 +1905,8 @@ func (s *DataSourceService) processSyncStreaming(
 	}
 
 	resultJSON, _ := result.ToJSON()
-	if err := allFetchedItemsFailedError(result); err != nil {
+	if err := allFetchedItemsFailedError(result); err != nil &&
+		handler.unchangedItems == 0 && (ds.Type == localfolder.Type || hasRetryableSyncFailures(result)) {
 		logger.Errorf(ctx, "streaming sync failed while processing fetched items: %v", err)
 		retryable := allFetchedItemsRetryable(ds.Type, result)
 		// A deletion review requires a human decision; queue retries cannot
@@ -2025,16 +2185,12 @@ func (s *DataSourceService) ValidateCredentials(
 		Type:        connectorType,
 		Credentials: credentials,
 	}
-	if err := connector.Validate(ctx, config); err != nil {
-		return err
-	}
-
-	return nil
+	return datasource.ValidateCredentials(ctx, connector, config)
 }
 
 // Helper functions
 
-func (s *DataSourceService) validateDataSourceConfig(ctx context.Context, ds *types.DataSource) error {
+func (s *DataSourceService) validateDataSourceConfig(ctx context.Context, ds *types.DataSource, draft bool) error {
 	connector, err := s.connectorRegistry.Get(ds.Type)
 	if err != nil {
 		return err
@@ -2045,6 +2201,9 @@ func (s *DataSourceService) validateDataSourceConfig(ctx context.Context, ds *ty
 		return datasource.ErrInvalidConfig
 	}
 
+	if draft && config != nil && len(config.ResourceIDs) == 0 {
+		return datasource.ValidateCredentials(ctx, connector, config)
+	}
 	return connector.Validate(ctx, config)
 }
 
@@ -2064,6 +2223,32 @@ func (s *DataSourceService) ingestItem(
 ) (bool, error) {
 	if ds.Type == types.ConnectorTypeGitHub || ds.Type == localfolder.Type {
 		return s.ingestPreparedFile(ctx, ds, item, tagIDs)
+	}
+	if len(item.Content) > 0 && (IsVideoType(getFileType(item.FileName)) || !isValidFileType(item.FileName)) {
+		return false, ErrInvalidFileType
+	}
+	if len(item.Content) == 0 && item.URL != "" && isFileURL(item.URL, item.FileName, "") {
+		fileName := item.FileName
+		if fileName == "" {
+			fileName = extractFileNameFromURL(item.URL)
+		}
+		if IsVideoType(getFileType(fileName)) || !isValidFileType(fileName) {
+			return false, ErrInvalidFileType
+		}
+	}
+	// Reject a malformed JSON document before any existing version can be retired.
+	if len(item.Content) > 0 && getFileType(item.FileName) == "json" {
+		file, err := bytesToFileHeader(item.Content, item.FileName)
+		if err != nil {
+			return false, err
+		}
+		if err := ValidateJSONUploadContent(item.FileName, file); err != nil {
+			var appErr *werrors.AppError
+			if errors.As(err, &appErr) {
+				return false, fmt.Errorf("%w: %w", errInvalidJSONContent, appErr)
+			}
+			return false, err
+		}
 	}
 	// Channel decides the knowledge "source" label shown in the UI. Prefer the
 	// connector-supplied metadata["channel"] (e.g. Feishu Drive sets it to

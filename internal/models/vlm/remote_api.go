@@ -106,6 +106,17 @@ func NewRemoteAPIVLM(config *Config) (*RemoteAPIVLM, error) {
 
 // Predict sends images with a text prompt through the chat client.
 func (v *RemoteAPIVLM) Predict(ctx context.Context, imgBytesList [][]byte, prompt string) (string, error) {
+	return v.PredictWithOptions(ctx, imgBytesList, prompt, nil)
+}
+
+// PredictWithOptions sends the same request, carrying a per-call thinking
+// switch into the chat client. The switch rides on Options.Thinking, which the
+// protocol layer turns into whatever key this vendor uses, so a model that only
+// understands chat_template_kwargs still gets that spelling rather than a
+// bare enable_thinking the server would ignore.
+func (v *RemoteAPIVLM) PredictWithOptions(
+	ctx context.Context, imgBytesList [][]byte, prompt string, opts *PredictOptions,
+) (string, error) {
 	parts := []chat.MessageContentPart{{Type: "text", Text: prompt}}
 	totalImageSize := 0
 	for _, imgBytes := range imgBytesList {
@@ -130,16 +141,22 @@ func (v *RemoteAPIVLM) Predict(ctx context.Context, imgBytesList [][]byte, promp
 	ctx, cancel := context.WithTimeout(ctx, vlmHTTPTimeout())
 	defer cancel()
 	maxToks := vlmMaxTokens()
-	thinkingOff := false
+	thinking := false
+	if opts != nil && opts.Thinking != nil {
+		thinking = *opts.Thinking
+	}
 	resp, err := v.chat.Chat(ctx, []chat.Message{{Role: "user", MultiContent: parts}}, &chat.ChatOptions{
 		Temperature: v.temperature,
 		MaxTokens:   maxToks,
-		Thinking:    &thinkingOff,
+		Thinking:    &thinking,
 	})
 	if err != nil {
 		return "", fmt.Errorf("VLM request: %w", err)
 	}
 	content := resp.Content
+	if opts != nil && opts.RejectTruncated && resp.FinishReason == types.FinishReasonIncomplete {
+		return "", fmt.Errorf("%w (finish_reason=%s)", ErrTruncatedCompletion, resp.FinishReason)
+	}
 	if resp.FinishReason == "length" {
 		// Non-empty partial output is still incomplete and must not be indexed
 		// as successful OCR. Returning an error also marks the model trace failed.

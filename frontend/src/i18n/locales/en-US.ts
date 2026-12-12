@@ -1,4 +1,9 @@
 export default {
+  assistantEntryGuide: {
+    stepOf: 'New feature',
+    skip: 'Got it',
+    interactHint: 'Click the highlighted entry to open the assistant.',
+  },
   assistantSettings: {
     title: 'Assistant',
     description: 'Choose where {name} opens from, how it opens and how far it may act.',
@@ -634,6 +639,10 @@ export default {
     done: 'Done',
     reopen: 'Product tour',
     steps: {
+      assistant: {
+        title: 'Meet the Octo Assistant',
+        desc: 'Ask about Octo versions, features and setup. Using the current page as context, the assistant can create agents, schedule tasks and organize knowledge on your behalf, within your permissions.'
+      },
       welcome: {
         title: 'Welcome to 业问',
         desc: 'A few quick steps to get you familiar with knowledge bases, chat and agents. Click "Next" to begin.'
@@ -4068,6 +4077,13 @@ export default {
       cardOverviewPrimary: '{returned} / {total} nodes',
       cardOverviewHintTruncated: 'Double-click any node to focus on its subgraph',
       cardOverviewHintFull: 'Showing every node in the knowledge base',
+      cardOverviewDetailHint: 'Simplified view. Move the slider right to see more pages.',
+      graphDetailLevel: 'Expand graph',
+      graphDetailHint: 'Move right to expand connections, or to the end to show all pages.',
+      graphDetailOverview: 'Overview',
+      graphDetailOneHop: '1 hop',
+      graphDetailTwoHops: '2 hops',
+      graphDetailAll: 'All',
       cardRelatedNodes: '{count} related nodes',
       helpButtonTitle: 'Help',
       helpTitle: 'Canvas actions',
@@ -4392,6 +4408,9 @@ export default {
       title: 'Advanced Settings',
       description: 'Configure question generation and other advanced features',
       questionGeneration: {
+        modelLabel: 'Question Generation Model',
+        modelDescription: 'Leave empty to use the knowledge-base summary model.',
+        modelPlaceholder: 'Select a question generation model',
         label: 'AI Question Generation',
         description: 'Generate related questions for each chunk using LLM during document parsing to improve retrieval recall. Enabling this will increase document parsing time.',
         countLabel: 'Question Count',
@@ -4447,6 +4466,14 @@ export default {
         imageVectorModelUnsupported: 'The current embedding model does not declare image input, so no image vectors will be indexed or recalled',
         imageAttrsSchemaLabel: 'Observable image attributes',
         imageAttrsSchemaDescription: 'The model observes the attributes below (defined by the backend registry) to drive the OCR policy',
+        imagePipelineSectionLabel: 'Image parsing scheme',
+        imagePipelineSectionDescription:
+          'With multimodal parsing on, pick how images are parsed.',
+        imagePipelineLabel: 'Scheme',
+        imagePipelinePlaceholder: 'Select a scheme',
+        imagePipelineLoading: 'Loading pipelines…',
+        imagePipelineLoadError: 'Could not load pipelines',
+          imagePipelineValidateError: 'The current settings could not be checked; the backend re-checks them on save.',
         imageAttrsOcrConditions: 'Trigger OCR based on the observed attribute conditions',
         imageAttrsOcrConditionsDesc: 'When the observed attributes match the conditions below, OCR runs on the image',
         imageAttrsOcrOnUnobserved: 'Run OCR when image-attribute observation fails',
@@ -6144,6 +6171,7 @@ export default {
       bindings: {
         embedding_model: 'Embedding model',
         summary_model: 'Summary model',
+        question_model: 'Question generation model',
         image_processing_model: 'Image processing model',
         vlm_model: 'Vision model',
         asr_model: 'Speech recognition model',
@@ -8812,9 +8840,16 @@ export default {
     daysAgo: '{n}d ago',
     syncError: {
       dingtalk_document_failed: 'DingTalk document could not be read; check access and retry the sync.',
+      dingtalk_document_too_large: 'DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file.',
       dingtalk_resource_failed: 'DingTalk resource is unavailable; check access and the saved selection, then retry.',
       deletion_lookup_failed: 'Failed to look up the item before deletion; see server logs',
       deletion_failed: 'Deletion failed; see server logs',
+      unsupported_file_type: 'Unsupported file type',
+      prerequisite_not_configured: 'Required model is not configured for this knowledge base (VLM for images, ASR for audio)',
+      invalid_item_name: 'File name or folder path contains invalid characters',
+      invalid_url: 'Invalid or unsafe URL',
+      invalid_json_content: 'Invalid or empty JSON file content',
+      storage_quota_exceeded: 'Storage quota exceeded',
       ingest_failed: 'Ingest failed; see server logs',
       nextcloud_permission_denied: 'Access to the Nextcloud file was denied; check account permissions.',
       nextcloud_not_found: 'The Nextcloud file disappeared after listing; the next sync retries it.',
@@ -8934,12 +8969,14 @@ export default {
       tokenLabel: 'Token',
       urlLabel: 'Endpoint URL',
       snippet: {
-        httpTitle: 'Cursor / VS Code / Claude Desktop',
-        httpDesc: 'Clients that speak Streamable HTTP take this mcpServers block as is.',
+        httpTitle: 'Streamable HTTP',
+        httpDesc: 'Cursor can use this JSON. For VS Code, use the separate VS Code tab. Claude Desktop needs a reachable HTTPS URL and a custom connector with No sign-in and Request headers, when available; otherwise use the STDIO fallback.',
+        vscodeTitle: 'VS Code',
+        vscodeDesc: 'Paste this JSON into .vscode/mcp.json in your workspace. If the file already contains servers, merge this entry into its servers object.',
         claudeCodeTitle: 'Claude Code',
         claudeCodeDesc: 'One command in the terminal.',
-        stdioTitle: 'stdio-only clients',
-        stdioDesc: 'Bridged through mcp-remote; requires Node.js on the client machine.'
+        stdioTitle: 'STDIO fallback',
+        stdioDesc: 'For clients or configurations without native HTTP/Bearer support, including Claude Desktop without Request headers. Requires Node.js.'
       },
       loadFailed: 'Failed to load MCP endpoints',
       nameRequired: 'Name is required',
@@ -9544,6 +9581,56 @@ export default {
           description: 'a photo, drawing, icon or decoration'
         }
       }
+    }
+  },
+  // Overlay wording for the pipeline panel, indexed by pipeline id and field
+  // key (the backend registry supplies both; this only translates). Anything
+  // not covered here falls back to the backend's own wording, so a new
+  // pipeline never shows up as a bare key.
+  imagePipeline: {
+    errors: {
+      noActionEnabled: 'Turn on at least one parsing action, otherwise nothing will be processed.',
+    },
+    default: {
+      name: 'Manual',
+      description: 'Turn the parsing actions on or off to fit the task.',
+      enable_caption: {
+        label: 'Image caption',
+        description: 'Ask the model for a one-line description of every image and store it as the caption.'
+      },
+      enable_ocr: {
+        label: 'OCR',
+        description: 'Extract the text that appears in the image.'
+      },
+      caption: {
+        thinking: {
+          label: 'Caption with thinking',
+          description: 'Let the model think before it writes the caption. In general you do not need thinking; enabling it makes parsing slower and may make the model overthink, so overly long reasoning can run past the limit and truncate the caption, failing the task. Only enable it when you have confirmed it is necessary.',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: 'OCR with thinking',
+          description: 'Let the model think before it transcribes the text. In general you do not need thinking; enabling it makes parsing slower and may make the model overthink, so overly long reasoning can run past the limit and truncate the transcribed text, failing the task. Only enable it when you have confirmed it is necessary.',
+        },
+      }
+    },
+    smartocr: {
+      name: 'Smart',
+      caption: {
+        thinking: {
+          label: 'Describe with thinking',
+          description: 'Let the model think before it describes the image and reports its attributes. In general you do not need thinking; enabling it makes parsing slower and may make the model overthink, so overly long reasoning can run past the limit and truncate the description, failing the task. Only enable it when you have confirmed it is necessary.',
+        },
+      },
+      ocr: {
+        thinking: {
+          label: 'Text recognition with thinking',
+          description: 'Let the model think before it transcribes the text. In general you do not need thinking; enabling it makes parsing slower and may make the model overthink, so overly long reasoning can run past the limit and truncate the transcribed text, failing the task. Only enable it when you have confirmed it is necessary.',
+        },
+      },
+      description:
+        'Observe the image attributes and describe the image first, then decide from the attributes whether to run OCR, saving model calls and speeding up parsing.'
     }
   }
 }
