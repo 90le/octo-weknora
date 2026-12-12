@@ -329,7 +329,9 @@ export function useStream() {
           if (parsed?.response_type === 'agent_query' && typeof parsed.assistant_message_id === 'string') {
             receivedAssistantId = parsed.assistant_message_id;
           }
-          if (['complete', 'stop', 'error'].includes(parsed?.response_type)) receivedTerminal = true;
+          if (parsed?.response_type === 'complete' || parsed?.response_type === 'stop' || parsed?.response_type === 'error') {
+            receivedTerminal = true;
+          }
           armIdle();
           if (parsed?.response_type === 'heartbeat') return;
           // Log first answer chunk for end-to-end TTFB measurement.
