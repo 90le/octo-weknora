@@ -63,7 +63,7 @@
   <div v-else class="action-card interaction-inline approval-inline" :class="{ 'action-pending': open }">
     <div class="action-header no-results">
       <div class="action-title">
-        <ChatTimelineIcon class="action-title-icon" :name="headerIcon" />
+        <ChatTimelineIcon class="action-title-icon" :name="headerIcon" :active="!resolved && secondsLeft >= 0" />
         <component :is="hasArgs ? 'button' : 'span'" class="approval-heading"
           :type="hasArgs ? 'button' : undefined" :aria-expanded="hasArgs ? argsExpanded : undefined"
           @click.stop="hasArgs && toggleArgs()">
@@ -95,7 +95,7 @@
 <script setup lang="ts">
 import ChatTimelineIcon from '@/components/ChatTimelineIcon.vue'
 import { ref, computed, inject, watch } from 'vue'
-import { MessagePlugin } from 'tdesign-vue-next'
+import { MessagePlugin } from 'tdesign-vue-next/es/message'
 import { useI18n } from 'vue-i18n'
 import { resolveToolApproval } from '@/api/mcp-service'
 import { resolveEmbedToolApproval } from '@/api/embed'

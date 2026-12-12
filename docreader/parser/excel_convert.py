@@ -52,7 +52,9 @@ def engine_for_format(ext: str | None) -> str:
     return "openpyxl"
 
 
-def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes | None:
+def convert_excel_to_xlsx_bytes(
+    content: bytes, suffix: str = ".xlsx", *, max_attempts: int = 3
+) -> bytes | None:
     """Only send recognizable spreadsheet containers to LibreOffice."""
     if suffix not in (".xls", ".xlsx", ".et", ".ods"):
         return None
@@ -64,7 +66,6 @@ def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes 
 
     from docreader.parser.archive_limits import read_converted
 
-    max_attempts = 3
     for attempt in range(1, max_attempts + 1):
         with tempfile.TemporaryDirectory() as temp_dir, tempfile.TemporaryDirectory() as profile_dir:
             src = os.path.join(temp_dir, f"source{suffix}")
