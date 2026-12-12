@@ -280,18 +280,17 @@ func TestVoiceTranscriptionErrorSortsByWhoCanFixIt(t *testing.T) {
 	}
 }
 
-// A refusal carries its reason as the message, and a vendor reply that blames
-// the audio passes on the vendor's own words; an outage keeps the whole chain,
-// which is what the operator needs.
+// Local limits are safe to return. A provider response may contain private data.
 func TestVoiceTranscriptionErrorCarriesTheReason(t *testing.T) {
 	refused := voiceTranscriptionError(&api.RejectedError{Reason: "accepts at most 25 MB per file"})
 	require.Equal(t, "accepts at most 25 MB per file", refused.Message)
 
 	blamed := voiceTranscriptionError(fmt.Errorf("ASR transcription request failed: %w",
 		&api.HTTPError{StatusCode: http.StatusRequestEntityTooLarge, Body: "file is 30 MB, limit is 25 MB"}))
-	require.Equal(t, "file is 30 MB, limit is 25 MB", blamed.Details)
+	require.Contains(t, blamed.Message, "shorter clip")
+	require.Empty(t, blamed.Details)
 
 	outage := voiceTranscriptionError(fmt.Errorf("ASR transcription request failed: %w",
 		&api.HTTPError{StatusCode: http.StatusServiceUnavailable, Body: "overloaded"}))
-	require.Contains(t, outage.Details, "overloaded")
+	require.Empty(t, outage.Details)
 }

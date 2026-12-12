@@ -125,9 +125,9 @@ func (h *Handler) TranscribeVoiceInput(c *gin.Context) {
 				"the ASR model selected for this agent no longer exists; choose another in the agent's audio settings"))
 			return
 		}
-		logger.Errorf(ctx, "voice input: failed to load ASR model %s: %v",
+		logger.Errorf(ctx, "voice input: failed to load ASR model %s: %T",
 			secutils.SanitizeForLog(agent.Config.ASRModelID), err)
-		_ = c.Error(apperrors.NewInternalServerError("failed to load ASR model").WithDetails(err.Error()))
+		_ = c.Error(apperrors.NewInternalServerError("failed to load ASR model"))
 		return
 	}
 	if language := voiceLanguageHint(c.PostForm("locale")); language != "" {
@@ -135,7 +135,7 @@ func (h *Handler) TranscribeVoiceInput(c *gin.Context) {
 	}
 	result, err := asrModel.Transcribe(runCtx, data, fileHeader.Filename)
 	if err != nil {
-		logger.Errorf(ctx, "voice input: transcription failed: %v", err)
+		logger.Errorf(ctx, "voice input: transcription failed: %T", err)
 		_ = c.Error(voiceTranscriptionError(err))
 		return
 	}
@@ -159,14 +159,18 @@ func voiceTranscriptionError(err error) *apperrors.AppError {
 	}
 	var httpErr *api.HTTPError
 	if errors.As(err, &httpErr) {
+		// Shared agents use the owner's ASR credentials. The provider's raw
+		// body and transport errors can include private workspace information.
 		switch httpErr.StatusCode {
-		case http.StatusBadRequest, http.StatusRequestEntityTooLarge,
-			http.StatusUnsupportedMediaType, http.StatusUnprocessableEntity:
-			return apperrors.NewBadRequestError(
-				"the speech recognition service rejected this audio").WithDetails(httpErr.Body)
+		case http.StatusRequestEntityTooLarge:
+			return apperrors.NewBadRequestError("the speech recognition service rejected this audio: record a shorter clip")
+		case http.StatusUnsupportedMediaType:
+			return apperrors.NewBadRequestError("the speech recognition service does not support this audio format")
+		case http.StatusBadRequest, http.StatusUnprocessableEntity:
+			return apperrors.NewBadRequestError("the speech recognition service rejected this audio")
 		}
 	}
-	return apperrors.NewServiceUnavailableError("transcription failed").WithDetails(err.Error())
+	return apperrors.NewServiceUnavailableError("transcription failed")
 }
 
 // voiceLanguageHint maps a UI locale (zh-CN, en_US, ja) to the ISO 639-1
