@@ -65,10 +65,8 @@ import (
 	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/core"
 	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/drive"
 	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/wiki"
-	githubConnector "github.com/Tencent/WeKnora/internal/datasource/connector/github"
 	gitlabConnector "github.com/Tencent/WeKnora/internal/datasource/connector/gitlab"
 	imaConnector "github.com/Tencent/WeKnora/internal/datasource/connector/ima"
-	localFolderConnector "github.com/Tencent/WeKnora/internal/datasource/connector/localfolder"
 	nextcloudConnector "github.com/Tencent/WeKnora/internal/datasource/connector/nextcloud"
 	notionConnector "github.com/Tencent/WeKnora/internal/datasource/connector/notion"
 	rssConnector "github.com/Tencent/WeKnora/internal/datasource/connector/rss"
@@ -524,17 +522,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	// Data source sync framework
 	logger.Debugf(ctx, "[Container] Registering data source sync framework...")
-	must(container.Provide(localFolderConnector.NewRegistry))
-	must(container.Provide(handler.NewLocalRootHandler))
 	must(container.Provide(initConnectorRegistry))
+	registerDataSourceExtensions(container)
 	must(container.Provide(datasource.NewScheduler))
 	must(container.Provide(service.NewDataSourceService))
 	must(container.Invoke(startDataSourceScheduler))
-	// The sweeper also retires orphaned GitHub document plans. That capability
-	// is a narrow interface, so it gets its own typed constructor rather than
-	// widening the shared repository interface, which many test doubles
-	// implement; a missing method is then a compile error here.
-	must(container.Provide(repository.NewGitHubPlanRecoverer))
 	must(container.Provide(datasource.NewStaleSyncSweeper))
 	must(container.Invoke(startStaleSyncSweeper))
 	logger.Debugf(ctx, "[Container] Data source sync framework registered")
@@ -2033,10 +2025,8 @@ func registerIMService(
 	})
 }
 
-// initConnectorRegistry creates and populates the connector registry with all available connectors.
-// Aggregates registration errors via errors.Join so a misconfigured or duplicated connector fails
-// container initialization loudly instead of silently disabling the feature at runtime.
-func initConnectorRegistry(roots *localFolderConnector.Registry) (*datasource.ConnectorRegistry, error) {
+// initConnectorRegistry builds the base registry before product extensions run.
+func initConnectorRegistry() (*datasource.ConnectorRegistry, error) {
 	registry := datasource.NewConnectorRegistry()
 
 	var errs error
@@ -2083,16 +2073,6 @@ func initConnectorRegistry(roots *localFolderConnector.Registry) (*datasource.Co
 	if err := registry.Register(nextcloudConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register nextcloud connector: %w", err))
 	}
-
-	if err := registry.Register(githubConnector.NewConnector()); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register github connector: %w", err))
-	}
-
-	if err := registry.Register(localFolderConnector.NewConnector(roots)); err != nil {
-		errs = errors.Join(errs, err)
-	}
-	// Future connectors will be registered here:
-	// if err := registry.Register(githubConnector.NewConnector()); err != nil { ... }
 
 	if errs != nil {
 		return nil, errs
