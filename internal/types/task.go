@@ -589,6 +589,9 @@ type ImageMultimodalPayload struct {
 	ChunkID         string `json:"chunk_id"`         // parent text chunk
 	ImageURL        string `json:"image_url"`        // provider:// URL (e.g. local://..., minio://...)
 	ImageLocalPath  string `json:"image_local_path"` // deprecated: kept for backward compat with in-flight tasks
+	// Freeze the pipeline and its parameters when the image is enqueued.
+	ImagePipelineID     ImagePipelineID `json:"image_pipeline,omitempty"`
+	ImagePipelineParams map[string]any  `json:"image_pipeline_params,omitempty"`
 	// CounterBatch identifies the fan-out that owns the pending image counter.
 	// Empty retains compatibility with tasks queued before batch fencing.
 	CounterBatch string `json:"counter_batch,omitempty"`
@@ -609,7 +612,7 @@ type ImageMultimodalPayload struct {
 	// ("multimodal.image[3]") so the timeline preserves order.
 	ImageIndex int `json:"image_index,omitempty"`
 	// ImageAttrsEnabled selects which image pipeline the task runs — see
-	// PipelineModeFor and the PipelineMode constants. True is the
+	// types.ImagePipelineIDFor and the ImagePipelineID constants. True is the
 	// attribute-observed pipeline: the describe round also observes image
 	// attributes, and the attribute policy decides whether OCR runs for it.
 	// False is the upstream behaviour: a plain caption, then OCR, no attribute
