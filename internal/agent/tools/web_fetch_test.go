@@ -236,7 +236,7 @@ func TestWebFetchRejectsInvalidRequestsWithoutNetwork(t *testing.T) {
 	fetcher := newStubWebContentFetcher(nil, nil)
 	tool := newWebFetchTool(fetcher)
 	for _, item := range []WebFetchItem{
-		{URL: "w123"},
+		{URL: "url://123"},
 		{URL: "file:///etc/passwd"},
 		{URL: "https://example.com", Offset: -1},
 		{URL: "https://example.com", Limit: 8001},
@@ -260,7 +260,7 @@ func TestWebFetchHandleRoundTripAndContinuation(t *testing.T) {
 	registry := NewToolRegistry()
 	registry.RegisterTool(newWebFetchTool(fetcher))
 	// Exercise double-encoded items through the real model-context and registry boundaries.
-	raw := `{"items":"[{\"url\":\"w1\",\"limit\":5}]"}`
+	raw := `{"items":"[{\"url\":\"url://1\",\"limit\":5}]"}`
 	calls := []types.LLMToolCall{{Function: types.FunctionCall{Name: ToolWebFetch, Arguments: raw}}}
 	source.DecodeToolCalls(calls)
 	assert.Equal(t, raw, calls[0].ModelArguments)
@@ -269,7 +269,7 @@ func TestWebFetchHandleRoundTripAndContinuation(t *testing.T) {
 	require.True(t, result.Success, result.Error)
 	output := source.ModelToolResultForTool(ToolWebFetch, result)
 	assert.Contains(t, output, "first")
-	assert.Contains(t, output, `url="w1" next_offset="5"`)
+	assert.Contains(t, output, `url="url://1" next_offset="5"`)
 	assert.NotContains(t, output, rawURL)
 	assert.Equal(t, 1, fetcher.callCount[rawURL])
 }
@@ -413,4 +413,23 @@ func TestWebFetchOwnerTimeoutDoesNotCancelSharedFetch(t *testing.T) {
 	require.True(t, longResult.Success, longResult.Error)
 	assert.Equal(t, "owner page body", longResult.Data["results"].([]map[string]interface{})[0]["raw_content"])
 	assert.Equal(t, 1, fetcher.callCount[rawURL])
+}
+
+func TestWebFetchMixedResolvedAndUnknownReferences(t *testing.T) {
+	const u = "https://example.com/page"
+	registry := modelcontext.NewRegistry(true)
+	registry.RegisterWeb(u, "Page")
+	calls := []types.LLMToolCall{{Function: types.FunctionCall{
+		Name:      ToolWebFetch,
+		Arguments: `{"items":[{"url":"url://1"},{"url":"url://2"}]}`,
+	}}}
+	registry.DecodeToolCalls(calls)
+	fetcher := newStubWebContentFetcher(map[string]string{u: "good evidence"}, nil)
+	result, err := newWebFetchTool(fetcher).Execute(t.Context(), json.RawMessage(calls[0].Function.Arguments))
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	rows := result.Data["results"].([]map[string]interface{})
+	require.Equal(t, "good evidence", rows[0]["raw_content"])
+	require.Equal(t, "unknown_page_reference", rows[1]["error_code"])
+	require.Equal(t, map[string]int{u: 1}, fetcher.callCount)
 }

@@ -33,7 +33,7 @@ func NewWikiDeletePageTool(
 				"properties": {
 					"knowledge_base_id": {
 						"type": "string",
-						"description": "Optional bN handle from search/read results to disambiguate the slug."
+						"description": "Optional kb://N handle from search/read results to disambiguate the slug."
 					},
 					"slug": {
 						"type": "string",
