@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
+	"io/fs"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,6 +13,7 @@ import (
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/migrations"
 	"github.com/alicebob/miniredis/v2"
 	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
@@ -234,6 +235,14 @@ func (s *wikiPageRetryStore) ReconcileAppliedPage(
 }
 
 func TestWikiLongFinalizeKeyPostgresMigration(t *testing.T) {
+	// Resolve the migration by purpose before the optional PostgreSQL fixture.
+	// The fork and upstream use different version numbers for this change.
+	files, err := fs.Glob(migrations.VersionedFS, "versioned/*_task_pending_dedup_text.up.sql")
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	migrationSQL, err := migrations.VersionedFS.ReadFile(files[0])
+	require.NoError(t, err)
+
 	ctx := context.Background()
 	db := wikiIngestProgressDB(t, "postgres")
 	require.NoError(
@@ -260,9 +269,7 @@ func TestWikiLongFinalizeKeyPostgresMigration(t *testing.T) {
 	var pending types.TaskPendingOp
 	require.NoError(t, db.Where("task_type=?", wikiTaskType).First(&pending).Error)
 	require.Equal(t, 1, pending.FailCount)
-	sql, err := os.ReadFile("../../../migrations/versioned/000141_task_pending_dedup_text.up.sql")
-	require.NoError(t, err)
-	require.NoError(t, db.Exec(string(sql)).Error)
+	require.NoError(t, db.Exec(string(migrationSQL)).Error)
 	pool, e := db.DB()
 	require.NoError(t, e)
 	pool.SetMaxIdleConns(0)
