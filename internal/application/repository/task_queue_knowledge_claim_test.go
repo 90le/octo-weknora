@@ -4,17 +4,15 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/internal/progresstest"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 func testKnowledgeClaims(t *testing.T, db *gorm.DB) {
@@ -63,25 +61,8 @@ func progressPostgresDB(t *testing.T) *gorm.DB {
 	if dsn == "" {
 		t.Skip("WEKNORA_TEST_POSTGRES_DSN is not set")
 	}
-	require.True(t, strings.Contains(dsn, "dbname=weknora_task_progress_test"),
-		"use a disposable task-progress test DB")
-	config := &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)}
-	base, err := gorm.Open(postgres.Open(dsn), config)
-	require.NoError(t, err)
-	schema := fmt.Sprintf("task_progress_%d", time.Now().UnixNano())
-	require.NoError(t, base.Exec("CREATE SCHEMA "+schema).Error)
-	db, err := gorm.Open(postgres.Open(dsn+" search_path="+schema), config)
-	require.NoError(t, err)
+	db := progresstest.Postgres(t, dsn)
 	require.NoError(t, db.AutoMigrate(&types.TaskPendingOp{}))
-	t.Cleanup(func() {
-		connection, err := db.DB()
-		require.NoError(t, err)
-		require.NoError(t, connection.Close())
-		require.NoError(t, base.Exec("DROP SCHEMA "+schema+" CASCADE").Error)
-		connection, err = base.DB()
-		require.NoError(t, err)
-		require.NoError(t, connection.Close())
-	})
 	return db
 }
 

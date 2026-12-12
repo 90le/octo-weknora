@@ -1412,6 +1412,50 @@ definitions:
     x-enum-varnames:
     - AnswerStrategyAll
     - AnswerStrategyRandom
+  github_com_Tencent_WeKnora_internal_types.ArtifactLibraryItem:
+    properties:
+      channel_id:
+        type: string
+      channel_platform:
+        type: string
+      created_at:
+        type: string
+      file_name:
+        type: string
+      file_size:
+        type: integer
+      file_type:
+        type: string
+      handle:
+        type: string
+      im_channel_artifact:
+        type: boolean
+      index:
+        type: integer
+      message_id:
+        type: string
+      session_id:
+        type: string
+      session_title:
+        type: string
+      source:
+        type: string
+      source_path:
+        type: string
+      version_count:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_types.ArtifactSourceOption:
+    properties:
+      channel_id:
+        type: string
+      name:
+        type: string
+      platform:
+        type: string
+      source:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.AttrSpec:
     properties:
       consumers:
@@ -10221,6 +10265,14 @@ definitions:
         type: string
       modelName:
         type: string
+      modelType:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ModelType'
+        description: ModelType selects the remote connection probe and defaults to
+          KnowledgeQA.
+        enum:
+        - KnowledgeQA
+        - VLLM
       provider:
         type: string
       source:
@@ -10502,6 +10554,14 @@ definitions:
         type: string
       modelName:
         type: string
+      modelType:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ModelType'
+        description: ModelType selects the remote connection probe and defaults to
+          KnowledgeQA.
+        enum:
+        - KnowledgeQA
+        - VLLM
       provider:
         type: string
       source:
@@ -11812,6 +11872,29 @@ definitions:
     required:
     - message_id
     type: object
+  internal_handler_session.artifactLibraryResponse:
+    properties:
+      channel_id:
+        type: string
+      data:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ArtifactLibraryItem'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      source:
+        type: string
+      source_options:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ArtifactSourceOption'
+        type: array
+      success:
+        type: boolean
+      total:
+        type: integer
+    type: object
   internal_handler_session.batchDeleteRequest:
     properties:
       delete_all:
@@ -12764,6 +12847,14 @@ paths:
         in: query
         name: file_types
         type: string
+      - description: 来源：web 或 channel；省略为全部
+        in: query
+        name: source
+        type: string
+      - description: 按已绑定渠道 ID 精确筛选，需 source=channel
+        in: query
+        name: channel_id
+        type: string
       - description: 页码
         in: query
         name: page
@@ -12778,8 +12869,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/internal_handler_session.artifactLibraryResponse'
       security:
       - Bearer: []
       - ApiKeyAuth: []
@@ -14681,7 +14771,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: 检查远程API模型连接是否正常
+      description: 检查远程 API 模型连接。modelType=VLLM 时发送合成图片，收到完整的非空回复才标记为可用。省略 modelType
+        时检查聊天模型。
       parameters:
       - description: 模型检查请求
         in: body
