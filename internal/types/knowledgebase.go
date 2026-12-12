@@ -186,7 +186,7 @@ type KnowledgeBaseConfig struct {
 	// ExtractConfig replaces graph extraction settings when set. nil means no change.
 	ExtractConfig *ExtractConfig `json:"extract_config,omitempty"`
 	// QuestionGenerationConfig replaces generated-question settings when set. nil means no change.
-	QuestionGenerationConfig *QuestionGenerationConfig `json:"question_generation_config,omitempty"`
+	QuestionGenerationConfig *QuestionGenerationConfig `yaml:"question_generation_config" json:"question_generation_config,omitempty"`
 }
 
 const (
@@ -642,6 +642,8 @@ func (c VLMConfig) IsEnabled() bool {
 // When enabled, the system will use LLM to generate questions for each chunk during document parsing
 // These generated questions will be indexed separately to improve recall
 type QuestionGenerationConfig struct {
+	// ModelID selects a chat model for questions. Empty inherits the summary model.
+	ModelID string `yaml:"model_id,omitempty" json:"model_id,omitempty" extensions:"x-agent=question_model_id"`
 	// Enabled turns question generation on. Generated questions are indexed beside the chunk.
 	Enabled bool `yaml:"enabled"  json:"enabled" extensions:"x-agent=question_generation_enabled"`
 	// QuestionCount is how many questions to write per chunk, from 1 to 10.

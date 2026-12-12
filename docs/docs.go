@@ -4580,7 +4580,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "检查远程API模型连接是否正常",
+                "description": "检查远程 API 模型连接。modelType=VLLM 时发送合成图片，收到完整的非空回复才标记为可用。省略 modelType 时检查聊天模型。",
                 "consumes": [
                     "application/json"
                 ],
@@ -30051,6 +30051,11 @@ const docTemplate = `{
                     "type": "boolean",
                     "x-agent": "question_generation_enabled"
                 },
+                "model_id": {
+                    "description": "ModelID selects a chat model for questions. Empty inherits the summary model.",
+                    "type": "string",
+                    "x-agent": "question_model_id"
+                },
                 "question_count": {
                     "description": "QuestionCount is how many questions to write per chunk, from 1 to 10.",
                     "type": "integer",
@@ -34964,6 +34969,9 @@ const docTemplate = `{
                         "enabled": {
                             "type": "boolean"
                         },
+                        "modelId": {
+                            "type": "string"
+                        },
                         "questionCount": {
                             "type": "integer"
                         }
@@ -35834,6 +35842,18 @@ const docTemplate = `{
                 "modelName": {
                     "type": "string"
                 },
+                "modelType": {
+                    "description": "ModelType selects the remote connection probe and defaults to KnowledgeQA.",
+                    "enum": [
+                        "KnowledgeQA",
+                        "VLLM"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ModelType"
+                        }
+                    ]
+                },
                 "provider": {
                     "type": "string"
                 },
@@ -36474,6 +36494,18 @@ const docTemplate = `{
                 },
                 "modelName": {
                     "type": "string"
+                },
+                "modelType": {
+                    "description": "ModelType selects the remote connection probe and defaults to KnowledgeQA.",
+                    "enum": [
+                        "KnowledgeQA",
+                        "VLLM"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ModelType"
+                        }
+                    ]
                 },
                 "provider": {
                     "type": "string"
