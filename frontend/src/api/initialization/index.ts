@@ -158,6 +158,7 @@ export interface KBModelConfigRequest {
         customInstructions?: string
     }
     questionGeneration?: {
+        modelId?: string
         enabled: boolean
         questionCount: number
         customInstructions?: string
@@ -316,6 +317,7 @@ interface BaseModelTestPayload {
 // 检查远程API模型
 export function checkRemoteModel(modelConfig: {
     modelName: string;
+    modelType?: 'KnowledgeQA' | 'VLLM';
     baseUrl: string;
     apiKey?: string;
     provider?: string;
@@ -326,8 +328,10 @@ export function checkRemoteModel(modelConfig: {
     available: boolean;
     message?: string;
 }> {
+    // Let the 60s vision probe return its result without changing the chat timeout.
+    const requestConfig = modelConfig.modelType === 'VLLM' ? { timeout: 65000 } : undefined;
     return new Promise((resolve, reject) => {
-        post('/api/v1/initialization/remote/check', modelConfig)
+        post('/api/v1/initialization/remote/check', modelConfig, requestConfig)
             .then((response: any) => {
                 resolve(response.data || {});
             })

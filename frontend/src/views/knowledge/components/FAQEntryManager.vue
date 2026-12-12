@@ -137,6 +137,15 @@
                   </button>
                 </t-tooltip>
               </div>
+              <t-tooltip v-if="canSelectEntries" :content="$t(batchMode ? 'common.cancel' : 'menu.batchManage')" placement="top">
+                <t-button variant="text" theme="default" class="content-bar-icon-btn faq-batch-toggle"
+                  size="small" :class="{ active: batchMode }" :aria-pressed="batchMode"
+                  :disabled="batchActionLoading"
+                  @click="toggleBatchMode">
+                  <template #icon><t-icon :name="batchMode ? 'close' : 'check-rectangle'" size="16px" /></template>
+                  {{ $t(batchMode ? 'common.cancel' : 'menu.batchManage') }}
+                </t-button>
+              </t-tooltip>
               <!-- 新建：新建条目 / 导入 -->
               <template v-if="faqCreateOptions.length">
                 <t-tooltip :content="$t('knowledgeEditor.faq.createGroup')" placement="top">
@@ -169,7 +178,7 @@
           </div>
           <!-- Card List Container with Scroll -->
           <div ref="scrollContainer" class="faq-scroll-container"
-            :class="{ 'has-batch-bar': selectedRowKeys.length > 0 && canSelectEntries }" @scroll="handleScroll">
+            :class="{ 'has-batch-bar': (batchMode || selectedRowKeys.length > 0) && canSelectEntries }" @scroll="handleScroll">
             <!-- FAQ 骨架屏 -->
             <div v-if="loading && entries.length === 0" class="faq-skeleton-grid"
               :class="{ 'faq-skeleton-list': viewMode === 'list' }">
@@ -196,6 +205,11 @@
                   <!-- Card Header -->
                   <div class="faq-card-header">
                     <div class="faq-header-top">
+                      <div v-if="canSelectEntries && batchMode" class="faq-card-check" @click.stop>
+                        <t-checkbox :checked="selectedRowKeys.includes(entry.id)" :disabled="batchActionLoading"
+                          :aria-label="entry.standard_question"
+                          @change="(checked: boolean) => handleCardSelect(entry.id, checked)" />
+                      </div>
                       <div class="faq-question" :title="entry.standard_question">
                         {{ entry.standard_question }}
                       </div>
@@ -428,8 +442,10 @@
           <div class="faq-batch-bar-anchor">
             <FAQBatchBar :count="selectedRowKeys.length" :enabled-count="selectedEnabledCount"
               :disabled-count="selectedDisabledCount" :can-edit="canEdit" :can-manage="canManage"
+              :visible="batchMode"
               :tag-loading="batchTagLoading" :status-action="batchStatusAction"
-              :delete-loading="batchDeleteLoading" @cancel="clearFAQSelection" @batch-tag="openBatchTagDialog"
+              :delete-loading="batchDeleteLoading" @cancel="exitBatchMode" @select-loaded="selectLoadedEntries"
+              @batch-tag="openBatchTagDialog"
               @enable="handleBatchStatusChange(true)" @disable="handleBatchStatusChange(false)"
               @delete="handleBatchDelete" />
           </div>
@@ -461,7 +477,14 @@
             <!-- 相似问 -->
             <div class="setting-row vertical setting-row-optional setting-row-similar">
               <div class="setting-info">
-                <label class="optional-label">{{ $t('knowledgeEditor.faq.similarQuestions') }}</label>
+                <div class="setting-label-row">
+                  <label class="optional-label">{{ $t('knowledgeEditor.faq.similarQuestions') }}</label>
+                  <AssistantActionButton v-if="editorForm.standard_question.trim()"
+                    :label="$t('assistant.actions.suggestFaqQuestions')"
+                    :query="$t('assistant.prompts.suggestFaqQuestions', { count: Math.max(0, 10 - editorForm.similar_questions.length) })"
+                    :selection="faqAssistantSelection"
+                    :disabled="savingEntry || editorForm.similar_questions.length >= 10" />
+                </div>
                 <p class="desc optional-desc">{{ $t('knowledgeEditor.faq.similarQuestionsDesc') }}</p>
               </div>
               <div class="setting-control">
@@ -527,9 +550,15 @@
               <div class="setting-control">
                 <div class="textarea-container">
                   <div class="full-width-input-wrapper textarea-wrapper">
-                    <t-textarea v-model="answerInput" :placeholder="$t('knowledgeEditor.faq.answerPlaceholder')"
-                      :autosize="{ minRows: 3, maxRows: 6 }" class="full-width-textarea" @keydown.ctrl.enter="addAnswer"
-                      @keydown.meta.enter="addAnswer" />
+                    <div class="faq-answer-draft">
+                      <t-textarea v-model="answerInput" :placeholder="$t('knowledgeEditor.faq.answerPlaceholder')"
+                        :autosize="{ minRows: 3, maxRows: 6 }" class="full-width-textarea" @keydown.ctrl.enter="addAnswer"
+                        @keydown.meta.enter="addAnswer" />
+                      <AssistantActionButton v-if="editorForm.standard_question.trim()" class="faq-answer-action"
+                        :label="$t(answerInput.trim() ? 'assistant.actions.refineAnswer' : 'assistant.actions.writeAnswer')"
+                        :query="$t(answerInput.trim() ? 'assistant.prompts.refineFaqAnswer' : 'assistant.prompts.writeFaqAnswer')"
+                        :selection="faqAnswerSelection" :disabled="savingEntry || editorForm.answers.length >= 5" />
+                    </div>
                     <t-button theme="primary" variant="outline"
                       :disabled="!answerInput.trim() || editorForm.answers.length >= 5" @click="addAnswer"
                       class="add-item-btn" size="small">
@@ -862,6 +891,8 @@
 </template>
 
 <script setup lang="ts">
+import { useAssistantDataChange } from '@/utils/assistantDataChange'
+import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
 import { ref, reactive, watch, onMounted, computed, nextTick, onUnmounted, h } from 'vue'
 import KnowledgeTagFilter from './KnowledgeTagFilter.vue'
 import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
@@ -958,7 +989,8 @@ const isOwner = computed(() => {
   const creatorId = (kbInfo.value as any).creator_id || ''
   const userId = authStore.user?.id || ''
   if (!creatorId) return false
-  return creatorId === userId
+  // A creator demoted to Viewer no longer manages it (access.CreatorRoleFloor).
+  return creatorId === userId && authStore.hasRole('contributor')
 })
 
 // Current KB's shared record (when accessed via organization share)
@@ -978,7 +1010,7 @@ const isViaShare = computed(() => !!currentSharedKb.value)
 // the KB. The backend's RBAC middleware authorizes based on the active
 // tenant, not on creator_id, so a creator viewing their own KB from a
 // different tenant context will be 403'd on write. Otherwise: KB creator
-// (any role) or tenant Admin+ in the home tenant.
+// (Contributor+) or tenant Admin+ in the home tenant.
 const canEdit = computed(() => {
   if (isViaShare.value) return orgStore.canEditKB(props.kbId, false)
   if (isOwner.value) return true
@@ -1051,6 +1083,7 @@ const initViewMode = (): FAQViewMode => {
   }
 }
 const viewMode = ref<FAQViewMode>(initViewMode())
+const batchMode = ref(false)
 const formatEntryDate = (value?: string) => {
   if (!value) return '—'
   const date = new Date(value)
@@ -1182,6 +1215,25 @@ const savingEntry = ref(false)
 const answerInput = ref('')
 const similarInput = ref('')
 const negativeInput = ref('')
+
+const faqAnswerSelection = computed(() => ({
+  field: t('knowledgeEditor.faq.answers'),
+  text: JSON.stringify({
+    standard_question: editorForm.standard_question,
+    draft_answer: answerInput.value,
+    existing_answers: editorForm.answers,
+  }, null, 2),
+}))
+
+const faqAssistantSelection = computed(() => ({
+  field: t('knowledgeEditor.faq.similarQuestions'),
+  text: JSON.stringify({
+    standard_question: editorForm.standard_question,
+    existing_similar_questions: [...editorForm.similar_questions, similarInput.value].filter(Boolean),
+    negative_questions: [...editorForm.negative_questions, negativeInput.value].filter(Boolean),
+    answers: [...editorForm.answers, answerInput.value].filter(Boolean),
+  }, null, 2),
+}))
 
 const importVisible = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
@@ -1601,6 +1653,7 @@ const checkAndLoadMore = () => {
 const handleCardSelect = (entryId: number, checked: boolean) => {
   if (!canSelectEntries.value || batchActionLoading.value) return
   if (checked) {
+    batchMode.value = true
     if (!selectedRowKeys.value.includes(entryId)) {
       selectedRowKeys.value.push(entryId)
     }
@@ -1612,10 +1665,29 @@ const handleCardSelect = (entryId: number, checked: boolean) => {
   }
 }
 
-const clearFAQSelection = () => {
+const selectLoadedEntries = () => {
+  if (!canSelectEntries.value || batchActionLoading.value) return
+  selectedRowKeys.value = [...new Set(entries.value.map(entry => entry.id))]
+}
+
+const toggleBatchMode = () => {
+  if (!canSelectEntries.value || batchActionLoading.value) return
+  batchMode.value = !batchMode.value
+  if (!batchMode.value) selectedRowKeys.value = []
+}
+
+const exitBatchMode = () => {
   if (batchActionLoading.value) return
+  batchMode.value = false
   selectedRowKeys.value = []
 }
+
+watch(canSelectEntries, (canSelect) => {
+  if (!canSelect) {
+    batchMode.value = false
+    selectedRowKeys.value = []
+  }
+})
 
 const resetEditorForm = () => {
   editorForm.standard_question = ''
@@ -2555,6 +2627,8 @@ watch(
     currentPage = 1
     hasMore.value = true
     selectedTagIds.value = []
+    batchMode.value = false
+    selectedRowKeys.value = []
     tagFilterCleared.value = false
     uiStore.clearSelectedTagIds()
     overallFAQTotal.value = 0
@@ -2775,6 +2849,12 @@ const handleResize = () => {
   }, 150)
 }
 
+useAssistantDataChange((changes) => {
+  if (!changes.some(change => change.ids.knowledgeBaseIds.includes(props.kbId))) return
+  void loadEntries()
+  void loadTags(true)
+}, { areas: ['faq'] })
+
 onMounted(async () => {
   // Ensure shared knowledge bases are loaded before loading the knowledge list
   orgStore.fetchSharedKnowledgeBases()
@@ -2798,6 +2878,8 @@ onUnmounted(() => {
 })
 
 // 切换视图时保留选择，重建布局并补齐可视区域。
+watch(batchMode, () => nextTick(arrangeCards))
+
 watch(viewMode, async (mode) => {
   try {
     localStorage.setItem(FAQ_VIEW_MODE_KEY, mode)
@@ -2842,6 +2924,15 @@ watch(() => entries.value.map(e => ({
 </script>
 
 <style scoped lang="less">
+.faq-answer-draft {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+
+  .faq-answer-action { position: absolute; left: 8px; bottom: 8px; }
+  :deep(.t-textarea__inner) { padding-bottom: 44px; }
+}
+
 .faq-manager {
   display: flex;
   flex-direction: column;
@@ -3006,6 +3097,20 @@ watch(() => entries.value.map(e => ({
       outline-offset: 2px;
     }
   }
+}
+
+.faq-batch-toggle {
+  gap: 4px;
+  padding: 0 8px;
+
+  &.active {
+    color: var(--td-brand-color);
+    background: var(--td-bg-color-secondarycontainer);
+  }
+}
+
+.faq-card-check {
+  flex-shrink: 0;
 }
 
 .faq-entry-list {
@@ -3600,6 +3705,10 @@ watch(() => entries.value.map(e => ({
 
   &.has-batch-bar {
     padding-bottom: 76px;
+
+    @media (max-width: 760px) {
+      padding-bottom: 164px;
+    }
   }
 }
 
@@ -4908,6 +5017,18 @@ watch(() => entries.value.map(e => ({
   flex: 1;
   max-width: 65%;
   padding-right: 24px;
+
+  .setting-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+
+    label {
+      margin-bottom: 0;
+    }
+  }
 
   label {
     font-size: var(--app-text-lg);

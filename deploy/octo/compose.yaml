@@ -21,6 +21,7 @@ services:
       - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-50}
       - MAX_SKILL_BUNDLE_SIZE_MB=${MAX_SKILL_BUNDLE_SIZE_MB:-256}
       - DEFAULT_LOCALE=${DEFAULT_LOCALE:-}
+      - MCP_BASE_URL=${MCP_BASE_URL:-}
       # 前端镜像的 Nginx 经 compose 网络代理到 app（APP_HOST 是服务名）。
       - APP_HOST=app
       - APP_PORT=${APP_BACKEND_PORT:-8080}
@@ -55,6 +56,7 @@ services:
       - OCTO_PRESERVE_DELETING_KNOWLEDGE=${OCTO_PRESERVE_DELETING_KNOWLEDGE:-true}
       # Octo 沙箱跑在独立虚拟机上，本编排里应用内 Docker 沙箱始终关闭。
       - WEKNORA_SANDBOX_DOCKER_ENABLED=${WEKNORA_SANDBOX_DOCKER_ENABLED:-false}
+      - WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS=${WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS:-false}
       # ---- 运行时 ----
       - GIN_MODE=${GIN_MODE:-release}
       - TZ=${TZ:-Asia/Shanghai}
@@ -64,6 +66,7 @@ services:
       - DB_DRIVER=postgres
       - DB_HOST=postgres
       - DB_PORT=${DB_PORT:-5432}
+      - DB_SSLMODE=${DB_SSLMODE:-disable}
       - DB_USER=${DB_USER:?DB_USER-is-required}
       - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD-is-required}
       - DB_NAME=${DB_NAME:?DB_NAME-is-required}
@@ -83,7 +86,11 @@ services:
       - NEO4J_PASSWORD=${NEO4J_PASSWORD:?NEO4J_PASSWORD-is-required}
       # ---- 文档解析（docreader gRPC，仅 compose 网络内可达）----
       - DOCREADER_ADDR=docreader:50051
+      - WEKNORA_MINERU_CLOUD_TIMEOUT=${WEKNORA_MINERU_CLOUD_TIMEOUT:-}
+      - WEKNORA_MINERU_MAX_IMAGE_BYTES=${WEKNORA_MINERU_MAX_IMAGE_BYTES:-}
       - DOCREADER_TRANSPORT=grpc
+      - WEKNORA_PADDLEOCR_VL_CLOUD_TIMEOUT=${WEKNORA_PADDLEOCR_VL_CLOUD_TIMEOUT:-}
+      - VLM_MAX_TOKENS=${VLM_MAX_TOKENS:-}
       - GRPC_TLS_ENABLED=${GRPC_TLS_ENABLED:-false}
       - GRPC_TLS_CERT=${GRPC_TLS_CERT:-}
       - GRPC_TLS_KEY=${GRPC_TLS_KEY:-}
@@ -139,7 +146,7 @@ services:
   # 一次性迁移服务：复用 app 镜像（内含 golang-migrate 二进制和完整
   # migrations/versioned 目录，见 docker/Dockerfile.app 的 COPY 步骤），
   # DSN 构造方式与 scripts/migrate.sh 一致（python3 对密码做 URL 编码，
-  # sslmode=disable）。带 profiles: ["migrate"]，只在显式 run 时启动。
+  # DB_SSLMODE 在应用和独立迁移服务保持一致）。带 profiles: ["migrate"]，只在显式 run 时启动。
   migrate:
     image: ${OCTO_APP_IMAGE:-local/octo-weknora-app:set-octo-app-image-before-starting}
     profiles: ["migrate"]
@@ -151,15 +158,20 @@ services:
     command:
       - |
         set -e
+        case "$$DB_SSLMODE" in
+          disable|require|verify-ca|verify-full) ;;
+          *) echo "Unsupported DB_SSLMODE" >&2; exit 1 ;;
+        esac
         pwd_enc="$(python3 -c 'import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$$DB_PASSWORD")"
         exec migrate -path /app/migrations/versioned \
-          -database "postgres://$$DB_USER:$$pwd_enc@postgres:$$DB_PORT/$$DB_NAME?sslmode=disable" \
+          -database "postgres://$$DB_USER:$$pwd_enc@postgres:$$DB_PORT/$$DB_NAME?sslmode=$$DB_SSLMODE" \
           up
     environment:
       - DB_USER=${DB_USER:?DB_USER-is-required}
       - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD-is-required}
       - DB_NAME=${DB_NAME:?DB_NAME-is-required}
       - DB_PORT=${DB_PORT:-5432}
+      - DB_SSLMODE=${DB_SSLMODE:-disable}
     networks:
       - octo-network
 

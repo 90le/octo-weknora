@@ -8,13 +8,13 @@
 
 1. **服务端鉴权唯一权威**：身份、租户、群/子区归属与知识库权限仅由服务端实时核验，严禁依赖模型提示词、显示名称、正文、`GROUP.md`/`THREAD.md` 或用户自报 ID。
 2. **未绑定不回退全库**：群、子区与私聊未绑定知识库时必须拒绝或提示无授权资料，禁止回退全库检索；跨租户与跨群一律拒绝。
-3. **草稿绝对不可进入公共问答**：未发布或停用文档在主检索与父/邻段补全阶段均须过滤，草稿查询仅限具备维护授权的管理员。
+3. **草稿绝对不可进入公共问答**：未发布或停用文档在主检索、父/邻段补全、图谱查询与实体关系视图中均须过滤，草稿查询仅限具备维护授权的管理员。
 4. **查询权与维护权严格分离**：子区继承仅继承查询权；解绑只取消查询不删知识库、不撤销维护授权；知识库仍存在任何直接、继承或仅维护使用时网页删库返回 `409`。
 5. **多来源证据与边界诚实**：检索故障、超时、无权、未同步或检索截断（`complete=false`）不得伪装成「知识不存在」或登记为知识缺口；支持回答已核实部分并声明边界。
 6. **来源用途与源码只读边界**：源码默认不向量化、不自动执行；旧版 Office 按文件魔数内容识别并在无网隔离下转换（隔离不可用即失败，不降级无保护转换）。
 7. **删除失败保持可见可重试**：单次删除中途失败须回到「失败」状态并写明原因，不得永久滞留「删除中」；删除数据源或知识库绝不删除原始宿主机目录或远端仓库。
 8. **会话产物与投递统一通道**：文本与二进制产物走同一登记与投递链，严禁按文件格式新增独立工具或开关；投递目标固定为原会话，结果不确定时禁止自动重发导致重复投递。
-9. **沙箱与能力独立授权**：`allow_sandbox_shell`、`allow_sandbox_skills`、`allow_file_delivery`、联网、MCP 与本机浏览器各自独立布尔授权；Skill 只提供流程不是权限；旧 `allow_generated_files` 迁移不得自动扩权。
+9. **沙箱与能力独立授权**：`allow_sandbox_shell`、`allow_sandbox_skills`、`allow_file_delivery`、联网、MCP 与本机浏览器各自独立布尔授权；Skill 只提供流程不是权限；旧 `allow_generated_files` 迁移不得自动扩权。沙箱私网端点需要部署与租户双方授权，保存配置和查询模板时只允许在原目标及请求范围内复用脱敏值。
 10. **工具收敛与变更确认底线**：移除既有工具前须提供替代覆盖、兼容、迁移与回滚证据；群内维护变更须经原发起人预览确认且绑定操作编号、版本与过期时间。
 11. **回复与运营幂等审计**：IM 消息先入 `octo_message_inbox` 再执行，发送重试不重跑模型；人工回复与运营报告外发须重验当前权限并留审计回执。
 12. **四层验收严格分离**：源码检查、自动化测试、隔离环境验收与真实环境验收必须分开汇报，严禁以 `HTTP 200` 或单测通过替代真实端到端验收。
@@ -25,18 +25,24 @@ Octo 原生消息 → WeKnora IM 适配器 → 身份／区域授权 → WeKnora
 
 WeKnora 原生渠道直接接入 Octo，不依赖外部 Agent 运行时；官方渠道协议源码仅作参考，不是运行时依赖。每轮只有一个对话 Agent；解析、向量化等后台模型任务各自按原生配置执行。
 
+文档重解析、移动、知识库复制、批量删除、手动处理和手动同步将发起请求时的语言写入任务。消费端只在语言字段非空时恢复它，兼容已有队列中的旧任务。任务的身份、授权与语言分别处理。
+
 ## 代码分布
 
 Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.com/Tencent/WeKnora`。判断一段代码属于谁，看它在基线 v0.8.3 的树里是否存在。Octo 的改动集中在下面这些位置：
 
 | 位置 | 内容 | 与上游的关系 |
 |---|---|---|
+| `internal/background/`、`internal/types/interfaces/background.go`、`internal/stream/notice_inbox_redis.go` | 后台任务登记、按租户和会话隔离的通知及生命周期回调。任务提供方实现 `WorkHandler`，按需注册停止、删除回调。通知由持久化消息确认，停止失败时保留任务供重试。接口本身不启动命令或授予沙箱权限 | 上游基础接口，Octo 补充租户隔离 |
 | `internal/im/octo/` | Octo 渠道适配器：消息准入、机器人策略、渠道内置 skills。说明见 [模块 README](../../internal/im/octo/README.md) 和 [能力清单](../../internal/im/octo/CAPABILITIES.md) | Octo 新增 |
 | `internal/octobusiness/` | 知识业务：问题登记与处理、联系人、报告与订阅、AI 质量复核、运营统计 | Octo 新增 |
 | `internal/octointegration/` | 群／子区范围、连接、目录授权和好友校验的集成代码与隔离测试 | Octo 新增 |
 | `internal/application/service/`、`internal/application/repository/` | 上游的业务层。Octo 的渠道运行时、沙箱会话和知识业务接入大多落在这里，是改动文件最多的目录 | 上游已有，Octo 大量修改 |
+| `internal/automation/`、`frontend/src/utils/automationSchedule.ts` | 定时与单次触发规则。后端以指定时区计算，输出 UTC，前端保留原始时刻。时间计算和指令模板替换不执行任务，不改变报告订阅与沙箱权限 | 上游规则与本仓时区校验 |
+| `internal/localsandbox/` | Lite 本机沙箱按会话保存临时授权，限制工作区、应用私有目录和受保护的项目元数据。删除会话只释放授权，不删除本机工作区。IM 不使用 Lite 后备 | 上游已有 |
 | `internal/sandbox/` | 沙箱执行。`im_policy.go`、`im_docker_budget.go`、`im_session.go` 是 IM 沙箱的资源上限与会话隔离，见 [IM 沙箱](im-sandbox.md) | 上游已有，Octo 增加 |
 | `internal/datasource/` | 数据源连接器、服务器文件夹资料空间、源码快照与 Git 缓存，见 [数据源与来源读取](datasources.md) | 上游已有，Octo 增加 |
+| `internal/datasource/connector/nextcloud/` | Nextcloud WebDAV 文件发现、过滤与增量同步 | 从上游移植，沿用原生连接器注册与入库流程 |
 | `frontend/src/views/integrations/` | 渠道接入、群与 Bot、联系人和知识运营工作台页面；`ops/` 子目录是工作台 | Octo 新增 |
 | `migrations/versioned/`、`migrations/sqlite/` | Octo 的迁移从 PostgreSQL `000119`、SQLite `000037` 开始。上游 v0.8.3 的 PostgreSQL 迁移止于 `000118` | 上游已有，Octo 追加 |
 | `deploy/octo/` | Embedding 适配器、沙箱镜像定义、清理脚本与准入插件 | Octo 新增 |
@@ -45,22 +51,56 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | `tests/octo-agent-eval/` | Agent 问答评测的用例与评分脚本 | Octo 新增 |
 | `patches/octo/` | 草稿可见性的补丁与测试 | Octo 新增 |
 
+数据源在调度器和同步清理任务启动前接入产品扩展。`internal/container/datasource_extensions.go` 先为通用注册表追加 GitHub 和本地目录连接器，同时注册目录授权管理与 GitHub 计划恢复。目录连接器和管理入口共用必需的授权注册表，初始化失败会阻止依赖解析。
+
+数据源各自处理平台认证，Confluence 的令牌与密码选择封装在连接器内部。共享同步流程只接收文档和进度，权限边界见 [数据源与来源读取](datasources.md)。
+
 新增迁移接着当前最大号往下编，PostgreSQL 与 SQLite 成对添加。与上游新版本的关系见 [开发流程](../workflow/development.md)。
 
+## 工作区助手
+
+内置工作区助手使用兼容 ID `builtin-weknora-assistant`。服务端对真实内置身份授予操作目录与文档工具。操作目录由 Swagger 中显式标注的操作、参数和结果字段编译而成，操作经原有路由重新校验登录用户、工作区与权限。IM、嵌入页、API 密钥和共享只读会话不能借此调用工作区管理操作。助手会话与普通会话分开查询和清理。审批与恢复仍走统一会话审批服务。
+
+助手委派的任务按当前用户、租户、父会话和执行实例绑定，在 `agent_collaborations` 中保存任务状态。子任务通过已完成的消息交付文件。读取 `resource://` 时先核对当前协作可见的产物，仅在查询成功且无匹配时转入知识库的独立授权流程。渠道产物和只读会话继续使用原渠道抽屉。
+
+业问使用独立文档来源，显式嵌入配置、知识运营、数据源和 IM 沙箱四篇公开产品指南。新增手册需在 `docs/octo_guides.go` 登记并更新来源测试。上游网站文档作为独立参考，不代表本工作区配置。
+
+## 渠道和工作区扩展
+
+在 `internal/container/product_extensions.go` 集中注册业问的工作区路由和 IM 生命周期。工作区路由使用原有的鉴权分组和 RBAC 守卫，在 API Key 策略校验前挂载。IM 扩展在加载渠道前注册适配器与会话桥，加载后启动报告任务，关闭时先逆序停止扩展，再关闭 IM 服务。
+
+扩展通过编译期依赖注入接入。组内顺序不固定，扩展之间不能依赖注册顺序。新增模块应在扩展文件中声明构造函数和依赖，保留原有服务端权限检查。授权、草稿过滤和沙箱隔离始终由核心服务执行。
+
 ## 几条重要链路
+
+MCP 服务更新由服务层根据原配置检查端点是否变化，仓储层在事务内复核服务归属和历史授权。管理界面显示变更提示，服务端独立执行约束。
 
 下面是定位问题的线索，不是完整调用图。改行为之前以源码和测试为准。
 
 1. **知识文档**：用户上传或数据源选择 → 服务端鉴权与任务 → docreader／解析引擎 → 文档、分块及文件存储 → 嵌入与向量／关键词索引 → 检索、结果过滤与引用。任何一层出错都可能表现为“搜不到”，不要只凭一个状态就重建索引。
+   图片解析通过 `imagePipelineRegistry` 注册方案，`imageActionRegistry` 绑定描述、观察和 OCR 操作。任务入队时保存方案和参数，旧任务按原属性开关选择方案。Octo 页面摆正在模型读取图片前按需执行，原图、摘要值与图片向量输入保持不变。
+   PostgreSQL 检索在首次关键词查询时识别可用的评分函数，优先 `paradedb.score`，兼容 `pgsearch.score`。仅显式设置 `AUTO_MIGRATE=true` 时，写入或查询向量才会调度按维度创建 HNSW 索引的后台任务。生产环境保持 `AUTO_MIGRATE=false`，索引由维护者管理。
+   自动问题生成与手动重新生成共用同一模型选择逻辑，依次采用文档覆盖、知识库问题生成模型、摘要模型。显式绑定的对话模型不可用时任务失败，避免自动改用其他模型。
 2. **GitHub 或本地来源**：先明确知识库授权、来源用途、范围和同步状态。文档入库与源码只读快照是不同用途；来源的建立、授权、同步、删除生成内容各有不同副作用，见 [数据源与来源读取](datasources.md)。
 3. **Octo 问答**：消息接入 → 调用者身份及群／子区范围 → 授权知识库与工具 → 检索或源码证据 → 模型生成 → 引用与消息输出。模型输出不能替代服务端权限校验。
 4. **设置页**：`/platform/settings` 的路由出口本身为空，唯一的 `Settings` 组件由 platform 外壳挂载。不要在设置路由里再挂一份，改动后要做真实的导航、刷新和菜单交互验收。
+
+5. **知识库批量操作**：文档重建仅轮询当前页面范围内的任务，按批次和文档版本丢弃过期响应。FAQ 的批量选择限于已加载条目，切换知识库或失去权限会清除选择。
+
+文档预览由 `frontend/src/components/document-preview.vue` 组合 Markdown 渲染、图片解析与来源定位。相对路径图片经知识库文件接口读取，仓库链接在图片替换前后均通过 `repositoryLinks.ts` 解析到原提交。Markdown 图表复用隔离的 Mermaid 文件渲染器，保留原始文本供引用定位。PDF 资源由 Vite 构建插件从已安装的 PDF.js 复制，预览按前端基础路径加载。
+
+知识库克隆按源文件和图片各自绑定的存储读取，再写入目标知识库的存储。移动仍要求存储一致。删除知识库时，异步任务携带删除前的存储绑定，优先按每个资源自己的绑定清理，遇到存储错误时保留元数据以供重试。清理计划在 `internal/application/service/knowledgebase_cleanup.go` 中排除共享资源及其物理路径，最终由仓储事务统一清理元数据和配额。
+
+共享知识库图片依据实际输出中的资源引用、当前知识库授权和有效资源绑定校验访问范围。Wiki 的输出预算同时约束可作为证据的图片。浏览器按知识库、消息或嵌入会话请求受保护图片，登出或切换工作区时清理缓存，并丢弃前一身份的延迟响应。
 
 ## 改动去哪里找
 
 | 修改目标 | 先查位置 |
 |---|---|
+| 会话侧栏扩展 | `frontend/src/components/sessionSidebarExtensions.ts` 按当前渠道提供操作区、筛选摘要和列表过滤方法。Octo 的群、子区和成员筛选状态由每个菜单实例独立维护。 |
+| Octo 工作区路由扩展 | `frontend/src/router/octoWorkspaceRoutes.ts` 集中声明渠道、知识运营、联系人和资料空间的子路由。公共路由守卫负责校验权限和部署能力。 |
 | 前端入口、路由和权限守卫 | `frontend/src/main.ts`、`frontend/src/router/index.ts`、`frontend/src/stores/` |
+| 六语言按需加载 | 主应用由 `frontend/src/i18n/index.ts` 按语言加载。嵌入页由 `frontend/src/i18n/embed.ts` 只加载当前访客语言并同步到共享组件，独立保存语言偏好。 |
 | 平台外壳、菜单和设置 | `frontend/src/views/platform/index.vue`、`frontend/src/components/menu.vue`、`frontend/src/views/settings/Settings.vue`、`frontend/src/components/SettingsModalShell.vue` |
 | 知识库／文档界面 | `frontend/src/views/knowledge/`，以及 `frontend/src/api/`、`frontend/src/stores/` |
 | Octo 业务、工作区和接入页面 | `frontend/src/views/integrations/`、`frontend/src/config/` |
@@ -72,16 +112,27 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | Octo 与其他 IM | `internal/im/`、`internal/im/octo/`、`internal/octointegration/`、`internal/octobusiness/` |
 | 配置、持久化与迁移 | `config/`、`internal/config/`、`internal/database/`、`migrations/` |
 | 解析服务 | `docreader/`、`third_party/anydoc-go/`、`internal/infrastructure/docparser/`；不能仅凭 HTTP 健康断言所有格式都能解析 |
+| 解析器构建信息 | 设置页通过 `/system/info` 读取后端在一秒内从当前 gRPC 解析器取得的构建版本和提交号。服务不可用或不支持 `GetInfo` 时其余状态仍可查看 |
 | 对外能力 | `mcp-server/`、`internal/mcp/`、`internal/mcpserver/`、`cli/`、`client/` |
 | 测试与 CI | 邻近的 `*_test.go`、`*.test.ts`、`*.test.mjs`，以及 `tests/`、`scripts/`、`.github/workflows/` |
+
+OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重建向量时，后台任务沿用知识库写入授权，每批重新检查文档发布状态、租户与分块归属，保留图片自身的向量。
 
 ## 已落地机制与演进边界
 
 ### 已落地核心机制
 
+- **MCP 端点配置**：前端为 VS Code 与其他客户端分别生成连接配置，展示地址可通过 `MCP_BASE_URL` 设置。端点归属、工具范围与服务端鉴权保持独立。
+
+- **智能体授权**：`internal/agent/policy/` 统一判断风险与权限上限。工具注册、工作区角色、知识库可写范围和 Octo 沙箱开关仍须各自校验。普通智能体的上限由配置决定，助手另受工作区上限约束，委派任务不得提高父任务权限。授权按工作区、主体、根会话或自动化绑定及操作范围隔离。MCP 工具标识还包含输入结构摘要，已批准的风险不能覆盖更高风险。
+
+- **会话内人工确认**：网页会话通过 `internal/agent/hitl/` 持久化工具审批、授权与问题。恢复时重新核对会话与助手权限，保留已完成步骤的证据，已执行的调用不再重放。独立的 Octo 群内维护确认仍校验原发起人、操作编号、资源版本和有效期。
+
 - **多来源组合证据与受控回答**：每轮严格区分原始用户问题、原生引用、`GROUP.md`／`THREAD.md`、附件与历史摘要，后者不得扩大后端硬性证据类别或授权。基于 `internal/answerevidence/` 组合已发布文档 RAG、经审核 Wiki、固定提交源码快照与正式 GitHub Release 元数据，支持回答已核实部分并显式声明边界。
 - **GitHub 对象缓存与断点续接同步**：服务端使用私有 Git 缓存读取固定提交（支持同租户、同规范仓库、同凭据指纹的可选开关 `DATASOURCE_GITHUB_SHARED_GIT_CACHE`），提供同步前范围预览、可断点续接文档计划、错峰 6 小时定时与卡片健康摘要，详见 [数据源与来源读取](datasources.md)。
 - **通用会话产物与隔离沙箱**：会话产物登记、独立无网 Docker 沙箱（资源限额与锁屏障见 [IM 沙箱](im-sandbox.md)，镜像构建见 [沙箱镜像构建说明](../../deploy/octo/SANDBOX-ARTIFACTS.md)）、原会话投递与旧 `allow_generated_files` 兼容路径已在代码落地；能力边界见 [能力清单](../../internal/im/octo/CAPABILITIES.md)。
+
+- **多副本运行**：配置 Redis 且未指定流管理器时，共享 Redis 连接保存会话流。定时同步通过通知与周期核对更新各副本的本地任务，执行前仍检查来源状态、恢复租约与 GitHub 冷却期。停机时先停止领取任务，再关闭共享资源。
 
 ### 演进约束（尚未落地，不等于现状）
 
@@ -94,7 +145,7 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | 对象 | 权威存储／职责 |
 |---|---|
 | Bot 凭据 | `octo_connections` 原生 AES-GCM 加密；浏览器只得到配置状态和已验证身份 |
-| 渠道凭据 | `im_channels.credentials`：设置了 `SYSTEM_AES_KEY` 时每个字符串值 AES-GCM 加密；读取接口只返回是否已配置，不回显凭据 |
+| 渠道凭据 | `im_channels.credentials`：设置了 `SYSTEM_AES_KEY` 时每个字符串值 AES-GCM 加密，服务端与桌面端启动时拒绝无法解码为 32 字节的非空配置；读取接口只返回是否已配置，不回显凭据 |
 | 渠道／Agent | 原生 `im_channels`、`custom_agents`，负责启停、私聊许可、模型与工具 |
 | 群／子区 | `octo_scopes`：工作区、账号、原生群 ID、子区 ID、真实名称、继承／汇总策略 |
 | 查询绑定 | `octo_scope_bindings` 引用原生 KB；同工作区多对多，解绑不删库 |

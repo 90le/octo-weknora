@@ -18,12 +18,14 @@ import { MessagePlugin } from "tdesign-vue-next";
 import { sanitizeHTML, safeMarkdownToHTML, createSafeImage, isValidImageURL, hydrateProtectedFileImages, isValidURL } from '@/utils/security';
 import { documentSourceUrl } from '@/utils/documentSourceUrl';
 import { normalizeSpuriousTablePrefixes } from '@/utils/markdownTableNormalize';
+import { stripDuplicateLeadingH1 } from '@/utils/markdownTitleDedupe';
 import { ensureLiteralSingleTildeOnGlobalMarked } from '@/utils/markedLiteralTilde';
 import { openMermaidFullscreen } from '@/utils/mermaidViewer';
 import { diffWikiLines, type WikiDiffLine } from '@/utils/wikiLineDiff';
 import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/stores/auth';
 import { useAssistantStore } from '@/stores/assistant';
+import AssistantActionsButton from '@/components/assistant/AssistantActionsButton.vue';
 import DocumentPreview from '@/components/document-preview.vue';
 import { resolveRepositoryHTMLLinks } from '@/utils/repositoryLinks';
 import DocumentFileIcon from '@/views/knowledge/components/DocumentFileIcon.vue';
@@ -246,6 +248,14 @@ const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", 
 const sourceUrl = computed(() => documentSourceUrl(props.details));
 const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange"]);
 const assistant = useAssistantStore();
+const readingAssistantActions = computed(() => {
+  const source = JSON.stringify({ knowledge_base_id: props.kbId, knowledge_id: props.details?.id });
+  return [
+    { key: 'summary', label: t('assistant.actions.readSummary'), query: t('assistant.prompts.readSummary', { source }) },
+    { key: 'steps', label: t('assistant.actions.readSteps'), query: t('assistant.prompts.readSteps', { source }) },
+    { key: 'faq', label: t('assistant.actions.extractFaq'), query: t('assistant.prompts.extractFaq', { source }) },
+  ];
+});
 
 const applySummaryState = (summaryStatus?: string, description?: string) => {
   if (typeof summaryStatus === 'string' && summaryStatus) {
@@ -918,6 +928,9 @@ const processMarkdown = (markdownText) => {
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
 
+  // 抽屉标题已经显示条目名，正文第一行的同名 H1 会重复；仅在同名时剥掉。
+  processedText = stripDuplicateLeadingH1(processedText, [props.details?.title]);
+
   // 处理被 <p> 包裹的表格行，转换为正常的表格行，并在前后补空行
   processedText = processedText.replace(/<p>\s*(\|[\s\S]*?\|)\s*<\/p>/gi, '\n$1\n');
 
@@ -973,6 +986,7 @@ const channelLabelMap: Record<string, string> = {
   gitlab: 'knowledgeBase.channelGitLab',
   github: 'knowledgeBase.channelGitHub',
   seafile: 'knowledgeBase.channelSeafile',
+  nextcloud: 'knowledgeBase.channelNextcloud',
   confluence: 'knowledgeBase.channelConfluence',
   // Drive (云盘) connectors get their own channel so Drive docs show
   // "飞书云盘" / "Lark 云盘", distinct from the wiki connector's "飞书".
@@ -1609,12 +1623,9 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                 <t-icon name="chart-line" size="16px" />
               </template>
             </t-button>
-            <t-button v-if="details.id" class="header-action-btn" size="small" variant="text" shape="square"
-              theme="default" :title="$t('assistant.askAboutDocument')" @click="assistant.open()">
-              <template #icon>
-                <t-icon name="compass" size="16px" />
-              </template>
-            </t-button>
+            <AssistantActionsButton v-if="details.id" icon-only
+              :label="$t('assistant.askAboutDocument', { name: assistant.displayName || $t('assistant.title') })"
+              :actions="readingAssistantActions" />
           </div>
         </div>
       </template>
@@ -1868,7 +1879,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
             </div>
             <template v-else>
               <div v-if="!mergedContent" class="no_content">{{ $t('common.noData') }}</div>
-              <div v-else class="md-content" v-html="processMarkdown(mergedContent)"></div>
+              <div v-else class="md-content doc-merged-content" v-html="processMarkdown(mergedContent)"></div>
             </template>
           </div>
 
@@ -2145,7 +2156,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           </div>
 
           <div v-else-if="viewMode === 'preview'">
-            <DocumentPreview :knowledgeId="details.id" :fileType="details.file_type" :fileName="details.title"
+            <DocumentPreview :knowledgeId="details.id" :knowledgeBaseId="props.kbId" :fileType="details.file_type" :fileName="details.title"
               :sourceUrl="details.channel === 'github' ? details.source : undefined"
               :active="viewMode === 'preview'" />
           </div>
@@ -3267,6 +3278,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
   bottom: 0;
   width: 12px;
   margin-left: -6px;
+  // Its inline right is the drawer width; a docked assistant panel adds to it.
+  margin-right: var(--assistant-dock-width, 0px);
   cursor: col-resize;
   z-index: 2001;
   display: flex;
@@ -3301,6 +3314,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
   bottom: 0;
   width: 12px;
   margin-left: -6px;
+  // Its inline right is the drawer width; a docked assistant panel adds to it.
+  margin-right: var(--assistant-dock-width, 0px);
   cursor: col-resize;
   z-index: 2101;
   display: flex;
