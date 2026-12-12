@@ -28,7 +28,9 @@ func TestMCPMetadataRefreshInvalidatesLiveHeaderSchemas(t *testing.T) {
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&types.MCPService{}, &types.MCPMetadata{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.MCPService{}, &types.MCPMetadata{}, &types.MCPOAuthClient{}, &types.MCPOAuthToken{},
+	))
 	repo := repository.NewMCPServiceRepository(db)
 	manager := mcp.NewMCPManager(nil)
 	t.Cleanup(manager.Shutdown)
@@ -116,7 +118,9 @@ func TestMCPMetadataRefreshAndOfflineEditing(t *testing.T) {
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&types.MCPService{}, &types.MCPMetadata{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.MCPService{}, &types.MCPMetadata{}, &types.MCPOAuthClient{}, &types.MCPOAuthToken{},
+	))
 	repo := repository.NewMCPServiceRepository(db)
 	manager := mcp.NewMCPManager(nil)
 	t.Cleanup(manager.Shutdown)

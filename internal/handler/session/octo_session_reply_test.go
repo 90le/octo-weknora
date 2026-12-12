@@ -162,6 +162,15 @@ func TestOctoManualReplyAndRelayPermissionsAndIdempotency(t *testing.T) {
 	require.NotNil(t, msgStub.created)
 	require.Equal(t, "octo_manual", msgStub.created.Channel)
 
+	// A parked turn can finish its stream but is not a complete answer.
+	msgStub.msg.RunState = types.MessageRunStateAwaitingInput
+	parked := httptest.NewRecorder()
+	rAdmin.ServeHTTP(parked, httptest.NewRequest(http.MethodPost, "/sessions/s-1/messages/m-1/relay-octo", nil))
+	require.Equal(t, http.StatusBadRequest, parked.Code)
+	require.Equal(t, 1, bridge.sentCount)
+	require.Equal(t, "web", msgStub.msg.Channel)
+	msgStub.msg.RunState = ""
+
 	// Admin relay succeeds once, second relay returns 409 Conflict
 	w3 := httptest.NewRecorder()
 	rAdmin.ServeHTTP(w3, httptest.NewRequest(http.MethodPost, "/sessions/s-1/messages/m-1/relay-octo", nil))
