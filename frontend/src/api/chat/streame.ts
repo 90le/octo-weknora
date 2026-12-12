@@ -96,6 +96,7 @@ export interface StreamStartParams {
   assistant_access?: AssistantAccessLevel
   method: 'GET' | 'POST' | string
   url: string
+  resume_pending_id?: string
   embed_token?: string
   embed_session_sig?: string
   embed_visitor_id?: string
@@ -190,6 +191,9 @@ export function useStream() {
         params.method == "POST"
           ? `${apiUrl}${params.url}/${params.session_id}`
           : `${apiUrl}${params.url}/${params.session_id}?message_id=${params.query}`;
+      if (params.method === "GET" && params.resume_pending_id) {
+        url += `&resume_pending_id=${encodeURIComponent(params.resume_pending_id)}`;
+      }
       console.log(`[TTFB] request:start request_id=${requestID} url=${url} sent_at=${Date.now()}`);
       
       // Prepare POST body with required fields for agent-chat

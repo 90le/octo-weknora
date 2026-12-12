@@ -36,7 +36,7 @@ func NewWikiReplaceTextTool(
 				"properties": {
 					"knowledge_base_id": {
 						"type": "string",
-						"description": "Optional bN handle from search/read results to disambiguate the slug."
+						"description": "Optional kb://N handle from search/read results to disambiguate the slug."
 					},
 					"slug": {
 						"type": "string",
@@ -53,7 +53,9 @@ func NewWikiReplaceTextTool(
 					"source_refs": {
 						"type": "array",
 						"items": {"type": "string"},
-						"description": "An optional list of short dN source document IDs that justify this change. If provided, these will COMPLETELY REPLACE the existing source_refs of the page."
+						"description": "An optional list of `+
+				`doc://N source document handles that justify this change. If provided, `+
+				`these will COMPLETELY REPLACE the existing source_refs of the page."
 					}
 				},
 				"required": ["slug", "old_text", "new_text"]

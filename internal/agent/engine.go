@@ -55,6 +55,7 @@ type AgentEngine struct {
 	sessionID            string                  // Session ID for logging and event emission
 	systemPromptTemplate string                  // System prompt template (optional, uses default if empty)
 	memoryPrompt         string                  // Long-term memory envelope appended to the system prompt
+	runNote              string                  // How this run was started; see SetRunNote
 	skillsManager        *skills.Manager         // Skills manager for Progressive Disclosure (optional)
 	appConfig            *appconfig.Config       // Application config for prompt template resolution (optional)
 	imageDescriber       ImageDescriberFunc      // VLM function for describing images in tool results (optional)
@@ -254,7 +255,15 @@ func (e *AgentEngine) buildSystemPrompt(ctx context.Context) string {
 	if principal, ok := octobusiness.PrincipalFromContext(ctx); ok && !principal.Console {
 		prompt += "\n\n" + octobusiness.DialogueGuidance
 	}
+	if e.runNote != "" {
+		prompt += "\n\n" + e.runNote
+	}
 	return prompt
+}
+
+// SetRunNote adds note to the end of this run's system prompt.
+func (e *AgentEngine) SetRunNote(note string) {
+	e.runNote = strings.TrimSpace(note)
 }
 
 // SetMemoryPrompt supplies the long-term memory envelope for this run. Empty

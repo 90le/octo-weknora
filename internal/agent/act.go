@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"runtime/debug"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -647,6 +646,9 @@ func (e *AgentEngine) runToolCallAnswered(
 	})
 
 	principal, _ := types.PrincipalFromContext(ctx)
+	// Same ID stored on this turn's user messages; host auto-review uses it
+	// to tell current-turn authorization from earlier / forked history.
+	requestID, _ := types.RequestIDFromContext(toolCtx)
 	execTimeout := toolExecutionTimeout(tc.Function.Name, tc.Function.Arguments)
 	if tool, lookupErr := e.toolRegistry.GetTool(tc.Function.Name); lookupErr == nil {
 		if timed, ok := tool.(interface{ ExecutionTimeout() time.Duration }); ok {
@@ -656,6 +658,7 @@ func (e *AgentEngine) runToolCallAnswered(
 	toolExecCtx := agenttools.WithToolExecContext(toolCtx, &agenttools.ToolExecContext{
 		SessionID:          sessionID,
 		AssistantMessageID: assistantMessageID,
+		RequestID:          requestID,
 		EventBus:           e.eventBus,
 		ToolCallID:         tc.ID,
 		UserID:             principal.StorageID(),
@@ -672,7 +675,7 @@ func (e *AgentEngine) runToolCallAnswered(
 	var err error
 	if len(tc.UnresolvedHandles) > 0 && !webFetchValidatesReferences(tc) {
 		// A temporary handle is not an application identity. Fail before tool
-		// execution so a hallucinated/stale cN/dN/bN/wN/iN/res:// token can
+		// execution so a hallucinated/stale kb://, doc://, chunk://, url://, iN or res:// token can
 		// never reach persistence, an external service, or a routing decision.
 		err = fmt.Errorf("tool arguments contain unresolved model handles: %v", tc.UnresolvedHandles)
 	} else {
@@ -755,7 +758,7 @@ func webFetchValidatesReferences(tc types.LLMToolCall) bool {
 		return false
 	}
 	for _, handle := range tc.UnresolvedHandles {
-		if len(handle) < 2 || handle[0] != 'w' || strings.Trim(handle[1:], "0123456789") != "" {
+		if !agenttools.IsPageHandleShaped(handle) {
 			return false
 		}
 	}

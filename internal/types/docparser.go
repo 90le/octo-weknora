@@ -2,6 +2,11 @@ package types
 
 import "strings"
 
+// MaxInlineDocumentImages is the Feishu/Lark threshold for switching from
+// block conversion to native export. The shared parser enforces its own
+// independent byte and image limits for all inline formats.
+const MaxInlineDocumentImages = 30
+
 // ReadRequest is the unified transport-agnostic request for document reading.
 // Set FileContent for file mode, URL for URL mode.
 type ReadRequest struct {
