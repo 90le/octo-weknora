@@ -58,6 +58,8 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 
 5. **知识库批量操作**：文档重建仅轮询当前页面范围内的任务，按批次和文档版本丢弃过期响应。FAQ 的批量选择限于已加载条目，切换知识库或失去权限会清除选择。
 
+文档预览由 `frontend/src/components/document-preview.vue` 组合 Markdown 渲染、图片解析与来源定位。相对路径图片经知识库文件接口读取，仓库链接在图片替换前后均通过 `repositoryLinks.ts` 解析到原提交。Markdown 图表复用隔离的 Mermaid 文件渲染器，保留原始文本供引用定位。PDF 资源由 Vite 构建插件从已安装的 PDF.js 复制，预览按前端基础路径加载。
+
 ## 改动去哪里找
 
 | 修改目标 | 先查位置 |

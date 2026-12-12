@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { resolve, dirname } from 'node:path'
 import { existsSync } from 'node:fs'
 import { execSync } from 'node:child_process'
+import { copyPdfJsAssets } from './scripts/copy-pdfjs-wasm.mjs'
 import { createRequire } from 'node:module'
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -81,6 +82,23 @@ function resolveVueOfficePptxEntry(): string {
   }
 }
 
+function pdfJsAssets(): Plugin {
+  let packageDir = ''
+  let assetOutput = ''
+  return {
+    name: 'pdfjs-assets',
+    apply: 'build',
+    configResolved(config) {
+      const pdfjsBuild = require.resolve('pdfjs-dist/legacy/build/pdf.mjs')
+      packageDir = resolve(dirname(pdfjsBuild), '../..')
+      assetOutput = resolve(config.root, config.build.outDir, 'pdfjs')
+    },
+    closeBundle() {
+      copyPdfJsAssets(packageDir, assetOutput)
+    },
+  }
+}
+
 export default defineConfig({
   esbuild: { legalComments: 'inline' },
   define: {
@@ -139,6 +157,7 @@ export default defineConfig({
     embedHtmlDevFallback(),
     brandedWidget(),
     distributionLicenses(),
+    pdfJsAssets(),
   ],
   resolve: {
     alias: {
