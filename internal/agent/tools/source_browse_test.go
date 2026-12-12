@@ -900,9 +900,14 @@ func TestTrackedLargeSourceReadRetainsModelCitationHandle(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, result.Success, result.Error)
 	require.Len(t, octobusiness.SourceCitations(ctx), 1)
-	model := modelcontext.NewRegistry(true).ModelToolResultForTool(ToolSourceBrowse, result)
-	require.Contains(t, model, `citation_ref":"w1`) // JSON metadata retains the current-turn handle.
+	sources := modelcontext.NewRegistry(true)
+	model := sources.ModelToolResultForTool(ToolSourceBrowse, result)
+	require.Contains(t, model, `"citation_ref":"url://1"`)
+	require.Contains(t, model, `<ref id="url://1"/>`)
 	require.Contains(t, model, "citation-tail")
+	decoded := sources.DecodeOutputText(`<ref id="url://1"/>`)
+	require.NotEmpty(t, decoded)
+	require.Equal(t, decoded, sources.DecodeOutputText(`<ref id="w1"/>`))
 }
 
 func TestSourceBrowseReadOverBudgetFailsWithoutPartialJSONOrCitation(t *testing.T) {
