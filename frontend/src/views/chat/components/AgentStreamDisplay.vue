@@ -7,10 +7,10 @@
         <div class="action-card tree-root" @click="toggleIntermediateSteps">
           <div class="action-header">
             <div class="action-title">
-              <span class="action-title-icon icon-mask" :style="maskIconStyle(agentIcon)" aria-hidden="true" />
+              <ChatTimelineIcon class="action-title-icon" name="agent" />
               <span class="action-name tree-root-summary" v-html="intermediateStepsSummaryHtml"></span>
               <div class="action-show-icon">
-                <t-icon :name="showIntermediateSteps ? 'chevron-down' : 'chevron-right'" />
+                <ChatTimelineIcon width="14" height="14" :name="showIntermediateSteps ? 'chevron-down' : 'chevron-right'" />
               </div>
             </div>
           </div>
@@ -45,8 +45,7 @@
                 <div class="action-card">
                   <div class="action-header" @click="toggleEvent(event.event_id)">
                     <div class="action-title">
-                      <span class="action-title-icon icon-mask" :style="maskIconStyle(compactionIcon)"
-                        aria-hidden="true" />
+                      <ChatTimelineIcon class="action-title-icon" name="compaction" />
                       <span class="action-name">{{ $t('agent.contextCompacted') }}</span>
                       <span class="action-summary">{{ compactionSummaryText(event) }}</span>
                     </div>
@@ -158,8 +157,7 @@
                   <div class="action-header" @click.stop="handleActionHeaderClick(event)"
                     :class="{ 'no-results': !hasActionResult(event) }">
                     <div class="action-title">
-                      <BrowserIcon v-if="event.tool_name === 'local_browser'" class="action-title-icon browser-tool-icon" />
-                      <ChatTimelineIcon v-else-if="event.tool_name" class="action-title-icon"
+                      <ChatTimelineIcon v-if="event.tool_name" class="action-title-icon"
                         :name="getToolIconName(event.tool_name)" :active="!isSegmentDone && event.pending" />
                       <t-tooltip v-if="event.tool_name === 'todo_write' && event.tool_data?.steps"
                         :content="t('agent.updatePlan')" placement="top">
@@ -177,7 +175,7 @@
                         :title="t('agent.viewReasoning')" :aria-label="t('agent.viewReasoning')"
                         :aria-expanded="isEventExpanded(event.reasoning.id)"
                         @click.stop="toggleEvent(event.reasoning.id)" @keydown.enter.stop @keydown.space.stop>
-                        <span class="icon-mask" :style="maskIconStyle(thinkingIcon, 14)" aria-hidden="true" />
+                        <ChatTimelineIcon name="lightbulb" width="14" height="14" />
                       </button>
                     </div>
                   </div>
@@ -198,7 +196,7 @@
                     class="plan-status-summary-fixed">
                     <div class="plan-status-text">
                       <template v-for="(part, partIndex) in getPlanStatusItems(event)" :key="partIndex">
-                        <t-icon :name="part.icon" :class="['status-icon', part.class]" />
+                        <ChatTimelineIcon width="14" height="14" :name="part.icon" :class="['status-icon', part.class]" />
                         <span>{{ part.label }} {{ part.count }}</span>
                         <span v-if="partIndex < getPlanStatusItems(event).length - 1" class="separator">·</span>
                       </template>
@@ -266,7 +264,7 @@
             <div class="action-card">
               <div class="action-header no-results">
                 <div class="action-title">
-                  <t-icon class="action-title-icon" name="check-circle" />
+                  <ChatTimelineIcon class="action-title-icon" name="check-circle" />
                   <span class="action-name">{{ t('common.finish') }}</span>
                 </div>
               </div>
@@ -337,8 +335,7 @@
               <div class="action-card">
                 <div class="action-header" @click="toggleEvent(event.event_id)">
                   <div class="action-title">
-                    <span class="action-title-icon icon-mask" :style="maskIconStyle(compactionIcon)"
-                      aria-hidden="true" />
+                    <ChatTimelineIcon class="action-title-icon" name="compaction" />
                     <span class="action-name">{{ $t('agent.contextCompacted') }}</span>
                     <span class="action-summary">{{ compactionSummaryText(event) }}</span>
                   </div>
@@ -528,8 +525,7 @@
                 <div class="action-header" @click.stop="handleActionHeaderClick(event)"
                   :class="{ 'no-results': !hasActionResult(event) }">
                   <div class="action-title">
-                    <BrowserIcon v-if="event.tool_name === 'local_browser'" class="action-title-icon browser-tool-icon" />
-                    <ChatTimelineIcon v-else-if="event.tool_name" class="action-title-icon" :name="getToolIconName(event.tool_name)" :active="!isSegmentDone && event.pending" />
+                    <ChatTimelineIcon v-if="event.tool_name" class="action-title-icon" :name="getToolIconName(event.tool_name)" :active="!isSegmentDone && event.pending" />
                     <t-tooltip v-if="event.tool_name === 'todo_write' && event.tool_data?.steps"
                       :content="t('agent.updatePlan')" placement="top">
                       <span class="action-name">
@@ -548,7 +544,7 @@
                       :title="t('agent.viewReasoning')" :aria-label="t('agent.viewReasoning')"
                       :aria-expanded="isEventExpanded(event.reasoning.id)"
                       @click.stop="toggleEvent(event.reasoning.id)" @keydown.enter.stop @keydown.space.stop>
-                      <span class="icon-mask" :style="maskIconStyle(thinkingIcon, 14)" aria-hidden="true" />
+                      <ChatTimelineIcon name="lightbulb" width="14" height="14" />
                     </button>
                   </div>
                 </div>
@@ -569,7 +565,7 @@
                   class="plan-status-summary-fixed">
                   <div class="plan-status-text">
                     <template v-for="(part, partIndex) in getPlanStatusItems(event)" :key="partIndex">
-                      <t-icon :name="part.icon" :class="['status-icon', part.class]" />
+                      <ChatTimelineIcon width="14" height="14" :name="part.icon" :class="['status-icon', part.class]" />
                       <span>{{ part.label }} {{ part.count }}</span>
                       <span v-if="partIndex < getPlanStatusItems(event).length - 1" class="separator">·</span>
                     </template>
@@ -702,7 +698,6 @@
 </template>
 
 <script setup lang="ts">
-import ChatTimelineIcon from '@/components/ChatTimelineIcon.vue';
 import { readDocumentReferences } from '@/utils/readDocumentReferences';
 import { isAssistantTurnComplete } from '@/utils/steerStreamFork';
 import { isAwaitingInput } from '@/composables/useChatStreamHandler';
@@ -717,6 +712,7 @@ import { attachReasoningToTools, earlierStepKeys } from '@/utils/agentTimelinePr
 import ToolApprovalCard from './ToolApprovalCard.vue';
 import McpOAuthCard from './McpOAuthCard.vue';
 import AskUserCard from './AskUserCard.vue';
+import ChatTimelineIcon from '@/components/ChatTimelineIcon.vue';
 import ChatRequestInfoButton from '@/components/ChatRequestInfoButton.vue';
 import ChatCitationFloat from '@/components/ChatCitationFloat.vue';
 import picturePreview from '@/components/picture-preview.vue';
@@ -784,6 +780,8 @@ import {
   renderChatMarkdown,
   wrapChatMarkdownTables,
 } from '@/utils/chatMarkdownRenderer';
+import { getChunkByIdOnly, getKnowledgeDetails } from '@/api/knowledge-base';
+import { WEKNORA_ENTITY_LINK_CLASS, parseWeKnoraEntityURI, type WeKnoraEntityKind } from '@/utils/weknoraEntityLinks';
 import {
   appendMermaidSvgCache,
   createMermaidCodeRenderer,
@@ -796,7 +794,6 @@ import { vStableHtml } from '@/directives/stableHtml';
 
 import BrowserToolDetails from './BrowserToolDetails.vue';
 import { browserToolTitle } from '@/utils/browserToolDisplay';
-import BrowserIcon from '@/components/icons/BrowserIcon.vue';
 const getToolIconName = getAgentToolIconName;
 
 const router = useRouter();
@@ -1045,6 +1042,51 @@ const openRouteInNewTab = (path: string) => {
   window.open(href, '_blank', 'noopener,noreferrer');
 };
 
+const resolveEntityRoute = async (kind: WeKnoraEntityKind, id: string) => {
+  if (kind === 'kb') return { path: `/platform/knowledge-bases/${encodeURIComponent(id)}` };
+  const res: any = kind === 'doc' ? await getKnowledgeDetails(id) : await getChunkByIdOnly(id);
+  const data = res?.data;
+  const kbId = data?.knowledge_base_id;
+  const knowledgeId = kind === 'doc' ? id : data?.knowledge_id;
+  if (!kbId) return null;
+  return {
+    path: `/platform/knowledge-bases/${encodeURIComponent(kbId)}`,
+    query: knowledgeId ? { knowledge_id: knowledgeId } : {},
+  };
+};
+
+// Documents and chunks need a lookup to find their knowledge base, so the tab
+// is opened synchronously (keeping the click's popup permission) and pointed
+// at the route once it resolves. Access is still checked by the target page.
+const openWeKnoraEntity = async (el: HTMLElement) => {
+  if (props.embedToken || props.embeddedMode) return;
+  const ref = parseWeKnoraEntityURI(`weknora://${el.dataset.entityKind}/${el.dataset.entityId || ''}`);
+  if (!ref) return;
+  const { kind, id } = ref;
+  const win = kind === 'kb' ? null : window.open('about:blank', '_blank');
+  if (win) win.opener = null;
+  try {
+    const route = await resolveEntityRoute(kind, id);
+    if (!route) throw new Error('entity has no knowledge base');
+    const href = router.resolve(route).href;
+    if (win) {
+      win.location.href = href;
+    } else {
+      window.open(href, '_blank', 'noopener,noreferrer');
+    }
+  } catch (error) {
+    win?.close();
+    console.error('Failed to open entity link:', error);
+    MessagePlugin.warning(t('agentStream.citation.loadFailed'));
+  }
+};
+
+const entityLinkLabels = computed(() => ({
+  kb: t('agentStream.entityLink.kb'),
+  doc: t('agentStream.entityLink.doc'),
+  chunk: t('agentStream.entityLink.chunk'),
+}));
+
 const handleWikiDrawerClick = (e: MouseEvent) => {
   const target = e.target as HTMLElement;
   if (target.closest('.citation-wiki')) {
@@ -1069,11 +1111,6 @@ const handleWikiDrawerClick = (e: MouseEvent) => {
     }
   }
 };
-
-// Import icons
-import agentIcon from '@/assets/img/agent.svg';
-import thinkingIcon from '@/assets/img/Frame3718.svg';
-import compactionIcon from '@/assets/img/context-compaction.svg';
 
 interface SessionData {
   id?: string;
@@ -2568,6 +2605,14 @@ const onRootClick = (e: Event) => {
     return;
   }
 
+  const entityEl = target.closest?.(`.${WEKNORA_ENTITY_LINK_CLASS}`) as HTMLElement | null;
+  if (entityEl) {
+    e.preventDefault();
+    e.stopPropagation();
+    void openWeKnoraEntity(entityEl);
+    return;
+  }
+
   // Handle wiki link clicks -> navigate to KB wiki browser page
   const wikiEl = target.closest?.('.citation-wiki') as HTMLElement | null;
   if (wikiEl && wikiEl.getAttribute('data-slug')) {
@@ -2652,6 +2697,15 @@ const onRootKeydown = (e: KeyboardEvent) => {
           console.error('Failed to navigate to knowledge base:', error);
         }
       }
+    }
+    return;
+  }
+
+  const entityEl = target.closest?.(`.${WEKNORA_ENTITY_LINK_CLASS}`) as HTMLElement | null;
+  if (entityEl) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      void openWeKnoraEntity(entityEl);
     }
     return;
   }
@@ -2769,6 +2823,7 @@ const renderAgentMarkdown = (
     cachedMermaidSvgHtml: streamingMermaidSvgCache.value,
     prepareMarkdown: prepareAgentMarkdown,
     injectCachedMermaidSvg,
+    entityLinkLabels: props.embeddedMode || props.embedToken ? undefined : entityLinkLabels.value,
   });
 };
 
@@ -2873,7 +2928,7 @@ const getPlanStatusItems = (event: any) => {
 
   if (parts.inProgress > 0) {
     items.push({
-      icon: 'play-circle-filled',
+      icon: 'play-circle',
       class: 'in-progress',
       label: t('agentStream.plan.inProgress'),
       count: parts.inProgress
@@ -2891,7 +2946,7 @@ const getPlanStatusItems = (event: any) => {
 
   if (parts.completed > 0) {
     items.push({
-      icon: 'check-circle-filled',
+      icon: 'check-circle',
       class: 'completed',
       label: t('agentStream.plan.completed'),
       count: parts.completed
@@ -2932,17 +2987,6 @@ const compactionSummaryText = (event: any): string => {
   return parts.join(t('agent.stepSummarySeparator'));
 };
 
-/** Render SVG assets in the channel / brand color via CSS mask. */
-function maskIconStyle(src: string, size = 18): Record<string, string> {
-  if (!src) return {}
-  const url = `url("${src}")`
-  return {
-    width: `${size}px`,
-    height: `${size}px`,
-    WebkitMaskImage: url,
-    maskImage: url,
-  }
-}
 
 // Get search results summary text (returns HTML with colored numbers)
 const getSearchResultsSummary = (event: any): string => {
@@ -3340,6 +3384,9 @@ const handleAddToKnowledge = (answerEvent: any) => {
 </script>
 
 <style lang="less" scoped>
+@import (reference) '@/components/css/chat-timeline-theme.less';
+
+
 @import '../../../components/css/chat-markdown.less';
 @import '../../../components/css/chat-message-shared.less';
 @import '../../../components/css/chat-citations.less';
@@ -3351,10 +3398,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
   gap: 0;
   margin-bottom: 10px;
   position: relative;
-  --agent-step-text-size: 14px;
-  --agent-step-summary-size: 13px;
-  --agent-step-line-color: color-mix(in srgb, var(--td-text-color-primary) 16%, transparent);
-  --agent-step-icon-color: var(--td-text-color-placeholder);
+  .chat-timeline-theme();
   --stream-brand-2: color-mix(in srgb, var(--td-brand-color) 2%, transparent);
   --stream-brand-3: color-mix(in srgb, var(--td-brand-color) 3%, transparent);
   --stream-brand-4: color-mix(in srgb, var(--td-brand-color) 4%, transparent);
@@ -3447,17 +3491,6 @@ const handleAddToKnowledge = (answerEvent: any) => {
   }
 }
 
-.icon-mask {
-  display: inline-block;
-  flex-shrink: 0;
-  background-color: var(--agent-step-icon-color);
-  mask-size: contain;
-  mask-repeat: no-repeat;
-  mask-position: center;
-  -webkit-mask-size: contain;
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-}
 
 .tree-children {
   position: relative;
@@ -3473,16 +3506,16 @@ const handleAddToKnowledge = (answerEvent: any) => {
   position: relative;
   padding-left: 42px;
   padding-bottom: 0;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 
   // vertical trunk line (continues for non-last children)
-  // bottom: -6px extends the line through the margin-bottom gap between siblings
+  // Extend the line through the 14px gap between sibling steps.
   &::before {
     content: '';
     position: absolute;
     left: 9px;
     top: 22px;
-    bottom: -18px;
+    bottom: -14px;
     width: 0;
     border-left: 1px solid var(--agent-step-line-color);
   }
@@ -3683,14 +3716,6 @@ const handleAddToKnowledge = (answerEvent: any) => {
 
   .action-title-icon {
     flex-shrink: 0;
-
-    &.browser-tool-icon { width: 18px; height: 18px; color: var(--agent-step-icon-color); }
-
-    &.t-icon {
-      width: 18px;
-      height: 18px;
-      color: var(--agent-step-icon-color);
-    }
   }
 
   :deep(.t-tooltip) {
@@ -4111,7 +4136,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
   .thinking-detail-content {
     padding: 7px 0 0 0;
     font-size: var(--agent-step-summary-size);
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
     max-height: none;
     overflow-y: visible;
   }
@@ -4129,7 +4154,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
   .thinking-inline-content {
     flex: 1;
     min-width: 0;
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
     font-size: var(--agent-step-summary-size);
     line-height: 1.6;
     overflow-wrap: anywhere;
@@ -4173,11 +4198,11 @@ const handleAddToKnowledge = (answerEvent: any) => {
   .plan-status-summary-fixed .plan-status-text {
     font-size: var(--agent-step-summary-size);
     font-weight: 400;
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
   }
 
   .search-results-summary-fixed .results-summary-text :deep(strong) {
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
     font-weight: 500;
   }
 
@@ -4198,9 +4223,6 @@ const handleAddToKnowledge = (answerEvent: any) => {
     display: none;
   }
 
-  .icon-mask {
-    background-color: var(--agent-step-icon-color);
-  }
 
   .action-title .action-title-icon {
     color: var(--agent-step-icon-color);
@@ -4220,17 +4242,17 @@ const handleAddToKnowledge = (answerEvent: any) => {
     font-size: var(--agent-step-text-size);
     font-weight: 400;
     line-height: 1.55;
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
   }
 
   .tree-root .action-name {
     font-size: var(--app-text-base);
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
   }
 
   .action-summary {
     font-size: var(--agent-step-summary-size);
-    color: var(--td-text-color-placeholder);
+    color: var(--agent-step-color);
   }
 
   .plan-task-change-card {
@@ -4239,7 +4261,7 @@ const handleAddToKnowledge = (answerEvent: any) => {
     border: 0;
     border-radius: 0;
     font-size: var(--agent-step-text-size);
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
   }
 }
 </style>

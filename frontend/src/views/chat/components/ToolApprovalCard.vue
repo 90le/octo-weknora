@@ -6,7 +6,7 @@
     <div v-if="hasArgs" class="prompt-args">
       <button type="button" class="prompt-args-toggle" :aria-expanded="argsExpanded" @click="toggleArgs">
         <span>{{ $t('agentStream.toolApproval.argsLabel') }}</span>
-        <t-icon class="args-toggle-icon" :name="argsExpanded ? 'chevron-down' : 'chevron-right'" />
+        <ChatTimelineIcon width="14" height="14" class="args-toggle-icon" :name="argsExpanded ? 'chevron-down' : 'chevron-right'" />
         <span v-if="!isJsonValid" class="args-status args-invalid">
           <t-icon name="error-circle" />
           {{ $t('agentStream.toolApproval.invalidJson') }}

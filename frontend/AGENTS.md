@@ -26,5 +26,6 @@ npm run build         # vite build
 ## 3. 身份、国际化与文档同步守卫
 
 - **6 语言产品身份锁**：`src/i18n/locales/{zh-CN,zh-TW,en-US,ja-JP,ko-KR,ru-RU}.ts` 受 `scripts/check_octo_identity.py` 强制校验（`业问`、`Octo`、`defaultChatTitle: '业问'`）；`frontend/index.html` 与 `embed.html` 标题、品牌 SVG/PNG 同样受守卫锁定。
+- **语言维护**：前台访客嵌入页使用 `src/i18n/locales/embed/<locale>.ts`，与主应用分开装载。新增访客界面文案时同步六种嵌入语言。主应用新增顶层命名空间要在 `src/i18n/locales/domains.ts` 登记，Octo 专属内容放入 `octo` 域。
 - **界面文案与文档双向核对**：`scripts/check_docs.py` 会逐字检查 `docs/product/configuration.md` 与 `docs/product/knowledge-ops.md` 中引用的中文按钮、页签和菜单名是否在源码中真实存在。修改界面文本后必须同步更新这两篇文档并跑 `python3 scripts/check_docs.py`。
 - **版本号同步**：`frontend/package.json` 与 `frontend/package-lock.json` 版本号必须与根目录 `VERSION` 保持一致。

@@ -129,7 +129,7 @@
             <div class="action-card">
               <div class="action-header no-results">
                 <div class="action-title">
-                  <t-icon class="action-title-icon" name="check-circle" />
+                  <ChatTimelineIcon class="action-title-icon" name="check-circle" />
                   <span class="action-name">{{ t('common.finish') }}</span>
                 </div>
               </div>
@@ -157,7 +157,7 @@
               >
                 {{ referenceSummaryText }}
               </span>
-              <t-icon
+              <ChatTimelineIcon width="14" height="14"
                 class="tree-root-expand__icon"
                 :name="showExpandedTimeline ? 'chevron-down' : 'chevron-right'"
               />
@@ -234,7 +234,7 @@
               <div class="action-card">
                 <div class="action-header no-results">
                   <div class="action-title">
-                    <t-icon class="action-title-icon" name="check-circle" />
+                    <ChatTimelineIcon class="action-title-icon" name="check-circle" />
                     <span class="action-name">{{ t('common.finish') }}</span>
                   </div>
                 </div>
@@ -586,13 +586,11 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="less">
+@import (reference) '@/components/css/chat-timeline-theme.less';
 @import '@/components/css/chat-timeline-loading.less';
 
 .rag-pipeline-progress {
-  --agent-step-text-size: 14px;
-  --agent-step-summary-size: 13px;
-  --agent-step-line-color: color-mix(in srgb, var(--td-text-color-primary) 16%, transparent);
-  --agent-step-icon-color: var(--td-text-color-placeholder);
+  .chat-timeline-theme();
 
   margin: 0;
 }
@@ -694,14 +692,14 @@ onBeforeUnmount(() => {
   position: relative;
   padding-left: 42px;
   padding-bottom: 0;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 
   &::before {
     content: '';
     position: absolute;
     left: 9px;
     top: 22px;
-    bottom: -18px;
+    bottom: -14px;
     width: 0;
     border-left: 1px solid var(--agent-step-line-color);
   }
@@ -730,6 +728,7 @@ onBeforeUnmount(() => {
       cursor: pointer;
 
       &:hover {
+        .action-title-icon,
         .action-name,
         .results-summary-text {
           color: var(--td-text-color-primary);
@@ -779,7 +778,7 @@ onBeforeUnmount(() => {
     font-size: var(--agent-step-text-size);
     line-height: 1.55;
     font-weight: 400;
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
     word-break: break-word;
     max-width: min(820px, 100%);
   }
@@ -791,11 +790,11 @@ onBeforeUnmount(() => {
   .results-summary-text {
     font-size: var(--agent-step-summary-size);
     font-weight: 400;
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
     line-height: 1.5;
 
     :deep(strong) {
-      color: var(--td-text-color-secondary);
+      color: var(--agent-step-color);
       font-weight: 500;
     }
   }
@@ -807,7 +806,7 @@ onBeforeUnmount(() => {
     padding: 0;
     font-size: var(--agent-step-summary-size);
     font-weight: 400;
-    color: var(--td-text-color-placeholder);
+    color: var(--agent-step-color);
     line-height: 1.55;
     white-space: pre-wrap;
     word-break: break-word;
@@ -816,7 +815,7 @@ onBeforeUnmount(() => {
   }
 
   .action-pending .action-name {
-    color: var(--td-text-color-secondary);
+    color: var(--agent-step-color);
   }
 }
 
