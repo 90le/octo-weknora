@@ -154,11 +154,33 @@ func deleteExtractedImages(
 	releaser *resourceReleaser,
 	imageURLs []string,
 ) {
+	deleteExtractedImagesWithResolver(ctx, func(string) interfaces.FileService { return fileSvc }, releaser, imageURLs)
+}
+
+func deleteExtractedImagesWithResolver(
+	ctx context.Context,
+	resolveSvc func(url string) interfaces.FileService,
+	releaser *resourceReleaser,
+	imageURLs []string,
+) {
 	if len(imageURLs) == 0 {
 		return
 	}
 	logger.Infof(ctx, "Deleting %d extracted images", len(imageURLs))
 	for _, url := range imageURLs {
+		if isExternalHTTPURL(url) {
+			continue
+		}
+		var fileSvc interfaces.FileService
+		if resolveSvc != nil {
+			fileSvc = resolveSvc(url)
+		}
+		// Never release catalog bindings if the explicit backend for this URL
+		// could not be resolved — dropping bindings would strand the active row.
+		if bad, err := isUnresolvedFileService(fileSvc); bad {
+			logger.Errorf(ctx, "Failed to resolve storage backend for extracted image %s: %v", url, err)
+			continue
+		}
 		if !releaser.deletable(ctx, url) {
 			logger.Infof(ctx, "Keeping extracted image %s: another owner may still reference it", url)
 			continue
@@ -185,18 +207,19 @@ func deleteKnowledgeSourceFile(
 	ctx context.Context,
 	fileSvc interfaces.FileService,
 	catalog interfaces.ResourceCatalog,
-	knowledge *types.Knowledge,
+	filePath string,
+	knowledgeIDs ...string,
 ) {
-	if knowledge == nil || knowledge.FilePath == "" || fileSvc == nil {
+	if len(knowledgeIDs) == 0 || filePath == "" || fileSvc == nil {
 		return
 	}
-	if _, isCatalogReference := types.ParseResourcePath(knowledge.FilePath); isCatalogReference && catalog != nil {
-		if !knowledgeResourceOwners(catalog, knowledge.ID).deletable(ctx, knowledge.FilePath) {
-			logger.Infof(ctx, "Keeping source file %s: another owner may still reference it", knowledge.FilePath)
+	if _, isCatalogReference := types.ParseResourcePath(filePath); isCatalogReference && catalog != nil {
+		if !knowledgeResourceOwners(catalog, knowledgeIDs...).deletable(ctx, filePath) {
+			logger.Infof(ctx, "Keeping source file %s: another owner may still reference it", filePath)
 			return
 		}
 	}
-	if err := fileSvc.DeleteFile(ctx, knowledge.FilePath); err != nil {
+	if err := fileSvc.DeleteFile(ctx, filePath); err != nil {
 		logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge delete file failed")
 	}
 }
@@ -732,19 +755,50 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 		}
 	}
 
-	storageAdjust := int64(0)
-	for _, knowledge := range knowledgeList {
-		deleteKnowledgeSourceFile(ctx, kbFileServices[knowledge.KnowledgeBaseID], s.resourceCatalog, knowledge)
-		storageAdjust -= knowledge.StorageSize
+	kbPathResolvers := make(map[string]func(string) interfaces.FileService, len(knowledgeBases))
+	for kbID, kb := range knowledgeBases {
+		kbPathResolvers[kbID] = s.newPathFileServiceResolver(ctx, kb, kbFileServices[kbID])
 	}
-	// Delete extracted images per KB
+
+	storageAdjust := int64(0)
+	// The same legacy path may exist on distinct KB backends.
+	type sourceKey struct{ kbID, path string }
+	sourceOwners := make(map[sourceKey][]string)
+	var sourcePaths []sourceKey
+	for _, knowledge := range knowledgeList {
+		storageAdjust -= knowledge.StorageSize
+		path := strings.TrimSpace(knowledge.FilePath)
+		if path == "" {
+			continue
+		}
+		key := sourceKey{kbID: knowledge.KnowledgeBaseID, path: path}
+		if _, seen := sourceOwners[key]; !seen {
+			sourcePaths = append(sourcePaths, key)
+		}
+		sourceOwners[key] = append(sourceOwners[key], knowledge.ID)
+	}
+	for _, key := range sourcePaths {
+		kbID, filePath := key.kbID, key.path
+		fSvc := kbPathResolvers[kbID](filePath)
+		if bad, err := isUnresolvedFileService(fSvc); bad {
+			logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge resolve storage backend failed")
+			continue
+		}
+		deleteKnowledgeSourceFile(ctx, fSvc, s.resourceCatalog, filePath, sourceOwners[key]...)
+	}
+	// Delete extracted images per KB, resolving self-describing resource:// and
+	// storage:// references to their own bound backend.
 	for kbID, urls := range kbImageURLs {
-		fSvc := kbFileServices[kbID]
-		if fSvc == nil {
+		if kbFileServices[kbID] == nil {
 			logger.Warnf(ctx, "No file service for KB %s, skipping %d image deletions", kbID, len(urls))
 			continue
 		}
-		deleteExtractedImages(ctx, fSvc, knowledgeResourceOwners(s.resourceCatalog, kbKnowledgeIDs[kbID]...), urls)
+		deleteExtractedImagesWithResolver(
+			ctx,
+			kbPathResolvers[kbID],
+			knowledgeResourceOwners(s.resourceCatalog, kbKnowledgeIDs[kbID]...),
+			urls,
+		)
 	}
 	// TenantInfo can be shared by concurrent cleanup branches; update only storage accounting in the repository.
 	if err := s.tenantRepo.AdjustStorageUsed(ctx, tenantInfo.ID, storageAdjust); err != nil {
@@ -838,6 +892,17 @@ func (s *knowledgeService) cleanupKnowledgeResources(ctx context.Context, knowle
 	// markdown-only images that the new body still references. The paths that
 	// actually remove a knowledge entry do union -- see mergeKnowledgeReleaseURLs.
 	imageURLs := collectImageURLs(ctx, imageInfoStrs)
+	// Preserve the document's own source file: reparse/moveKnowledgeReparse
+	// runs after this cleanup and still needs knowledge.FilePath intact.
+	if knowledge.FilePath != "" && len(imageURLs) > 0 {
+		filtered := make([]string, 0, len(imageURLs))
+		for _, url := range imageURLs {
+			if url != knowledge.FilePath {
+				filtered = append(filtered, url)
+			}
+		}
+		imageURLs = filtered
+	}
 
 	if err := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, knowledge.TenantID, knowledge.ID); err != nil {
 		logger.GetLogger(ctx).WithField("error", err).Error("Failed to delete manual knowledge chunks")
@@ -847,7 +912,12 @@ func (s *knowledgeService) cleanupKnowledgeResources(ctx context.Context, knowle
 	// Delete extracted images after chunks are deleted. The claims released
 	// here are re-taken by triggerManualProcessing, which always runs after
 	// this cleanup and re-binds whatever the new body still references.
-	deleteExtractedImages(ctx, fileSvc, knowledgeResourceOwners(s.resourceCatalog, knowledge.ID), imageURLs)
+	deleteExtractedImagesWithResolver(
+		ctx,
+		s.newPathFileServiceResolver(ctx, kb, fileSvc),
+		knowledgeResourceOwners(s.resourceCatalog, knowledge.ID),
+		imageURLs,
+	)
 
 	namespace := types.NameSpace{KnowledgeBase: knowledge.KnowledgeBaseID, Knowledge: knowledge.ID}
 	if err := s.graphEngine.DelGraph(ctx, []types.NameSpace{namespace}); err != nil {
@@ -878,6 +948,9 @@ func (s *knowledgeService) ProcessKnowledgeListDelete(ctx context.Context, t *as
 		return err
 	}
 	ctx = payload.Initiator.Apply(ctx)
+	if payload.Language != "" {
+		ctx = context.WithValue(ctx, types.LanguageContextKey, payload.Language)
+	}
 	taskID, _ := asynq.GetTaskID(ctx)
 	ctx = withKBActivityTask(ctx, taskID, kbActivityTrigger(ctx))
 

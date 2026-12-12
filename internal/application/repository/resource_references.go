@@ -32,13 +32,16 @@ func (r *resourceRepository) GetMessageFileBindings(
 	if tenantID == 0 || resourceID == "" {
 		return result, nil
 	}
-	err := r.db.WithContext(ctx).Table("resource_bindings AS b").
+	q := r.db.WithContext(ctx).Table("resource_bindings AS b").
 		Joins("JOIN knowledges AS k ON k.id = b.owner_id AND k.tenant_id = b.tenant_id").
 		Joins("JOIN knowledge_bases AS kb ON kb.id = k.knowledge_base_id "+
 			"AND kb.tenant_id = k.tenant_id AND kb.deleted_at IS NULL").
 		Where("b.resource_id = ? AND b.owner_type = ? AND b.tenant_id = ? AND k.deleted_at IS NULL",
-			resourceID, types.ResourceOwnerKnowledge, tenantID).
-		Distinct("k.knowledge_base_id").Pluck("k.knowledge_base_id", &result.KnowledgeBaseIDs).Error
+			resourceID, types.ResourceOwnerKnowledge, tenantID)
+	if types.HasIMKnowledgeScope(ctx) {
+		q = q.Where("k.enable_status = ? AND k.parse_status = ?", "enabled", types.ParseStatusCompleted)
+	}
+	err := q.Distinct("k.knowledge_base_id").Pluck("k.knowledge_base_id", &result.KnowledgeBaseIDs).Error
 	if err != nil {
 		return nil, err
 	}
