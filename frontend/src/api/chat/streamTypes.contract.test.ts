@@ -8,7 +8,6 @@ import ts from 'typescript'
 import * as vue from 'vue'
 import {
   BACKEND_STREAM_RESPONSE_TYPES,
-  UPSTREAM_STREAM_RESPONSE_TYPES,
   EXTRA_WIRE_STREAM_RESPONSE_TYPES,
   STREAM_RESPONSE_TYPES,
   type ChatMessage,
@@ -121,8 +120,8 @@ function extractGoWireLiteralResponseTypes(): string[] {
 test('frontend BACKEND_STREAM_RESPONSE_TYPES matches every Go ResponseType constant in internal/types', () => {
   const backendTypes = extractBackendResponseTypes()
   assert.ok(
-    backendTypes.length >= 27,
-    `expected at least 27 Go ResponseType constants in internal/types/chat.go, found ${backendTypes.length}`,
+    backendTypes.length >= 30,
+    `expected at least 30 Go ResponseType constants in internal/types/chat.go, found ${backendTypes.length}`,
   )
 
   const backendSet = new Set(backendTypes)
@@ -171,7 +170,7 @@ test('EXTRA_WIRE_STREAM_RESPONSE_TYPES matches extra literal response_type value
   )
   assert.equal(
     STREAM_RESPONSE_TYPES.length,
-    BACKEND_STREAM_RESPONSE_TYPES.length + EXTRA_WIRE_STREAM_RESPONSE_TYPES.length + UPSTREAM_STREAM_RESPONSE_TYPES.length,
+    BACKEND_STREAM_RESPONSE_TYPES.length + EXTRA_WIRE_STREAM_RESPONSE_TYPES.length,
   )
 })
 
