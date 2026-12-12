@@ -99,6 +99,7 @@ func TestFinalSynthesisRejectsProtocolArtifact(t *testing.T) {
 	)
 	require.ErrorIs(t, err, agenttools.ErrProtocolArtifact)
 	require.Empty(t, state.FinalAnswer)
+	require.False(t, recorder.doneEvent(t).IsFallback, "a protocol error closes the stream without publishing a fallback")
 	for _, ev := range recorder.snapshot() {
 		require.Empty(t, ev.Content)
 	}
