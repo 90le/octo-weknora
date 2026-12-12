@@ -24,7 +24,12 @@ func registerProductExtensions(c *dig.Container) {
 	must(c.Provide(service.NewOctoBusiness))
 	must(c.Provide(octobusiness.NewHandler))
 	must(c.Provide(router.NewOctoWorkspaceRoutes, dig.Group("workspaceRoutes")))
+	must(c.Provide(newOctoReportTask, dig.Group("productTasks")))
 	must(c.Provide(newOctoIMExtension, dig.Group("imExtensions")))
+}
+
+func newOctoReportTask(business *octobusiness.Service) router.ProductTask {
+	return router.ProductTask{Name: octobusiness.TypeReportSend, Handle: business.ProcessReportTask}
 }
 
 type imExtension struct {
