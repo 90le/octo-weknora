@@ -12172,6 +12172,15 @@ definitions:
         example: true
         type: boolean
     type: object
+  internal_handler.RebuildIndexRequest:
+    properties:
+      mode:
+        description: Mode is "reparse" (the default) or "reembed".
+        enum:
+        - reparse
+        - reembed
+        type: string
+    type: object
   internal_handler.RefreshTokenResponse:
     properties:
       access_token:
@@ -18992,6 +19001,51 @@ paths:
         target: knowledge_base.get
       x-agent-hint: Regenerates the AI summary of what the knowledge base covers,
         with one model call. A description the user wrote is kept.
+  /knowledge-bases/{id}/rebuild-index:
+    post:
+      consumes:
+      - application/json
+      description: 默认重新解析知识库文档。mode=reembed 使用已保存的分块与生成问题重建索引，仅调用向量模型。
+      parameters:
+      - description: 知识库ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Rebuild mode, defaults to reparse
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/internal_handler.RebuildIndexRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 任务已提交
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+        "400":
+          description: 请求参数错误
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: 权限不足
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: 知识库不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "409":
+          description: 有文档正在迁移中
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 重建整个知识库的索引
+      tags:
+      - 知识管理
   /knowledge-bases/{id}/shares:
     get:
       description: 获取知识库的所有共享记录
