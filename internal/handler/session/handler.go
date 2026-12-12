@@ -75,6 +75,7 @@ type Handler struct {
 	// validate CreateSession's optional project_dir. Nil means none are
 	// approved, so a non-empty project_dir is rejected.
 	approvedProjectDirs HostProjectDirsLoader
+	hostModes           HostApprovalModes
 	// octoBridge resolves Octo session provenance and routes Web replies back
 	// along the originating Octo DM/group/subarea return path.
 	octoBridge OctoSessionBridge
@@ -118,6 +119,7 @@ func NewHandler(
 	forkService *service.SessionForkService,
 	rewindService *service.SessionRewindService,
 	approvedProjectDirs HostProjectDirsLoader,
+	hostModes HostApprovalModes,
 ) *Handler {
 	h := &Handler{
 		browserSkill:          browserSkill,
@@ -148,6 +150,7 @@ func NewHandler(
 		desktopLast:           desktopLast,
 		redis:                 rdb,
 		approvedProjectDirs:   approvedProjectDirs,
+		hostModes:             hostModes,
 		attachmentProcessor: NewAttachmentProcessor(
 			fileService,
 			documentReader,

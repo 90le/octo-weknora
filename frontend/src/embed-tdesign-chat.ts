@@ -16,6 +16,8 @@ import Tooltip from 'tdesign-vue-next/es/tooltip'
 import ArrowRightUpIcon from 'tdesign-icons-vue-next/esm/components/arrow-right-up'
 import AttachIcon from 'tdesign-icons-vue-next/esm/components/attach'
 import BookOpenIcon from 'tdesign-icons-vue-next/esm/components/book-open'
+import BookmarkIcon from 'tdesign-icons-vue-next/esm/components/bookmark'
+import BookmarkAddIcon from 'tdesign-icons-vue-next/esm/components/bookmark-add'
 import BrowseIcon from 'tdesign-icons-vue-next/esm/components/browse'
 import ChartBubbleIcon from 'tdesign-icons-vue-next/esm/components/chart-bubble'
 import CheckIcon from 'tdesign-icons-vue-next/esm/components/check'
@@ -42,6 +44,7 @@ import FolderIcon from 'tdesign-icons-vue-next/esm/components/folder'
 import FolderOpenIcon from 'tdesign-icons-vue-next/esm/components/folder-open'
 import FullscreenIcon from 'tdesign-icons-vue-next/esm/components/fullscreen'
 import FullscreenExitIcon from 'tdesign-icons-vue-next/esm/components/fullscreen-exit'
+import GitBranchIcon from 'tdesign-icons-vue-next/esm/components/git-branch'
 import HelpCircleIcon from 'tdesign-icons-vue-next/esm/components/help-circle'
 import ImageIcon from 'tdesign-icons-vue-next/esm/components/image'
 import InternetIcon from 'tdesign-icons-vue-next/esm/components/internet'
@@ -93,6 +96,8 @@ export function registerEmbedChatTDesign(app: App): void {
     'arrow-up-right': ArrowRightUpIcon,
     attach: AttachIcon,
     'book-open': BookOpenIcon,
+    'bookmark': BookmarkIcon,
+    'bookmark-add': BookmarkAddIcon,
     browse: BrowseIcon,
     'chart-bubble': ChartBubbleIcon,
     check: CheckIcon,
@@ -119,6 +124,7 @@ export function registerEmbedChatTDesign(app: App): void {
     'folder-open': FolderOpenIcon,
     fullscreen: FullscreenIcon,
     'fullscreen-exit': FullscreenExitIcon,
+    'git-branch': GitBranchIcon,
     'help-circle': HelpCircleIcon,
     image: ImageIcon,
     internet: InternetIcon,
