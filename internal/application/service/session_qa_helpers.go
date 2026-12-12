@@ -155,7 +155,8 @@ func (s *sessionService) resolveChatModelID(
 
 	if customAgent != nil {
 		configuredAgentModelID = strings.TrimSpace(customAgent.Config.ModelID)
-		if configuredAgentModelID == "" && !(customAgent.IsBuiltin && customAgent.ID == types.BuiltinWikiFixerID) {
+		allowWorkspaceModel := customAgent.IsBuiltin && customAgent.ID == types.BuiltinWikiFixerID
+		if configuredAgentModelID == "" && !allowWorkspaceModel {
 			return "", 0, fmt.Errorf("chat model is not configured: please set model_id on agent %s", customAgent.ID)
 		}
 		if configuredAgentModelID != "" {
