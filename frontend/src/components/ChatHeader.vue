@@ -77,7 +77,7 @@
               <t-icon class="icon" name="edit-1" />
               <span>{{ t('menu.renameSession') }}</span>
             </button>
-            <button type="button" class="card-menu-item" @click="enterGrantsMode">
+            <button type="button" class="card-menu-item" @click="menuMode = 'grants'">
               <t-icon class="icon" name="lock-on" />
               <span>{{ t('chatHeader.grants.menu') }}</span>
             </button>
@@ -99,7 +99,7 @@
             <ul v-else class="chat-header-grants">
               <li v-for="grant in grants" :key="grant.id" class="chat-header-grants__item">
                 <span class="chat-header-grants__label" :title="grant.label">{{ grant.label }}</span>
-                <button type="button" class="chat-header-confirm__btn" :disabled="revokingId === grant.id"
+                <button type="button" class="chat-header-confirm__btn" :disabled="Boolean(revokingId)"
                   @click="revokeGrant(grant)">
                   {{ t('chatHeader.grants.revoke') }}
                 </button>
@@ -146,7 +146,8 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import { copyToClipboard } from '@/utils/clipboard'
 import { getMessageList } from '@/api/chat'
 import { getAutomationBySession } from '@/api/automation'
-import { listAgentGrants, revokeAgentGrant, type AgentGrant } from '@/api/mcp-service'
+import { listAgentGrants, revokeAgentGrant } from '@/api/mcp-service'
+import { useSessionGrants } from '@/composables/useSessionGrants'
 import {
   removeSession,
   renameSession,
@@ -229,38 +230,16 @@ function enterConfirmMode(mode: 'delete'): void {
   menuMode.value = mode
 }
 
-const grants = ref<AgentGrant[]>([])
-const grantsLoading = ref(false)
-const revokingId = ref('')
-
-async function enterGrantsMode(): Promise<void> {
-  const session = props.session
-  if (!session) return
-  menuMode.value = 'grants'
-  grants.value = []
-  grantsLoading.value = true
-  try {
-    grants.value = await listAgentGrants(session.id)
-  } catch {
-    MessagePlugin.error(t('chatHeader.grants.loadFailed'))
-  } finally {
-    grantsLoading.value = false
-  }
-}
-
-async function revokeGrant(grant: AgentGrant): Promise<void> {
-  if (revokingId.value) return
-  revokingId.value = grant.id
-  try {
-    await revokeAgentGrant(grant.id)
-    grants.value = grants.value.filter((g) => g.id !== grant.id)
-    MessagePlugin.success(t('chatHeader.grants.revoked'))
-  } catch {
-    MessagePlugin.error(t('chatHeader.grants.revokeFailed'))
-  } finally {
-    revokingId.value = ''
-  }
-}
+const { grants, grantsLoading, revokingId, revokeGrant } = useSessionGrants(
+  () => menuMode.value === 'grants' && !props.readOnly ? props.session?.id : undefined,
+  {
+    list: listAgentGrants,
+    revoke: revokeAgentGrant,
+    onLoadError: () => MessagePlugin.error(t('chatHeader.grants.loadFailed')),
+    onRevokeError: () => MessagePlugin.error(t('chatHeader.grants.revokeFailed')),
+    onRevoked: () => MessagePlugin.success(t('chatHeader.grants.revoked')),
+  },
+)
 
 function backToMenu(): void {
   if (busyAction.value) return

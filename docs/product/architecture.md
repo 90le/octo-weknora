@@ -33,6 +33,7 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 
 | 位置 | 内容 | 与上游的关系 |
 |---|---|---|
+| `internal/background/`、`internal/types/interfaces/background.go`、`internal/stream/notice_inbox_redis.go` | 后台任务登记、按租户和会话隔离的通知及生命周期回调。任务提供方实现 `WorkHandler`，按需注册停止、删除回调。通知由持久化消息确认，停止失败时保留任务供重试。接口本身不启动命令或授予沙箱权限 | 上游基础接口，Octo 补充租户隔离 |
 | `internal/im/octo/` | Octo 渠道适配器：消息准入、机器人策略、渠道内置 skills。说明见 [模块 README](../../internal/im/octo/README.md) 和 [能力清单](../../internal/im/octo/CAPABILITIES.md) | Octo 新增 |
 | `internal/octobusiness/` | 知识业务：问题登记与处理、联系人、报告与订阅、AI 质量复核、运营统计 | Octo 新增 |
 | `internal/octointegration/` | 群／子区范围、连接、目录授权和好友校验的集成代码与隔离测试 | Octo 新增 |
@@ -57,6 +58,8 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 
 内置工作区助手使用兼容 ID `builtin-weknora-assistant`。服务端对真实内置身份授予操作目录与文档工具。操作目录由 Swagger 中显式标注的操作、参数和结果字段编译而成，操作经原有路由重新校验登录用户、工作区与权限。IM、嵌入页、API 密钥和共享只读会话不能借此调用工作区管理操作。助手会话与普通会话分开查询和清理。审批与恢复仍走统一会话审批服务。
 
+助手委派的任务按当前用户、租户、父会话和执行实例绑定，在 `agent_collaborations` 中保存任务状态。子任务通过已完成的消息交付文件。读取 `resource://` 时先核对当前协作可见的产物，仅在查询成功且无匹配时转入知识库的独立授权流程。渠道产物和只读会话继续使用原渠道抽屉。
+
 业问使用独立文档来源，显式嵌入配置、知识运营、数据源和 IM 沙箱四篇公开产品指南。新增手册需在 `docs/octo_guides.go` 登记并更新来源测试。上游网站文档作为独立参考，不代表本工作区配置。
 
 ## 渠道和工作区扩展
@@ -68,6 +71,8 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 ## 几条重要链路
 
 MCP 服务更新由服务层根据原配置检查端点是否变化，仓储层在事务内复核服务归属和历史授权。管理界面显示变更提示，服务端独立执行约束。
+
+图片解析通过 `imagePipelineRegistry` 注册方案，`imageActionRegistry` 绑定描述、观察和 OCR 操作。任务入队时保存方案和参数，旧任务按原属性开关选择方案。Octo 页面摆正在模型读取图片前按需执行，原图、摘要值与图片向量输入保持不变。
 
 下面是定位问题的线索，不是完整调用图。改行为之前以源码和测试为准。
 
