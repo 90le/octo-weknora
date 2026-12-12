@@ -30,7 +30,9 @@ func hnswIndexName(dimension int) string {
 // AUTO_MIGRATE=false means the schema is managed outside the app, and that
 // covers this DDL as well.
 func autoHNSWIndexEnabled() bool {
-	return os.Getenv("AUTO_MIGRATE") != "false"
+	// A read may trigger DDL. Require an explicit opt-in, even if startup
+	// migrations would otherwise run by default.
+	return os.Getenv("AUTO_MIGRATE") == "true"
 }
 
 // ensureHNSWIndex schedules, once per dimension per process, a background

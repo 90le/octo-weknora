@@ -19,15 +19,12 @@ import (
 
 // pgRepository implements PostgreSQL-based retrieval operations
 type pgRepository struct {
-	// autoIndex is whether ensureHNSWIndex may build indexes at all.
-	// Tests set it false so a lookup never creates an index.
-	autoIndex            bool
 	db                   *gorm.DB // Database connection
 	keywordScoreMu       sync.Mutex
 	keywordScoreFunction string
 
 	// autoIndex is whether ensureHNSWIndex may build indexes at all
-	// (AUTO_MIGRATE != false).
+	// (AUTO_MIGRATE explicitly set to true).
 	autoIndex bool
 	// hnswSeen holds every embedding dimension ensureHNSWIndex has already
 	// scheduled in this process, so the catalog is consulted once per

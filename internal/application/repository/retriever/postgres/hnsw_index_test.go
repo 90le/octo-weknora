@@ -140,6 +140,15 @@ func TestEnsureHNSWIndexStaysOutWhenMigrationsAreManagedOutside(t *testing.T) {
 	require.Empty(t, wait(t, 0))
 }
 
+func TestHNSWRequiresExplicitMigrationOptIn(t *testing.T) {
+	for _, value := range []string{"", "0", "False", "invalid", "false"} {
+		t.Setenv("AUTO_MIGRATE", value)
+		require.False(t, autoHNSWIndexEnabled(), "AUTO_MIGRATE=%q", value)
+	}
+	t.Setenv("AUTO_MIGRATE", "true")
+	require.True(t, autoHNSWIndexEnabled())
+}
+
 func TestCreateHNSWIndexBuildsWhenMissing(t *testing.T) {
 	repo, mock := newHNSWTestRepo(t)
 	expectLock(mock, 2560, true)
