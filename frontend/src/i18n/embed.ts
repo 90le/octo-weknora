@@ -176,6 +176,11 @@ export function applyEmbedLocale(raw: string, localeRef?: LocaleRef): Promise<Em
       return normalizeEmbedLocale(localeRef?.value || i18n.global.locale.value)
     }
     return activate(loaded)
+  }, (err) => {
+    // Bridge callbacks are fire-and-forget. A missing chunk must not
+    // invalidate the current session or overwrite the last working locale.
+    if (seq === embedLocaleSwitchSeq) console.warn('[Octo] Failed to switch embed locale:', err)
+    return normalizeEmbedLocale(localeRef?.value || i18n.global.locale.value)
   })
 }
 
@@ -183,9 +188,7 @@ export function applyEmbedLocale(raw: string, localeRef?: LocaleRef): Promise<Em
 export function syncEmbedLocaleFromUrl(localeRef: LocaleRef): boolean {
   const fromUrl = readEmbedLocaleFromUrl()
   if (!fromUrl) return false
-  void applyEmbedLocale(fromUrl, localeRef).catch((err) => {
-    console.warn('[Octo] Failed to apply URL embed locale:', err)
-  })
+  void applyEmbedLocale(fromUrl, localeRef)
   return true
 }
 

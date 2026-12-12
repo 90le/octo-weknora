@@ -345,6 +345,24 @@ test('initEmbedI18n and applyEmbedLocale load only requested slim locale and han
   assert.equal(embedI18n.global.t('embedPublish.copyCode'), 'Копировать код')
 })
 
+test('embed locale load failure keeps the active language and allows retry', async (t) => {
+  const next = SUPPORTED_LOCALES.find(locale => !isEmbedLocaleLoaded(locale))
+  assert.ok(next)
+  const current = embedI18n.global.locale.value
+  const localeRef = { value: current }
+  t.mock.method(console, 'warn', () => {})
+  t.mock.method(embedI18n.global, 'setLocaleMessage', () => {
+    throw new Error('temporary locale load failure')
+  }, { times: 1 })
+
+  assert.equal(await applyEmbedLocale(next, localeRef), current)
+  assert.equal(embedI18n.global.locale.value, current)
+  assert.equal(localeRef.value, current)
+  assert.equal(isEmbedLocaleLoaded(next), false)
+  assert.equal(await applyEmbedLocale(next, localeRef), next)
+  assert.equal(localeRef.value, next)
+})
+
 test('normalizeEmbedLocale maps tags accurately with fallback to zh-CN', () => {
   assert.equal(normalizeEmbedLocale('zh-CN'), 'zh-CN')
   assert.equal(normalizeEmbedLocale('zh'), 'zh-CN')
