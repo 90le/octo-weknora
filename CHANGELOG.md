@@ -17,6 +17,7 @@
 
 ### 修复
 
+- **Go 客户端返回字段**：搜索与分块保留原文定位，编辑可传入预期版本，FAQ 导入进度保留部分失败与合并明细（上游 `9a21c7d39`、`6c2472db1`、`296671393`）。
 - **Markdown 内嵌图片**：同一行前面的普通图片或引用图片不再吞掉后续图片，代码示例中的图片保持原样（上游 `54c1a641d`）。
 - **知识库删除前的范围核对更稳**：`knowledgebase.go` 在删除流程里引用 Octo 授权表时先查表是否存在，未应用 Octo 迁移的部署不再报错（PR [#333](https://github.com/90le/octo-weknora/pull/333)）。
 - **模型默认值按槽位挑选**：`selectInitialModelId` 以前只认 `is_default`，现在认 `default_for`，并把支持视觉的 `KnowledgeQA` 模型当作 `VLLM` 候选。用户在会话里选过但已下架的模型，会回落到工作区声明的默认模型，而不是列表里的第一个（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
