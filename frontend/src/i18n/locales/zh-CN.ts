@@ -3114,6 +3114,46 @@ export default {
         smartReasoning: '智能推理',
         indexSep: '、'
       }
+    },
+    hostApproval: {
+      titleDelete: '删除文件前需要你确认',
+      titleDenied: '业问 想要访问以下目录',
+      titleGeneric: '需要你确认',
+      command: '命令',
+      cwd: '目录',
+      grantPath: '需要访问',
+      accessWrite: '读写',
+      accessRead: '只读',
+      firstAttemptRan: '这条命令已经执行过一次并失败，批准后会整条重新执行',
+      snippet: '拦截详情',
+      sessionRules: '本会话允许后，同目录下这类删除不再询问（文件名可以不同）',
+      reject: '拒绝',
+      approveOnce: '允许一次',
+      approveSession: '本会话允许',
+      approvedOnce: '已允许一次',
+      approvedSession: '本会话已允许',
+      rejectedTag: '已拒绝',
+      submitted: '已提交',
+      submitFailed: '提交失败',
+      userRejected: '用户拒绝',
+      titleFileWrite: '写入工作区外的文件',
+      fileOnly: '只授权这一个文件',
+      writeMode: '方式',
+      writeModeOverwrite: '覆盖',
+      writeModeAppend: '追加',
+      writeModeEdit: '编辑',
+      writeBytes: '{bytes} 字节',
+      preview: '内容',
+      previewTruncated: '只显示前 64 KB',
+      env: '环境变量',
+      skillName: '技能',
+      stdin: '标准输入',
+      script: '命令运行的脚本'
+    },
+    hostReview: {
+      reviewing: '自动审批中…',
+      approved: '已自动批准：{reason}',
+      denied: '自动审批已拒绝：{reason}'
     }
   },
   kbSettings: {
@@ -5794,6 +5834,12 @@ export default {
     noKnowledgeBases: '没有可用的知识库',
     enterDescription: '输入描述',
     rawOutputLabel: '原始输出',
+    backgroundWork: {
+      running: '没有后台任务 | {count} 个后台任务 | {count} 个后台任务',
+      stop: '停止',
+      loading: '正在加载输出…',
+      unavailable: '暂时无法查看输出',
+    },
     wikiWritePageTitle: 'Wiki 页面写入',
     wikiReplaceTextTitle: 'Wiki 文本替换',
     wikiRenamePageTitle: 'Wiki 页面重命名',
@@ -7073,7 +7119,14 @@ export default {
     placeholderWithContext: '输入问题，将基于上方选中的知识库/文件回答',
     placeholderWebOnly: '输入问题，将结合网络搜索回答',
     placeholderKbAndWeb: '输入问题，将基于知识库和网络搜索回答',
-    placeholderAgent: '向 {name} 提问'
+    placeholderAgent: '向 {name} 提问',
+    hostApprovalMode: {
+      ask: '请求批准',
+      askHint: '删除和工作区外的写入都要你确认',
+      auto: '替我审批',
+      autoHint: '由模型审核额外访问，删除仍需你确认',
+      switchFailed: '切换审批模式失败'
+    }
   },
   manualEditor: {
     assistant: {
@@ -7624,6 +7677,28 @@ export default {
       cleared: '已删除 {count} 条记忆',
       saveFailed: '操作失败：{message}'
     }
+  },
+  credentialVault: {
+    title: '站点账号登记册',
+    description: '用别名区分同一站点的不同账号，方便按站点查找和维护。别名加密保存，仅本人可见。请勿填写密码、验证码或密钥。',
+    unavailable: '登记册未启用或未配置加密密钥。',
+    loading: '加载中…',
+    loadFailed: '加载失败',
+    empty: '还没有登记站点账号。',
+    add: '登记账号',
+    edit: '编辑',
+    delete: '删除',
+    deleteConfirm: '移除这条登记？',
+    save: '保存',
+    saved: '已保存',
+    deleted: '已删除',
+    saveFailed: '保存失败',
+    titleLabel: '名称',
+    site: '站点',
+    domains: '关联域名',
+    domainsHint: '用逗号分隔，最多 5 个，站点本身总是包含在内',
+    username: '账号别名',
+    updated: '更新于 {time}',
   },
   envVarSettings: {
     title: '沙箱密钥',
@@ -8601,6 +8676,10 @@ export default {
       dataExtensions: '数据与扩展',
       systemAdministration: '系统管理',
       platform: '平台'
+    },
+    hostApprovalDefault: {
+      title: '默认执行权限审批',
+      description: '设置工作区外写入的默认审核方式，删除仍需你确认。可以在每个会话的输入框左侧切换。'
     }
   },
   agent: {

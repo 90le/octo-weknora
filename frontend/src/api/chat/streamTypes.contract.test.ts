@@ -8,7 +8,6 @@ import ts from 'typescript'
 import * as vue from 'vue'
 import {
   BACKEND_STREAM_RESPONSE_TYPES,
-  UPSTREAM_STREAM_RESPONSE_TYPES,
   EXTRA_WIRE_STREAM_RESPONSE_TYPES,
   STREAM_RESPONSE_TYPES,
   type ChatMessage,
@@ -17,6 +16,7 @@ import {
 } from './streamTypes.ts'
 import * as finalContent from '../../utils/finalArtifactContent.ts'
 import * as history from '../../utils/rag-pipeline-history.ts'
+import * as hostApproval from '../../views/chat/components/hostApproval.ts'
 import * as timestamps from '../../utils/messageTimestamp.ts'
 import * as steering from '../../utils/steerStreamFork.ts'
 import * as dataChange from '../../utils/assistantDataChange.ts'
@@ -121,8 +121,8 @@ function extractGoWireLiteralResponseTypes(): string[] {
 test('frontend BACKEND_STREAM_RESPONSE_TYPES matches every Go ResponseType constant in internal/types', () => {
   const backendTypes = extractBackendResponseTypes()
   assert.ok(
-    backendTypes.length >= 27,
-    `expected at least 27 Go ResponseType constants in internal/types/chat.go, found ${backendTypes.length}`,
+    backendTypes.length >= 30,
+    `expected at least 30 Go ResponseType constants in internal/types/chat.go, found ${backendTypes.length}`,
   )
 
   const backendSet = new Set(backendTypes)
@@ -171,7 +171,7 @@ test('EXTRA_WIRE_STREAM_RESPONSE_TYPES matches extra literal response_type value
   )
   assert.equal(
     STREAM_RESPONSE_TYPES.length,
-    BACKEND_STREAM_RESPONSE_TYPES.length + EXTRA_WIRE_STREAM_RESPONSE_TYPES.length + UPSTREAM_STREAM_RESPONSE_TYPES.length,
+    BACKEND_STREAM_RESPONSE_TYPES.length + EXTRA_WIRE_STREAM_RESPONSE_TYPES.length,
   )
 })
 
@@ -205,6 +205,7 @@ const handlerModules: Record<string, unknown> = {
   'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
   '@/utils/finalArtifactContent': finalContent,
   '@/utils/rag-pipeline-history': history,
+  '@/views/chat/components/hostApproval': hostApproval,
   '@/utils/messageTimestamp': timestamps,
   '@/utils/steerStreamFork': steering,
   '@/utils/assistantDataChange': dataChange,
@@ -474,6 +475,34 @@ test('typed agent SSE lifecycle dispatches core events end to end', () => {
   assert.equal(f.completedTurns.length, 1)
   assert.equal(f.replyTexts[0], 'Stream complete.')
   assert.deepEqual(f.errors, [])
+})
+
+test('background events stay on the original turn after the tool has yielded', () => {
+  const f = createHandlerFixture(true)
+  const send = (event: ChatStreamEvent) => f.handler.processStreamChunk(event)
+  const id = 'req-work'
+  const data = { work_id: 'job-1', kind: 'shell', title: 'Report' }
+  send({ response_type: 'work_started', id, data })
+  assert.equal(f.messagesList.length, 0)
+  send({ response_type: 'agent_query', id, assistant_message_id: 'msg-work' })
+  const tool = { tool_call_id: 'call-1', tool_name: 'shell_exec_async' }
+  send({ response_type: 'tool_call', id, data: tool })
+  send({ response_type: 'work_started', id, data })
+  const msg = f.messagesList[0]
+  assert.equal(msg.background_work?.['job-1']?.state, 'running')
+  send({ response_type: 'tool_result', id, data: { ...tool, success: true } })
+  send({
+    response_type: 'work_event', id,
+    data: { ...data, inner: { response_type: 'command_output', data: { tool_call_id: 'call-1', output: 'done' } } },
+  })
+  send({ response_type: 'work_finished', id, data: { ...data, state: 'completed' } })
+  const card = msg.agentEventStream?.find(e => e.type === 'tool_call')
+  assert.equal(card?.pending, false)
+  assert.equal(card?.command_output?.output, 'done')
+  assert.equal(msg.background_work?.['job-1']?.state, 'completed')
+  assert.equal(f.messagesList.length, 1)
+  assert.equal(f.completedTurns.length, 0)
+  assert.equal(f.isReplying.value, true)
 })
 
 test('typed error and stop events settle agent and quick-answer runs cleanly', () => {

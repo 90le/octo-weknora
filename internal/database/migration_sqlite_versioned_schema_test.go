@@ -53,6 +53,7 @@ var versionedSQLiteTables = []string{
 	"tenant_user_env_vars",
 	"agent_prompts",
 	"agent_run_suspensions",
+	"credential_vault_items",
 	"agent_collaborations",
 	"agent_grants",
 	"automations",
@@ -116,7 +117,7 @@ var versionedSQLiteColumns = map[string][]string{
 	"octo_report_schedules":   {"sender_channel_id", "delivery_targets_json", "scope_filter_json"},
 }
 
-const expectedSQLiteMigrationVersion = 80
+const expectedSQLiteMigrationVersion = 82
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
@@ -129,6 +130,7 @@ func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	version, dirty := sqliteMigrationState(t, db)
 	require.Equal(t, expectedSQLiteMigrationVersion, version)
 	require.False(t, dirty)
+	assertSQLiteMatchesPostgresSchema(t, db)
 
 	for _, table := range versionedSQLiteTables {
 		require.Truef(t, sqliteTableExists(t, db, table), "SQLite migrations must create table %s", table)
@@ -175,7 +177,7 @@ func TestSQLiteMigrationsUpgradeForkLiteNumbering(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "fork-080.db")
 	opts := MigrationOptions{SQLiteDBPath: dbPath}
 
-	chdirAndRestore(t, buildForkLiteMigrationRoot(t, repoRoot))
+	opts.MigrationsDir = filepath.Join(buildForkLiteMigrationRoot(t, repoRoot), "migrations", "sqlite")
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
 
 	db := openSQLiteDB(t, dbPath)
@@ -188,13 +190,14 @@ func TestSQLiteMigrationsUpgradeForkLiteNumbering(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
-	chdirAndRestore(t, repoRoot)
+	opts.MigrationsDir = ""
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
 
 	db = openSQLiteDB(t, dbPath)
 	version, dirty = sqliteMigrationState(t, db)
 	require.Equal(t, expectedSQLiteMigrationVersion, version)
 	require.False(t, dirty)
+	assertSQLiteMatchesPostgresSchema(t, db)
 
 	for _, table := range versionedSQLiteTables {
 		require.Truef(t, sqliteTableExists(t, db, table), "upgraded Lite DB must have table %s", table)
@@ -256,10 +259,12 @@ func TestSQLiteMigrationsUpgradeV4PreservesData(t *testing.T) {
 	// can prove the new migrations upgrade an existing Lite database without
 	// replaying the baseline.
 	legacyRoot := copySQLiteMigrationsV4(t, repoRoot)
-	chdirAndRestore(t, legacyRoot)
 
 	dbPath := filepath.Join(t.TempDir(), "upgrade.db")
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}))
 
 	db := openSQLiteDB(t, dbPath)
 	versionBefore, dirtyBefore := sqliteMigrationState(t, db)
@@ -315,10 +320,12 @@ func TestSQLiteMigrationsUpgradeV16AddsSessionForkColumns(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
 
 	legacyRoot := copySQLiteMigrationsThrough(t, repoRoot, 16)
-	chdirAndRestore(t, legacyRoot)
 
 	dbPath := filepath.Join(t.TempDir(), "upgrade-v16.db")
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}))
 
 	db := openSQLiteDB(t, dbPath)
 	versionBefore, dirtyBefore := sqliteMigrationState(t, db)
@@ -581,9 +588,11 @@ func copySQLiteMigrationsThrough(t *testing.T, repoRoot string, maxVersion int) 
 func TestSQLiteSessionKindBackfillAndRollback(t *testing.T) {
 	const sessionKindVersion = 65
 	repoRoot := sqliteRepoRoot(t)
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, sessionKindVersion-1))
 	dbPath := filepath.Join(t.TempDir(), "session-kind.db")
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: stageSQLiteMigrationsUpTo(t, sessionKindVersion-1),
+	}))
 	db := openSQLiteDB(t, dbPath)
 	configs := []any{
 		nil, "invalid JSON", `{"agent_id":"builtin-weknora-assistant"}`, `{}`, `null`, `[]`,
@@ -593,8 +602,10 @@ func TestSQLiteSessionKindBackfillAndRollback(t *testing.T) {
 		_, err := db.Exec("INSERT INTO sessions (id, tenant_id, agent_config) VALUES (?, 1, ?)", fmt.Sprint(i), config)
 		require.NoError(t, err)
 	}
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, sessionKindVersion))
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: stageSQLiteMigrationsUpTo(t, sessionKindVersion),
+	}))
 	for i := range configs {
 		var kind string
 		require.NoError(t, db.QueryRow("SELECT kind FROM sessions WHERE id = ?", fmt.Sprint(i)).Scan(&kind))

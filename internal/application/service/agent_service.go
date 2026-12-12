@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/agent"
 	"github.com/Tencent/WeKnora/internal/agent/approval"
+	"github.com/Tencent/WeKnora/internal/agent/hostreview"
 	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/agent/skills"
 	"github.com/Tencent/WeKnora/internal/agent/tools"
@@ -197,6 +198,8 @@ func (s *agentKnowledgeBaseSnapshot) resolve(
 
 // agentService implements agent-related business logic
 type agentService struct {
+	background            *BackgroundWork
+	shellJobs             shellJobSource
 	browserSkill          *browserskill.Manager
 	userRepo              interfaces.UserRepository
 	graphRepo             interfaces.RetrieveGraphRepository
@@ -267,6 +270,8 @@ func NewAgentService(
 	userRepo interfaces.UserRepository,
 	graphRepo interfaces.RetrieveGraphRepository,
 	connectorRegistry *datasource.ConnectorRegistry,
+	backgroundWork *BackgroundWork,
+	shellJobs *ShellJobService,
 	operationDispatcher *operations.HandlerDispatcher,
 	customAgentService interfaces.CustomAgentService,
 	collaboration *AgentCollaboration,
@@ -274,6 +279,8 @@ func NewAgentService(
 	svc := &agentService{
 		customAgentService:   customAgentService,
 		operationDispatcher:  operationDispatcher,
+		background:           backgroundWork,
+		shellJobs:            shellJobs,
 		browserSkill:         browserSkill,
 		userRepo:             userRepo,
 		graphRepo:            graphRepo,
@@ -366,8 +373,12 @@ func (s *agentService) CreateAgentEngine(
 	// Register the shell first: file discovery needs a separate tool only
 	// when no shell is available. File access still follows the sandbox
 	// capability independently of the existing SkillsEnabled execution gate.
-	s.registerSandboxShellIfAllowed(ctx, toolRegistry, sessionID, config)
-	s.registerSandboxFileTools(ctx, toolRegistry, sessionID, config)
+	var hostApprovals tools.HostApprovals
+	if types.RunModeFromContext(ctx).Attended() && types.CanManageHostApprovals(ctx) {
+		hostApprovals = s.hostApprovals(chatModel)
+	}
+	s.registerSandboxShellIfAllowed(ctx, toolRegistry, sessionID, config, hostApprovals)
+	s.registerSandboxFileTools(ctx, toolRegistry, sessionID, config, hostApprovals)
 	s.registerWebPageFiles(ctx, toolRegistry, config, sessionID, assistantMessageID)
 	attachmentReader := s.registerAttachmentReader(ctx, toolRegistry, config, sessionID)
 	s.registerKnowledgeResourceReader(ctx, toolRegistry, config, sessionID)
@@ -466,6 +477,7 @@ func (s *agentService) CreateAgentEngine(
 			return nil, err
 		}
 	}
+	s.attachBackgroundWork(ctx, engine, toolRegistry, sessionID, assistantMessageID)
 	toolRegistry.BindSession(sessionID)
 	engine.SetWorkspaceLayout(s.lookupSessionWorkspaceLayout(ctx, sessionID, config))
 	if !types.HasIMKnowledgeScope(ctx) {
@@ -591,6 +603,19 @@ func (s *agentService) resolveKBAndDocInfos(
 	return kbInfos, selectedDocs
 }
 
+// hostApprovals is what Lite host tools use to ask about local actions: the
+// gate for the user and a reviewer on this agent's own chat model for auto.
+func (s *agentService) hostApprovals(chatModel chat.Chat) tools.HostApprovals {
+	out := tools.HostApprovals{}
+	if gate, ok := s.toolApprovalGate.(tools.HostApproval); ok {
+		out.Gate = gate
+	}
+	if chatModel != nil && s.messageService != nil {
+		out.Reviewer = hostreview.New(chatModel, s.messageService)
+	}
+	return out
+}
+
 // registerSandboxFileTools registers list_sandbox_files / read_file /
 // write_sandbox_file / edit_sandbox_file.
 //
@@ -684,6 +709,7 @@ func (s *agentService) registerSandboxFileTools(
 	toolRegistry *tools.ToolRegistry,
 	sessionID string,
 	config *types.AgentConfig,
+	hostApprovals tools.HostApprovals,
 ) {
 	if config != nil && config.SkillInstallMode() {
 		logger.Infof(ctx, "Skipping session file tools in skill install mode")
@@ -708,9 +734,10 @@ func (s *agentService) registerSandboxFileTools(
 		grant, scoped := types.IMSandboxGrantFromContext(ctx)
 		if !types.HasIMKnowledgeScope(ctx) || (scoped && grant.AllowShell) {
 			toolRegistry.RegisterTool(tools.NewWriteSandboxFileTool(
-				store, types.AgentRoundMaxCompletionTokensFor(config.MaxCompletionTokens, config.SandboxConfigID),
-			))
-			toolRegistry.RegisterTool(tools.NewEditSandboxFileTool(store))
+				store,
+				types.AgentRoundMaxCompletionTokensFor(config.MaxCompletionTokens, config.SandboxConfigID),
+			).WithHostApprovals(hostApprovals))
+			toolRegistry.RegisterTool(tools.NewEditSandboxFileTool(store).WithHostApprovals(hostApprovals))
 		}
 		logger.Infof(ctx, "Registered sandbox file primitives (listing is a no-shell fallback)")
 	} else {
@@ -792,6 +819,7 @@ func (s *agentService) registerSandboxShellIfAllowed(
 	toolRegistry *tools.ToolRegistry,
 	sessionID string,
 	config *types.AgentConfig,
+	hostApprovals tools.HostApprovals,
 ) {
 	if config == nil {
 		return
@@ -815,7 +843,7 @@ func (s *agentService) registerSandboxShellIfAllowed(
 		!config.SkillsEnabled && !config.SkillInstallMode() {
 		return
 	}
-	s.registerSandboxShellTool(ctx, toolRegistry, sandboxMgr, config)
+	s.registerSandboxShellTool(ctx, toolRegistry, sandboxMgr, config, hostApprovals)
 }
 
 // resolveOpts is every resolve option this run is entitled to. Only the
@@ -1006,6 +1034,11 @@ func (s *agentService) initializeSkillsManager(
 				shell.WithSkillEnvironment(skillsManager)
 			}
 			shellEnabled = true
+		}
+	}
+	if tool, err := toolRegistry.GetTool(tools.ToolShellExecAsync); err == nil {
+		if async, ok := tool.(*tools.ShellExecAsyncTool); ok {
+			async.WithSkillEnvironment(skillsManager)
 		}
 	}
 	if config.SkillsEnabled || skills.InstructionSourceFromContext(ctx) != nil {
@@ -1286,6 +1319,7 @@ func (s *agentService) registerSandboxShellTool(
 	toolRegistry *tools.ToolRegistry,
 	sandboxMgr sandbox.Manager,
 	config *types.AgentConfig,
+	hostApprovals tools.HostApprovals,
 ) {
 	if config.SkillInstallMode() {
 		executor := sessionSandboxInstallShellExecutor(sandboxMgr)
@@ -1321,9 +1355,11 @@ func (s *agentService) registerSandboxShellTool(
 			))
 		} else {
 			resolver := s.userEnvResolver(ctx, config)
-			toolRegistry.RegisterTool(
-				tools.NewShellExecTool(executor, resolver).WithEnvCapture(s.skillEnvCapture(config)),
-			)
+			shell := tools.NewShellExecTool(executor, resolver).
+				WithEnvCapture(s.skillEnvCapture(config)).
+				WithHostApprovals(hostApprovals)
+			toolRegistry.RegisterTool(shell)
+			s.registerShellExecAsync(ctx, toolRegistry, executor, resolver, config)
 		}
 		logger.Infof(ctx, "Registered shell_exec tool")
 	} else {

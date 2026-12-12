@@ -2822,6 +2822,10 @@ export default {
       saveFailed: 'Save failed',
       unknownError: 'Unknown error',
       requestFailed: 'Request failed'
+    },
+    hostApprovalDefault: {
+      title: 'Default execution approval',
+      description: 'Choose who reviews requests to write outside the workspace. Deletions still need your approval. You can change the mode for each conversation.'
     }
   },
   webSearchSettings: {
@@ -3043,6 +3047,28 @@ export default {
       cleared: 'Deleted {count} memories',
       saveFailed: 'Operation failed: {message}'
     }
+  },
+  credentialVault: {
+    title: 'Site accounts',
+    description: 'Use private labels to tell accounts on the same site apart. Labels are encrypted for your account. Never enter a password, verification code or key.',
+    unavailable: 'The register or its encryption key is not configured.',
+    loading: 'Loading…',
+    loadFailed: 'Failed to load',
+    empty: 'No site accounts yet.',
+    add: 'Add account',
+    edit: 'Edit',
+    delete: 'Delete',
+    deleteConfirm: 'Remove this entry?',
+    save: 'Save',
+    saved: 'Saved',
+    deleted: 'Deleted',
+    saveFailed: 'Failed to save',
+    titleLabel: 'Name',
+    site: 'Site',
+    domains: 'Associated domains',
+    domainsHint: 'Comma-separated, at most 5; the site itself is always included',
+    username: 'Account label',
+    updated: 'Updated {time}',
   },
   envVarSettings: {
     title: 'Sandbox secrets',
@@ -3651,7 +3677,14 @@ export default {
     placeholderWithContext: 'Enter your question, will answer based on selected knowledge bases/files above',
     placeholderWebOnly: 'Enter your question, will answer with web search',
     placeholderKbAndWeb: 'Enter your question, will answer based on knowledge base and web search',
-    placeholderAgent: 'Ask {name}'
+    placeholderAgent: 'Ask {name}',
+    hostApprovalMode: {
+      ask: 'Ask me',
+      askHint: 'Asks you before deletes and writes outside the workspace',
+      auto: 'Approve for me',
+      autoHint: 'A model reviews requests for additional access. Deletion still requires your approval.',
+      switchFailed: 'Could not switch the approval mode'
+    }
   },
   createChat: {
     title: 'Hi, I am 业问 — your knowledge, within reach',
@@ -5004,6 +5037,12 @@ export default {
     noKnowledgeBases: 'No knowledge bases available',
     enterDescription: 'Enter description',
     rawOutputLabel: 'Raw output',
+    backgroundWork: {
+      running: 'No background tasks | {count} background task | {count} background tasks',
+      stop: 'Stop',
+      loading: 'Loading output…',
+      unavailable: 'Output is unavailable',
+    },
     wikiWritePageTitle: 'Wiki Page Write',
     wikiReplaceTextTitle: 'Wiki Text Replace',
     wikiRenamePageTitle: 'Wiki Page Rename',
@@ -7856,6 +7895,46 @@ export default {
         smartReasoning: 'Smart reasoning',
         indexSep: ', '
       }
+    },
+    hostApproval: {
+      titleDelete: 'Confirm before deleting files',
+      titleDenied: '业问 wants to access the following directory',
+      titleGeneric: 'Needs your confirmation',
+      command: 'Command',
+      cwd: 'Directory',
+      grantPath: 'Needs access to',
+      accessWrite: 'Read and write',
+      accessRead: 'Read only',
+      firstAttemptRan: 'This command already ran once and failed. Approving runs the whole command again.',
+      snippet: 'Block details',
+      sessionRules: 'If allowed for this session, these deletes in this directory are not asked again (file names may differ)',
+      reject: 'Reject',
+      approveOnce: 'Allow once',
+      approveSession: 'Allow for this session',
+      approvedOnce: 'Allowed once',
+      approvedSession: 'Allowed for this session',
+      rejectedTag: 'Rejected',
+      submitted: 'Submitted',
+      submitFailed: 'Submission failed',
+      userRejected: 'Rejected by user',
+      titleFileWrite: 'Write a file outside the workspace',
+      fileOnly: 'Only this file is opened',
+      writeMode: 'Mode',
+      writeModeOverwrite: 'Overwrite',
+      writeModeAppend: 'Append',
+      writeModeEdit: 'Edit',
+      writeBytes: '{bytes} bytes',
+      preview: 'Content',
+      previewTruncated: 'Showing the first 64 KB',
+      env: 'Environment variables',
+      skillName: 'Skill',
+      stdin: 'Standard input',
+      script: 'Script this command runs'
+    },
+    hostReview: {
+      reviewing: 'Auto review in progress…',
+      approved: 'Auto-approved: {reason}',
+      denied: 'Auto review denied: {reason}'
     },
     mcpOAuth: {
       waiting: 'Awaiting authorization · {target}',

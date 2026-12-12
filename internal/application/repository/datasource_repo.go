@@ -154,7 +154,7 @@ func (r *DataSourceRepository) UpdateStatus(ctx context.Context, id, status stri
 		Where("id = ?", id).
 		UpdateColumns(map[string]interface{}{
 			"status":     status,
-			"updated_at": time.Now(),
+			"updated_at": time.Now().UTC(),
 		}).Error
 }
 
@@ -183,7 +183,7 @@ func updateDataSourceSyncState(db *gorm.DB, ds *types.DataSource) error {
 		Where("deleted_at IS NULL").
 		Updates(map[string]interface{}{
 			"status":           status,
-			"last_sync_at":     ds.LastSyncAt,
+			"last_sync_at":     normalizeTimePtrUTC(ds.LastSyncAt),
 			"last_sync_cursor": ds.LastSyncCursor,
 			"last_sync_result": ds.LastSyncResult,
 			"error_message":    ds.ErrorMessage,
@@ -242,6 +242,10 @@ func (r *SyncLogRepository) Create(ctx context.Context, log *types.SyncLog) erro
 	if log == nil {
 		return errors.New("sync log is nil")
 	}
+	log.StartedAt = normalizeTimeUTC(log.StartedAt)
+	log.FinishedAt = normalizeTimePtrUTC(log.FinishedAt)
+	log.CreatedAt = normalizeTimeUTC(log.CreatedAt)
+	log.UpdatedAt = normalizeTimeUTC(log.UpdatedAt)
 	if err := r.db.WithContext(ctx).Create(log).Error; err != nil {
 		return err
 	}
@@ -383,7 +387,7 @@ func (r *SyncLogRepository) HasRunningSync(ctx context.Context, dsID string) (bo
 func runningSyncLogQuery(db *gorm.DB, before *time.Time) *gorm.DB {
 	q := db.Model(&types.SyncLog{}).Where("status = ?", types.SyncLogStatusRunning)
 	if before != nil {
-		q = q.Where("COALESCE(updated_at, started_at) < ?", *before)
+		q = q.Where("COALESCE(updated_at, started_at) < ?", before.UTC())
 	}
 	return q
 }
@@ -413,6 +417,7 @@ func (r *SyncLogRepository) FailRunningSyncLogIfStale(
 	if id == "" {
 		return false, errors.New("sync log id is empty")
 	}
+	finishedAt = finishedAt.UTC()
 	result := runningSyncLogQuery(r.db.WithContext(ctx), before).
 		Where("id = ?", id).
 		Updates(map[string]interface{}{
@@ -447,7 +452,7 @@ func (r *DataSourceRepository) FailOrphanedGitHubDocumentRuns(
 		return r.db.WithContext(ctx).Model(&types.GitHubDocumentRun{}).
 			Where("status = ?", types.GitHubDocumentRunRunning).
 			Where("(lease_until IS NULL OR lease_until <= ?)", now).
-			Where("updated_at <= ?", before)
+			Where("updated_at <= ?", before.UTC())
 	}
 	var rows []types.GitHubDocumentRun
 	if err := query().Select("id", "data_source_id").Find(&rows).Error; err != nil {
@@ -491,6 +496,10 @@ func (r *SyncLogRepository) Update(ctx context.Context, log *types.SyncLog) erro
 	if log.ID == "" {
 		return errors.New("sync log id is empty")
 	}
+	log.StartedAt = normalizeTimeUTC(log.StartedAt)
+	log.FinishedAt = normalizeTimePtrUTC(log.FinishedAt)
+	log.CreatedAt = normalizeTimeUTC(log.CreatedAt)
+	log.UpdatedAt = normalizeTimeUTC(log.UpdatedAt)
 	if err := r.db.WithContext(ctx).
 		Model(log).
 		Updates(log).Error; err != nil {
@@ -574,7 +583,7 @@ func (r *SyncLogRepository) updateResultWithDB(db *gorm.DB, log *types.SyncLog, 
 	}
 	result := query.Updates(map[string]interface{}{
 		"status":        log.Status,
-		"finished_at":   log.FinishedAt,
+		"finished_at":   normalizeTimePtrUTC(log.FinishedAt),
 		"items_total":   log.ItemsTotal,
 		"items_created": log.ItemsCreated,
 		"items_updated": log.ItemsUpdated,

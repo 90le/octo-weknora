@@ -39,13 +39,17 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 
 | 位置 | 内容 | 与上游的关系 |
 |---|---|---|
+| `internal/application/service/shell_job_service.go`、`internal/container/background_shell_*.go` | 网页端使用现有授权沙箱和 Redis 索引，桌面端使用本地沙箱。按会话权限查看，取消要求本人。删除先停止后台任务，停止失败保留会话。IM 不注册异步执行工具 | 上游任务实现，Octo 限制 IM |
+| `internal/sandbox/activity_registry_*.go`、`internal/sandbox/keepalive.go` | 活动登记复用沙箱绑定存储。回退期间禁止新增活动，活动有效时阻止回退。保活仅查询已有绑定，IM 上下文跳过保活 | 上游沙箱租约，Octo 限制 IM |
 | `internal/background/`、`internal/types/interfaces/background.go`、`internal/stream/notice_inbox_redis.go` | 后台任务登记、按租户和会话隔离的通知及生命周期回调。任务提供方实现 `WorkHandler`，按需注册停止、删除回调。通知由持久化消息确认，停止失败时保留任务供重试。接口本身不启动命令或授予沙箱权限 | 上游基础接口，Octo 补充租户隔离 |
+| `internal/application/service/agent_service_background.go`、`internal/handler/session/background.go` | 按每次运行绑定后台任务。需要活动注册表、处理器与实际可绑定的提交工具，同时排除 IM 范围。会话暂停与恢复保留通知位置，消息持久化后按会话所属租户确认 | Octo 在上游会话路径增加 IM 限制 |
 | `internal/im/octo/` | Octo 渠道适配器：消息准入、机器人策略、渠道内置 skills。说明见 [模块 README](../../internal/im/octo/README.md) 和 [能力清单](../../internal/im/octo/CAPABILITIES.md) | Octo 新增 |
 | `internal/octobusiness/` | 知识业务：问题登记与处理、联系人、报告与订阅、AI 质量复核、运营统计 | Octo 新增 |
 | `internal/octointegration/` | 群／子区范围、连接、目录授权和好友校验的集成代码与隔离测试 | Octo 新增 |
 | `internal/application/service/`、`internal/application/repository/` | 上游的业务层。Octo 的渠道运行时、沙箱会话和知识业务接入大多落在这里，是改动文件最多的目录 | 上游已有，Octo 大量修改 |
 | `internal/automation/`、`frontend/src/utils/automationSchedule.ts` | 定时与单次触发规则。后端以指定时区计算，输出 UTC，前端保留原始时刻。时间计算和指令模板替换不执行任务，不改变报告订阅与沙箱权限 | 上游规则与本仓时区校验 |
-| `internal/localsandbox/` | Lite 本机沙箱按会话保存临时授权，限制工作区、应用私有目录和受保护的项目元数据。删除会话只释放授权，不删除本机工作区。IM 不使用 Lite 后备 | 上游已有 |
+| `internal/application/service/credential/` | 账号别名按工作区和 Web 用户隔离，保存前加密，禁止代理调用，不接收密码字段。API 不接受外部传入的所有者 | 上游移植，默认关闭 |
+| `internal/localsandbox/` | Lite 本机沙箱按会话保存临时授权，限制工作区、应用私有目录和受保护的项目元数据。删除会话只释放授权，不删除本机工作区。IM 不使用 Lite 后备。仅在本人登录并参与的交互会话中注册本机审批卡片和审核模型。API 密钥、代理身份和嵌入页无权切换本机审批模式 | 上游已有 |
 | `internal/sandbox/` | 沙箱执行。`im_policy.go`、`im_docker_budget.go`、`im_session.go` 是 IM 沙箱的资源上限与会话隔离，见 [IM 沙箱](im-sandbox.md) | 上游已有，Octo 增加 |
 | `internal/datasource/connector/feishu/` | 飞书与 Lark 知识库、云盘的目录解析与同步。旧来源的升级标记由独立服务和仓库方法处理 | 沿用原生流式连接器接口 |
 | `internal/datasource/` | 数据源连接器、服务器文件夹资料空间、源码快照与 Git 缓存，见 [数据源与来源读取](datasources.md) | 上游已有，Octo 增加 |
@@ -62,6 +66,8 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 数据源在调度器和同步清理任务启动前接入产品扩展。`internal/container/datasource_extensions.go` 先为通用注册表追加 GitHub 和本地目录连接器，同时注册目录授权管理与 GitHub 计划恢复。目录连接器和管理入口共用必需的授权注册表，初始化失败会阻止依赖解析。
 
 数据源各自处理平台认证，Confluence 的令牌与密码选择封装在连接器内部。该连接器也负责可选的附件分页与版本对账。附件通过通用的 `RetryOnFailure` 标记要求共享同步服务在失败时停止推进游标。共享同步流程只接收文档和进度，权限边界见 [数据源与来源读取](datasources.md)。
+
+应用内迁移使用 `migrations/embed.go` 嵌入的脚本。SQLite 文件库使用单写连接和独立读池，事务统一走写连接。持久化时间与查询边界统一使用 UTC，避免跨时区的时间文本比较误差。
 
 新增迁移接着当前最大号往下编，PostgreSQL 与 SQLite 成对添加。与上游新版本的关系见 [开发流程](../workflow/development.md)。
 

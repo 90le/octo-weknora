@@ -146,6 +146,7 @@ def rules():
     for locale, floor in LOCALES.items():
         embed = Path(locale).parent / "embed" / Path(locale).name
         yield Rule("identity", f"嵌入页目录授权品牌（{embed.stem}）", embed.as_posix(), "contains", ['"titleDenied": "业问'])
+        yield Rule("identity", f"本机目录授权品牌（{embed.stem}）", locale, "contains", ["titleDenied: '业问"])
         yield Rule("identity", f"界面文案里的产品名（{Path(locale).stem}）", locale, "count", (NAME, floor))
         yield Rule("identity", f"界面文案里的 Octo 字样（{Path(locale).stem}）", locale, "count", (r"\bOcto\b", 4))
         yield Rule("identity", f"默认会话标题（{Path(locale).stem}）", locale, "contains", ["defaultChatTitle: '业问'"])
@@ -184,6 +185,10 @@ def rules():
             yield Rule("fork", f"{Path(workflow).name} 的 {job} 作业只在上游仓库运行", workflow, "job-if", job)
     for workflow in FORK_WORKFLOWS:
         yield Rule("fork", f"fork 自己的工作流 {Path(workflow).name}", workflow, "exists", None)
+    yield Rule(
+        "fork", "站点账号登记册默认关闭", "deploy/octo/compose.yaml", "contains",
+        ["OCTO_CREDENTIAL_VAULT=${OCTO_CREDENTIAL_VAULT:-disabled}"],
+    )
     for directory in OCTO_DIRECTORIES:
         yield Rule("fork", f"Octo 专属目录 {directory}", directory, "exists", None)
     for anchor in MIGRATION_ANCHORS:

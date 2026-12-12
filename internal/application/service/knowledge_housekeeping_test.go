@@ -118,7 +118,7 @@ func insertKnowledge(t *testing.T, db *gorm.DB, id, status string, updatedAt tim
 	t.Helper()
 	require.NoError(t, db.Exec(
 		`INSERT INTO knowledges (id, parse_status, updated_at) VALUES (?, ?, ?)`,
-		id, status, updatedAt,
+		id, status, updatedAt.UTC(),
 	).Error)
 }
 
@@ -127,7 +127,7 @@ func insertSpan(t *testing.T, db *gorm.DB, kid string, attempt int, spanID, stat
 	require.NoError(t, db.Exec(
 		`INSERT INTO knowledge_processing_spans (knowledge_id, attempt, span_id, name, kind, status, updated_at)
 		 VALUES (?, ?, ?, 'docreader', 'stage', ?, ?)`,
-		kid, attempt, spanID, status, updatedAt,
+		kid, attempt, spanID, status, updatedAt.UTC(),
 	).Error)
 }
 
@@ -516,7 +516,7 @@ func TestHousekeeping_NilInspectorDefersDeletingSweep(t *testing.T) {
 func TestHousekeeping_RecoveredRowNamesStalledStageAndClosesSpans(t *testing.T) {
 	db := setupHousekeepingDB(t)
 	svc := newHousekeepingSvcForTest(db)
-	stale := time.Now().Add(-3 * time.Hour)
+	stale := time.Now().UTC().Add(-3 * time.Hour)
 	lastBeat := stale.Add(30 * time.Minute)
 	insertKnowledge(t, db, "kid-stalled", types.ParseStatusProcessing, stale)
 	insertSpan(t, db, "kid-stalled", 1, "doc-1", types.SpanStatusRunning, lastBeat)

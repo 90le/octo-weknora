@@ -1,0 +1,48 @@
+import { del, get, patch, post } from '@/utils/request'
+
+export interface CredentialVaultItem {
+  id: string
+  title: string
+  site: string
+  domains: string[]
+  username: string
+  updated_at?: string
+}
+
+export interface CredentialVaultList {
+  data: CredentialVaultItem[]
+  available: boolean
+}
+
+export interface CredentialVaultInput {
+  title?: string
+  site: string
+  domains: string[]
+  username: string
+}
+
+export interface CredentialVaultChanges {
+  title?: string
+  domains?: string[]
+  username?: string
+}
+
+export async function listCredentialVault(site?: string): Promise<CredentialVaultList> {
+  const query = site ? `?site=${encodeURIComponent(site)}` : ''
+  const res: any = await get(`/api/v1/me/credential-vault${query}`)
+  return { data: Array.isArray(res?.data) ? res.data : [], available: Boolean(res?.available) }
+}
+
+export async function createCredentialVaultItem(input: CredentialVaultInput): Promise<CredentialVaultItem> {
+  const res: any = await post('/api/v1/me/credential-vault', input)
+  return res?.data
+}
+
+export async function updateCredentialVaultItem(id: string, changes: CredentialVaultChanges): Promise<CredentialVaultItem> {
+  const res: any = await patch(`/api/v1/me/credential-vault/${encodeURIComponent(id)}`, changes)
+  return res?.data
+}
+
+export async function deleteCredentialVaultItem(id: string): Promise<void> {
+  await del(`/api/v1/me/credential-vault/${encodeURIComponent(id)}`)
+}

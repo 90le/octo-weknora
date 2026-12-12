@@ -14,6 +14,7 @@ export const DEPLOYMENT_CAPABILITY_KEYS = [
   'settings.sandbox.host',
   'settings.sandbox.remote',
   'settings.sandbox.user_allocation',
+  'settings.accountLabels',
 ] as const
 
 export type DeploymentCapabilityKey = typeof DEPLOYMENT_CAPABILITY_KEYS[number]
@@ -53,6 +54,7 @@ export function isDeploymentCapabilitySupported(
     || key === 'settings.sandbox.host'
     || key === 'settings.sandbox.remote'
     || key === 'settings.sandbox.user_allocation'
+    || key === 'settings.accountLabels'
   ) {
     return capabilities[key]?.supported === true
   }
@@ -71,6 +73,8 @@ export const SETTINGS_SECTION_CAPABILITY: Partial<Record<string, DeploymentCapab
   // into a skill script's process. A deployment without sandbox support has
   // nowhere to inject them, so the page would only ever show its empty state.
   envvars: 'settings.sandbox',
+  // The site account directory is available only on remote sandbox deployments.
+  credentialvault: 'settings.accountLabels',
   mcp: 'settings.mcp',
 }
 
