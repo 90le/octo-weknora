@@ -261,6 +261,7 @@ import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vu
 import InputField from '../../components/Input-field.vue';
 import botmsg from './components/botmsg.vue';
 import usermsg from './components/usermsg.vue';
+import { provide } from 'vue';
 import OctoSessionOriginBar from './components/OctoSessionOriginBar.vue';
 import { getMessageList, getSession, forkSession, rewindSession, sendOctoManualReply, relayMessageToOcto } from "@/api/chat/index";
 import { getChannelArtifactChat } from "@/api/artifacts";
