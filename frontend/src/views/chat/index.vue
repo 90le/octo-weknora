@@ -53,7 +53,7 @@
                         </div>
                         <p v-if="chatMode === 'error'" role="alert">{{ t('common.failed') }}</p>
                         <!-- 推荐问题卡片 - 仅在新会话（无消息）时展示 -->
-                        <div v-if="chatMode === 'web' && !embeddedMode && messagesList.length === 0 && !loading"
+                        <div v-if="chatMode === 'web' && !embeddedMode && currentSession && !isAutomationSession && messagesList.length === 0 && !loading"
                             class="suggested-questions-container"
                             :class="{ 'has-questions': suggestedQuestions.length > 0 || suggestedQuestionsLoading }">
                             <!-- 骨架屏占位 -->
@@ -143,7 +143,7 @@
                                     @ask-assistant="handleAskAssistant"
                                     @render-complete-change="(ready) => handleAnswerRenderComplete(session, ready)">
                                 </botmsg>
-                                <div v-if="!embeddedMode && currentSession?.im_origin?.can_reply_octo && session.is_completed && !isAwaitingInput(session)" class="octo-msg-bar">
+                                <div v-if="!isAutomationSession && !embeddedMode && currentSession?.im_origin?.can_reply_octo && session.is_completed && !isAwaitingInput(session)" class="octo-msg-bar">
                                     <span v-if="session.channel === 'octo_manual'" class="octo-msg-tag manual">
                                         Bot 人工直复 · 已送达 Octo
                                     </span>
@@ -157,7 +157,7 @@
                                         {{ relayingMsgId === resolveAssistantMessageId(session) ? '正在回传...' : '发送到原 Octo 会话 ↗' }}
                                     </button>
                                 </div>
-                                <FollowUpSuggestions v-if="chatMode === 'web' && session.answerFullyRendered && !session.steerForked && !session.suggestionsDismissed"
+                                <FollowUpSuggestions v-if="chatMode === 'web' && !isAutomationSession && session.answerFullyRendered && !session.steerForked && !session.suggestionsDismissed"
                                     :suggestion-set="session.suggestionSet"
                                     :loading="session.suggestionLoading"
                                     :allow-regenerate="session.suggestionSet?.allow_regenerate"
@@ -181,7 +181,7 @@
                             <t-icon name="chevron-down" size="18px" />
                         </div>
                     </transition>
-                    <div v-if="!embeddedMode && currentSession?.im_origin?.can_reply_octo" class="octo-composer-bar">
+                    <div v-if="!isAutomationSession && !embeddedMode && currentSession?.im_origin?.can_reply_octo" class="octo-composer-bar">
                         <div class="octo-mode-seg" role="group" aria-label="Octo 对话模式">
                             <button type="button" :aria-pressed="octoReplyMode === 'ai'" @click="octoReplyMode = 'ai'">AI 对话</button>
                             <button type="button" :aria-pressed="octoReplyMode === 'manual'" @click="octoReplyMode = 'manual'">Bot 人工直复</button>
@@ -194,7 +194,7 @@
                             {{ currentSession.im_origin.chat_type === 'direct' ? `私聊 · ${currentSession.im_origin.user_name || currentSession.im_origin.user_uid}` : (currentSession.im_origin.source_name || '原群会话') }}
                         </span>
                     </div>
-                    <div v-if="!embeddedMode && currentSession?.im_origin?.can_reply_octo && octoReplyMode === 'manual'" class="octo-manual-box">
+                    <div v-if="!isAutomationSession && !embeddedMode && currentSession?.im_origin?.can_reply_octo && octoReplyMode === 'manual'" class="octo-manual-box">
                         <t-textarea
                             v-model="octoManualDraft"
                             :autosize="{ minRows: 2, maxRows: 5 }"
@@ -222,7 +222,11 @@
                         </div>
                     </div>
                     <PendingPromptDock v-if="octoReplyMode !== 'manual' || !currentSession?.im_origin?.can_reply_octo" :embedded-mode="embeddedMode" />
-                    <InputField v-show="octoReplyMode !== 'manual' || !currentSession?.im_origin?.can_reply_octo" ref="inputFieldRef" :auto-focus="focusComposerOnMount" compact
+                    <div v-if="isAutomationSession" class="automation-session-notice" role="note">
+                        <t-icon name="time" size="14px" />
+                        <span>{{ t('automation.conversationNotice') }}</span>
+                    </div>
+                    <InputField v-else-if="embeddedMode || currentSession" v-show="octoReplyMode !== 'manual' || !currentSession?.im_origin?.can_reply_octo" ref="inputFieldRef" :auto-focus="focusComposerOnMount" compact
                         @send-msg="(query, modelId, mentionedItems, imageFiles, attachmentFiles, options) => sendMsg(query, modelId, mentionedItems, imageFiles, attachmentFiles, options)"
                         @steer-msg="(query, mentionedItems, delivery) => handleSteerMsg(query, mentionedItems, delivery)"
                         @promote-steer="handlePromoteSteer"
@@ -405,6 +409,7 @@ const currentSession = ref(null);
 const chatMode = ref(props.embeddedMode || !session_id.value ? 'web' : 'loading');
 let initialSessionLoad;
 let sessionLoadVersion = 0;
+const isAutomationSession = computed(() => currentSession.value?.kind === 'automation');
 
 // 拉 session 详情，并按其 last_request_state 把输入栏状态恢复到当时的发起态。
 // 嵌入式（embeddedMode）由宿主页面注入 agent/KB，所以跳过整套恢复逻辑，
@@ -470,7 +475,7 @@ function handleAskAssistant(messageId) {
 }
 
 function forkAffordanceOf(messageId) {
-    if (!messageId) return { canFork: false }
+    if (isAutomationSession.value || !messageId) return { canFork: false }
     return resolveForkAffordance(messagesList, messageId)
 }
 
@@ -482,7 +487,7 @@ const rewindableIds = computed(() => rewindableMessageIds(messagesList, {
 }))
 
 function canRewindMessage(messageId) {
-    return Boolean(messageId) && rewindableIds.value.has(String(messageId))
+    return !isAutomationSession.value && Boolean(messageId) && rewindableIds.value.has(String(messageId))
 }
 
 const FORK_PREFILL_KEY = 'weknora:fork-prefill'
@@ -490,7 +495,7 @@ let forkInFlight = false
 const rewindInFlight = ref(false)
 const rewindLockSessionId = ref('')
 const composerLocked = computed(() =>
-    rewindInFlight.value && String(session_id.value || '') === rewindLockSessionId.value
+    isAutomationSession.value || (rewindInFlight.value && String(session_id.value || '') === rewindLockSessionId.value)
 )
 
 function stashForkLanding(sessionId, text) {
@@ -951,6 +956,7 @@ watch(isReplying, (now, prev) => {
 });
 
 const loadFollowUpSuggestions = async (message, ensure = false, regenerate = false) => {
+    if (isAutomationSession.value) return;
     const messageId = resolveAssistantMessageId(message);
     const targetSessionId = session_id.value;
     if (chatMode.value !== 'web' || !messageId || !targetSessionId || message.suggestionsDismissed) return;
@@ -1629,6 +1635,10 @@ const attachSteerFollowUp = async (completedAssistantId) => {
 
 const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = [], attachmentFiles = [], options = {}) => {
     if (chatMode.value !== 'web') return;
+    if (!props.embeddedMode && !currentSession.value) {
+        await loadSessionAndHydrate(session_id.value);
+        if (!currentSession.value || chatMode.value !== 'web') return;
+    }
     if (composerLocked.value) return
     lastWebSentAt.value = Date.now();
     const reasoningEffort = props.embeddedMode ? undefined : (useSettingsStoreInstance.reasoningEffortOverride || undefined);
@@ -1885,7 +1895,7 @@ const resumeSuspendedRun = async (pendingId) => {
     currentAssistantMessageId.value = resumeId;
     attachingResumedRun = true;
     try {
-        for (let attempt = 0; attempt < 10; attempt++) {
+        for (let attempt = 0; attempt < 60; attempt++) {
             await new Promise((resolve) => setTimeout(resolve, 500));
             if (session_id.value !== sessionId) return;
             await startStream({
@@ -1893,6 +1903,7 @@ const resumeSuspendedRun = async (pendingId) => {
                 query: resumeId,
                 method: 'GET',
                 url: '/api/v1/sessions/continue-stream',
+                resume_pending_id: pendingId,
             });
             if (!error.value) return;
         }
@@ -2374,6 +2385,19 @@ onBeforeRouteUpdate((to, from, next) => {
         box-sizing: border-box;
         overflow-x: clip;
     }
+}
+
+.automation-session-notice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 16px 0;
+    color: var(--td-text-color-secondary);
+    font-size: var(--app-text-sm);
+    line-height: 1.6;
+
+    > .t-icon { flex-shrink: 0; }
 }
 
 .msg_list {
