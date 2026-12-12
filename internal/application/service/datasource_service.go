@@ -1664,6 +1664,14 @@ func (h *streamSyncHandler) emit(
 	h.result.Total++
 	mergeSyncResult(h.result, itemResult)
 	defer h.mu.Unlock()
+	// A retryable item must block checkpoints even when a fetch or deletion
+	// failure was recorded as a soft outcome instead of an ingest error.
+	if item.RetryOnFailure && itemResult.Failed > 0 && h.ingestErr == nil {
+		h.ingestErr = ingestErr
+		if h.ingestErr == nil {
+			h.ingestErr = errors.New("streamed item was not accepted; retry synchronization")
+		}
+	}
 	if itemResult.Created > 0 || itemResult.Updated > 0 {
 		h.consecutiveIngestFailures = 0
 	}
