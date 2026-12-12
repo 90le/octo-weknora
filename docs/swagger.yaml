@@ -1555,6 +1555,17 @@ definitions:
     x-enum-varnames:
     - AnswerStrategyAll
     - AnswerStrategyRandom
+  github_com_Tencent_WeKnora_internal_types.ArtifactSourceOption:
+    properties:
+      channel_id:
+        type: string
+      name:
+        type: string
+      platform:
+        type: string
+      source:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.AssistantAccessLevel:
     enum:
     - read_only
@@ -13858,6 +13869,8 @@ definitions:
     type: object
   internal_handler_session.artifactLibraryResponse:
     properties:
+      channel_id:
+        type: string
       data:
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ArtifactLibraryItem'
@@ -13868,6 +13881,12 @@ definitions:
       page_size:
         type: integer
         x-agent: true
+      source:
+        type: string
+      source_options:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ArtifactSourceOption'
+        type: array
       success:
         type: boolean
       total:

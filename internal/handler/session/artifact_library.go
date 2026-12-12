@@ -10,13 +10,17 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// artifactLibraryResponse is the body of ListArtifactLibrary.
+// artifactLibraryResponse preserves the result's null or empty data and the
+// channel filters acknowledged by the service.
 type artifactLibraryResponse struct {
-	Success  bool                         `json:"success"`
-	Data     []*types.ArtifactLibraryItem `json:"data"`
-	Total    int64                        `json:"total" extensions:"x-agent"`
-	Page     int                          `json:"page" extensions:"x-agent"`
-	PageSize int                          `json:"page_size" extensions:"x-agent"`
+	Success       bool                         `json:"success"`
+	Data          any                          `json:"data"`
+	Total         int64                        `json:"total" extensions:"x-agent"`
+	Page          int                          `json:"page" extensions:"x-agent"`
+	PageSize      int                          `json:"page_size" extensions:"x-agent"`
+	SourceOptions []types.ArtifactSourceOption `json:"source_options"`
+	Source        string                       `json:"source"`
+	ChannelID     string                       `json:"channel_id"`
 }
 
 // ListArtifactLibrary godoc
@@ -30,7 +34,7 @@ type artifactLibraryResponse struct {
 // @Param        channel_id  query  string  false  "按已绑定渠道 ID 精确筛选，需 source=channel"
 // @Param        page        query  int     false  "页码"  minimum(1)  extensions(x-agent,x-agent-maximum=10000)
 // @Param        page_size   query  int     false  "每页数量（最大 100）"  minimum(1)  maximum(100)  extensions(x-agent,x-agent-maximum=20)
-// @Success      200  {object}  artifactLibraryResponse
+// @Success      200  {object}  artifactLibraryResponse{data=[]types.ArtifactLibraryItem}
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent      {"id":"artifact.list","risk":"read"}
@@ -71,14 +75,14 @@ func (h *Handler) ListArtifactLibrary(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"success":        true,
-		"data":           result.Data,
-		"total":          result.Total,
-		"page":           result.Page,
-		"page_size":      result.PageSize,
-		"source_options": query.SourceOptions,
-		"source":         query.Source,
-		"channel_id":     query.ChannelID,
+	c.JSON(http.StatusOK, artifactLibraryResponse{
+		Success:       true,
+		Data:          result.Data,
+		Total:         result.Total,
+		Page:          result.Page,
+		PageSize:      result.PageSize,
+		SourceOptions: query.SourceOptions,
+		Source:        query.Source,
+		ChannelID:     query.ChannelID,
 	})
 }

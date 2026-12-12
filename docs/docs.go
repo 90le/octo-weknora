@@ -25424,6 +25424,23 @@ const docTemplate = `{
                 "AnswerStrategyRandom"
             ]
         },
+        "github_com_Tencent_WeKnora_internal_types.ArtifactSourceOption": {
+            "type": "object",
+            "properties": {
+                "channel_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.AssistantAccessLevel": {
             "type": "string",
             "enum": [
@@ -41279,6 +41296,9 @@ const docTemplate = `{
         "internal_handler_session.artifactLibraryResponse": {
             "type": "object",
             "properties": {
+                "channel_id": {
+                    "type": "string"
+                },
                 "data": {
                     "type": "array",
                     "items": {
@@ -41292,6 +41312,15 @@ const docTemplate = `{
                 "page_size": {
                     "type": "integer",
                     "x-agent": true
+                },
+                "source": {
+                    "type": "string"
+                },
+                "source_options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ArtifactSourceOption"
+                    }
                 },
                 "success": {
                     "type": "boolean"
