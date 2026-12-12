@@ -3082,6 +3082,7 @@ export default {
     descriptionPlaceholder: 'Введите описание сервиса',
     transportType: 'Тип транспорта',
     serviceUrl: 'URL сервиса',
+    endpointChangeWarning: 'При изменении URL или транспорта сохранённые ключи, токены и заголовки запросов удаляются. Введите их заново после сохранения. При наличии разрешений OAuth создайте новый сервис.',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'Включить сервис',
     authConfig: 'Аутентификация',
@@ -3210,6 +3211,7 @@ export default {
       bindings: {
         embedding_model: 'Модель эмбеддингов',
         summary_model: 'Модель суммаризации',
+          question_model: 'Модель генерации вопросов',
         image_processing_model: 'Модель обработки изображений',
         vlm_model: 'Модель компьютерного зрения',
         asr_model: 'Модель распознавания речи',
@@ -4994,6 +4996,9 @@ export default {
         placeholder: 'Например: таблица заказов продаж, суммы в CNY, status использует внутренние коды…'
       },
       questionGeneration: {
+        modelLabel: 'Модель генерации вопросов',
+        modelDescription: 'Оставьте пустым, чтобы использовать модель сводки базы знаний.',
+        modelPlaceholder: 'Выберите модель генерации вопросов',
         label: 'AI генерация вопросов',
         description: 'Генерация связанных вопросов для каждого фрагмента с помощью LLM при парсинге документа для улучшения полноты поиска. Включение увеличит время парсинга документа.',
         countLabel: 'Количество вопросов',
