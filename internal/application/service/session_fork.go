@@ -292,6 +292,7 @@ func (s *SessionForkService) Fork(
 	newSession := &types.Session{
 		ID:               uuid.New().String(),
 		TenantID:         source.TenantID,
+		Kind:             source.Kind,
 		UserID:           source.UserID,
 		OwnerAuthSource:  source.OwnerAuthSource,
 		Title:            forkTitle(title, source.Title),
