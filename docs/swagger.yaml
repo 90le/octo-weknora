@@ -1,146 +1,5 @@
 basePath: /api/v1
 definitions:
-  internal_handler.WikiRetryResponse:
-    properties:
-      requeued:
-        type: integer
-    type: object
-  internal_handler.WikiRetryRequest:
-    properties:
-      knowledge_ids:
-        items:
-          type: string
-        type: array
-    type: object
-  github_com_Tencent_WeKnora_internal_types.WikiDocumentList:
-    properties:
-      documents:
-        items:
-          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiDocument'
-        type: array
-      failed_total:
-        type: integer
-      total:
-        type: integer
-    type: object
-  github_com_Tencent_WeKnora_internal_types.WikiDocument:
-    properties:
-      fail_count:
-        type: integer
-      knowledge_id:
-        type: string
-      last_error:
-        type: string
-      model_calls:
-        type: integer
-      page_retries:
-        type: integer
-      pages_done:
-        type: integer
-      pages_total:
-        type: integer
-      parse_status:
-        type: string
-      reported_calls:
-        type: integer
-      title:
-        type: string
-      tokens:
-        type: integer
-      wiki_status:
-        type: string
-      wiki_updated_at:
-        type: string
-    type: object
-  github_com_Tencent_WeKnora_internal_types.ArtifactLibraryItem:
-    properties:
-      channel_id:
-        type: string
-      channel_platform:
-        type: string
-      created_at:
-        type: string
-        x-agent: true
-      file_name:
-        type: string
-        x-agent: true
-      file_size:
-        type: integer
-        x-agent: true
-      file_type:
-        type: string
-        x-agent: true
-      handle:
-        type: string
-        x-agent: true
-      im_channel_artifact:
-        type: boolean
-      index:
-        type: integer
-        x-agent: true
-      message_id:
-        type: string
-        x-agent: true
-      session_id:
-        type: string
-        x-agent: true
-      session_title:
-        type: string
-        x-agent: true
-      source:
-        type: string
-      source_path:
-        type: string
-      version_count:
-        type: integer
-        x-agent: true
-    type: object
-  github_com_Tencent_WeKnora_internal_types.MemorySubjectSummary:
-    properties:
-      active_count:
-        type: integer
-      enabled:
-        type: boolean
-      id:
-        type: string
-      item_count:
-        type: integer
-      last_activity_at:
-        type: string
-      pending_count:
-        type: integer
-      principal_type:
-        type: string
-      subject_id:
-        type: string
-    type: object
-  internal_handler.AdminMemorySettingsRequest:
-    properties:
-      enabled:
-        example: false
-        type: boolean
-    required:
-    - enabled
-    type: object
-  internal_handler.ListMemorySubjectsResponse:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MemorySubjectSummary'
-        type: array
-      success:
-        example: true
-        type: boolean
-      total:
-        type: integer
-    type: object
-  internal_handler.MemoryAdminErrorResponse:
-    properties:
-      error: {}
-      success:
-        example: false
-        type: boolean
-    type: object
   github_com_Tencent_WeKnora_internal_agent_tools.AgentToolCatalog:
     properties:
       default_tools:
@@ -444,6 +303,12 @@ definitions:
           because the provider could not be reached. The management page must say
           so instead of rendering a reassuring "0 sandboxes".
         type: boolean
+      user_sandbox_count:
+        description: |-
+          UserSandboxCount is how many of SandboxCount are shared user machines.
+          They carry no session id, so SessionIDs alone under-reports what a
+          credential change would affect.
+        type: integer
     type: object
   github_com_Tencent_WeKnora_internal_application_service.SkillCatalogInstallView:
     properties:
@@ -752,6 +617,7 @@ definitions:
     - 2200
     - 2201
     - 2300
+    - 2400
     type: integer
     x-enum-varnames:
     - ErrBadRequest
@@ -778,6 +644,7 @@ definitions:
     - ErrVectorStoreBindingInvalid
     - ErrVectorStoreUnavailable
     - ErrModelInUse
+    - ErrImportPrerequisiteMissing
   github_com_Tencent_WeKnora_internal_handler_dto.CredentialFieldMetadata:
     properties:
       configured:
@@ -829,6 +696,8 @@ definitions:
       knowledge_base_id:
         type: string
         x-agent: true
+      last_successful_sync_at:
+        type: string
       last_sync_at:
         type: string
         x-agent: true
@@ -838,6 +707,8 @@ definitions:
         type: object
       latest_sync_log:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SyncLog'
+      latest_sync_summary:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_handler_dto.SyncLogCardSummary'
       name:
         type: string
         x-agent: true
@@ -1056,6 +927,29 @@ definitions:
       updated_at:
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_handler_dto.SyncLogCardSummary:
+    properties:
+      finished_at:
+        type: string
+      id:
+        type: string
+      items_created:
+        type: integer
+      items_deleted:
+        type: integer
+      items_failed:
+        type: integer
+      items_skipped:
+        type: integer
+      items_total:
+        type: integer
+      items_updated:
+        type: integer
+      started_at:
+        type: string
+      status:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_handler_dto.TenantResponse:
     properties:
       assistant_config:
@@ -1152,6 +1046,46 @@ definitions:
       updated_at:
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_im.ChannelRuntimeEvent:
+    properties:
+      channel_id:
+        type: string
+      created_at:
+        type: string
+      downtime_seconds:
+        type: integer
+      event_type:
+        type: string
+      id:
+        type: string
+      message:
+        type: string
+      platform:
+        type: string
+      reason_code:
+        type: string
+      tenant_id:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_im.ChannelRuntimeStatus:
+    properties:
+      error_code:
+        type: string
+      message:
+        type: string
+      recent_events:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_im.ChannelRuntimeEvent'
+        type: array
+      recent_kick_count:
+        type: integer
+      recover_count_24h:
+        type: integer
+      state:
+        type: string
+      updated_at:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_im.IMChannel:
     properties:
       agent_id:
@@ -1160,8 +1094,6 @@ definitions:
         type: string
       created_at:
         type: string
-      credentials:
-        type: object
       deleted_at:
         $ref: '#/definitions/gorm.DeletedAt'
       enabled:
@@ -1180,11 +1112,22 @@ definitions:
         type: string
       platform:
         type: string
+      runtime_status:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_im.ChannelRuntimeStatus'
       session_mode:
         type: string
       tenant_id:
         type: integer
       updated_at:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_im.SandboxPreparationFailureCount:
+    properties:
+      count:
+        type: integer
+      reason:
+        type: string
+      stage:
         type: string
     type: object
   github_com_Tencent_WeKnora_internal_infrastructure_chunker.DocProfile:
@@ -1586,6 +1529,27 @@ definitions:
     type: object
   github_com_Tencent_WeKnora_internal_types.AgentStep:
     properties:
+      approvals:
+        description: |-
+          Approvals is the user decision for tools in this step. It is stored with
+          the step so a reloaded transcript can show what was allowed or refused.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ToolApprovalRecord'
+        type: array
+      background_injections:
+        description: |-
+          BackgroundInjections are background-work messages delivered before this
+          model response, after the step's steered messages, in delivery order.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.BackgroundInjection'
+        type: array
+      background_seen_ids:
+        description: |-
+          BackgroundSeenIDs are finished background items whose results this
+          step's tool calls (work_wait, work_cancel) returned to the model.
+        items:
+          type: string
+        type: array
       intermediate_answer:
         description: |-
           IntermediateAnswer preserves a plain answer followed by a loop-end steer.
@@ -1716,6 +1680,49 @@ definitions:
     x-enum-varnames:
     - AnswerStrategyAll
     - AnswerStrategyRandom
+  github_com_Tencent_WeKnora_internal_types.ArtifactLibraryItem:
+    properties:
+      channel_id:
+        type: string
+      channel_platform:
+        type: string
+      created_at:
+        type: string
+        x-agent: true
+      file_name:
+        type: string
+        x-agent: true
+      file_size:
+        type: integer
+        x-agent: true
+      file_type:
+        type: string
+        x-agent: true
+      handle:
+        type: string
+        x-agent: true
+      im_channel_artifact:
+        type: boolean
+      index:
+        type: integer
+        x-agent: true
+      message_id:
+        type: string
+        x-agent: true
+      session_id:
+        type: string
+        x-agent: true
+      session_title:
+        type: string
+        x-agent: true
+      source:
+        type: string
+      source_path:
+        type: string
+      version_count:
+        type: integer
+        x-agent: true
+    type: object
   github_com_Tencent_WeKnora_internal_types.ArtifactSourceOption:
     properties:
       channel_id:
@@ -1802,6 +1809,12 @@ definitions:
     type: object
   github_com_Tencent_WeKnora_internal_types.AuditAction:
     enum:
+    - memory.subjects_listed
+    - memory.subject_inspected
+    - memory.item_confirmed
+    - memory.item_rejected
+    - memory.subject_cleared
+    - memory.subject_settings_updated
     - rbac.member_added
     - rbac.member_removed
     - rbac.member_role_changed
@@ -1866,6 +1879,12 @@ definitions:
     - faq.import_failed
     type: string
     x-enum-varnames:
+    - AuditActionMemorySubjectsListed
+    - AuditActionMemorySubjectInspected
+    - AuditActionMemoryItemConfirmed
+    - AuditActionMemoryItemRejected
+    - AuditActionMemorySubjectCleared
+    - AuditActionMemorySubjectSettingsUpdated
     - AuditActionMemberAdded
     - AuditActionMemberRemoved
     - AuditActionMemberRoleChanged
@@ -2020,6 +2039,11 @@ definitions:
           AccessLevel is how far runs may change data without asking, capped by
           the workspace's assistant ceiling.
         x-agent: true
+      active_run_status:
+        description: ActiveRunStatus is projected from live runs and is not persisted.
+        type: string
+        x-agent: true
+        x-agent-response: true
       approval_timeout_minutes:
         description: |-
           ApprovalTimeoutMinutes is how long a run waits for an approval before
@@ -2267,7 +2291,9 @@ definitions:
   github_com_Tencent_WeKnora_internal_types.AutomationTrigger:
     properties:
       at:
-        description: At is when a once trigger fires.
+        description: |-
+          At is when a once trigger fires, RFC3339 or a wall-clock time in
+          Timezone, such as "2006-01-02T15:04:05" or "2006-01-02 15:04".
         type: string
         x-agent: true
       expr:
@@ -2284,6 +2310,15 @@ definitions:
         description: Type is cron or once.
         type: string
         x-agent: true
+    type: object
+  github_com_Tencent_WeKnora_internal_types.BackgroundInjection:
+    properties:
+      ack_ids:
+        items:
+          type: string
+        type: array
+      content:
+        type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.COSEngineConfig:
     properties:
@@ -2394,6 +2429,12 @@ definitions:
         type: array
       max_rounds:
         type: integer
+      parent_slot_aggregation:
+        description: |-
+          ParentSlotAggregation collapses hits that share a ParentChunkID into one
+          top-k slot, so sibling children of the same parent cannot crowd out other
+          pages. Set by the knowledge-search API; off by default.
+        type: boolean
       query:
         type: string
       query_understand_model_id:
@@ -2662,8 +2703,8 @@ definitions:
           ParserEngineRules configures which parser engine to use for each file type.
           When empty, DefaultParserEngine is used (builtin/simple routing, except
           types that only a specific engine can parse: ppt/pptx fall back to
-          markitdown). A linked anydoc binding is preferred for every type it
-          converts.
+          markitdown). A linked anydoc binding supplies defaults for formats that
+          have no other parser; other routes remain unchanged.
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ParserEngineRule'
         type: array
@@ -2939,7 +2980,7 @@ definitions:
         description: |-
           AccessLevel is the highest access level a run of this agent gets: how
           far it may change data (MCP tools, Wiki writes) without asking. Empty
-          means auto_write. The Octo assistant uses the workspace's assistant
+          means auto_write. The WeKnora assistant uses the workspace's assistant
           ceiling instead.
       agent_mode:
         description: |-
@@ -2951,7 +2992,8 @@ definitions:
         description: |-
           AgentType is a preset category under smart-reasoning mode that pre-fills
           system prompt, allowed tools and recommended KB compatibility.
-          Valid values: "rag-qa", "wiki-qa", "hybrid-rag-wiki", "custom".
+          Valid values: "rag-qa", "wiki-qa", "hybrid-rag-wiki", "source-qa",
+          "data-analysis", "custom".
           Empty / unknown values are treated as "custom" (no preset applied).
           Ignored for quick-answer mode.
         type: string
@@ -3022,6 +3064,12 @@ definitions:
           call to generate a SQL query and is disabled by default because most
           quick-answer / RAG-style agents do not want the added latency.
         type: boolean
+      deep_task_model_id:
+        description: |-
+          DeepTaskModelID optionally overrides ModelID for heavy analytical reports,
+          PPTX/document generation, or pinned authoring skills. Empty (default) always
+          follows ModelID so ordinary Q&A and deep tasks share the agent's default model.
+        type: string
       embedding_top_k:
         description: |-
           ===== Retrieval Strategy Settings (for both modes) =====
@@ -3306,6 +3354,12 @@ definitions:
       knowledge_base_id:
         description: Target knowledge base ID
         type: string
+      last_successful_sync_at:
+        description: |-
+          Most recent fully successful run among retained sync logs. A partial run
+          never advances this timestamp; nil means the retained history cannot
+          establish a complete success.
+        type: string
       last_sync_at:
         description: Last successful sync timestamp
         type: string
@@ -3349,6 +3403,71 @@ definitions:
         type: string
       updated_at:
         description: Last update timestamp
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.DataSourceDeletePreview:
+    properties:
+      datasource_id:
+        type: string
+      expires_at:
+        type: string
+      generated_knowledge_count:
+        type: integer
+      generated_storage_bytes:
+        type: integer
+      knowledge_samples:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.DataSourceGeneratedContentPurgeItem'
+        type: array
+      legacy_file_samples:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.DataSourceGeneratedContentPurgeFile'
+        type: array
+      legacy_unverifiable_resources_count:
+        type: integer
+      preview_token:
+        type: string
+      shared_or_unverifiable_resources_count:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_types.DataSourceDeleteRequest:
+    properties:
+      mode:
+        type: string
+      preview_token:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.DataSourceDeleteResult:
+    properties:
+      data_source_deleted:
+        type: boolean
+      datasource_id:
+        type: string
+      mode:
+        type: string
+      purged_knowledge:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_types.DataSourceGeneratedContentPurgeFile:
+    properties:
+      file_name:
+        type: string
+      knowledge_id:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.DataSourceGeneratedContentPurgeItem:
+    properties:
+      file_name:
+        type: string
+      knowledge_id:
+        type: string
+      title:
+        type: string
+      type:
         type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.DockerSandboxConfig:
@@ -4073,6 +4192,13 @@ definitions:
         description: ROUGE-L score
         type: number
     type: object
+  github_com_Tencent_WeKnora_internal_types.GraphAnchor:
+    properties:
+      knowledge_id:
+        type: string
+      name:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.GraphNode:
     properties:
       attributes:
@@ -4095,19 +4221,14 @@ definitions:
       type:
         type: string
     type: object
-  github_com_Tencent_WeKnora_internal_types.GraphAnchor:
-    properties:
-      knowledge_id: &id001
-        type: string
-      name: *id001
-    type: object
   github_com_Tencent_WeKnora_internal_types.GraphSearchEntity:
     properties:
       attributes:
         items:
           type: string
         type: array
-      document_title: *id001
+      document_title:
+        type: string
       id:
         type: string
       knowledge_id:
@@ -4155,7 +4276,8 @@ definitions:
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.GraphAnchor'
         type: array
-      knowledge_id: *id001
+      knowledge_id:
+        type: string
       max_nodes:
         default: 50
         description: 默认查询和 detail 最多 100 个节点，布局模式最多 500 个。
@@ -4173,14 +4295,18 @@ definitions:
         maximum: 50
         minimum: 0
         type: integer
-      mode: *id001
+      mode:
+        type: string
       query:
         description: 默认查询、suggest、focus 和 detail 必填，overview 和 frontier 留空。
         maxLength: 512
         type: string
-      related_name: *id001
-      relation_type: *id001
-      source_document: *id001
+      related_name:
+        type: string
+      relation_type:
+        type: string
+      source_document:
+        type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.GraphSearchResult:
     properties:
@@ -4239,6 +4365,41 @@ definitions:
         type: array
       query:
         description: User query text
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.HostApprovalSnapshot:
+    properties:
+      allow_session:
+        type: boolean
+      command:
+        type: string
+      cwd:
+        type: string
+      denial_snippet:
+        type: string
+      file_path:
+        type: string
+      first_attempt_ran:
+        type: boolean
+      grant_access:
+        type: string
+      grant_path:
+        type: string
+      reason:
+        type: string
+      reviewer:
+        type: string
+      risk_level:
+        type: string
+      session_rules:
+        items:
+          type: string
+        type: array
+      tool:
+        type: string
+      write_bytes:
+        type: integer
+      write_mode:
         type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.ImageActionsConfig:
@@ -4400,6 +4561,15 @@ definitions:
           base's caption model.
         type: string
         x-agent: image_model_id
+      preprocess_mode:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.PreprocessMode'
+        description: |-
+          PreprocessMode decides whether a photographed page is straightened before
+          OCR reads it (see PreprocessMode). Empty means off, so a knowledge base
+          stored before this field existed keeps reading its images exactly as it
+          did: turning a new subprocess on for existing bases is not an upgrade's
+          decision to make.
     type: object
   github_com_Tencent_WeKnora_internal_types.IndexConfig:
     properties:
@@ -5424,6 +5594,12 @@ definitions:
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ParserEngineRule'
         type: array
+      preprocess_mode:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.PreprocessMode'
+        description: |-
+          PreprocessMode overrides the knowledge base's page-straightening switch
+          for this one document. nil keeps the knowledge base's setting.
       question_generation_config:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfig'
       summary_enabled:
@@ -5906,7 +6082,7 @@ definitions:
           records every topic on first sight, which is usually too noisy.
         type: integer
       max_items:
-        description: MaxItems caps active items per subject. 0 means DefaultMemoryMaxItems.
+        description: MaxItems 分别限制每个主体的 active 和 pending 条数；0 使用默认值。
         type: integer
       retrieval_conditioning:
         description: |-
@@ -6047,6 +6223,25 @@ definitions:
         description: WriteMode is the workspace write mode.
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_types.MemorySubjectSummary:
+    properties:
+      active_count:
+        type: integer
+      enabled:
+        type: boolean
+      id:
+        type: string
+      item_count:
+        type: integer
+      last_activity_at:
+        type: string
+      pending_count:
+        type: integer
+      principal_type:
+        type: string
+      subject_id:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.MemoryTopicView:
     properties:
       aliases:
@@ -6167,8 +6362,9 @@ definitions:
         description: Whether message generation is complete
         type: boolean
       is_fallback:
-        description: Whether this response is a fallback (no knowledge base match
-          found)
+        description: |-
+          Whether this response is a fallback rather than a successful answer
+          (for example, no knowledge match, an IM execution error, or cancellation).
         type: boolean
       knowledge_id:
         description: |-
@@ -6283,7 +6479,7 @@ definitions:
         description: Absolute path inside the sandbox (used for diff)
         type: string
       url:
-        description: Storage URL (provider://path); persisted, not sent to client
+        description: Persisted storage URL (provider://path)
         type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.MessageAttachment:
@@ -7087,6 +7283,9 @@ definitions:
       mineru_cloud_model:
         description: MinerU 云 API 解析参数
         type: string
+      mineru_effort:
+        description: 'hybrid: medium/high; empty = server default'
+        type: string
       mineru_enable_formula:
         type: boolean
       mineru_enable_ocr:
@@ -7208,6 +7407,14 @@ definitions:
       tool_call_id:
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_types.PreprocessMode:
+    enum:
+    - "off"
+    - auto
+    type: string
+    x-enum-varnames:
+    - PreprocessOff
+    - PreprocessAuto
   github_com_Tencent_WeKnora_internal_types.PromptCacheStatus:
     enum:
     - unsupported
@@ -7807,6 +8014,12 @@ definitions:
     type: object
   github_com_Tencent_WeKnora_internal_types.SandboxCheckpoint:
     properties:
+      background_active:
+        description: |-
+          BackgroundActive marks a commit taken while background work was live in
+          the session. The work may have been mid-write, so fork and rewind never
+          roll a workspace back to it.
+        type: boolean
       commit_sha:
         type: string
       committed_at:
@@ -7953,6 +8166,15 @@ definitions:
       end_at:
         description: End at
         type: integer
+      evidence_handles:
+        description: |-
+          EvidenceHandles records storage references that citation sources of this
+          result expose to the model even though merge scoping kept them out of
+          Content and ImageInfo. The message-scoped file proxy reads them as
+          retrieval evidence (#5069); prompts and UI do not consume them.
+        items:
+          type: string
+        type: array
       id:
         description: ID
         type: string
@@ -8068,6 +8290,10 @@ definitions:
     type: object
   github_com_Tencent_WeKnora_internal_types.Session:
     properties:
+      can_continue:
+        description: CanContinue is set by the session handler only after an owner-scoped
+          check.
+        type: boolean
       created_at:
         type: string
         x-agent: true
@@ -8099,6 +8325,12 @@ definitions:
         type: string
         x-agent: session_id
         x-agent-response: true
+      im_origin:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SessionIMOrigin'
+        description: |-
+          IMOrigin carries human-readable channel/group/subarea/user provenance
+          for IM-originated sessions (populated on read, never stored on sessions).
       im_platform:
         description: |-
           IMPlatform is the originating IM platform (e.g. "feishu", "wecom") when
@@ -8126,6 +8358,14 @@ definitions:
           that reopening the session can restore the original request context to
           the chat UI. Stored in the legacy sessions.agent_config JSONB column to
           avoid a new migration; the shape used today is `SessionLastRequestState`.
+      owner_auth_source:
+        description: |-
+          OwnerAuthSource records, server-side, how UserID was authenticated when
+          the session was created or its owner first bound (AuthSource*).
+          Per-user sandbox allocation reads it; client input never sets it
+          (CreateSession overwrites). Empty on rows created before the column
+          existed, which means "unknown".
+        type: string
       parent_session_id:
         description: |-
           ParentSessionID names the session this one was forked from. Empty for
@@ -8162,6 +8402,30 @@ definitions:
         description: |-
           UserID is the owner scope for this session. WeKnora user UUIDs, API
           external-user principals, and embed visitor principals all use this column.
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.SessionIMOrigin:
+    properties:
+      can_reply_octo:
+        type: boolean
+      channel_id:
+        type: string
+      channel_name:
+        type: string
+      chat_type:
+        description: direct | group | subarea
+        type: string
+      group_id:
+        type: string
+      platform:
+        type: string
+      source_name:
+        type: string
+      subarea_id:
+        type: string
+      user_name:
+        type: string
+      user_uid:
         type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.SessionLastRequestState:
@@ -8205,6 +8469,10 @@ definitions:
     type: object
   github_com_Tencent_WeKnora_internal_types.SessionListItem:
     properties:
+      can_continue:
+        description: CanContinue is set by the session handler only after an owner-scoped
+          check.
+        type: boolean
       created_at:
         type: string
         x-agent: true
@@ -8242,6 +8510,12 @@ definitions:
         type: string
       im_chat_id:
         type: string
+      im_origin:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SessionIMOrigin'
+        description: |-
+          IMOrigin carries human-readable channel/group/subarea/user provenance
+          for IM-originated sessions (populated on read, never stored on sessions).
       im_platform:
         type: string
       im_thread_id:
@@ -8268,6 +8542,14 @@ definitions:
           that reopening the session can restore the original request context to
           the chat UI. Stored in the legacy sessions.agent_config JSONB column to
           avoid a new migration; the shape used today is `SessionLastRequestState`.
+      owner_auth_source:
+        description: |-
+          OwnerAuthSource records, server-side, how UserID was authenticated when
+          the session was created or its owner first bound (AuthSource*).
+          Per-user sandbox allocation reads it; client input never sets it
+          (CreateSession overwrites). Empty on rows created before the column
+          existed, which means "unknown".
+        type: string
       parent_session_id:
         description: |-
           ParentSessionID names the session this one was forked from. Empty for
@@ -9098,6 +9380,14 @@ definitions:
     - TenantRoleViewer
   github_com_Tencent_WeKnora_internal_types.TenantSandboxConfig:
     properties:
+      allocation_mode:
+        description: |-
+          AllocationMode decides how a session that has not yet used a sandbox
+          of this config is placed: "session" (default) gives it a machine of its
+          own, "user" lets one verified owner's sessions share a machine. A
+          session never changes mode after its first use; see
+          internal/sandbox/allocation.
+        type: string
       allow_private_endpoints:
         description: |-
           AllowPrivateEndpoints permits this workspace config to reach RFC1918 or
@@ -9158,6 +9448,7 @@ definitions:
           SkillRolloutNextTurn rebuild on the next chat turn. SkillRolloutNewSession
           leaves those sandboxes on the previous image; only sessions that start
           afterwards boot the new snapshot.
+          User allocation always keeps existing shared machines, regardless of this setting.
         type: string
       terminal_idle_disconnect_sec:
         description: |-
@@ -9166,6 +9457,12 @@ definitions:
           connection so the sandbox can pause on its provider TTL. Terminal
           counts keystrokes and PTY output; desktop counts mouse and keyboard.
           0 uses the built-in default (15 minutes). Not an identity field.
+        type: integer
+      user_sandbox_empty_retention_days:
+        description: |-
+          UserSandboxEmptyRetentionDays is how long a user machine with no live
+          session is kept before the reclaim job deletes it. 0 means the default
+          (7); values above 90 are rejected.
         type: integer
       volume_mount:
         allOf:
@@ -9207,6 +9504,43 @@ definitions:
         type: integer
       total_tokens:
         type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_types.ToolApprovalRecord:
+    properties:
+      approved:
+        type: boolean
+      args_json:
+        type: string
+      canceled:
+        type: boolean
+      description:
+        type: string
+      host:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.HostApprovalSnapshot'
+      kind:
+        type: string
+      mcp_tool_name:
+        type: string
+      pending_id:
+        type: string
+      reason:
+        type: string
+      requested_at:
+        type: integer
+      resolved:
+        type: boolean
+      risk_level:
+        type: string
+      scope:
+        type: string
+      service_name:
+        type: string
+      timed_out:
+        type: boolean
+      timeout_seconds:
+        type: integer
+      tool_call_id:
+        type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.ToolCall:
     properties:
@@ -9644,6 +9978,16 @@ definitions:
         description: 需要重新初始化的原因
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_types.WebSearchClients:
+    properties:
+      fetch:
+        description: Fetch is the provider type whose API reads pages, or "local"
+          for WeKnora's own reader.
+        type: string
+      search:
+        description: Search is the provider type whose API runs searches.
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.WebSearchConfig:
     properties:
       api_key:
@@ -9811,6 +10155,11 @@ definitions:
     - WebSearchProviderTypeSearchAPI
   github_com_Tencent_WeKnora_internal_types.WebSearchProviderTypeInfo:
     properties:
+      clients:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WebSearchClients'
+        description: Search and fetch readers registered for this type; nil when the
+          type is not registered.
       config_fields:
         description: Provider-specific non-secret configuration rendered dynamically
           by the frontend.
@@ -9934,6 +10283,46 @@ definitions:
           summary_model_id.
         type: string
         x-agent: wiki_synthesis_model_id
+    type: object
+  github_com_Tencent_WeKnora_internal_types.WikiDocument:
+    properties:
+      fail_count:
+        type: integer
+      knowledge_id:
+        type: string
+      last_error:
+        type: string
+      model_calls:
+        type: integer
+      page_retries:
+        type: integer
+      pages_done:
+        type: integer
+      pages_total:
+        type: integer
+      parse_status:
+        type: string
+      reported_calls:
+        type: integer
+      title:
+        type: string
+      tokens:
+        type: integer
+      wiki_status:
+        type: string
+      wiki_updated_at:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.WikiDocumentList:
+    properties:
+      documents:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiDocument'
+        type: array
+      failed_total:
+        type: integer
+      total:
+        type: integer
     type: object
   github_com_Tencent_WeKnora_internal_types.WikiExtractionGranularity:
     enum:
@@ -10601,8 +10990,29 @@ definitions:
           page since the client loaded it). 0 skips the check (legacy clients).
         type: integer
     type: object
+  github_com_Tencent_WeKnora_internal_types.WikiPendingItem:
+    properties:
+      claimed_at:
+        type: string
+      enqueued_at:
+        type: string
+      fail_count:
+        type: integer
+      knowledge_id:
+        type: string
+      op:
+        type: string
+      status:
+        description: '"running" | "queued" | "stalled"'
+        type: string
+      title:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.WikiStats:
     properties:
+      active_batches:
+        description: live Redis wiki:inflight batch slots
+        type: integer
       is_active:
         description: whether wiki ingestion is currently running
         type: boolean
@@ -10620,15 +11030,28 @@ definitions:
         description: number of pending wiki issues
         type: integer
         x-agent: true
+      pending_items:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiPendingItem'
+        type: array
       pending_tasks:
-        description: number of documents waiting to be ingested
+        description: queued + running + stalled ingest rows
         type: integer
         x-agent: true
+      processing_tasks:
+        description: claimed rows with a live worker
+        type: integer
+      queued_tasks:
+        description: unclaimed rows waiting in queue
+        type: integer
       recent_updates:
         description: last N updated pages
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiPage'
         type: array
+      stalled_tasks:
+        description: claimed rows with no live inflight batch
+        type: integer
       total_links:
         type: integer
         x-agent: true
@@ -10650,6 +11073,14 @@ definitions:
         type: string
       type:
         type: string
+    type: object
+  internal_handler.AdminMemorySettingsRequest:
+    properties:
+      enabled:
+        example: false
+        type: boolean
+    required:
+    - enabled
     type: object
   internal_handler.AgentChunkDetail:
     properties:
@@ -11371,6 +11802,10 @@ definitions:
       db_version:
         type: string
         x-agent: true
+      docreader_commit_id:
+        type: string
+      docreader_version:
+        type: string
       edition:
         type: string
         x-agent: true
@@ -12070,6 +12505,18 @@ definitions:
       total:
         type: integer
     type: object
+  internal_handler.ListMemorySubjectsResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MemorySubjectSummary'
+        type: array
+      success:
+        example: true
+        type: boolean
+      total:
+        type: integer
+    type: object
   internal_handler.ListOrganizationSharedAgentsResponse:
     properties:
       data:
@@ -12248,6 +12695,13 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  internal_handler.MemoryAdminErrorResponse:
+    properties:
+      error: {}
+      success:
+        example: false
+        type: boolean
     type: object
   internal_handler.MessageResponse:
     properties:
@@ -13048,6 +13502,8 @@ definitions:
       models_error:
         type: boolean
         x-agent: true
+      octo_runtime:
+        $ref: '#/definitions/internal_handler.runtimeSupplement'
       parse_concurrency:
         description: compatibility alias for upstream_concurrency
         type: integer
@@ -13056,6 +13512,8 @@ definitions:
           $ref: '#/definitions/internal_handler.RuntimeWorkerPool'
         type: array
         x-agent: true
+      queue_failure:
+        type: string
       queues:
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.QueueStat'
@@ -13070,6 +13528,8 @@ definitions:
       upstream_concurrency:
         type: integer
         x-agent: true
+      wiki_backlog:
+        $ref: '#/definitions/internal_handler.RuntimeWikiBacklog'
       wiki_concurrency:
         description: compatibility field
         type: integer
@@ -13095,6 +13555,40 @@ definitions:
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.RuntimeTaskInfo'
         type: array
+    type: object
+  internal_handler.RuntimeWikiBacklog:
+    properties:
+      knowledge_bases:
+        items:
+          $ref: '#/definitions/internal_handler.RuntimeWikiKBBacklog'
+        type: array
+      queued:
+        type: integer
+      running:
+        type: integer
+      stalled:
+        type: integer
+      total:
+        type: integer
+    type: object
+  internal_handler.RuntimeWikiKBBacklog:
+    properties:
+      active_batches:
+        type: integer
+      kb_id:
+        type: string
+      kb_name:
+        type: string
+      queued:
+        type: integer
+      running:
+        type: integer
+      stalled:
+        type: integer
+      tenant_id:
+        type: integer
+      total:
+        type: integer
     type: object
   internal_handler.RuntimeWorkerPool:
     description: Return every row in the system_settings table (system-scope, not
@@ -13714,6 +14208,18 @@ definitions:
         type: string
         x-agent: true
     type: object
+  internal_handler.WikiRetryRequest:
+    properties:
+      knowledge_ids:
+        items:
+          type: string
+        type: array
+    type: object
+  internal_handler.WikiRetryResponse:
+    properties:
+      requeued:
+        type: integer
+    type: object
   internal_handler.WikiSearchHit:
     properties:
       aliases:
@@ -13948,6 +14454,30 @@ definitions:
     required:
     - name
     type: object
+  internal_handler.credentialVaultCreateRequest:
+    properties:
+      domains:
+        items:
+          type: string
+        type: array
+      site:
+        type: string
+      title:
+        type: string
+      username:
+        type: string
+    type: object
+  internal_handler.credentialVaultUpdateRequest:
+    properties:
+      domains:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      username:
+        type: string
+    type: object
   internal_handler.faqDeleteRequest:
     properties:
       ids:
@@ -14068,6 +14598,51 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  internal_handler.runtimeDockerStatus:
+    properties:
+      available:
+        type: boolean
+      capacity:
+        type: integer
+      failure:
+        type: string
+      running:
+        type: integer
+      scope:
+        type: string
+    type: object
+  internal_handler.runtimeIMStatus:
+    properties:
+      active:
+        type: integer
+      available:
+        type: boolean
+      depth:
+        type: integer
+      failure:
+        type: string
+      queue_capacity:
+        type: integer
+      rejected:
+        type: integer
+      sandbox_preparation_failures:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_im.SandboxPreparationFailureCount'
+        type: array
+      scope:
+        type: string
+      timed_out:
+        type: integer
+      workers:
+        type: integer
+    type: object
+  internal_handler.runtimeSupplement:
+    properties:
+      docker:
+        $ref: '#/definitions/internal_handler.runtimeDockerStatus'
+      im:
+        $ref: '#/definitions/internal_handler.runtimeIMStatus'
     type: object
   internal_handler.sandboxConfigRequest:
     properties:
@@ -14537,15 +15112,16 @@ definitions:
         description: Minimum keyword score
         type: number
       knowledge_base_id:
-        description: Single knowledge base ID (for backward compatibility)
+        description: KnowledgeBaseID is a single KB (for backward compatibility).
         type: string
       knowledge_base_ids:
-        description: IDs of knowledge bases to search (multi-KB support)
+        description: KnowledgeBaseIDs lists the KBs to search (multi-KB support).
         items:
           type: string
         type: array
       knowledge_ids:
-        description: IDs of specific knowledge (files) to search
+        description: KnowledgeIDs narrows the search to specific knowledge (file)
+          IDs.
         items:
           type: string
         type: array
@@ -14553,19 +15129,32 @@ definitions:
         description: Number of results to return
         type: integer
       mentioned_items:
-        description: Optional scoped tag mentions
+        description: MentionedItems carries optional scoped tag mentions.
         items:
           $ref: '#/definitions/internal_handler_session.MentionedItemRequest'
         type: array
+      parent_slot_aggregation:
+        description: |-
+          ParentSlotAggregation gives one top-k slot to all hits sharing a parent
+          chunk, returning the parent body with the matched child ids.
+        type: boolean
       query:
-        description: Query text to search for
+        description: |-
+          Query is the text query. It is required unless QueryImage is set: an
+          image-only request searches by visual similarity.
+        type: string
+      query_image:
+        description: |-
+          QueryImage is a base64 (optionally a data URI) image used as the vector
+          query instead of Query text. When both are set the image drives vector
+          recall and the text drives keyword recall and rerank.
         type: string
       rerank:
         allOf:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.RerankOptions'
         description: Rerank override
       tag_ids:
-        description: Tag IDs for filtering within a single KB
+        description: TagIDs filters within a single KB.
         items:
           type: string
         type: array
@@ -14573,8 +15162,6 @@ definitions:
         description: Optional overrides of the tenant retrieval config. Omitted fields
           keep it.
         type: number
-    required:
-    - query
     type: object
   internal_handler_session.SteerMessageRequest:
     properties:
@@ -14611,10 +15198,7 @@ definitions:
     properties:
       channel_id:
         type: string
-      data:
-        items:
-          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ArtifactLibraryItem'
-        type: array
+      data: {}
       page:
         type: integer
         x-agent: true
@@ -14669,82 +15253,6 @@ info:
   title: WeKnora API
   version: "1.0"
 paths:
-  /knowledgebase/{kb_id}/wiki/retry:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Restores up to 100 failed documents and schedules the existing Wiki worker.
-        Duplicate requests reuse pending work. Chunks, indexes, and existing Wiki pages are retained.
-      parameters:
-      - description: Knowledge base ID
-        in: path
-        name: kb_id
-        required: true
-        type: string
-      - description: Source document IDs
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_handler.WikiRetryRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.WikiRetryResponse'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: Retry failed Wiki operations without reparsing source documents
-      tags:
-      - Wiki
-  /knowledgebase/{kb_id}/wiki/documents:
-    get:
-      description: |-
-        Source ingestion and Wiki results are reported separately.
-        Filter failed to locate recoverable Wiki dead letters.
-      parameters:
-      - description: Knowledge base ID
-        in: path
-        name: kb_id
-        required: true
-        type: string
-      - description: Wiki status
-        enum:
-        - failed
-        - partial
-        - pending
-        - running
-        - completed
-        - skipped
-        - not_started
-        in: query
-        name: status
-        type: string
-      - description: Page number
-        in: query
-        name: page
-        type: integer
-      - description: Page size (1-100)
-        in: query
-        name: page_size
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiDocumentList'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: List source document Wiki results
-      tags:
-      - Wiki
   /admin/memory/subjects:
     get:
       description: 仅允许 JWT 登录的租户管理员或所有者访问；返回主体 UUID、开关、分类计数与最近活动时间，不返回记忆正文
@@ -15771,7 +16279,7 @@ paths:
         name: page
         type: integer
         x-agent: true
-        x-agent-maximum: '10000'
+        x-agent-maximum: "10000"
       - description: 每页数量（最大 100）
         in: query
         maximum: 100
@@ -15779,14 +16287,21 @@ paths:
         name: page_size
         type: integer
         x-agent: true
-        x-agent-maximum: '20'
+        x-agent-maximum: "20"
       produces:
       - application/json
       responses:
-        '200':
+        "200":
           description: OK
           schema:
-            $ref: '#/definitions/internal_handler_session.artifactLibraryResponse'
+            allOf:
+            - $ref: '#/definitions/internal_handler_session.artifactLibraryResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ArtifactLibraryItem'
+                  type: array
+              type: object
       security:
       - Bearer: []
       - ApiKeyAuth: []
@@ -15796,11 +16311,12 @@ paths:
       x-agent:
         id: artifact.list
         risk: read
-      x-agent-hint: Files generated by agents across the user's conversations, newest first. This
-        is the Artifacts library, not the current chat's sandbox. keyword matches file names;
-        file_types is a comma-separated list of extensions such as .pdf,.pptx,.md. Each item has
-        file_name, created_at, session_title and session_id. Do not use generated-file or sandbox
-        tools to answer what is on this page.
+      x-agent-hint: Files generated by agents across the user's conversations, newest
+        first. This is the Artifacts library, not the current chat's sandbox. keyword
+        matches file names; file_types is a comma-separated list of extensions such
+        as .pdf,.pptx,.md. Each item has file_name, created_at, session_title and
+        session_id. Do not use generated-file or sandbox tools to answer what is on
+        this page.
   /auth/auto-setup:
     post:
       consumes:
@@ -16368,8 +16884,8 @@ paths:
         label_param: name
         risk: write
         role: viewer
-      x-agent-hint: 'Creates an automation the Octo assistant runs as the user.
-        If work requires other agents, name them and their assignments in the instruction
+      x-agent-hint: 'Creates an automation the Octo assistant runs as the user. If
+        work requires other agents, name them and their assignments in the instruction
         so the assistant can delegate. Turn the user''s wording into a cron expression
         (five fields, minute first) and an IANA timezone, and check it with automation.validate_trigger
         first, telling the user the next run times it returns. Runs are unattended:
@@ -16717,6 +17233,36 @@ paths:
         risk: read
       x-agent-hint: Lists an automation's runs, newest first, with status, error and
         the start of the answer.
+  /automations/by-session/{session_id}:
+    get:
+      description: 返回这次会话所属的自动化，供会话页跳回
+      parameters:
+      - description: 会话 ID
+        in: path
+        name: session_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 自动化
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.Automation'
+              type: object
+        "404":
+          description: 不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      summary: 按会话查找自动化
+      tags:
+      - 自动化
   /automations/validate-trigger:
     post:
       consumes:
@@ -17315,6 +17861,70 @@ paths:
               type: string
             type: object
       summary: Update a data source
+      tags:
+      - DataSource
+  /datasource/{id}/delete:
+    post:
+      consumes:
+      - application/json
+      description: mode=detach keeps imported knowledge. mode=purge_generated requires
+        a fresh preview_token and removes only knowledge generated by this source.
+      parameters:
+      - description: Data source ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Explicit delete mode
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.DataSourceDeleteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.DataSourceDeleteResult'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete a data source with an explicit content mode
+      tags:
+      - DataSource
+  /datasource/{id}/delete-preview:
+    post:
+      description: Returns the generated knowledge affected by a purge and a short-lived
+        confirmation token. This endpoint does not change data.
+      parameters:
+      - description: Data source ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.DataSourceDeletePreview'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Preview a data source deletion
       tags:
       - DataSource
   /datasource/{id}/logs:
@@ -21837,6 +22447,50 @@ paths:
       summary: Auto-fix wiki issues
       tags:
       - Wiki
+  /knowledgebase/{kb_id}/wiki/documents:
+    get:
+      description: |-
+        Source ingestion and Wiki results are reported separately.
+        Filter failed to locate recoverable Wiki dead letters.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: kb_id
+        required: true
+        type: string
+      - description: Wiki status
+        enum:
+        - failed
+        - partial
+        - pending
+        - running
+        - completed
+        - skipped
+        - not_started
+        in: query
+        name: status
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Page size (1-100)
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.WikiDocumentList'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: List source document Wiki results
+      tags:
+      - Wiki
   /knowledgebase/{kb_id}/wiki/folders:
     get:
       description: Retrieve the direct child folders of a parent folder (parent_id
@@ -22262,13 +22916,13 @@ paths:
         in: query
         name: page_type
         type: string
-      - description: Filter by status
-        in: query
-        name: status
-        type: string
       - description: Source document ID
         in: query
         name: source_ref
+        type: string
+      - description: Filter by status
+        in: query
+        name: status
         type: string
       - description: Full-text search
         in: query
@@ -22489,6 +23143,38 @@ paths:
         target: knowledge_base.get
       x-agent-hint: Use when wiki.lint reports link problems that do not match the
         page content.
+  /knowledgebase/{kb_id}/wiki/retry:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Restores up to 100 failed documents and schedules the existing Wiki worker.
+        Duplicate requests reuse pending work. Chunks, indexes, and existing Wiki pages are retained.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: kb_id
+        required: true
+        type: string
+      - description: Source document IDs
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.WikiRetryRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.WikiRetryResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: Retry failed Wiki operations without reparsing source documents
+      tags:
+      - Wiki
   /knowledgebase/{kb_id}/wiki/revert:
     post:
       consumes:
@@ -23580,6 +24266,104 @@ paths:
       summary: MCP OAuth 回调
       tags:
       - MCP服务
+  /me/credential-vault:
+    get:
+      description: 只返回元数据（站点、域名、账号别名），不返回密码。available 表示服务端是否可以保存账号别名。
+      parameters:
+      - description: 只列出该站点
+        in: query
+        name: site
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{success, data, available}'
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 列出我保存的站点账号别名
+      tags:
+      - Me
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 站点、域名、账号别名
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.credentialVaultCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 保存的元数据
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: 该站点与账号别名已存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      summary: 保存一条站点账号别名
+      tags:
+      - Me
+  /me/credential-vault/{id}:
+    delete:
+      parameters:
+      - description: 凭据 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 已删除
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 删除一条站点账号别名
+      tags:
+      - Me
+    patch:
+      consumes:
+      - application/json
+      description: 可修改标题、域名和账号别名。不接受密码字段。
+      parameters:
+      - description: 记录 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 要修改的字段
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.credentialVaultUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 修改后的元数据
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: 修改一条站点账号别名
+      tags:
+      - Me
   /me/env-vars:
     get:
       description: List every sandbox config of this workspace with the caller's own
@@ -26389,6 +27173,74 @@ paths:
       summary: Follow an install's agent transcript
       tags:
       - SandboxConfig
+  /sandbox-configs/{id}/user-sandboxes:
+    get:
+      description: List the config's shared user machines with live session counts
+        and the empty-retention clock.
+      parameters:
+      - description: Sandbox config ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Shared user sandboxes
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: List shared user sandboxes
+      tags:
+      - SandboxConfig
+  /sandbox-configs/{id}/user-sandboxes/{digest}/release:
+    post:
+      description: Delete one shared user machine now; each session gets a fresh machine
+        on next use. Refused while busy.
+      parameters:
+      - description: Sandbox config ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User machine digest
+        in: path
+        name: digest
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Released
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: User sandbox is busy
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: Release a shared user sandbox
+      tags:
+      - SandboxConfig
   /sessions:
     get:
       consumes:
@@ -28321,6 +29173,39 @@ paths:
       summary: List document ingestion and durable Wiki progress
       tags:
       - System Admin
+  /system/admin/runtime/documents/{knowledge_id}:
+    get:
+      description: Returns up to 50 original failures with bounded error previews.
+        Excludes bodies and task payloads.
+      parameters:
+      - description: Knowledge ID
+        in: path
+        name: knowledge_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service.DocumentProgressDetail'
+              type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - Bearer: []
+      summary: Read a document's current stages and historical failures
+      tags:
+      - System Admin
   /system/admin/runtime/documents/wiki-start:
     post:
       consumes:
@@ -28365,39 +29250,6 @@ paths:
       security:
       - Bearer: []
       summary: Request immediate Wiki work for existing durable document operations
-      tags:
-      - System Admin
-  /system/admin/runtime/documents/{knowledge_id}:
-    get:
-      description: Returns up to 50 original failures with bounded error previews.
-        Excludes bodies and task payloads.
-      parameters:
-      - description: Knowledge ID
-        in: path
-        name: knowledge_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_application_service.DocumentProgressDetail'
-              type: object
-        "404":
-          description: Not Found
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - Bearer: []
-      summary: Read a document's current stages and historical failures
       tags:
       - System Admin
   /system/admin/runtime/queues:
@@ -28532,6 +29384,17 @@ paths:
               type: boolean
             type: object
       summary: Run a safe runtime task action
+      tags:
+      - System Admin
+  /system/admin/runtime/status:
+    get:
+      description: |-
+        System administrators and platform runtime-read keys only.
+        Optional tenant_id and sandbox_config_id select one Docker config; null capacity means unknown.
+      produces:
+      - application/json
+      responses: {}
+      summary: Read a bounded, aggregate-only runtime snapshot
       tags:
       - System Admin
   /system/admin/settings-summary:
