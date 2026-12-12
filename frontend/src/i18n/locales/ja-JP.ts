@@ -888,6 +888,7 @@ export default {
     sharedTooltip: '共有スペース経由で外部ワークスペースからアクセス'
   },
   knowledgeBase: {
+    assistantDeleted: 'アシスタントがこのナレッジベースを削除しました。',
     tagAddAction: 'タグを追加',
     documentCount: '{count} 件のドキュメント',
     filters: '絞り込み',
@@ -3118,6 +3119,21 @@ export default {
     upload: 'ファイルをアップロード'
   },
   manualEditor: {
+    assistant: {
+      button: 'アシスタント',
+      tooltip: 'アシスタントに書いてもらう',
+      continue: '続きを書く',
+      outline: 'アウトラインを作成',
+      polish: '全文を推敲',
+      summarize: '要点をまとめる',
+      open: 'アシスタントを開く',
+      prompts: {
+        continue: '本文の末尾から、前の内容に続く段落を一つ書き足してください。',
+        outline: 'タイトルと現在の内容をもとに、この文書の構成がわかるアウトラインを作り、本文の先頭に書いてください。',
+        polish: '本文を推敲してください。誤字や不自然な文を直し、意味は変えずに段落ごとに修正してください。',
+        summarize: 'この文書の要点をチャットでまとめてください。本文は変更しないでください。'
+      }
+    },
     placeholders: {
       heading: '見出し{level}',
       listItem: 'リスト項目',
@@ -5991,6 +6007,7 @@ export default {
       test: '接続テスト'
     },
     toasts: {
+      linkedServiceMissing: 'アシスタントがリンクした MCP サービスが見つかりません。削除された可能性があります',
       loadFailed: 'MCPサービスの読み込みに失敗しました',
       enabled: 'MCPサービスを有効化しました',
       disabled: 'MCPサービスを無効化しました',
@@ -6054,6 +6071,7 @@ export default {
       empty: 'ASRモデルがありません'
     },
     toasts: {
+      linkedModelMissing: 'アシスタントがリンクしたモデルが見つかりません。削除された可能性があります',
       nameRequired: 'モデル名を入力してください',
       nameTooLong: 'モデル名は100文字以内で入力してください',
       displayNameTooLong: '表示名は100文字以内で入力してください',
@@ -6679,6 +6697,33 @@ export default {
     videoNotSupported: 'お使いのブラウザは動画再生に対応していません'
   },
   assistant: {
+    askAboutAnswer: 'この回答について{name}に聞く',
+    selection: {
+        label: '選択中',
+        lines: '{count} 行を選択',
+        detach: '選択内容を含めない',
+        tip: '送信時に選択内容を含めます：{text}',
+        tipField: '送信時に「{field}」の選択内容を含めます：{text}'
+      },
+    bubble: {
+        label: 'アシスタントの操作',
+        ask: 'アシスタントに聞く',
+        polish: '推敲',
+        rewrite: '書き直し',
+        translate: '翻訳',
+        continue: '続きを書く',
+        prompts: {
+          polish: '選択したテキストを推敲してください。誤字や不自然な表現を直し、意味は変えずにその場で置き換えてください。',
+          rewrite: '選択したテキストを、より明確で簡潔な表現に書き直し、その場で置き換えてください。',
+          translate: '選択したテキストを翻訳してください。中国語は英語に、その他の言語は中国語にして、その場で置き換えてください。',
+          continue: '選択したテキストの後に、文脈に合う段落を一つ書き足してください。'
+        }
+      },
+    fillNotice: {
+        title: 'アシスタントが {count} か所に入力しました',
+        undo: '元に戻す',
+        dismiss: '閉じる'
+      },
     history: '会話履歴',
     untitledConversation: '無題の会話',
     historyEmpty: '会話履歴はありません',
@@ -6691,6 +6736,10 @@ export default {
         float: 'フローティング表示にする',
       },
     access: {
+      page: {
+          label: '現在のページの確認と入力',
+          desc: '左側のページを読み取り、フォームに入力できます。ボタンのクリックや保存はしません。'
+        },
         title: '権限レベル',
         capped: 'ワークスペース管理者が許可していません',
         levels: {
@@ -6715,12 +6764,29 @@ export default {
     startFailed: 'アシスタントを起動できませんでした。もう一度お試しください。',
     askAboutDocument: '{name}に聞く',
     context: {
+      chatMessage: 'この回答',
+      pages: {
+        knowledge_base: 'ナレッジベース',
+        wiki: 'Wiki',
+        agent_editor: 'エージェント編集',
+        settings_models: 'モデル管理',
+        mcp_services: 'MCP サービス',
+        chat: 'チャット'
+      },
       currentPage: '現在のページ',
       detach: '現在のページを含めない',
       attachedTip: '現在のページを含めています：{path}',
       detachedTip: 'クリックして現在のページを含める：{path}'
     },
     starters: {
+      messageSources: 'この回答の根拠は何ですか？',
+      messageCheck: 'この回答に誤りはありますか？',
+      modelCheck: 'このモデルの設定を確認して',
+      modelUsage: 'どのエージェントとナレッジベースがこれらのモデルを使っていますか？',
+      mcpTools: 'この MCP サービスにはどんなツールがありますか？',
+      mcpCheck: 'なぜ接続できないのですか？',
+      modelSetup: 'ほかにどのモデルを設定する必要がありますか？',
+      mcpSetup: 'MCP サービスを接続するには？',
       agentConfig: 'このエージェントの設定を確認して',
       agentModel: 'モデルを変更して',
       agentKnowledge: 'どのナレッジベースを検索できる？',
@@ -6896,6 +6962,24 @@ export default {
     }
   },
   agentStream: {
+    pageAccess: {
+      viewed: '現在のページを確認しました：{location}'
+    },
+    pageEdit: {
+      title: '{count} か所に入力しました',
+      undo: '元に戻す',
+      undone: '入力を元に戻しました',
+      undoSkipped: '{count} か所は変更済みかページにないため、そのままにしました',
+      unsaved: 'まだ保存されていません。確認してからページで保存してください。'
+    },
+    openPage: {
+      open: '開く',
+      openForm: '開いて入力',
+      opened: 'アシスタントが開きました',
+      back: '戻る',
+      endpoint: '接続先：',
+      draftHint: 'アシスタントが入力済みです。API キーなどの認証情報を入力し、確認してからご自身で保存してください。'
+    },
     operations: {
       found: '実行できる操作 {count} 件',
       unavailableCount: '現在使えない操作 {count} 件',
@@ -6906,6 +6990,7 @@ export default {
       enum: '選択肢',
       range: '範囲 {min}–{max}',
       risk: {
+        probe: 'チェック',
         read: '読み取り',
         write: '書き込み',
         destructive: '取り消し不可'
@@ -6952,6 +7037,12 @@ export default {
       expand: '展開'
     },
     toolApproval: {
+      operationQuestion: '{action}「{target}」を許可しますか？',
+      operationQuestionNoTarget: '{action}を許可しますか？',
+      operationTarget: '{action}「{target}」',
+      reviewTitle: '承認 · {target}',
+      characterCount: '{count} 文字',
+      allowInSession: 'この会話では同様の操作をすべて許可',
       waiting: '承認待ち · {target}',
       waitingStatus: '承認待ち',
       targetWithTool: '{service} › {tool}',
@@ -6972,6 +7063,18 @@ export default {
       submitFailed: '送信に失敗しました',
       userRejected: 'ユーザが拒否しました',
       detail: {
+        transport: 'トランスポート',
+        authentication: '認証方式',
+        usageInstructions: '利用ガイド',
+        displayName: '表示名',
+        enabled: '有効',
+        sandbox: 'サンドボックス',
+        sandboxes: 'サンドボックス',
+        systemPrompt: 'システムプロンプト',
+        content: '内容',
+        kbScope: 'ナレッジベースの範囲',
+        mcpScope: 'MCP の範囲',
+        skillsScope: 'スキルの範囲',
         type: '種類',
         embeddingModel: '埋め込みモデル',
         summaryModel: '要約モデル',
@@ -7032,6 +7135,11 @@ export default {
       skipFailed: 'スキップに失敗しました。再試行してください。'
     },
     tools: {
+      tryAgent: 'エージェントを試す',
+      openPage: 'ページを開く',
+      readPage: 'ページを確認',
+      selectTab: 'タブを選択',
+      fillPage: 'ページに入力',
       findOperations: '操作を検索',
       runOperation: '操作を実行',
       searchWeKnoraDocs: '製品ドキュメントを検索',

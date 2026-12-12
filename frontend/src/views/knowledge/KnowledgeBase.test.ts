@@ -242,6 +242,19 @@ test('refreshes ID-only changes outside the loaded page without refreshing an un
   assert.equal(f.vm.isCardDetails, true)
 })
 
+test('reloads the list again once a delete the assistant started has finished', async t => {
+  const f = await setup(t)
+  f.emit(change('knowledge.delete', { knowledge_id: ['doc'] }))
+  t.mock.timers.tick(300)
+  await flush()
+  assert.equal(f.vm.isCardDetails, false)
+  assert.equal(f.hook.getKnowled.mock.callCount(), 1)
+  assert.deepEqual(Array.from(f.waitForKnowledgeDeletion.mock.calls[0].arguments[0] as string[]), ['doc'])
+  f.settleDeletion()
+  await flush()
+  assert.equal(f.hook.getKnowled.mock.callCount(), 2)
+})
+
 test('uses the current route when a queued change fires', async t => {
   const f = await setup(t)
   f.emit(change('knowledge.create_manual', { knowledge_base_id: ['kb'] }))

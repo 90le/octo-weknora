@@ -888,6 +888,7 @@ export default {
     sharedTooltip: 'Accessed from an external workspace via a shared space'
   },
   knowledgeBase: {
+    assistantDeleted: 'The assistant deleted this knowledge base.',
     tagAddAction: 'Add tags',
     documentCount: '{count} document | {count} documents',
     filters: 'Filters',
@@ -3118,6 +3119,21 @@ export default {
     upload: 'Upload File'
   },
   manualEditor: {
+    assistant: {
+      button: 'Assistant',
+      tooltip: 'Let the assistant help you write',
+      continue: 'Continue writing',
+      outline: 'Draft an outline',
+      polish: 'Polish the text',
+      summarize: 'Summarize',
+      open: 'Open assistant',
+      prompts: {
+        continue: 'Continue the text from its end with one more paragraph that follows on from it.',
+        outline: 'Draft a clearly structured outline for this document from its title and current text, and put it at the start of the text.',
+        polish: 'Polish the text: fix typos and awkward sentences without changing the meaning, section by section.',
+        summarize: 'Summarize the key points of this document in the chat. Do not change the text.'
+      }
+    },
     placeholders: {
       heading: 'Heading {level}',
       listItem: 'List item',
@@ -5991,6 +6007,7 @@ export default {
       test: 'Test Connection'
     },
     toasts: {
+      linkedServiceMissing: 'The MCP service the assistant linked to was not found; it may have been deleted',
       loadFailed: 'Failed to load MCP services',
       enabled: 'MCP service enabled',
       disabled: 'MCP service disabled',
@@ -6054,6 +6071,7 @@ export default {
       empty: 'No ASR models'
     },
     toasts: {
+      linkedModelMissing: 'The model the assistant linked to was not found; it may have been deleted',
       nameRequired: 'Model name cannot be empty',
       nameTooLong: 'Model name cannot exceed 100 characters',
       displayNameTooLong: 'Display name cannot exceed 100 characters',
@@ -6679,6 +6697,33 @@ export default {
     videoNotSupported: 'Your browser does not support video playback'
   },
   assistant: {
+    askAboutAnswer: 'Ask {name} about this answer',
+    selection: {
+        label: 'Selected',
+        lines: '{count} lines selected',
+        detach: 'Don’t include the selection',
+        tip: 'Your selection goes with the message: {text}',
+        tipField: 'Your selection in “{field}” goes with the message: {text}'
+      },
+    bubble: {
+        label: 'Assistant actions',
+        ask: 'Ask assistant',
+        polish: 'Polish',
+        rewrite: 'Rewrite',
+        translate: 'Translate',
+        continue: 'Continue',
+        prompts: {
+          polish: 'Polish the selected text: fix typos and awkward phrasing without changing the meaning, and replace it in place.',
+          rewrite: 'Rewrite the selected text to be clearer and more concise, and replace it in place.',
+          translate: 'Translate the selected text, Chinese into English and other languages into Chinese, and replace it in place.',
+          continue: 'Continue writing after the selected text with one more paragraph that fits the context, placed right after it.'
+        }
+      },
+    fillNotice: {
+        title: 'Assistant filled {count} field(s)',
+        undo: 'Undo',
+        dismiss: 'Dismiss'
+      },
     history: 'Conversation history',
     untitledConversation: 'Untitled conversation',
     historyEmpty: 'No conversations yet',
@@ -6691,6 +6736,10 @@ export default {
         float: 'Float over the page',
       },
     access: {
+      page: {
+          label: 'See and fill the current page',
+          desc: 'Reads the page on the left and can fill in forms. Never clicks buttons or saves.'
+        },
         title: 'Access level',
         capped: 'Not allowed by your workspace admin',
         levels: {
@@ -6715,12 +6764,29 @@ export default {
     startFailed: 'Failed to start the assistant. Please try again.',
     askAboutDocument: 'Ask {name}',
     context: {
+      chatMessage: 'This answer',
+      pages: {
+        knowledge_base: 'Knowledge base',
+        wiki: 'Wiki',
+        agent_editor: 'Agent editor',
+        settings_models: 'Models',
+        mcp_services: 'MCP services',
+        chat: 'Chat'
+      },
       currentPage: 'Current page',
       detach: 'Don\'t include the current page',
       attachedTip: 'Including the current page: {path}',
       detachedTip: 'Click to include the current page: {path}'
     },
     starters: {
+      messageSources: 'What is this answer based on?',
+      messageCheck: 'Is anything in this answer wrong?',
+      modelCheck: 'Check this model\'s configuration',
+      modelUsage: 'Which agents and knowledge bases use these models?',
+      mcpTools: 'Which tools does this MCP service offer?',
+      mcpCheck: 'Why can\'t it connect?',
+      modelSetup: 'Which models do I still need to set up?',
+      mcpSetup: 'How do I connect an MCP service?',
       agentConfig: 'Check this agent’s configuration',
       agentModel: 'Change its model',
       agentKnowledge: 'Which knowledge bases can it search?',
@@ -6896,6 +6962,24 @@ export default {
     }
   },
   agentStream: {
+    pageAccess: {
+      viewed: 'Viewed the current page: {location}'
+    },
+    pageEdit: {
+      title: 'Filled {count} field(s)',
+      undo: 'Undo',
+      undone: 'Fill undone',
+      undoSkipped: '{count} field(s) changed since or no longer on the page were left as they are',
+      unsaved: 'Nothing is saved yet. Review it and save on the page.'
+    },
+    openPage: {
+      open: 'Open',
+      openForm: 'Open and fill in',
+      opened: 'Opened by the assistant',
+      back: 'Back',
+      endpoint: 'Connects to: ',
+      draftHint: 'Filled in from the assistant. Add the API key or other credentials, check it and save it yourself.'
+    },
     operations: {
       found: '{count} available',
       unavailableCount: '{count} unavailable',
@@ -6906,6 +6990,7 @@ export default {
       enum: 'Values',
       range: 'Range {min}–{max}',
       risk: {
+        probe: 'Check',
         read: 'Read',
         write: 'Write',
         destructive: 'Destructive'
@@ -6952,6 +7037,12 @@ export default {
       expand: 'Expand'
     },
     toolApproval: {
+      operationQuestion: 'Allow {action}: “{target}”?',
+      operationQuestionNoTarget: 'Allow {action}?',
+      operationTarget: '{action}: “{target}”',
+      reviewTitle: 'Review · {target}',
+      characterCount: '{count} characters',
+      allowInSession: 'Allow this for the rest of the conversation',
       waiting: 'Awaiting review · {target}',
       waitingStatus: 'Awaiting review',
       targetWithTool: '{service} › {tool}',
@@ -6972,6 +7063,18 @@ export default {
       submitFailed: 'Submit failed',
       userRejected: 'User rejected',
       detail: {
+        transport: 'Transport',
+        authentication: 'Authentication',
+        usageInstructions: 'Usage instructions',
+        displayName: 'Display name',
+        enabled: 'Enabled',
+        sandbox: 'Sandbox',
+        sandboxes: 'Sandboxes',
+        systemPrompt: 'System prompt',
+        content: 'Content',
+        kbScope: 'Knowledge base scope',
+        mcpScope: 'MCP scope',
+        skillsScope: 'Skills scope',
         type: 'Type',
         embeddingModel: 'Embedding model',
         summaryModel: 'Summary model',
@@ -7032,6 +7135,11 @@ export default {
       skipFailed: 'Failed to skip. Please try again.'
     },
     tools: {
+      tryAgent: 'Try agent',
+      openPage: 'Open page',
+      readPage: 'View page',
+      selectTab: 'Select tab',
+      fillPage: 'Fill page',
       findOperations: 'Find operations',
       runOperation: 'Run operation',
       searchWeKnoraDocs: 'Search product docs',
