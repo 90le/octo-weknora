@@ -133,7 +133,7 @@ OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重
 | 对象 | 权威存储／职责 |
 |---|---|
 | Bot 凭据 | `octo_connections` 原生 AES-GCM 加密；浏览器只得到配置状态和已验证身份 |
-| 渠道凭据 | `im_channels.credentials`：设置了 `SYSTEM_AES_KEY` 时每个字符串值 AES-GCM 加密；读取接口只返回是否已配置，不回显凭据 |
+| 渠道凭据 | `im_channels.credentials`：设置了 `SYSTEM_AES_KEY` 时每个字符串值 AES-GCM 加密，服务端与桌面端启动时拒绝无法解码为 32 字节的非空配置；读取接口只返回是否已配置，不回显凭据 |
 | 渠道／Agent | 原生 `im_channels`、`custom_agents`，负责启停、私聊许可、模型与工具 |
 | 群／子区 | `octo_scopes`：工作区、账号、原生群 ID、子区 ID、真实名称、继承／汇总策略 |
 | 查询绑定 | `octo_scope_bindings` 引用原生 KB；同工作区多对多，解绑不删库 |
