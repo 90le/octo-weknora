@@ -2626,7 +2626,7 @@ export default {
     },
     hostApproval: {
       titleDelete: '刪除檔案前需要你確認',
-      titleDenied: 'WeKnora 想要存取以下目錄',
+      titleDenied: '业问 想要存取以下目錄',
       titleGeneric: '需要你確認',
       command: '命令',
       cwd: '目錄',

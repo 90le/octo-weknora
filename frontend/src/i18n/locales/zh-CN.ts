@@ -2814,7 +2814,7 @@ export default {
     },
     hostApproval: {
       titleDelete: '删除文件前需要你确认',
-      titleDenied: 'WeKnora 想要访问以下目录',
+      titleDenied: '业问 想要访问以下目录',
       titleGeneric: '需要你确认',
       command: '命令',
       cwd: '目录',
