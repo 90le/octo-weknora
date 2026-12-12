@@ -91,6 +91,7 @@ MCP 服务更新由服务层根据原配置检查端点是否变化，仓储层�
 | 会话侧栏扩展 | `frontend/src/components/sessionSidebarExtensions.ts` 按当前渠道提供操作区、筛选摘要和列表过滤方法。Octo 的群、子区和成员筛选状态由每个菜单实例独立维护。 |
 | Octo 工作区路由扩展 | `frontend/src/router/octoWorkspaceRoutes.ts` 集中声明渠道、知识运营、联系人和资料空间的子路由。公共路由守卫负责校验权限和部署能力。 |
 | 前端入口、路由和权限守卫 | `frontend/src/main.ts`、`frontend/src/router/index.ts`、`frontend/src/stores/` |
+| 六语言按需加载 | 主应用由 `frontend/src/i18n/index.ts` 按语言加载。嵌入页由 `frontend/src/i18n/embed.ts` 只加载当前访客语言并同步到共享组件，独立保存语言偏好。 |
 | 平台外壳、菜单和设置 | `frontend/src/views/platform/index.vue`、`frontend/src/components/menu.vue`、`frontend/src/views/settings/Settings.vue`、`frontend/src/components/SettingsModalShell.vue` |
 | 知识库／文档界面 | `frontend/src/views/knowledge/`，以及 `frontend/src/api/`、`frontend/src/stores/` |
 | Octo 业务、工作区和接入页面 | `frontend/src/views/integrations/`、`frontend/src/config/` |
@@ -134,7 +135,7 @@ OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重
 | 对象 | 权威存储／职责 |
 |---|---|
 | Bot 凭据 | `octo_connections` 原生 AES-GCM 加密；浏览器只得到配置状态和已验证身份 |
-| 渠道凭据 | `im_channels.credentials`：设置了 `SYSTEM_AES_KEY` 时每个字符串值 AES-GCM 加密；读取接口只返回是否已配置，不回显凭据 |
+| 渠道凭据 | `im_channels.credentials`：设置了 `SYSTEM_AES_KEY` 时每个字符串值 AES-GCM 加密，服务端与桌面端启动时拒绝无法解码为 32 字节的非空配置；读取接口只返回是否已配置，不回显凭据 |
 | 渠道／Agent | 原生 `im_channels`、`custom_agents`，负责启停、私聊许可、模型与工具 |
 | 群／子区 | `octo_scopes`：工作区、账号、原生群 ID、子区 ID、真实名称、继承／汇总策略 |
 | 查询绑定 | `octo_scope_bindings` 引用原生 KB；同工作区多对多，解绑不删库 |
