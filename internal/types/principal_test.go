@@ -132,6 +132,7 @@ func TestAuthSourceForBoundOwnerID(t *testing.T) {
 	require.Equal(t, AuthSourceMCPEndpoint, AuthSourceForBoundOwnerID(MCPEndpointPrincipal(7, "e").StorageID()))
 	require.Equal(t, AuthSourceEmbed, AuthSourceForBoundOwnerID(EmbedSessionPrincipal(7, "c", "s").StorageID()))
 	require.Equal(t, AuthSourceEmbed, AuthSourceForBoundOwnerID(EmbedVisitorPrincipal(7, "c", "v").StorageID()))
+	require.Equal(t, AuthSourceEmbed, AuthSourceForBoundOwnerID(EmbedUserPrincipal(7, "c", "v").StorageID()))
 	require.Equal(t, AuthSourceInternal, AuthSourceForBoundOwnerID("u-1"),
 		"binding never elevates an owner to a verified person")
 }

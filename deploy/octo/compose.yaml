@@ -106,6 +106,7 @@ services:
       - DATASOURCE_SNAPSHOT_DIR=${DATASOURCE_SNAPSHOT_DIR:-/data/files/source-snapshots}
       - AUTO_RECOVER_DIRTY=${AUTO_RECOVER_DIRTY:-false}
       # ---- 密钥与 SSRF ----
+      - SYSTEM_SIGNING_KEY=${SYSTEM_SIGNING_KEY:-}
       - SYSTEM_AES_KEY=${SYSTEM_AES_KEY:?SYSTEM_AES_KEY-is-required-32-bytes}
       - JWT_SECRET=${JWT_SECRET:-}
       - SSRF_WHITELIST=${SSRF_WHITELIST:-}
@@ -116,6 +117,9 @@ services:
       # ---- 限额（app / frontend / docreader 三处保持一致）----
       - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-50}
       - MAX_SKILL_BUNDLE_SIZE_MB=${MAX_SKILL_BUNDLE_SIZE_MB:-256}
+      # 新空间默认配额，仅由 app 读取。
+      - WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_MB=${WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_MB:-0}
+      - WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_GB=${WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_GB:-10}
       # ---- 外部地址（可选；需要独立反向代理配合，本模板不含）----
       - APP_EXTERNAL_URL=${APP_EXTERNAL_URL:-}
       - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-}
