@@ -53,6 +53,7 @@ BRAND_ASSETS = [
 # Jobs in upstream's workflows that this fork must not run: they publish
 # artifacts that belong to the upstream repository or need its secrets.
 GUARDED_JOBS = {
+    ".github/workflows/pr-rate-limit.yml": ["rate-limit"],
     ".github/workflows/docker-image.yml": ["build-ui", "build-docreader", "build-sandbox", "build-app", "merge"],
     ".github/workflows/mcp-server.yml": ["publish"],
     ".github/workflows/dsh-plugin.yml": ["e2e", "drift", "publish"],
