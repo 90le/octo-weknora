@@ -1497,6 +1497,17 @@ export default {
       addProject: '添加项目',
       projectRequired: '请至少添加一个 GitLab 项目'
     },
+    nextcloud: {
+      baseUrl: 'Nextcloud 地址',
+      baseUrlHint: '填写安装地址，如 https://nextcloud.example.com/cloud，不含 /remote.php/dav。私网部署请使用现有的 SSRF_WHITELIST 配置。',
+      username: '用户名',
+      appPassword: '应用密码',
+      appPasswordHint: '在「个人设置 → 安全 → 设备和会话」中创建应用密码，使用生成的用户名和应用密码。',
+      selectionRequired: '请至少选择一个目录或文件',
+      includeExtensions: '包含的扩展名（可选）',
+      excludeExtensions: '排除的扩展名（可选）',
+      extensionsHint: '用逗号分隔扩展名，如 .pdf, .md。包含项留空表示所有支持的格式，排除项优先。修改过滤条件也会改变删除对账范围。',
+    },
     seafile: {
       baseUrl: 'Seafile 地址',
       apiToken: 'API 令牌',
@@ -1517,6 +1528,10 @@ export default {
     guideStep1_notion: '在 Notion 中打开你想要同步的页面或数据库',
     guideStep2_notion: '点击右上角的「···」菜单，选择「Connect to」或「Add connections」',
     guideStep3_notion: '搜索并选择你的集成应用（Integration），然后回到这里点重新加载',
+    noResourcesDesc_nextcloud: '未找到可访问的目录或支持的文件',
+    guideStep1_nextcloud: '登录 Nextcloud，确认账号有权读取所选目录',
+    guideStep2_nextcloud: '在「个人设置 → 安全 → 设备和会话」中创建应用密码',
+    guideStep3_nextcloud: '在这里替换凭据，然后重新加载资源',
     noResourcesDesc_seafile: '该令牌能访问的资料库为空，或全部为加密资料库（不支持同步）',
     guideStep1_seafile: '登录 Seafile，确认账号至少拥有一个未加密资料库的读取权限',
     guideStep2_seafile: '在「设置 → Web API 令牌」中生成或重新生成令牌',
@@ -1636,6 +1651,8 @@ export default {
       confluenceEditionCloud: 'Cloud',
       confluenceBaseUrl: 'Confluence 地址',
       confluenceUsername: '用户名或邮箱',
+      confluencePat: 'Server/DC 个人访问令牌（PAT）',
+      confluencePatHint: '选填。填写后使用 Bearer 认证，无需用户名和密码。',
       confluencePassword: 'Server/DC 密码',
       confluenceApiToken: 'Cloud API 令牌',
       clientId: 'Client ID',
@@ -1668,6 +1685,7 @@ export default {
       local_folder: '从获准服务器目录同步文档或读取完整源码',
       github: '同步仓库文档或只读检索完整源码',
       gitlab: '同步 GitLab 项目中的文件',
+      nextcloud: '通过 WebDAV 同步 Nextcloud 中的目录与文件',
       seafile: '同步 Seafile 资料库中的目录与文件'
     },
     connector: {
@@ -1684,6 +1702,7 @@ export default {
       local_folder: '服务器文件夹',
       github: 'GitHub',
       gitlab: 'GitLab',
+      nextcloud: 'Nextcloud',
       seafile: 'Seafile'
     },
     logDetail: {
@@ -1749,6 +1768,14 @@ export default {
       deletion_lookup_failed: '删除前查找文档失败，请查看服务器日志',
       deletion_failed: '删除失败，请查看服务器日志',
       ingest_failed: '导入失败，请查看服务器日志',
+      nextcloud_permission_denied: '无权访问该 Nextcloud 文件，请检查账号权限。',
+      nextcloud_not_found: 'Nextcloud 文件在扫描后消失，下次同步将重试。',
+      nextcloud_file_too_large: 'Nextcloud 文件超过 MAX_FILE_SIZE_MB 限制。',
+      nextcloud_empty_file: 'Nextcloud 文件内容为空，已跳过。',
+      nextcloud_source_changed: 'Nextcloud 文件在下载过程中发生变化，下次同步将重试。',
+      nextcloud_invalid_response: 'Nextcloud 返回了无效或不完整的 WebDAV 响应。',
+      nextcloud_ssrf_blocked: 'Nextcloud 请求被 SSRF 策略拦截，请检查 SSRF_WHITELIST。',
+      nextcloud_fetch_failed: '从 Nextcloud 获取文件失败，下次同步将重试。',
       seafile_permission_denied: '无权访问该 Seafile 文件，请检查令牌所属账号的资料库权限。',
       seafile_not_found: 'Seafile 文件不存在或已被移动，下次同步将重试。',
       seafile_file_too_large: 'Seafile 文件超过大小限制，请调大 MAX_FILE_SIZE_MB 或缩小该文件。',
@@ -3114,6 +3141,7 @@ export default {
     }
   },
   modelSettings: {
+    moreActions: '更多操作',
     title: '模型配置',
     description: '管理不同类型的 AI 模型，支持 Ollama 本地模型和远程 API',
     copySuffix: ' 副本',
@@ -3635,6 +3663,7 @@ export default {
       baseUrlPlaceholderVllm: '例如：http://localhost:11434/v1',
       baseUrlPlaceholderAsr: '例如：https://api.openai.com/v1',
       apiKeyOptional: 'API Key（可选）',
+      apiKey: 'API Key',
       apiKeyPlaceholder: '输入 API Key',
       customHeadersLabel: '自定义请求头（可选）',
       customHeadersDesc: '调用远程模型 API 时附加的 HTTP 请求头，常用于企业网关鉴权、链路追踪等场景；Authorization、Content-Type 等保留头会被自动忽略。',
@@ -8137,6 +8166,7 @@ export default {
     channelYuque: '语雀',
     channelGitLab: 'GitLab',
     channelGitHub: 'GitHub',
+    channelNextcloud: 'Nextcloud',
     channelSeafile: 'Seafile',
     channelIma: '腾讯 IMA',
     channelUpload: '上传',

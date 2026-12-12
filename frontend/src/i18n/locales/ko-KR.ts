@@ -1497,6 +1497,17 @@ export default {
       addProject: '프로젝트 추가',
       projectRequired: 'GitLab 프로젝트를 하나 이상 추가하세요'
     },
+    nextcloud: {
+      baseUrl: 'Nextcloud URL',
+      baseUrlHint: 'https://nextcloud.example.com/cloud 같은 설치 주소를 입력하세요. /remote.php/dav는 포함하지 않습니다. 사설 배포는 기존 SSRF_WHITELIST를 설정하세요.',
+      username: '사용자 이름',
+      appPassword: '앱 비밀번호',
+      appPasswordHint: '개인 설정 → 보안 → 장치 및 세션에서 앱 비밀번호를 만들고 생성된 사용자 이름과 앱 비밀번호를 사용하세요.',
+      selectionRequired: '폴더 또는 파일을 하나 이상 선택하세요',
+      includeExtensions: '포함할 확장자 (선택)',
+      excludeExtensions: '제외할 확장자 (선택)',
+      extensionsHint: '.pdf, .md처럼 쉼표로 구분하세요. 포함 항목이 비어 있으면 지원하는 모든 형식을 동기화합니다. 제외가 우선하며 필터 변경은 삭제 대조 범위에도 영향을 줍니다.',
+    },
     seafile: {
       baseUrl: 'Seafile URL',
       apiToken: 'API 토큰',
@@ -1517,6 +1528,10 @@ export default {
     guideStep1_notion: 'Notion에서 동기화하려는 페이지나 데이터베이스를 엽니다',
     guideStep2_notion: '오른쪽 상단의 \'···\' 메뉴를 클릭하고 \'Connect to\' 또는 \'Add connections\'를 선택합니다',
     guideStep3_notion: 'Integration 앱을 검색하여 선택한 후, 돌아와서 다시 시도를 클릭하세요',
+    noResourcesDesc_nextcloud: '접근 가능한 폴더 또는 지원하는 파일이 없습니다',
+    guideStep1_nextcloud: 'Nextcloud에 로그인하여 선택한 폴더의 읽기 권한을 확인하세요',
+    guideStep2_nextcloud: '개인 설정 → 보안 → 장치 및 세션에서 앱 비밀번호를 만드세요',
+    guideStep3_nextcloud: '여기서 인증 정보를 교체한 후 리소스를 다시 불러오세요',
     noResourcesDesc_seafile: '이 토큰으로 접근할 수 있는 라이브러리가 없거나 모두 암호화 라이브러리입니다(암호화 라이브러리는 동기화할 수 없음)',
     guideStep1_seafile: 'Seafile에 로그인하여 계정이 암호화되지 않은 라이브러리를 하나 이상 읽을 수 있는지 확인하세요',
     guideStep2_seafile: '\'설정 → Web API 토큰\'에서 토큰을 생성하거나 다시 생성하세요',
@@ -1636,6 +1651,8 @@ export default {
       confluenceEditionCloud: 'Cloud',
       confluenceBaseUrl: 'Confluence URL',
       confluenceUsername: '사용자 이름 또는 이메일',
+      confluencePat: 'Server/DC 개인 액세스 토큰(PAT)',
+      confluencePatHint: '선택 사항입니다. 입력하면 Bearer 인증을 사용하며 사용자 이름과 비밀번호가 필요하지 않습니다.',
       confluencePassword: 'Server/DC 비밀번호',
       confluenceApiToken: 'Cloud API 토큰',
       clientId: 'Client ID',
@@ -1668,6 +1685,7 @@ export default {
       local_folder: 'Read approved server directories as documents or source code',
       github: 'Sync repository documents or browse full source code',
       gitlab: 'GitLab 프로젝트의 파일 동기화',
+      nextcloud: 'WebDAV로 Nextcloud 폴더와 파일 동기화',
       seafile: 'Seafile 라이브러리의 폴더와 파일 동기화'
     },
     connector: {
@@ -1684,6 +1702,7 @@ export default {
       local_folder: 'Server folder',
       github: 'GitHub',
       gitlab: 'GitLab',
+      nextcloud: 'Nextcloud',
       seafile: 'Seafile'
     },
     logDetail: {
@@ -1749,6 +1768,14 @@ export default {
       deletion_lookup_failed: '삭제 전 항목 조회에 실패했습니다. 서버 로그를 확인하세요',
       deletion_failed: '삭제에 실패했습니다. 서버 로그를 확인하세요',
       ingest_failed: '가져오기에 실패했습니다. 서버 로그를 확인하세요',
+      nextcloud_permission_denied: 'Nextcloud 파일 접근이 거부되었습니다. 계정 권한을 확인하세요.',
+      nextcloud_not_found: '목록 조회 후 Nextcloud 파일이 사라졌습니다. 다음 동기화에서 재시도합니다.',
+      nextcloud_file_too_large: 'Nextcloud 파일이 MAX_FILE_SIZE_MB 제한을 초과합니다.',
+      nextcloud_empty_file: 'Nextcloud 파일이 비어 있어 건너뛰었습니다.',
+      nextcloud_source_changed: '다운로드 중 Nextcloud 파일이 변경되었습니다. 다음 동기화에서 재시도합니다.',
+      nextcloud_invalid_response: 'Nextcloud WebDAV 응답이 잘못되었거나 불완전합니다.',
+      nextcloud_ssrf_blocked: 'SSRF 정책이 Nextcloud 요청을 차단했습니다. SSRF_WHITELIST를 확인하세요.',
+      nextcloud_fetch_failed: 'Nextcloud 파일을 가져오지 못했습니다. 다음 동기화에서 재시도합니다.',
       seafile_permission_denied: 'Seafile 파일에 접근할 수 없습니다. 토큰 소유자의 라이브러리 권한을 확인하세요.',
       seafile_not_found: 'Seafile 파일이 존재하지 않거나 이동되었습니다. 다음 동기화에서 다시 시도합니다.',
       seafile_file_too_large: 'Seafile 파일이 크기 제한을 초과합니다. MAX_FILE_SIZE_MB를 늘리거나 파일을 줄이세요.',
@@ -3114,6 +3141,7 @@ export default {
     }
   },
   modelSettings: {
+    moreActions: '추가 작업',
     title: '모델 설정',
     description: '다양한 유형의 AI 모델을 관리합니다. Ollama 로컬 모델과 원격 API를 지원합니다',
     copySuffix: ' 사본',
@@ -3635,6 +3663,7 @@ export default {
       baseUrlPlaceholderVllm: '예: http://localhost:11434/v1',
       baseUrlPlaceholderAsr: '예: https://api.openai.com/v1',
       apiKeyOptional: 'API 키 (선택)',
+      apiKey: 'API 키',
       apiKeyPlaceholder: 'API 키 입력',
       customHeadersLabel: '사용자 정의 요청 헤더 (선택)',
       customHeadersDesc: '원격 모델 API 호출 시 추가되는 HTTP 헤더입니다. 기업 게이트웨이 인증이나 추적 등에 사용할 수 있으며, Authorization / Content-Type 같은 예약 헤더는 무시됩니다.',
@@ -8137,6 +8166,7 @@ export default {
     channelYuque: 'Yuque',
     channelGitLab: 'GitLab',
     channelGitHub: 'GitHub',
+    channelNextcloud: 'Nextcloud',
     channelSeafile: 'Seafile',
     channelIma: 'Tencent IMA',
     channelUpload: '업로드',

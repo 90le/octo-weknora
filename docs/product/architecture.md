@@ -37,6 +37,7 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | `internal/application/service/`、`internal/application/repository/` | 上游的业务层。Octo 的渠道运行时、沙箱会话和知识业务接入大多落在这里，是改动文件最多的目录 | 上游已有，Octo 大量修改 |
 | `internal/sandbox/` | 沙箱执行。`im_policy.go`、`im_docker_budget.go`、`im_session.go` 是 IM 沙箱的资源上限与会话隔离，见 [IM 沙箱](im-sandbox.md) | 上游已有，Octo 增加 |
 | `internal/datasource/` | 数据源连接器、服务器文件夹资料空间、源码快照与 Git 缓存，见 [数据源与来源读取](datasources.md) | 上游已有，Octo 增加 |
+| `internal/datasource/connector/nextcloud/` | Nextcloud WebDAV 文件发现、过滤与增量同步 | 从上游移植，沿用原生连接器注册与入库流程 |
 | `frontend/src/views/integrations/` | 渠道接入、群与 Bot、联系人和知识运营工作台页面；`ops/` 子目录是工作台 | Octo 新增 |
 | `migrations/versioned/`、`migrations/sqlite/` | Octo 的迁移从 PostgreSQL `000119`、SQLite `000037` 开始。上游 v0.8.3 的 PostgreSQL 迁移止于 `000118` | 上游已有，Octo 追加 |
 | `deploy/octo/` | Embedding 适配器、沙箱镜像定义、清理脚本与准入插件 | Octo 新增 |
@@ -45,18 +46,27 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | `tests/octo-agent-eval/` | Agent 问答评测的用例与评分脚本 | Octo 新增 |
 | `patches/octo/` | 草稿可见性的补丁与测试 | Octo 新增 |
 
+数据源各自处理平台认证，Confluence 的令牌与密码选择封装在连接器内部。共享同步流程只接收文档和进度，权限边界见 [数据源与来源读取](datasources.md)。
+
 新增迁移接着当前最大号往下编，PostgreSQL 与 SQLite 成对添加。与上游新版本的关系见 [开发流程](../workflow/development.md)。
+
+## 渠道和工作区扩展
+
+在 `internal/container/product_extensions.go` 集中注册业问的工作区路由和 IM 生命周期。工作区路由使用原有的鉴权分组和 RBAC 守卫，在 API Key 策略校验前挂载。IM 扩展在加载渠道前注册适配器与会话桥，加载后启动报告任务，关闭时先逆序停止扩展，再关闭 IM 服务。
+
+扩展通过编译期依赖注入接入。组内顺序不固定，扩展之间不能依赖注册顺序。新增模块应在扩展文件中声明构造函数和依赖，保留原有服务端权限检查。授权、草稿过滤和沙箱隔离始终由核心服务执行。
 
 ## 几条重要链路
 
 下面是定位问题的线索，不是完整调用图。改行为之前以源码和测试为准。
 
 1. **知识文档**：用户上传或数据源选择 → 服务端鉴权与任务 → docreader／解析引擎 → 文档、分块及文件存储 → 嵌入与向量／关键词索引 → 检索、结果过滤与引用。任何一层出错都可能表现为“搜不到”，不要只凭一个状态就重建索引。
+   PostgreSQL 检索在首次关键词查询时识别可用的评分函数，优先 `paradedb.score`，兼容 `pgsearch.score`。仅显式设置 `AUTO_MIGRATE=true` 时，写入或查询向量才会调度按维度创建 HNSW 索引的后台任务。生产环境保持 `AUTO_MIGRATE=false`，索引由维护者管理。
 2. **GitHub 或本地来源**：先明确知识库授权、来源用途、范围和同步状态。文档入库与源码只读快照是不同用途；来源的建立、授权、同步、删除生成内容各有不同副作用，见 [数据源与来源读取](datasources.md)。
 3. **Octo 问答**：消息接入 → 调用者身份及群／子区范围 → 授权知识库与工具 → 检索或源码证据 → 模型生成 → 引用与消息输出。模型输出不能替代服务端权限校验。
 4. **设置页**：`/platform/settings` 的路由出口本身为空，唯一的 `Settings` 组件由 platform 外壳挂载。不要在设置路由里再挂一份，改动后要做真实的导航、刷新和菜单交互验收。
 
-OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重建向量时，后台任务沿用知识库写入授权，每批重新检查文档发布状态、租户与分块归属，保留图片自身的向量。
+5. **知识库批量操作**：文档重建仅轮询当前页面范围内的任务，按批次和文档版本丢弃过期响应。FAQ 的批量选择限于已加载条目，切换知识库或失去权限会清除选择。
 
 文档预览由 `frontend/src/components/document-preview.vue` 组合 Markdown 渲染、图片解析与来源定位。相对路径图片经知识库文件接口读取，仓库链接在图片替换前后均通过 `repositoryLinks.ts` 解析到原提交。Markdown 图表复用隔离的 Mermaid 文件渲染器，保留原始文本供引用定位。PDF 资源由 Vite 构建插件从已安装的 PDF.js 复制，预览按前端基础路径加载。
 
@@ -64,6 +74,7 @@ OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重
 
 | 修改目标 | 先查位置 |
 |---|---|
+| Octo 工作区路由扩展 | `frontend/src/router/octoWorkspaceRoutes.ts` 集中声明渠道、知识运营、联系人和资料空间的子路由。公共路由守卫负责校验权限和部署能力。 |
 | 前端入口、路由和权限守卫 | `frontend/src/main.ts`、`frontend/src/router/index.ts`、`frontend/src/stores/` |
 | 平台外壳、菜单和设置 | `frontend/src/views/platform/index.vue`、`frontend/src/components/menu.vue`、`frontend/src/views/settings/Settings.vue`、`frontend/src/components/SettingsModalShell.vue` |
 | 知识库／文档界面 | `frontend/src/views/knowledge/`，以及 `frontend/src/api/`、`frontend/src/stores/` |
@@ -78,6 +89,8 @@ OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重
 | 解析服务 | `docreader/`、`third_party/anydoc-go/`、`internal/infrastructure/docparser/`；不能仅凭 HTTP 健康断言所有格式都能解析 |
 | 对外能力 | `mcp-server/`、`internal/mcp/`、`internal/mcpserver/`、`cli/`、`client/` |
 | 测试与 CI | 邻近的 `*_test.go`、`*.test.ts`、`*.test.mjs`，以及 `tests/`、`scripts/`、`.github/workflows/` |
+
+OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重建向量时，后台任务沿用知识库写入授权，每批重新检查文档发布状态、租户与分块归属，保留图片自身的向量。
 
 ## 已落地机制与演进边界
 

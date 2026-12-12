@@ -1497,6 +1497,17 @@ export default {
       addProject: 'Добавить проект',
       projectRequired: 'Добавьте хотя бы один проект GitLab'
     },
+    nextcloud: {
+      baseUrl: 'URL Nextcloud',
+      baseUrlHint: 'Укажите адрес установки, например https://nextcloud.example.com/cloud, без /remote.php/dav. Для частной сети используйте существующий SSRF_WHITELIST.',
+      username: 'Имя пользователя',
+      appPassword: 'Пароль приложения',
+      appPasswordHint: 'Создайте пароль в разделе «Личные настройки → Безопасность → Устройства и сеансы». Используйте выданные имя пользователя и пароль приложения.',
+      selectionRequired: 'Выберите хотя бы одну папку или файл',
+      includeExtensions: 'Включить расширения (необязательно)',
+      excludeExtensions: 'Исключить расширения (необязательно)',
+      extensionsHint: 'Расширения через запятую, например .pdf, .md. Пустой список включает все поддерживаемые форматы. Исключения имеют приоритет. Изменение фильтров влияет на область сверки удалений.',
+    },
     seafile: {
       baseUrl: 'URL Seafile',
       apiToken: 'API-токен',
@@ -1517,6 +1528,10 @@ export default {
     guideStep1_notion: 'Откройте страницу или базу данных, которую хотите синхронизировать в Notion',
     guideStep2_notion: 'Нажмите меню «···» в правом верхнем углу, выберите «Connect to» или «Add connections»',
     guideStep3_notion: 'Найдите и выберите ваше интеграционное приложение, затем вернитесь и нажмите Повторить',
+    noResourcesDesc_nextcloud: 'Нет доступных папок или поддерживаемых файлов',
+    guideStep1_nextcloud: 'Войдите в Nextcloud и проверьте права чтения выбранных папок',
+    guideStep2_nextcloud: 'Создайте пароль приложения в разделе «Личные настройки → Безопасность → Устройства и сеансы»',
+    guideStep3_nextcloud: 'Замените учётные данные здесь и повторите загрузку ресурсов',
     noResourcesDesc_seafile: 'Токену недоступна ни одна библиотека, либо все библиотеки зашифрованы (зашифрованные библиотеки не синхронизируются)',
     guideStep1_seafile: 'Войдите в Seafile и убедитесь, что у аккаунта есть доступ на чтение хотя бы к одной незашифрованной библиотеке',
     guideStep2_seafile: 'Создайте или пересоздайте токен в разделе «Настройки → Web API токен»',
@@ -1636,6 +1651,8 @@ export default {
       confluenceEditionCloud: 'Cloud',
       confluenceBaseUrl: 'URL Confluence',
       confluenceUsername: 'Имя пользователя или эл. почта',
+      confluencePat: 'Персональный токен Server/DC (PAT)',
+      confluencePatHint: 'Необязательно. При указании используется Bearer-аутентификация; имя пользователя и пароль не требуются.',
       confluencePassword: 'Пароль Server/DC',
       confluenceApiToken: 'API-токен Cloud',
       clientId: 'Client ID',
@@ -1668,6 +1685,7 @@ export default {
       local_folder: 'Read approved server directories as documents or source code',
       github: 'Sync repository documents or browse full source code',
       gitlab: 'Синхронизация файлов из проектов GitLab',
+      nextcloud: 'Синхронизация папок и файлов Nextcloud через WebDAV',
       seafile: 'Синхронизация папок и файлов из библиотек Seafile'
     },
     connector: {
@@ -1684,6 +1702,7 @@ export default {
       local_folder: 'Server folder',
       github: 'GitHub',
       gitlab: 'GitLab',
+      nextcloud: 'Nextcloud',
       seafile: 'Seafile'
     },
     logDetail: {
@@ -1749,6 +1768,14 @@ export default {
       deletion_lookup_failed: 'Не удалось найти элемент перед удалением; подробности в журнале сервера',
       deletion_failed: 'Не удалось удалить элемент; подробности в журнале сервера',
       ingest_failed: 'Не удалось импортировать элемент; подробности в журнале сервера',
+      nextcloud_permission_denied: 'Нет доступа к файлу Nextcloud. Проверьте права учётной записи.',
+      nextcloud_not_found: 'Файл Nextcloud исчез после получения списка. Следующая синхронизация повторит попытку.',
+      nextcloud_file_too_large: 'Файл Nextcloud превышает ограничение MAX_FILE_SIZE_MB.',
+      nextcloud_empty_file: 'Пустой файл Nextcloud пропущен.',
+      nextcloud_source_changed: 'Файл Nextcloud изменился во время загрузки. Следующая синхронизация повторит попытку.',
+      nextcloud_invalid_response: 'Nextcloud вернул неверный или неполный ответ WebDAV.',
+      nextcloud_ssrf_blocked: 'Политика SSRF заблокировала запрос Nextcloud. Проверьте SSRF_WHITELIST.',
+      nextcloud_fetch_failed: 'Не удалось получить файл Nextcloud. Следующая синхронизация повторит попытку.',
       seafile_permission_denied: 'Доступ к файлу Seafile запрещён. Проверьте права владельца токена на библиотеку.',
       seafile_not_found: 'Файл Seafile не существует или был перемещён; при следующей синхронизации попытка повторится.',
       seafile_file_too_large: 'Файл Seafile превышает ограничение размера. Увеличьте MAX_FILE_SIZE_MB или уменьшите файл.',
@@ -3114,6 +3141,7 @@ export default {
     }
   },
   modelSettings: {
+    moreActions: 'Дополнительные действия',
     title: 'Настройки моделей',
     description: 'Управление типами AI‑моделей: локальные (Ollama) и удалённые API',
     copySuffix: ' копия',
@@ -3635,6 +3663,7 @@ export default {
       baseUrlPlaceholderVllm: 'например: http://localhost:11434/v1',
       baseUrlPlaceholderAsr: 'например: https://api.openai.com/v1',
       apiKeyOptional: 'API Key (опционально)',
+      apiKey: 'API Key',
       apiKeyPlaceholder: 'Введите API Key',
       customHeadersLabel: 'Пользовательские заголовки запроса (опционально)',
       customHeadersDesc: 'Дополнительные HTTP-заголовки, добавляемые к запросам к удалённому API модели (например, для авторизации корпоративного шлюза или трассировки). Зарезервированные заголовки, такие как Authorization / Content-Type, игнорируются.',
@@ -8137,6 +8166,7 @@ export default {
     channelYuque: 'Yuque',
     channelGitLab: 'GitLab',
     channelGitHub: 'GitHub',
+    channelNextcloud: 'Nextcloud',
     channelSeafile: 'Seafile',
     channelIma: 'Tencent IMA',
     channelUpload: 'Загрузка',
