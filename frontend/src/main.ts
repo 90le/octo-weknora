@@ -41,7 +41,7 @@ async function bootstrap() {
   try {
     await initI18n();
   } catch (err) {
-    console.error("[WeKnora] Failed to load initial locale bundle:", err);
+    console.error("[Octo] Failed to load initial locale bundle:", err);
   }
 
   // Capabilities (can_create_tenant, auto_accept_invitation) are not cached

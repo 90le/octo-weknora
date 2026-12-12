@@ -8,6 +8,7 @@ export const LOCALE_DOMAINS = [
   'model',
   'settings',
   'system',
+  'octo',
 ] as const
 
 export type LocaleDomain = (typeof LOCALE_DOMAINS)[number]
@@ -125,10 +126,14 @@ export const DOMAIN_BY_NAMESPACE: Readonly<Record<string, LocaleDomain>> = {
   // system administration, queues & document progress
   system: 'system',
   documentProgress: 'system',
+
+  // Octo-only namespaces stay separate from upstream modules.
+  storageSpaces: 'octo',
+  sourceRoots: 'octo',
 }
 
 export function resolveLocaleDomain(namespace: string): LocaleDomain {
-  return DOMAIN_BY_NAMESPACE[namespace] ?? 'common'
+  return Object.hasOwn(DOMAIN_BY_NAMESPACE, namespace) ? DOMAIN_BY_NAMESPACE[namespace] : 'common'
 }
 
 export function splitLocaleBundleByDomain(

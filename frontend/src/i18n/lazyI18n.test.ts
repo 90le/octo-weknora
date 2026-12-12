@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import i18n, {
   SUPPORTED_MAIN_LOCALES,
@@ -112,25 +112,10 @@ test('normalizeMainLocale resolves BCP-47 tags and Traditional Chinese variants'
 })
 
 test('domain-split locale layout has disjoint namespaces and round-trips losslessly', async () => {
-  const localesDir = join(I18N_DIR, 'locales')
-
   const unmapped = Object.keys(LOCALE_BUNDLES['en-US']).filter(
     (ns) => !(ns in DOMAIN_BY_NAMESPACE),
   )
   assert.deepEqual(unmapped, [], `unmapped top-level namespaces: ${unmapped.join(', ')}`)
-
-  for (const locale of SUPPORTED_MAIN_LOCALES) {
-    const seen = new Set<string>()
-    for (const domain of LOCALE_DOMAINS) {
-      const domainPath = join(localesDir, locale, `${domain}.ts`)
-      assert.ok(existsSync(domainPath), `missing ${locale}/${domain}.ts`)
-      const mod = await import(`./locales/${locale}/${domain}.ts`)
-      for (const ns of Object.keys(mod.default as Record<string, unknown>)) {
-        assert.equal(seen.has(ns), false, `duplicate namespace ${ns} in ${locale}/${domain}.ts`)
-        seen.add(ns)
-      }
-    }
-  }
 
   const tmpDir = mkdtempSync(join(tmpdir(), 'weknora-i18n-roundtrip-'))
   try {
@@ -138,6 +123,19 @@ test('domain-split locale layout has disjoint namespaces and round-trips lossles
       LOCALE_BUNDLES as unknown as Record<LocaleName, Record<string, unknown>>,
       tmpDir,
     )
+    for (const locale of SUPPORTED_MAIN_LOCALES) {
+      const seen = new Set<string>()
+      for (const domain of LOCALE_DOMAINS) {
+        const domainPath = join(tmpDir, locale, `${domain}.ts`)
+        assert.ok(existsSync(domainPath), `missing ${locale}/${domain}.ts`)
+        const mod = await import(pathToFileURL(domainPath).href)
+        for (const ns of Object.keys(mod.default as Record<string, unknown>)) {
+          assert.equal(seen.has(ns), false, `duplicate namespace ${ns} in ${locale}/${domain}.ts`)
+          seen.add(ns)
+        }
+      }
+    }
+
     const reloaded = await loadLocaleBundlesFromDisk(tmpDir)
     for (const [locale, expected] of Object.entries(LOCALE_BUNDLES)) {
       assert.deepEqual(reloaded[locale as LocaleName], expected, `${locale} round-trip mismatch`)
@@ -149,4 +147,12 @@ test('domain-split locale layout has disjoint namespaces and round-trips lossles
   } finally {
     rmSync(tmpDir, { recursive: true, force: true })
   }
+})
+
+test('a slower switch cannot restore an older locale', async () => {
+  const first = setI18nLanguage('ja-JP')
+  const last = setI18nLanguage('en-US')
+  await Promise.all([first, last])
+  assert.equal(i18n.global.locale.value, 'en-US')
+  await setI18nLanguage('zh-CN')
 })

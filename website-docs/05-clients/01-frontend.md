@@ -284,7 +284,7 @@ RAG 流水线的可视化进度（`views/chat/components/RagPipelineProgress.vue
 
 实现于 `frontend/src/i18n/index.ts`，基于 `vue-i18n`（`legacy: false` 的 Composition 模式，`globalInjection: true`）：
 
-- **支持语言**（`frontend/src/i18n/locales/`，按 `common`、`auth`、`chat`、`agent`、`knowledge`、`datasource`、`model`、`settings`、`system` 9 个业务域拆分为 `<locale>/<domain>.ts`，并通过动态 `import()` 按需懒加载当前激活语言，`main.ts` 在挂载前 `await initI18n()`，切换语言调用 `setI18nLanguage()`）：
+- **支持语言**（`frontend/src/i18n/locales/`，通过动态 `import()` 按需懒加载当前激活语言，`main.ts` 在挂载前 `await initI18n()`，切换语言调用 `setI18nLanguage()`）：
   - `zh-CN`（简体中文，默认与 fallback）
   - `zh-TW`（繁体中文）
   - `en-US`（英语）

@@ -161,6 +161,7 @@ export async function loadLocaleMessages(rawLocale: string): Promise<SupportedMa
 
 export function syncEmbedSharedLocale(rawLocale: string): SupportedMainLocale {
   const target = normalizeMainLocale(rawLocale)
+  languageSwitchSeq++
   i18n.global.locale.value = target
   void loadLocaleMessages(target).catch(() => {
     // Non-fatal on embed: seeded EMBED_MESSAGES remain available offline.
@@ -204,8 +205,10 @@ let bootstrapPromise: Promise<SupportedMainLocale> | null = null
 export function initI18n(): Promise<SupportedMainLocale> {
   if (!bootstrapPromise) {
     const active = normalizeMainLocale(i18n.global.locale.value || savedLocale)
+    const seq = languageSwitchSeq
     const task = loadLocaleMessages(active)
       .then((loaded) => {
+        if (seq !== languageSwitchSeq) return normalizeMainLocale(i18n.global.locale.value)
         i18n.global.locale.value = loaded
         return loaded
       })
@@ -229,7 +232,7 @@ watch(
 
 if (typeof window !== 'undefined' && !isEmbedSurface()) {
   void initI18n().catch((err) => {
-    console.warn('[WeKnora] Initial locale bundle failed to preload; will retry on bootstrap:', err)
+    console.warn('[Octo] Initial locale bundle failed to preload; will retry on bootstrap:', err)
   })
 }
 

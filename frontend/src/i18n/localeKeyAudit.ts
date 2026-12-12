@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -696,6 +696,12 @@ export function writePrunedLocaleFiles(
 ): void {
   for (const localeName of LOCALE_ORDER) {
     const localeDir = join(localesDir, localeName)
+    const entry = join(localesDir, localeName + '.ts')
+    // Pruning never migrates a legacy checkout implicitly.
+    if (existsSync(entry) && !existsSync(localeDir)) {
+      writeLocaleModule(entry, bundles[localeName])
+      continue
+    }
     mkdirSync(localeDir, { recursive: true })
     const byDomain = splitLocaleBundleByDomain(bundles[localeName])
     for (const domain of LOCALE_DOMAINS) {
@@ -718,8 +724,10 @@ export async function loadLocaleBundlesFromDisk(
       const merged: LocaleTree = {}
       for (const domain of LOCALE_DOMAINS) {
         const domainPath = join(localeDir, `${domain}.ts`)
-        if (!existsSync(domainPath)) continue
         const mod = await import(`${pathToFileURL(domainPath).href}?disk=${cacheBust}`)
+        for (const key of Object.keys(mod.default)) {
+          if (Object.hasOwn(merged, key)) throw new Error('Duplicate namespace ' + localeName + '.' + key)
+        }
         Object.assign(merged, structuredClone(mod.default) as LocaleTree)
       }
       bundles[localeName] = merged
@@ -737,46 +745,32 @@ export async function loadFullLocaleBundlesFromGit(
 ): Promise<Record<LocaleName, LocaleTree>> {
   const tempDir = mkdtempSync(join(tmpdir(), 'weknora-locales-'))
   try {
-    const bundles = {} as Record<LocaleName, LocaleTree>
+    const git = (...args: string[]) => execFileSync('git', args, {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+      maxBuffer: 8 * 1024 * 1024,
+    })
+    const commit = git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').trim()
+    const prefix = 'frontend/src/i18n/locales/'
+    const files = new Set(git('ls-tree', '-r', '--name-only', commit, '--', prefix).split('\n'))
     for (const localeName of LOCALE_ORDER) {
-      let hasDomainTree = false
-      const merged: LocaleTree = {}
-      for (const domain of LOCALE_DOMAINS) {
-        const domainRelPath = `frontend/src/i18n/locales/${localeName}/${domain}.ts`
-        let domainContent: string
-        try {
-          domainContent = execSync(`git show ${ref}:${domainRelPath}`, {
-            cwd: REPO_ROOT,
-            encoding: 'utf8',
-            stdio: ['ignore', 'pipe', 'ignore'],
-          })
-        } catch {
-          // Ref may predate domain split; fall back below when no domain files exist.
-          continue
+      const copy = (path: string) =>
+        writeFileSync(join(tempDir, path), git('show', commit + ':' + prefix + path), 'utf8')
+      copy(localeName + '.ts')
+      if (LOCALE_DOMAINS.some(domain => files.has(prefix + localeName + '/' + domain + '.ts'))) {
+        mkdirSync(join(tempDir, localeName))
+        for (const domain of LOCALE_DOMAINS) {
+          const path = localeName + '/' + domain + '.ts'
+          // Older upstream bundles did not have a fork-specific module.
+          if (domain === 'octo' && !files.has(prefix + path)) {
+            writeLocaleModule(join(tempDir, path), {})
+          } else {
+            copy(path)
+          }
         }
-        hasDomainTree = true
-        const tempDomainDir = join(tempDir, localeName)
-        mkdirSync(tempDomainDir, { recursive: true })
-        const domainFile = join(tempDomainDir, `${domain}.ts`)
-        writeFileSync(domainFile, domainContent, 'utf8')
-        const mod = await import(pathToFileURL(domainFile).href)
-        Object.assign(merged, structuredClone(mod.default) as LocaleTree)
       }
-      if (hasDomainTree) {
-        bundles[localeName] = merged
-        continue
-      }
-      const relativePath = `frontend/src/i18n/locales/${localeName}.ts`
-      const content = execSync(`git show ${ref}:${relativePath}`, {
-        cwd: REPO_ROOT,
-        encoding: 'utf8',
-      })
-      const filePath = join(tempDir, `${localeName}.ts`)
-      writeFileSync(filePath, content, 'utf8')
-      const mod = await import(pathToFileURL(filePath).href)
-      bundles[localeName] = structuredClone(mod.default) as LocaleTree
     }
-    return bundles
+    return await loadLocaleBundlesFromDisk(tempDir)
   } finally {
     rmSync(tempDir, { recursive: true, force: true })
   }
