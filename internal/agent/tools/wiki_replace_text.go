@@ -115,7 +115,7 @@ func (t *wikiReplaceTextTool) Execute(ctx context.Context, args json.RawMessage)
 	}
 
 	// Get the existing page
-	existingPage, _, err := resolveUniqueWikiPage(ctx, t.wikiPageService, params.Slug, kbIDs, t.routes)
+	existingPage, kbID, err := resolveUniqueWikiPage(ctx, t.wikiPageService, params.Slug, kbIDs, t.routes)
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: fmt.Sprintf("Failed to fetch page %s: %v", params.Slug, err)}, nil
 	}
@@ -152,6 +152,7 @@ func (t *wikiReplaceTextTool) Execute(ctx context.Context, args json.RawMessage)
 		Output:  output,
 		Data: map[string]interface{}{
 			"display_type":      "wiki_replace_text",
+			"data_change":       wikiDataChange("replace_text", kbID),
 			"slug":              params.Slug,
 			"title":             existingPage.Title,
 			"old_text":          oldPreview,
@@ -159,4 +160,9 @@ func (t *wikiReplaceTextTool) Execute(ctx context.Context, args json.RawMessage)
 			"replacement_count": replacementCount,
 		},
 	}, nil
+}
+
+// ApprovalGrant scopes a session-wide approval to the run's knowledge bases.
+func (t *wikiReplaceTextTool) ApprovalGrant(ctx context.Context, _ json.RawMessage) (string, string) {
+	return wikiApprovalGrant(ctx, t.Name(), t.kbIDs)
 }

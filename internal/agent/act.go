@@ -441,7 +441,7 @@ func (e *AgentEngine) emitToolOutcome(
 			Success:    result.Success,
 			Duration:   toolCall.Duration,
 			Iteration:  iteration,
-			Data:       agenttools.SanitizeToolDataForPersist(toolCall.Name, result.Data),
+			Data:       agenttools.SanitizeToolDataForClient(toolCall.Name, result.Data),
 		},
 	})
 
@@ -662,9 +662,9 @@ func (e *AgentEngine) runToolCallAnswered(
 		// so MCP tool human-approval (issue #1173) can legitimately block longer.
 		ApprovalCtx: toolCtx,
 		ExecTimeout: execTimeout,
-		Snapshot:    e.snapshotFunc(i),
+		Snapshot:    e.snapshotFunc(i, tc.Function.Name),
 		Answered:    answered,
-		Interactive: e.interactive,
+		Mode:        e.mode,
 	})
 
 	var result *types.ToolResult
