@@ -276,6 +276,12 @@ test('typed agent SSE lifecycle dispatches core events end to end', () => {
       },
     },
     {
+      // Another tab may finish authorization before this tab receives the card.
+      response_type: 'mcp_oauth_resolved',
+      id: 'req-1',
+      data: { pending_id: 'already-done', service_id: 'service', authorized: true },
+    },
+    {
       response_type: 'session_title',
       id: 'req-1',
       content: 'Type Safety PR',

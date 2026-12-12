@@ -921,7 +921,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         const list = message.agentEventStream as ChatTimelineEvent[] | undefined
         // Resolve the matching card; also clear any other still-pending cards
         // for the same service (parallel tool calls dedup to a single auth).
-        list.forEach((e) => {
+        list?.forEach((e) => {
           if (e.type !== 'mcp_oauth_required' || e.resolved) return
           if (e.pending_id === pid || (sid && e.service_id === sid && d.authorized)) {
             e.resolved = true
