@@ -1,9 +1,9 @@
 -- Ported from Tencent/WeKnora #4507, upstream versioned 000130.
--- Migration: 000149_sandbox_user_allocation
+-- Migration: 000156_sandbox_user_allocation
 -- Per-user sandbox allocation. A session's placement (its own machine, or a
 -- directory on its owner's shared machine) is chosen once, on first use, and
 -- recorded here; the config switch only affects sessions without a row.
-DO $$ BEGIN RAISE NOTICE '[Migration 000149] Creating sandbox allocation tables'; END $$;
+DO $$ BEGIN RAISE NOTICE '[Migration 000156] Creating sandbox allocation tables'; END $$;
 
 -- One row per placed session. machine_digest is '' for a machine of its own
 -- and names the shared machine otherwise. released_at marks a deleted (or
