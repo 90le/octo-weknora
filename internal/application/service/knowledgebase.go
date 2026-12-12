@@ -183,6 +183,14 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 		return nil, err
 	}
 
+	if kb.QuestionGenerationConfig != nil {
+		id, err := ValidateQuestionGenerationModel(ctx, s.modelService, kb.QuestionGenerationConfig.ModelID)
+		if err != nil {
+			return nil, err
+		}
+		kb.QuestionGenerationConfig.ModelID = id
+	}
+
 	logger.Infof(ctx, "Creating knowledge base, ID: %s, tenant ID: %d, name: %s", kb.ID, kb.TenantID, kb.Name)
 
 	if err := s.repo.CreateKnowledgeBase(ctx, kb); err != nil {
@@ -663,6 +671,15 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			} else if config.IndexingStrategy.GraphEnabled {
 				kb.ExtractConfig = &types.ExtractConfig{Enabled: true}
 			}
+		}
+		if config.QuestionGenerationConfig != nil {
+			next := *config.QuestionGenerationConfig
+			next.ModelID, err = ValidateQuestionGenerationModel(ctx, s.modelService, next.ModelID)
+			if err != nil {
+				return nil, err
+			}
+			kb.QuestionGenerationConfig = &next
+			changedFields = append(changedFields, "question_generation_config")
 		}
 	}
 	// Apply multimodal (vision) config only when the caller provided it,
