@@ -148,7 +148,7 @@ RUN if [ -n "$APK_MIRROR_ARG" ]; then \
         python3 python3-pip python3-dev libffi-dev libssl-dev \
         nodejs npm \
         gosu \
-        ffmpeg && \
+        ffmpeg qpdf && \
     python3 -m pip install --break-system-packages \
         --index-url "${PIP_INDEX_URL_ARG:-https://pypi.org/simple}" \
         --upgrade pip setuptools wheel && \

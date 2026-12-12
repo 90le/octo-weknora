@@ -112,50 +112,43 @@ export function resolveCitationChunkId(
 
   const doc = (attrs.doc || '').trim()
   const kbId = (attrs.kbId || '').trim()
-
-  if (doc) {
-    const byDoc = list.find(
-      (r) =>
-        docTitlesMatch(doc, r.knowledge_title || '') ||
-        docTitlesMatch(doc, r.knowledge_filename || ''),
-    )
-    if (byDoc?.id) return byDoc.id
-  }
+  // Context numbers refer to the complete result list, even when the tag
+  // specifies a knowledge base. Restrict matches without renumbering it.
+  const scoped = kbId ? list.filter((r) => r.knowledge_base_id === kbId) : []
+  const candidates = scoped.length ? scoped : list
+  const titleMatches = doc ? candidates.filter((r) =>
+    docTitlesMatch(doc, r.knowledge_title || '') ||
+    docTitlesMatch(doc, r.knowledge_filename || ''),
+  ) : []
+  const hinted = titleMatches.length ? titleMatches : candidates
 
   const faqMatch = raw.match(/^FAQ-(\d+)$/i)
   if (faqMatch) {
     const faqRefs = list.filter((r) => r.chunk_type === 'faq')
     const hit = faqRefs[parseInt(faqMatch[1], 10) - 1]
-    if (hit?.id) return hit.id
+    if (hit?.id && hinted.includes(hit)) return hit.id
   }
 
   const docMatch = raw.match(/^DOC-(\d+)$/i)
   if (docMatch) {
     const docRefs = list.filter((r) => r.chunk_type !== 'faq')
     const hit = docRefs[parseInt(docMatch[1], 10) - 1]
-    if (hit?.id) return hit.id
+    if (hit?.id && hinted.includes(hit)) return hit.id
   }
 
   const num = parseInt(raw, 10)
   if (!Number.isNaN(num) && String(num) === raw) {
     const byPos = list[num - 1]
-    if (byPos?.id) return byPos.id
-    const byChunkIndex = list.find((r) => r.chunk_index === num || r.chunk_index === num - 1)
+    if (byPos?.id && hinted.includes(byPos)) return byPos.id
+    const byChunkIndex = hinted.find((r) => r.chunk_index === num || r.chunk_index === num - 1)
     if (byChunkIndex?.id) return byChunkIndex.id
   }
 
-  if (kbId) {
-    const scoped = list.filter((r) => r.knowledge_base_id === kbId)
-    if (doc) {
-      const byDoc = scoped.find(
-        (r) =>
-          docTitlesMatch(doc, r.knowledge_title || '') ||
-          docTitlesMatch(doc, r.knowledge_filename || ''),
-      )
-      if (byDoc?.id) return byDoc.id
-    }
-    if (scoped.length === 1 && scoped[0].id) return scoped[0].id
-  }
+  // Multiple passages can share a document title. Prefer an explicit index
+  // within that document, but retain title recovery for inconsistent hints.
+  if (titleMatches[0]?.id) return titleMatches[0].id
+
+  if (scoped.length === 1 && scoped[0].id) return scoped[0].id
 
   return raw
 }
