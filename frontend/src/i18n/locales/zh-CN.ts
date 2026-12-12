@@ -2492,6 +2492,7 @@ export default {
     },
     operations: {
       names: {
+        artifact: { list: '获取产物列表' },
         data_source: {
           list: "获取数据源列表",
           get: "获取数据源详情",
