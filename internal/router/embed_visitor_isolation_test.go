@@ -311,6 +311,7 @@ func TestEmbedHostBoundVisitorIsolationAndRecovery(t *testing.T) {
 	require.NoError(t, db.Where("id = ?", sessionA).First(&storedSessionA).Error)
 	principalA := types.EmbedUserPrincipal(ch.TenantID, ch.ID, "customer-a")
 	require.Equal(t, principalA.StorageID(), storedSessionA.UserID)
+	require.Equal(t, types.AuthSourceEmbed, storedSessionA.OwnerAuthSource)
 
 	require.NoError(t, db.Model(&types.Session{}).Where("id = ?", sessionA).Update("title", "Customer A Orders").Error)
 	require.NoError(t, db.Create(&types.Message{

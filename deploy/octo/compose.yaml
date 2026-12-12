@@ -57,6 +57,7 @@ services:
       # Octo 沙箱跑在独立虚拟机上，本编排里应用内 Docker 沙箱始终关闭。
       - WEKNORA_SANDBOX_DOCKER_ENABLED=${WEKNORA_SANDBOX_DOCKER_ENABLED:-false}
       - WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS=${WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS:-false}
+      - WEKNORA_SANDBOX_USER_ALLOCATION=${WEKNORA_SANDBOX_USER_ALLOCATION:-disabled}
       # ---- 运行时 ----
       - GIN_MODE=${GIN_MODE:-release}
       - TZ=${TZ:-Asia/Shanghai}
