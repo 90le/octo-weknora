@@ -2,6 +2,8 @@
 
 Octo 渠道的 `allow_sandbox_shell`、`allow_sandbox_skills` 和 `allow_file_delivery` 是独立的显式布尔开关，缺省均为 `false`。旧 `allow_generated_files` 只保留原 Markdown 授权，不授权终端、Skill、联网或通用文件投递。Agent 还必须选择同租户的 Docker 沙箱；Skill 仅限 Agent 选择的已安装、已启用、摘要可验证的包。shell-only 不要求 Skill 镜像或已安装 Skill。
 
+IM 服务在渠道授权通过后应用 `internal/im/octo_channel_policy.go` 中的平台规则。Octo 消息保留收件时的机器人身份快照，会话按渠道和用户隔离。任一沙箱或通用文件投递权限开启时，都要对该会话的本轮处理加锁。身份校验和会话锁没有可配置的跳过选项。
+
 本文描述代码的现状。数值以 `internal/sandbox/` 为准（`im_policy.go`、`im_docker_budget.go`、`im_session.go`），改动这些数值时同步更新本文。
 
 ## 镜像与部署
