@@ -1100,12 +1100,14 @@ export default {
       tokenLabel: '토큰',
       urlLabel: '엔드포인트 URL',
       snippet: {
-        httpTitle: 'Cursor / VS Code / Claude Desktop',
-        httpDesc: 'Streamable HTTP를 지원하는 클라이언트는 이 mcpServers 블록을 그대로 사용합니다.',
+        httpTitle: 'Streamable HTTP',
+        httpDesc: 'Cursor에서는 이 JSON을 사용할 수 있습니다. VS Code에서는 별도의 VS Code 탭을 사용하세요. Claude Desktop에서는 접근 가능한 HTTPS URL로 사용자 지정 커넥터를 추가하고, 제공되는 경우 No sign-in과 Request headers를 설정하세요. 사용할 수 없으면 STDIO 대체 설정을 사용하세요.',
+        vscodeTitle: 'VS Code',
+        vscodeDesc: '이 JSON을 작업 영역의 .vscode/mcp.json에 붙여 넣으세요. 기존 서버가 있으면 기존 servers 객체에 이 항목을 병합하세요.',
         claudeCodeTitle: 'Claude Code',
         claudeCodeDesc: '터미널에서 명령 한 줄이면 됩니다.',
-        stdioTitle: 'stdio 전용 클라이언트',
-        stdioDesc: 'mcp-remote로 연결하며 클라이언트에 Node.js가 필요합니다.'
+        stdioTitle: 'STDIO 대체 설정',
+        stdioDesc: '기본 HTTP/Bearer를 지원하지 않는 클라이언트나 설정용입니다. Request headers를 사용할 수 없는 Claude Desktop도 포함됩니다. Node.js가 필요합니다.'
       },
       loadFailed: 'MCP 엔드포인트를 불러오지 못했습니다',
       nameRequired: '이름을 입력하세요',
@@ -2347,6 +2349,11 @@ export default {
       notFound: '콘텐츠를 찾을 수 없습니다',
       loadFailed: '로드 실패',
       noKbForWiki: '연결된 지식베이스를 식별할 수 없어 Wiki를 열 수 없습니다'
+    },
+    entityLink: {
+      kb: '지식베이스',
+      doc: '문서',
+      chunk: '청크'
     },
     tools: {
       searchKnowledge: '지식베이스 검색',
@@ -7000,6 +7007,14 @@ export default {
     baseUrlLabel: '인스턴스 URL',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: 'API 키를 입력하세요',
+    clients: {
+      label: '검색 및 페이지 읽기',
+      search: '검색',
+      fetch: '페이지 읽기',
+      viaApi: '{name} API',
+      local: '내장 페이지 리더',
+      help: '검색 결과는 이 프로바이더에서 가져오며, 에이전트는 위의 방식으로 페이지 본문을 읽습니다.'
+    },
     toasts: {
       providerCreated: '검색 엔진 프로바이더가 생성되었습니다',
       providerUpdated: '검색 엔진 프로바이더가 업데이트되었습니다',

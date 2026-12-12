@@ -2530,6 +2530,14 @@ export default {
     baseUrlLabel: 'インスタンスURL',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: 'APIキーを入力',
+    clients: {
+      label: '検索とページ読み取り',
+      search: '検索',
+      fetch: 'ページ読み取り',
+      viaApi: '{name} API',
+      local: '内蔵ページリーダー',
+      help: '検索結果はこのプロバイダから取得し、エージェントは上記の方法でページ本文を読み取ります。'
+    },
     toasts: {
       providerCreated: '検索プロバイダを作成しました',
       providerUpdated: '検索プロバイダを更新しました',
@@ -7134,6 +7142,11 @@ export default {
       loadFailed: '読み込みに失敗しました',
       noKbForWiki: '関連するナレッジベースを特定できないため、Wikiを開けません。'
     },
+    entityLink: {
+      kb: 'ナレッジベース',
+      doc: 'ドキュメント',
+      chunk: 'チャンク'
+    },
     toolSummary: {
       getDocument: 'ドキュメントを取得: {title}',
       document: 'ドキュメント',
@@ -8441,12 +8454,14 @@ export default {
       tokenLabel: 'トークン',
       urlLabel: 'エンドポイント URL',
       snippet: {
-        httpTitle: 'Cursor / VS Code / Claude Desktop',
-        httpDesc: 'Streamable HTTP 対応クライアントはこの mcpServers 設定をそのまま使えます。',
+        httpTitle: 'Streamable HTTP',
+        httpDesc: 'Cursor ではこの JSON を使用できます。VS Code では専用の VS Code タブを使用してください。Claude Desktop では到達可能な HTTPS URL を使い、カスタムコネクターで利用可能な場合に No sign-in と Request headers を設定します。それ以外は STDIO の代替設定を使ってください。',
+        vscodeTitle: 'VS Code',
+        vscodeDesc: 'この JSON をワークスペースの .vscode/mcp.json に貼り付けてください。既存のサーバーがある場合は、既存の servers オブジェクトにこの項目を追加してください。',
         claudeCodeTitle: 'Claude Code',
         claudeCodeDesc: 'ターミナルで 1 コマンド実行するだけです。',
-        stdioTitle: 'stdio のみ対応のクライアント',
-        stdioDesc: 'mcp-remote 経由で接続します。クライアント側に Node.js が必要です。'
+        stdioTitle: 'STDIO の代替設定',
+        stdioDesc: 'ネイティブの HTTP/Bearer に対応しないクライアントや設定向けです。Request headers を利用できない Claude Desktop も含みます。Node.js が必要です。'
       },
       loadFailed: 'MCP エンドポイントの読み込みに失敗しました',
       nameRequired: '名前を入力してください',

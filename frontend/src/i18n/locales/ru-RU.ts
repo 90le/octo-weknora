@@ -1100,12 +1100,14 @@ export default {
       tokenLabel: 'Токен',
       urlLabel: 'URL конечной точки',
       snippet: {
-        httpTitle: 'Cursor / VS Code / Claude Desktop',
-        httpDesc: 'Клиенты с поддержкой Streamable HTTP принимают этот блок mcpServers как есть.',
+        httpTitle: 'Streamable HTTP',
+        httpDesc: 'Cursor принимает этот JSON. Для VS Code используйте отдельную вкладку VS Code. Для Claude Desktop нужен доступный HTTPS-адрес и custom connector с No sign-in и Request headers, если эти настройки доступны; иначе используйте запасной STDIO-вариант.',
+        vscodeTitle: 'VS Code',
+        vscodeDesc: 'Вставьте этот JSON в .vscode/mcp.json рабочей папки. Если файл уже содержит серверы, добавьте эту запись в существующий объект servers.',
         claudeCodeTitle: 'Claude Code',
         claudeCodeDesc: 'Одна команда в терминале.',
-        stdioTitle: 'Клиенты только со stdio',
-        stdioDesc: 'Через мост mcp-remote; на машине клиента нужен Node.js.'
+        stdioTitle: 'Запасной вариант STDIO',
+        stdioDesc: 'Для клиентов или конфигураций без нативного HTTP/Bearer, включая Claude Desktop без Request headers. Требуется Node.js.'
       },
       loadFailed: 'Не удалось загрузить конечные точки MCP',
       nameRequired: 'Укажите название',
@@ -2347,6 +2349,11 @@ export default {
       notFound: 'Содержимое не найдено',
       loadFailed: 'Ошибка загрузки',
       noKbForWiki: 'Не удалось определить связанную базу знаний, Wiki не может быть открыта'
+    },
+    entityLink: {
+      kb: 'База знаний',
+      doc: 'Документ',
+      chunk: 'Фрагмент'
     },
     tools: {
       searchKnowledge: 'Поиск по базе знаний',
@@ -7000,6 +7007,14 @@ export default {
     baseUrlLabel: 'URL экземпляра',
     baseUrlPlaceholder: 'https://searxng.example.com',
     apiKeyPlaceholder: 'Введите API-ключ',
+    clients: {
+      label: 'Поиск и чтение страниц',
+      search: 'Поиск',
+      fetch: 'Чтение страниц',
+      viaApi: '{name} API',
+      local: 'Встроенный загрузчик страниц',
+      help: 'Результаты поиска возвращает этот провайдер; агент читает страницы способом, указанным выше.'
+    },
     toasts: {
       providerCreated: 'Поисковый провайдер создан',
       providerUpdated: 'Поисковый провайдер обновлён',

@@ -231,6 +231,10 @@ type agentService struct {
 	hostSkillInstaller    sandbox.Manager
 	hostSkillsRoot        string
 	hostSkillVersionsRoot string
+
+	// mcpRevalidator re-lists saved MCP tool directories that may be out of
+	// date. It is shared by every agent engine so its cooldown spans turns.
+	mcpRevalidator *tools.MCPDirectoryRevalidator
 }
 
 // NewAgentService creates a new agent service
@@ -272,6 +276,7 @@ func NewAgentService(
 		userRepo:             userRepo,
 		graphRepo:            graphRepo,
 		cfg:                  cfg,
+		mcpRevalidator:       newMCPDirectoryRevalidator(cfg),
 		modelService:         modelService,
 		knowledgeBaseService: knowledgeBaseService,
 		knowledgeService:     knowledgeService,
@@ -519,7 +524,11 @@ func (s *agentService) registerMCPTools(
 		registered, err := tools.RegisterMCPTools(
 			ctx, toolRegistry, enabledServices, s.mcpManager, s.toolApprovalGate,
 			config.MCPAuthWaitTimeout, s.mcpServiceService.GetMCPServiceByID,
-			&tools.MCPMetadataIO{Get: metadataService.GetMCPMetadata, Put: metadataService.PersistMCPMetadata},
+			&tools.MCPMetadataIO{
+				Get:         metadataService.GetMCPMetadata,
+				Put:         metadataService.PersistMCPMetadata,
+				Revalidator: s.mcpRevalidator,
+			},
 		)
 		if err != nil {
 			logger.Warnf(ctx, "Failed to register MCP directory: %v", err)
@@ -527,6 +536,14 @@ func (s *agentService) registerMCPTools(
 			logger.Infof(ctx, "Registered %d MCP service(s) for on-demand discovery", registered)
 		}
 	}
+}
+
+func newMCPDirectoryRevalidator(cfg *config.Config) *tools.MCPDirectoryRevalidator {
+	var agent *config.AgentConfig
+	if cfg != nil {
+		agent = cfg.Agent
+	}
+	return tools.NewMCPDirectoryRevalidator(agent.MCPDirectoryMaxAge())
 }
 
 // resolveKBAndDocInfos loads knowledge base metadata and selected document info for prompt.
@@ -1390,9 +1407,19 @@ func (s *agentService) registerTools(
 	allowedTools = withoutString(allowedTools, tools.ToolWebSearch)
 	allowedTools = withoutString(allowedTools, tools.ToolWebFetch)
 	// If web search is enabled, add web_search to allowedTools
+	var webClient interfaces.WebClient
 	if config.WebSearchEnabled {
 		allowedTools = append(allowedTools, tools.ToolWebSearch)
 		allowedTools = append(allowedTools, tools.ToolWebFetch)
+		// The provider type selects the web_search schema and the web_fetch reader for this run.
+		if s.webSearchService != nil {
+			client, err := s.webSearchService.Resolve(ctx, config.WebSearchProviderID)
+			if err != nil {
+				logger.Warnf(ctx, "Web search provider %q unavailable: %v", config.WebSearchProviderID, err)
+			} else {
+				webClient = client
+			}
+		}
 	}
 
 	// Long-term memory search follows the memory switches, not the tool list.
@@ -1554,11 +1581,7 @@ func (s *agentService) registerTools(
 		case tools.ToolDatabaseQuery:
 			toolToRegister = tools.NewDatabaseQueryTool(s.db, config.SearchTargets)
 		case tools.ToolWebSearch:
-			search := tools.NewWebSearchTool(
-				s.webSearchService,
-				config.WebSearchMaxResults,
-				config.WebSearchProviderID,
-			)
+			search := tools.NewWebSearchTool(webClient, config.WebSearchMaxResults)
 			if guard := scopedWebEgressGuard(ctx); guard != nil {
 				search.WithEgressGuard(guard)
 			}
@@ -1566,7 +1589,7 @@ func (s *agentService) registerTools(
 			logger.Infof(ctx, "Registered web_search tool for session: %s, maxResults: %d, providerID: %s", sessionID, config.WebSearchMaxResults, config.WebSearchProviderID)
 
 		case tools.ToolWebFetch:
-			fetch := tools.NewWebFetchTool()
+			fetch := tools.NewWebFetchTool(webClient)
 			if guard := scopedWebEgressGuard(ctx); guard != nil {
 				fetch.WithEgressGuard(guard)
 			}

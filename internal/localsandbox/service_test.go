@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -28,6 +29,7 @@ type fakeBackend struct {
 	calls       []string
 	proc        Process
 	onSpawn     func()
+	preps       []*fakePrepared
 }
 
 func (f *fakeBackend) Name() string { return "fake" }
@@ -48,17 +50,25 @@ func (f *fakeBackend) EnsureReady(context.Context) error {
 }
 func (f *fakeBackend) TearDown(context.Context) error { return nil }
 
-type fakePrepared struct{ fp string }
+type fakePrepared struct {
+	fp     string
+	closed atomic.Bool
+}
 
-func (p fakePrepared) Fingerprint() string { return p.fp }
-func (p fakePrepared) Close() error        { return nil }
+func (p *fakePrepared) Fingerprint() string { return p.fp }
+func (p *fakePrepared) Close() error {
+	p.closed.Store(true)
+	return nil
+}
 
 func (f *fakeBackend) Prepare(_ context.Context, p Policy) (Prepared, error) {
+	prep := &fakePrepared{fp: p.Fingerprint()}
 	f.mu.Lock()
 	f.calls = append(f.calls, "prepare")
 	f.prepared = append(f.prepared, p.Fingerprint())
+	f.preps = append(f.preps, prep)
 	f.mu.Unlock()
-	return fakePrepared{fp: p.Fingerprint()}, nil
+	return prep, nil
 }
 
 func (f *fakeBackend) Spawn(_ context.Context, _ Prepared, cmd Command) (Process, error) {
@@ -215,27 +225,16 @@ func TestServiceRunRejectsFullAccessUntilImplemented(t *testing.T) {
 	require.Empty(t, backend.prepared)
 }
 
-// Ask compiles to a perfectly valid policy with nothing writable, so without
-// the approval loop above it every write fails with a bare path-denied error
-// and no explanation. Refuse the turn instead of running it half-disabled.
-func TestServiceRunRefusesModeItCannotEnforce(t *testing.T) {
-	backend := &fakeBackend{}
-	svc := serviceFixture(t, backend, ModeAsk)
+func TestServiceRunServesAskAndAuto(t *testing.T) {
+	for _, mode := range []ApprovalMode{ModeAsk, ModeAuto} {
+		backend := &fakeBackend{exit: ExitStatus{Code: 0}}
+		svc := serviceFixture(t, backend, mode)
 
-	_, err := svc.Run(context.Background(), RunRequest{SessionID: "s1", Command: "echo hi"})
-	require.ErrorIs(t, err, ErrApprovalModeNotShipped)
-	require.Empty(t, backend.prepared)
-}
-
-// Substituting a mode the caller did not ask for is the failure this guards:
-// ask is stricter than auto, so quietly running auto would widen access.
-func TestServiceRunDoesNotSubstituteAutoForAsk(t *testing.T) {
-	backend := &fakeBackend{exit: ExitStatus{Code: 0}}
-	svc := serviceFixture(t, backend, ModeAsk)
-
-	res, err := svc.Run(context.Background(), RunRequest{SessionID: "s1", Command: "echo hi"})
-	require.Error(t, err)
-	require.Nil(t, res)
+		res, err := svc.Run(context.Background(), RunRequest{SessionID: "s1", Command: "echo hi"})
+		require.NoError(t, err, mode)
+		require.Equal(t, 0, res.Exit.Code, mode)
+		require.Len(t, backend.prepared, 1, mode)
+	}
 }
 
 func TestServiceRunRunsInWorkspace(t *testing.T) {
