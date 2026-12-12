@@ -62,6 +62,15 @@ func TestPostgresMigrationsServeAgentHistory(t *testing.T) {
 	require.NoError(t, m.Steps(1))
 	requirePostgresIndexValid(t, db)
 
+	// The fixture still contains every other migration. Restore its original
+	// marker only after verifying that the index round trip succeeded. A 106
+	// marker on a modern Octo schema must be rejected by the upgrade guard.
+	require.NoError(t, m.Force(version))
+	restored, dirty, err := m.Version()
+	require.NoError(t, err)
+	require.Equal(t, uint(version), restored)
+	require.False(t, dirty)
+
 	ctx := context.Background()
 	conn, err := db.Conn(ctx)
 	require.NoError(t, err)
