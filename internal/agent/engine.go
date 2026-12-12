@@ -719,7 +719,9 @@ loop:
 	// complete answer." message, which then leaks to the UI as the final
 	// answer for a conversation the user deliberately stopped.
 	if !state.IsComplete && ctx.Err() == nil {
-		e.handleMaxIterations(ctx, query, state, sessionID, messages)
+		if err := e.handleMaxIterations(ctx, query, state, sessionID, messages); err != nil {
+			return state, err
+		}
 	}
 
 	return state, nil
