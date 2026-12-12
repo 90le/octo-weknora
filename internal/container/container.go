@@ -212,6 +212,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewDataSourceRepository))
 	must(container.Provide(repository.NewSyncLogRepository))
 	must(container.Provide(repository.NewWikiPageRepository))
+	must(container.Provide(repository.NewWikiRecoveryRepository))
 	must(container.Provide(repository.NewMemoryRepository))
 	must(container.Provide(repository.NewTaskPendingOpsRepository))
 	must(container.Provide(repository.NewTaskDeadLetterRepository))
@@ -318,6 +319,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewCustomAgentService))
 	must(container.Provide(service.NewUserResourceFavoriteService))
 	must(container.Provide(service.NewWikiPageService))
+	must(container.Provide(service.NewWikiRecoveryService))
 	must(container.Provide(service.NewWikiIngestService, dig.Name("wikiIngest")))
 	must(container.Provide(service.NewWikiLintService))
 	must(container.Provide(service.NewEmbedChannelService))
@@ -402,6 +404,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(operations.NewHandlerDispatcher))
 	// Collaboration workers bind SessionService after the dependency graph is built.
 	must(container.Provide(service.NewAgentCollaboration))
+	must(container.Provide(service.NewNotificationService))
+	must(container.Provide(service.NewAutomationService))
 	must(container.Provide(service.NewAgentService))
 
 	// Session service (depends on agent service)
@@ -734,26 +738,46 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Invoke(func(
 		sessions *session.Handler, mcp *handler.MCPServiceHandler,
 		broker *hitl.Broker, runs *service.SuspendedRunService, rewind *service.SessionRewindService,
-		collaboration *service.AgentCollaboration,
+		collaboration *service.AgentCollaboration, automations *service.AutomationService,
+		sessionService interfaces.SessionService,
 		messages *handler.MessageHandler, gate *approval.Gate, streams interfaces.StreamManager,
+		cleaner interfaces.ResourceCleaner,
 	) {
 		rewind.SetSuspendedRuns(runs)
 		sessions.SetSuspendedRuns(broker, runs)
 		sessions.SetCollaborationStopper(collaboration.Stop)
-		sessions.SetDelegatedPromptRouter(collaboration.HandlesPrompt)
+		// Automation runs resume under their automation, delegated ones
+		// through the collaboration scheduler; neither as an ordinary chat.
+		sessions.SetDelegatedPromptRouter(func(ctx context.Context, p *types.AgentPrompt) bool {
+			return automations.HandlesPrompt(ctx, p) || collaboration.HandlesPrompt(ctx, p)
+		})
 		messages.DelegatedPrompts = collaboration.PendingPrompts
 		messages.CollaborationStatuses = collaboration.HistoryStatuses
 		collaboration.BindRecovery(broker, gate, streams)
 		collaboration.ParentEvents = sessions.CollaborationEvents
 		collaboration.ChildEvents = sessions.CollaborationEvents
 		collaboration.ParentSteer = sessions.CollaborationSteer
-		runs.RecoverAnswered = collaboration.RecoverAnswered
+		runs.RecoverAnswered = func(ctx context.Context, p *types.AgentPrompt) (bool, error) {
+			if ok, err := automations.RecoverAnswered(ctx, p); ok || err != nil {
+				return ok, err
+			}
+			return collaboration.RecoverAnswered(ctx, p)
+		}
+		automations.Bind(sessionService, broker, runs, streams)
+		automations.Events = sessions.CollaborationEvents
+		automations.StopDelegation = collaboration.StopOwned
 		broker.SetRunHooks(runs.Hooks())
 		runs.StopDelegation = func(ctx context.Context, p *types.AgentPrompt) error {
 			return collaboration.StopPrompt(ctx, p)
 		}
 		mcp.SetRunResumer(sessions)
+		mcp.SetScheduledPromptRouter(automations.HandlesPrompt)
 		collaboration.Runtime.Start(context.Background())
+		automations.Start(context.Background())
+		cleaner.RegisterWithName("AutomationService", func() error {
+			automations.StopWithin(cleanupStepTimeout)
+			return nil
+		})
 	}))
 	// Start only after the delegation close hook is installed.
 	must(container.Invoke(startAgentPromptReaper))
@@ -775,6 +799,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	}))
 	must(container.Provide(handler.NewOrganizationHandler))
 	must(container.Provide(handler.NewMemoryHandler))
+	must(container.Provide(handler.NewAutomationHandler))
 
 	// Data source handler
 	must(container.Provide(handler.NewDataSourceHandler))

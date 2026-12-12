@@ -30,6 +30,8 @@ var versionedSQLiteTables = []string{
 	"octo_scope_bindings",
 	"memory_extraction_sessions",
 	"task_pending_ops",
+	"wiki_ingest_plans",
+	"wiki_ingest_page_progress", "wiki_ingest_results",
 	"task_dead_letters",
 	"datasource_restart_recovery_runs",
 	"github_document_sync_runs", "github_document_sync_items",
@@ -54,6 +56,9 @@ var versionedSQLiteTables = []string{
 	"credential_vault_items",
 	"agent_collaborations",
 	"agent_grants",
+	"automations",
+	"automation_runs",
+	"notifications",
 	"session_sandbox_assignments",
 	"sandbox_user_machines",
 }
@@ -61,6 +66,17 @@ var versionedSQLiteTables = []string{
 // versionedSQLiteColumns maps each existing table to the columns that the
 // versioned migrations add and the SQLite baseline was missing.
 var versionedSQLiteColumns = map[string][]string{
+	// 000078: durable Wiki plans, page receipts and the worker fencing token.
+	"wiki_ingest_results": {"checkpoint", "model_calls", "reported_calls", "tokens"},
+	"wiki_ingest_plans":   {"source_attempt", "payload", "lock_waits"},
+	"task_pending_ops":    {"claim_epoch"},
+	"wiki_ingest_page_progress": {
+		"attempts", "correction", "handed_off", "applied", "effects_done", "page_id",
+		"page_version", "changed", "old_out_links", "new_out_links",
+	},
+
+	"automations":           {"model_id"},                                                  // 000076
+	"automation_runs":       {"execution_duration_ms"},                                     // 000075
 	"model_catalog_configs": {"version", "overlay", "history", "updated_by", "updated_at"}, // 000031
 	"octo_scopes":           {"allow_public_web", "member_questions_enabled"},
 	"octo_connections":      {"verified_identity"},                        // 000045
