@@ -343,9 +343,11 @@ async function refreshUsage() {
 // Every fetch takes a ticket; a response whose ticket is stale (the filters
 // changed while it was in flight) is dropped.
 let ticket = 0
+let deletionRevision = 0
 
 async function fetchPage(nextPage: number) {
   const mine = ++ticket
+  const revision = deletionRevision
   loading.value = true
   loadError.value = false
   try {
@@ -358,6 +360,12 @@ async function fetchPage(nextPage: number) {
       pageSize: PAGE_SIZE,
     })
     if (mine !== ticket) return
+    // A successful delete invalidates the response snapshot and may shift the
+    // offset of the next page. Refetch without discarding the loaded scrollback.
+    if (revision !== deletionRevision) {
+      await fetchPage(nextPage === 1 ? 1 : Math.floor(items.value.length / PAGE_SIZE) + 1)
+      return
+    }
     if (res?.success !== true) throw new Error('Artifact list failed')
     const expectedSource = sourceFilter.value === 'web' ? 'web' : sourceFilter.value ? 'channel' : ''
     const expectedChannel = sourceFilter.value.startsWith('channel:') ? sourceFilter.value.slice(8) : ''
@@ -516,8 +524,7 @@ async function performDelete(item: ArtifactLibraryItem) {
     const result = item.im_channel_artifact ? await deleteChannelArtifact(item) : await deleteArtifactLibraryItem(item)
     if (!result?.success) throw new Error('Artifact deletion was not confirmed')
     void refreshUsage()
-    // A concurrent list response can still contain the deleted row.
-    if (loading.value) { ticket++; loading.value = false }
+    deletionRevision++
     // Splice the row out instead of reloading: this is an infinite list, and a
     // reload would throw away everything the user has scrolled past.
     const at = items.value.findIndex((row) => itemKey(row) === key)
@@ -526,7 +533,7 @@ async function performDelete(item: ArtifactLibraryItem) {
       total.value = Math.max(0, total.value - 1)
     }
     selected.value.delete(key)
-    if (!items.value.length && total.value > 0) reload()
+    if (!loading.value && !items.value.length && total.value > 0) reload()
     if (previewItem.value && itemKey(previewItem.value) === key) previewVisible.value = false
     MessagePlugin.success(t('artifactLibrary.deleted'))
   } catch (err) {
