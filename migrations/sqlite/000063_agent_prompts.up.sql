@@ -1,5 +1,5 @@
 -- Upstream Tencent/WeKnora #4250, original migration 000037.
--- Mirrors versioned migration 000119_agent_prompts:
+-- Mirrors versioned migration 000147_agent_prompts:
 -- persisted human-in-the-loop prompts and suspended agent run state.
 
 CREATE TABLE IF NOT EXISTS agent_prompts (
