@@ -345,7 +345,7 @@ func TestSQLiteSandboxAllocationMigrationRollsBack(t *testing.T) {
 	t.Cleanup(func() { _, _ = m.Close() })
 
 	// Pin this test to the allocation migration even after newer migrations land.
-	const allocationVersion = 64
+	const allocationVersion = 72
 	require.NoError(t, m.Migrate(allocationVersion))
 	version, dirty := sqliteMigrationState(t, sqlDB)
 	require.Equal(t, allocationVersion, version)
@@ -364,7 +364,7 @@ func TestSQLiteSandboxAllocationMigrationRollsBack(t *testing.T) {
 		require.Falsef(t, sqliteTableExists(t, sqlDB, table), "down must drop %s", table)
 	}
 	require.True(t, sqliteColumnExists(t, sqlDB, "sessions", "owner_auth_source"),
-		"rolling back the allocation tables keeps the owner source of 000063")
+		"rolling back the allocation tables keeps the owner source of 000071")
 
 	require.NoError(t, m.Steps(1))
 	version, dirty = sqliteMigrationState(t, sqlDB)

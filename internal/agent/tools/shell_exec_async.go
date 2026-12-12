@@ -256,6 +256,9 @@ func (t *ShellExecAsyncTool) Execute(ctx context.Context, args json.RawMessage) 
 		OutputSeen:     outputSeen,
 		OutputBefore:   outputBefore,
 	}
+	if input.Stdin != "" && shellStdinIsProgram(command) {
+		request.ProgramStdin = input.Stdin
+	}
 	if meta, ok := ToolExecFromContext(ctx); ok && meta != nil {
 		request.ParentMessageID = meta.AssistantMessageID
 		request.ToolCallID = meta.ToolCallID
