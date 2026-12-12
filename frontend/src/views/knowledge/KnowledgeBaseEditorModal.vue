@@ -114,6 +114,11 @@
                   :autosize="{ minRows: 3, maxRows: 8 }"
                 />
                 <div class="wiki-instructions-footer">
+                  <AssistantActionButton class="wiki-instructions-action"
+                    :label="$t(formData.wikiConfig.contentInstructions.trim() ? 'assistant.actions.refineRules' : 'assistant.actions.writePrompt')"
+                    :query="$t(formData.wikiConfig.contentInstructions.trim() ? 'assistant.prompts.refineWikiRules' : 'assistant.prompts.writeWikiRules', { field: $t('knowledgeEditor.wiki.contentInstructionsLabel') })"
+                    :selection="{ field: $t('knowledgeEditor.wiki.contentInstructionsLabel'), text: formData.wikiConfig.contentInstructions }"
+                    :disabled="saving || loading" />
                   <span class="wiki-instructions-counter">{{ formData.wikiConfig.contentInstructions.length }}/4000</span>
                 </div>
               </div>
@@ -130,6 +135,11 @@
                   :autosize="{ minRows: 3, maxRows: 8 }"
                 />
                 <div class="wiki-instructions-footer">
+                  <AssistantActionButton class="wiki-instructions-action"
+                    :label="$t(formData.wikiConfig.extractionInstructions.trim() ? 'assistant.actions.refineRules' : 'assistant.actions.writePrompt')"
+                    :query="$t(formData.wikiConfig.extractionInstructions.trim() ? 'assistant.prompts.refineWikiRules' : 'assistant.prompts.writeWikiRules', { field: $t('knowledgeEditor.wiki.extractionInstructionsLabel') })"
+                    :selection="{ field: $t('knowledgeEditor.wiki.extractionInstructionsLabel'), text: formData.wikiConfig.extractionInstructions }"
+                    :disabled="saving || loading" />
                   <span class="wiki-instructions-counter">{{ formData.wikiConfig.extractionInstructions.length }}/4000</span>
                 </div>
               </div>
@@ -682,6 +692,7 @@ import DataSourceSettings from './settings/DataSourceSettings.vue'
 import KnowledgeBaseActivitySettings from './settings/KnowledgeBaseActivitySettings.vue'
 import ImagePipelineSettings from './ImagePipelineSettings.vue'
 import { useI18n } from 'vue-i18n'
+import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
 
 const uiStore = useUIStore()
 const authStore = useAuthStore()
@@ -2018,7 +2029,9 @@ watch(() => chatResources.allModels, (list) => {
   .wiki-instructions-footer {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
     min-height: 24px;
     margin-top: 2px;
   }

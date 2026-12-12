@@ -35,6 +35,13 @@ function fixture(name: 'ChatHeader' | 'SessionSidebarRow') {
       if (module === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (module === 'tdesign-vue-next') return { MessagePlugin: {} }
       if (module.endsWith('useSessionTitleMotion')) return { useSessionTitleMotion() {} }
+      if (module === '@/composables/useSessionGrants') return require('../composables/useSessionGrants.ts')
+      if (module === '@/api/mcp-service') {
+        return {
+          listAgentGrants: async () => [{ id: 'g', scope: 'session', scope_id: 'session-1', label: 'Update FAQ' }],
+          revokeAgentGrant: async () => { events.push('revoke') },
+        }
+      }
       if (module.endsWith('deploymentCapabilities')) {
         return { useDeploymentCapabilitiesStore: () => ({ isSupported: () => false }) }
       }
@@ -171,3 +178,17 @@ for (const name of ['ChatHeader', 'SessionSidebarRow'] as const) {
     assert.deepEqual(f.events, [])
   })
 }
+
+test('ChatHeader: Escape closes session grants without revoking a grant', async t => {
+  const f = fixture('ChatHeader')
+  t.after(f.dispose)
+  await f.click(f.trigger())
+  await f.click(f.find(el => el.tag === 'button' && f.text(el) === 'chatHeader.grants.menu'))
+  await nextTick()
+  const revoke = f.find(el => el.tag === 'button' && f.text(el) === 'chatHeader.grants.revoke')
+  revoke.focus()
+  await f.keydown(revoke)
+  assert.equal(f.trigger().props['aria-expanded'], false)
+  assert.equal(f.activeElement(), f.trigger())
+  assert.deepEqual(f.events, [])
+})

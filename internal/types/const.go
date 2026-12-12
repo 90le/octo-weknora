@@ -68,8 +68,13 @@ const (
 	WikiShrinkAllowedContextKey ContextKey = "WikiShrinkAllowed"
 	// LanguageContextKey is the context key for user language preference (e.g. "zh-CN", "en-US")
 	LanguageContextKey ContextKey = "Language"
-	// EmbedVisitorContextKey is the anonymous visitor id for embed OAuth isolation.
+	// EmbedVisitorContextKey is the visitor id for embed OAuth isolation.
 	EmbedVisitorContextKey ContextKey = "EmbedVisitorID"
+	// EmbedBoundVisitorContextKey is the host-verified visitor id bound to an
+	// ems_ session token at /exchange. Distinct from EmbedVisitorContextKey so
+	// handlers can distinguish server-verified identity from the untrusted
+	// client X-Embed-Visitor header.
+	EmbedBoundVisitorContextKey ContextKey = "EmbedBoundVisitorID"
 	// EmbedChannelContextKey stores the authenticated embed channel (an
 	// *EmbedChannel) on the request context. Declared here rather than in the
 	// middleware that authenticates it, for the same reason as
@@ -110,6 +115,15 @@ const (
 	// the agent emits a one-shot authorization notice and continues instead of
 	// blocking until the OAuth wait times out. See IsMCPOAuthNonInteractive.
 	MCPOAuthNonInteractiveContextKey ContextKey = "MCPOAuthNonInteractive"
+	// RunModeContextKey carries the RunMode of the agent run. See
+	// RunModeFromContext.
+	RunModeContextKey ContextKey = "RunMode"
+	// AccessLevelContextKey carries the agent run's effective access level.
+	AccessLevelContextKey ContextKey = "AccessLevel"
+	// GrantScopeContextKey carries the GrantScope of the agent run.
+	GrantScopeContextKey ContextKey = "GrantScope"
+	// StandingGrantScopeContextKey carries the standing GrantScope of an agent run; see WithStandingGrantScope.
+	StandingGrantScopeContextKey ContextKey = "StandingGrantScope"
 	// ChatParserEngineContextKey carries the resolved parser engine
 	// from the agent's ChatParserEngineRules for chat attachment processing.
 	ChatParserEngineContextKey ContextKey = "ChatParserEngine"

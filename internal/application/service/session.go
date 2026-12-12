@@ -74,11 +74,11 @@ func runtimeMayBypassAdminConsoleRead(
 	case types.PrincipalAPITenant, types.PrincipalAPIExternalUser:
 		ownerID := types.SessionOwnerIDFromContext(ctx)
 		return types.IsAPISessionOwnerID(session.UserID) && session.UserID == ownerID
-	case types.PrincipalEmbedSession:
+	case types.PrincipalEmbedSession, types.PrincipalEmbedVisitor, types.PrincipalEmbedUser:
 		// An embed widget runs as a Viewer but is the legitimate owner of its own
 		// channel session (verified upstream by ensureEmbedSession, including the
-		// signed handle). Allow it to read exactly the session it owns; the owner
-		// scope in repo.Get already confines it to that single row.
+		// signed handle). Allow it to read only sessions it owns; the owner
+		// scope in repo.Get confines it to matching rows.
 		ownerID := types.SessionOwnerIDFromContext(ctx)
 		return session.UserID == ownerID
 	default:
@@ -174,6 +174,8 @@ type sessionService struct {
 	// from sandboxResolver/sandboxMgr.
 	forkSnapshots ForkSnapshotDeleter
 	busyGate      *SessionBusyGate
+	// deletedSessionsHook releases collaboration state of deleted conversations.
+	deletedSessionsHook func(context.Context, uint64, string, []string)
 }
 
 // NewSessionService creates a new session service instance with all required dependencies
@@ -329,6 +331,17 @@ func (s *sessionService) SetSessionOwnerID(ctx context.Context, tenantID uint64,
 		return apperrors.ErrSessionNotFound
 	}
 	return nil
+}
+
+// ListEmbedVisitorSessions returns sessions strictly owned by a host-bound
+// embed visitor within one embed channel, newest first.
+func (s *sessionService) ListEmbedVisitorSessions(
+	ctx context.Context, tenantID uint64, ownerID, channelDescription string, limit int,
+) ([]*types.EmbedVisitorSessionItem, error) {
+	if tenantID == 0 || strings.TrimSpace(ownerID) == "" || strings.TrimSpace(channelDescription) == "" {
+		return []*types.EmbedVisitorSessionItem{}, nil
+	}
+	return s.sessionRepo.ListByExactOwnerAndDescription(ctx, tenantID, ownerID, channelDescription, limit)
 }
 
 // GetSessionsByTenant retrieves all sessions for the current tenant
@@ -589,7 +602,20 @@ func (s *sessionService) DeleteSession(ctx context.Context, id string) error {
 	}
 
 	s.releaseForkSnapshot(ctx, session)
+	s.notifyDeletedSessions(ctx, tenantID, session.UserID, []string{id})
 	return nil
+}
+
+// SetDeletedSessionsHook registers cleanup for resources owned by deleted
+// conversations that this service cannot depend on directly.
+func (s *sessionService) SetDeletedSessionsHook(hook func(context.Context, uint64, string, []string)) {
+	s.deletedSessionsHook = hook
+}
+
+func (s *sessionService) notifyDeletedSessions(ctx context.Context, tenantID uint64, userID string, ids []string) {
+	if s.deletedSessionsHook != nil && len(ids) > 0 {
+		s.deletedSessionsHook(context.WithoutCancel(ctx), tenantID, userID, ids)
+	}
 }
 
 // BatchDeleteSessions deletes multiple sessions by IDs
@@ -668,6 +694,9 @@ func (s *sessionService) BatchDeleteSessions(ctx context.Context, ids []string) 
 	}
 
 	s.releaseForkSnapshots(ctx, visible)
+	for ownerID, ownerIDs := range idsByOwner {
+		s.notifyDeletedSessions(ctx, tenantID, ownerID, ownerIDs)
+	}
 	return nil
 }
 
@@ -727,6 +756,13 @@ func (s *sessionService) DeleteAllSessions(ctx context.Context) error {
 	}
 
 	s.releaseForkSnapshots(ctx, sessions)
+	idsByOwner := make(map[string][]string)
+	for _, session := range sessions {
+		idsByOwner[session.UserID] = append(idsByOwner[session.UserID], session.ID)
+	}
+	for ownerID, ownerIDs := range idsByOwner {
+		s.notifyDeletedSessions(ctx, tenantID, ownerID, ownerIDs)
+	}
 	logger.Infof(ctx, "All sessions deleted for tenant %d", tenantID)
 	return nil
 }

@@ -62,10 +62,11 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	SessionTenantIDContextKey: true,
 	SandboxTenantIDContextKey: true,
 
-	// Embed callers: the anonymous visitor id isolates embed OAuth, so losing
-	// it would merge visitors together.
-	EmbedQueryContextKey:   true,
-	EmbedVisitorContextKey: true,
+	// Embed callers: the visitor id isolates embed OAuth and bound visitor
+	// session ownership, so losing either would merge visitors together.
+	EmbedQueryContextKey:        true,
+	EmbedVisitorContextKey:      true,
+	EmbedBoundVisitorContextKey: true,
 
 	// Diagnostics and presentation that background work is expected to keep.
 	// The Langfuse trace in particular must stay alive so the LLM / embedder /
@@ -97,6 +98,15 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	// of emitting its one-shot notice, so the failure is a stalled reply.
 	// A detached context has no live client either, which is what this says.
 	MCPOAuthNonInteractiveContextKey: true,
+	// Whether anyone can answer the run's prompts. Dropping it reads as
+	// unattended, which refuses an approval an attended run could have asked.
+	RunModeContextKey: true,
+	// The run's access level. Dropping it reads as auto_write, which would
+	// let a lower-level run's MCP writes through without asking.
+	AccessLevelContextKey: true,
+	// Where the run's grants live. Dropping it only asks again.
+	GrantScopeContextKey:         true,
+	StandingGrantScopeContextKey: true,
 
 	// ---- Deliberately does not survive a detach ----
 	//
