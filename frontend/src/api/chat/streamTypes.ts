@@ -6,7 +6,7 @@ import type { ChatRequestDebugInfo } from '@/utils/chatRequestDebug'
 import type { KnowledgeReferenceLike } from '@/utils/referenceSources'
 
 
-// Wire-only contracts for upstream event variants absent on Octo servers.
+// Wire payload for session-bound shell jobs.
 export interface ShellJobByteOffsets {
   stdout: number
   stderr: number
@@ -37,36 +37,39 @@ export interface ShellJobPayload {
 }
 
 /**
- * Active Octo backend `ResponseType` constants declared in `internal/types/chat.go`.
+ * All 30 backend `ResponseType` constants declared in `internal/types/chat.go`.
  * Verified against Go source by `streamTypes.contract.test.ts`.
  */
 export const BACKEND_STREAM_RESPONSE_TYPES = [
   'answer',
   'references',
   'thinking',
+  'progress',
   'tool_call',
   'tool_result',
   'install_output',
   'command_output',
+  'work_started',
+  'work_event',
+  'work_finished',
   'error',
   'reflection',
   'session_title',
   'agent_query',
   'complete',
   'artifacts_pending',
+  'run_suspended',
+  'run_resumed',
   'tool_approval_required',
   'tool_approval_resolved',
+  'agent_prompt_required',
+  'agent_prompt_resolved',
   'mcp_oauth_required',
   'mcp_oauth_resolved',
   'memory_recalled',
   'steer',
   'user_message_injected',
   'context_compacted',
-  'run_suspended',
-  'run_resumed',
-  'agent_prompt_required',
-  'agent_prompt_resolved',
-  'progress',
   'install_prompt',
 ] as const
 
@@ -75,31 +78,24 @@ export type BackendStreamResponseType = (typeof BACKEND_STREAM_RESPONSE_TYPES)[n
 /**
  * Additional wire/transport `response_type` values emitted outside the
  * `internal/types/chat.go` constant block:
+ * - `collaboration_status`: `internal/application/service/agent_collaboration_status.go`
  * - `stop`: `internal/handler/session/stream.go` (`event.EventStop`)
+ * - `heartbeat`: `internal/handler/session/stream.go` (SSE keep-alive frame, filtered by `useStream`)
  */
 export const EXTRA_WIRE_STREAM_RESPONSE_TYPES = [
   'collaboration_status',
-  'heartbeat',
   'stop',
+  'heartbeat',
 ] as const
 
 export type ExtraWireStreamResponseType = (typeof EXTRA_WIRE_STREAM_RESPONSE_TYPES)[number]
 
-// Additional variants understood by the upstream protocol. Keep them distinct
-// from the active Go constants and wire events checked against this fork.
-export const UPSTREAM_STREAM_RESPONSE_TYPES = [
-  'work_started',
-  'work_event',
-  'work_finished',
-] as const
-
 export const STREAM_RESPONSE_TYPES = [
-  ...UPSTREAM_STREAM_RESPONSE_TYPES,
   ...BACKEND_STREAM_RESPONSE_TYPES,
   ...EXTRA_WIRE_STREAM_RESPONSE_TYPES,
 ] as const
 
-export type StreamResponseType = (typeof STREAM_RESPONSE_TYPES)[number]
+export type StreamResponseType = BackendStreamResponseType | ExtraWireStreamResponseType
 
 // ---------------------------------------------------------------------------
 // Shared wire primitives (aligned with `internal/types/` & `internal/event/`)

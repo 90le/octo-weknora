@@ -79,6 +79,7 @@ type Handler struct {
 	// octoBridge resolves Octo session provenance and routes Web replies back
 	// along the originating Octo DM/group/subarea return path.
 	octoBridge OctoSessionBridge
+	background *service.BackgroundWork
 	// promptBroker and suspendedRuns resume and supersede runs suspended on
 	// agent prompts. Nil leaves suspended prompts to the reaper.
 	promptBroker      *hitl.Broker
@@ -121,9 +122,11 @@ func NewHandler(
 	forkService *service.SessionForkService,
 	rewindService *service.SessionRewindService,
 	approvedProjectDirs HostProjectDirsLoader,
+	backgroundWork *service.BackgroundWork,
 	hostModes HostApprovalModes,
 ) *Handler {
 	h := &Handler{
+		background:            backgroundWork,
 		browserSkill:          browserSkill,
 		sessionService:        sessionService,
 		messageService:        messageService,

@@ -158,6 +158,7 @@ func setupEmbedVisitorE2E(t *testing.T) (
 
 	embedSvc := service.NewEmbedChannelService(embedRepo, agentSvc, nil, rdb)
 	webSearchStateSvc := service.NewWebSearchStateService(rdb, nil, nil)
+	var backgroundWork *service.BackgroundWork
 	sessionSvc := service.NewSessionService(
 		nil, sessionRepo, messageRepo, nil, nil, nil, nil, tenantSvc,
 		nil, nil, webSearchStateSvc, nil, nil, nil, nil, nil, nil, nil,
@@ -170,7 +171,7 @@ func setupEmbedVisitorE2E(t *testing.T) (
 	sessionH := sessionhandler.NewHandler(sessionSvc,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, backgroundWork, nil,
 	)
 	messageH := handler.NewMessageHandler(messageSvc, nil, nil, nil)
 	oauthH := handler.NewMCPOAuthHandler(oauthMgr, nil, mcpSvc, nil, nil)

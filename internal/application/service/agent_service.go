@@ -198,6 +198,7 @@ func (s *agentKnowledgeBaseSnapshot) resolve(
 
 // agentService implements agent-related business logic
 type agentService struct {
+	background            *BackgroundWork
 	browserSkill          *browserskill.Manager
 	userRepo              interfaces.UserRepository
 	graphRepo             interfaces.RetrieveGraphRepository
@@ -268,11 +269,13 @@ func NewAgentService(
 	userRepo interfaces.UserRepository,
 	graphRepo interfaces.RetrieveGraphRepository,
 	connectorRegistry *datasource.ConnectorRegistry,
+	backgroundWork *BackgroundWork,
 	operationDispatcher *operations.HandlerDispatcher,
 	customAgentService interfaces.CustomAgentService,
 	collaboration *AgentCollaboration,
 ) interfaces.AgentService {
 	svc := &agentService{
+		background:           backgroundWork,
 		customAgentService:   customAgentService,
 		operationDispatcher:  operationDispatcher,
 		browserSkill:         browserSkill,
@@ -471,6 +474,7 @@ func (s *agentService) CreateAgentEngine(
 			return nil, err
 		}
 	}
+	s.attachBackgroundWork(ctx, engine, toolRegistry, sessionID, assistantMessageID)
 	toolRegistry.BindSession(sessionID)
 	engine.SetWorkspaceLayout(s.lookupSessionWorkspaceLayout(ctx, sessionID, config))
 	if !types.HasIMKnowledgeScope(ctx) {
