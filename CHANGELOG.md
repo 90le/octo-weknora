@@ -23,6 +23,7 @@
 - **Wiki 新页面归属**：Agent 在获准编辑的共享知识库中新建页面时，使用该库所属工作区。无法确定归属时拒绝创建（上游 `f99323c6f`）。
 - **模型默认值按槽位挑选**：`selectInitialModelId` 以前只认 `is_default`，现在认 `default_for`，并把支持视觉的 `KnowledgeQA` 模型当作 `VLLM` 候选。用户在会话里选过但已下架的模型，会回落到工作区声明的默认模型，而不是列表里的第一个（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
 - **仓库文档的原始链接**：`doc-content.vue` 现在同时认同步文档的 `metadata.source_url` 与本仓自己的 GitHub 来源判断，两条路径都显示原文链接（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
+- **知识库批量操作**：文档重建分批查询状态，切换目录或知识库后忽略旧响应。FAQ 可全选当前筛选下已加载的条目，权限和删除确认保持有效（上游 `2309f63c5`、`abe7ae3fa`）。
 - **嵌入式输入框保留草稿**：路由更新时不再清空嵌入式助手的草稿与待上传文件，这部分由宿主页面管理（PR [#334](https://github.com/90le/octo-weknora/pull/334)）。
 - **本机前端测试与 CI 结论一致**：`.gitattributes` 给 `frontend/**` 钉 `eol=lf`。以前 `core.autocrlf=true` 的 Windows 检出会让按 `'\n\n'` 切源码的测试切错段，凭空多出一批 CI 上不存在的失败（PR [#335](https://github.com/90le/octo-weknora/pull/335)）。
 
