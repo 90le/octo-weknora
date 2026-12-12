@@ -15,7 +15,7 @@ func (r *DataSourceRepository) ClearFeishuResyncMarker(
 	query := r.db.WithContext(ctx).Model(&types.DataSource{}).
 		Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND type = ?",
 			original.ID, original.TenantID, original.KnowledgeBaseID, original.Type)
-	if query.Dialector.Name() == "sqlite" {
+	if query.Name() == "sqlite" {
 		query = query.Where("CAST(config AS TEXT) = ?", string(original.Config))
 	} else {
 		query = query.Where("config = ?", original.Config)

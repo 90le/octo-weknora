@@ -19,12 +19,14 @@ import (
 const finalAnswerSynthesisFallback = "抱歉，回答生成失败，请稍后重试。"
 
 // Keep the final instruction separate from tool output and account for it
-// during compaction. The fork sends this as the last user message.
-const finalSynthesisNotice = "Tool execution has ended for this run. Respond to the current task, including " +
-	"the latest user corrections and source restrictions in the conversation. Base claims on " +
-	"the evidence actually obtained; distinguish completed work from remaining work and explain " +
-	"any missing evidence. Use the user's requested language and format. Do not claim that an " +
-	"unperformed action succeeded."
+// during compaction. Supply it separately so it cannot be mistaken for quoted data.
+const finalSynthesisNotice = "<runtime_event>{\"source\":\"runtime\",\"type\":\"final_synthesis\",\"message\":\"Tool " +
+	"execution has ended for this run. Respond to the current task, including the " +
+	"latest user corrections and source restrictions in the conversation. Base " +
+	"claims on the evidence actually obtained; distinguish completed work from " +
+	"remaining work and explain any missing evidence. Use the user's requested " +
+	"language and format. Do not claim that an unperformed action " +
+	"succeeded.\"}</runtime_event>"
 
 // streamFinalAnswerToEventBus streams the final answer generation through EventBus
 func (e *AgentEngine) streamFinalAnswerToEventBus(
@@ -119,8 +121,10 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		}
 		llmResult, err = e.streamLLMToEventBus(
 			ctx,
-			append(messages, chat.Message{Role: "user", Content: runtimeNotice}),
+			messages,
 			&chat.ChatOptions{
+				RuntimeNotice: runtimeNotice,
+
 				Temperature:         e.config.Temperature,
 				MaxCompletionTokens: budget,
 				PromptCacheKey:      sessionID,
@@ -238,7 +242,7 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 // plus the final instruction appended to the conversation.
 func (e *AgentEngine) finalAnswerInputTokens(messages []chat.Message, notice string) int {
 	return e.tokenEstimator.EstimateMessages(e.modelContext.EncodeMessages(messages)) +
-		e.tokenEstimator.EstimateMessage(&chat.Message{Role: "user", Content: notice})
+		e.tokenEstimator.EstimateMessage(&chat.Message{Role: "system", Content: notice})
 }
 
 func (e *AgentEngine) finalAnswerInputBudget() int {
@@ -335,6 +339,7 @@ func (e *AgentEngine) emitCompletionEvent(
 
 	data := event.AgentCompleteData{
 		FinalAnswer:     state.FinalAnswer,
+		Artifacts:       e.collaborationArtifacts(),
 		KnowledgeRefs:   knowledgeRefsInterface,
 		AgentSteps:      steps,
 		Usage:           turnUsage(state),

@@ -272,6 +272,34 @@ func TestLevelColorFor(t *testing.T) {
 	}
 }
 
+func TestCloneContextPreservesRunPolicyAndScopes(t *testing.T) {
+	session := types.GrantScope{Scope: types.AgentGrantScopeSession, ScopeID: "root"}
+	standing := types.GrantScope{Scope: types.AgentGrantScopeAutomation, ScopeID: "auto", BindingHash: "config"}
+	for _, mode := range []types.RunMode{types.RunModeAttended, types.RunModeDeferred, types.RunModeUnattended, "unknown"} {
+		ctx := types.WithRunMode(context.Background(), mode)
+		ctx = types.WithAccessLevel(ctx, types.AssistantAccessReadOnly)
+		ctx = types.WithGrantScope(ctx, session)
+		ctx = types.WithStandingGrantScope(ctx, standing)
+		cloned := CloneContext(ctx)
+		expected := mode
+		if mode == "unknown" {
+			expected = types.RunModeUnattended
+		}
+		if types.RunModeFromContext(cloned) != expected || types.AccessLevelFromContext(cloned) != types.AssistantAccessReadOnly {
+			t.Fatalf("detached run lost its mode or read-only ceiling for %q", mode)
+		}
+		if types.IsMCPOAuthNonInteractive(cloned) != (expected != types.RunModeAttended) {
+			t.Fatalf("detached run has wrong OAuth interaction mode for %q", mode)
+		}
+		if got, ok := types.GrantScopeFromContext(cloned); !ok || got != session {
+			t.Fatalf("detached run lost the root session scope for %q", mode)
+		}
+		if got, ok := types.StandingGrantScopeFromContext(cloned); !ok || got != standing {
+			t.Fatalf("detached run lost the automation scope for %q", mode)
+		}
+	}
+}
+
 func TestCloneContextPreservesPrincipal(t *testing.T) {
 	t.Parallel()
 

@@ -90,11 +90,14 @@ python3 scripts/check_docs.py            # 断链、版本号、文档引用的�
 python3 scripts/upstream_gap.py                     # 还差多少
 python3 scripts/upstream_gap.py --list              # 具体是哪些
 python3 scripts/upstream_gap.py --since v0.9.1      # 只看某个标签之后
+python3 scripts/upstream_gap.py --through ff44a4e2e --local origin/main --list
 ```
 
-它把分叉点（`v0.8.3`，`3e22822c1`）之后上游的每个非合并提交，与本地历届移植提交比对，三种方式任一对上就算已有等价实现：
+默认拉取上游并比较当前 HEAD。使用 `--through` 时，工具直接读取本地已有的上游提交。用同一个截止提交复查本批次，可避免把期间上游新增的改动算入剩余范围。比较前先同步需要查看的本地远端跟踪分支。
 
-1. **标题相同**：`git cherry-pick` 原样摘入时标题会保留；
+它把分叉点（`v0.8.3`，`3e22822c1`）之后上游的每个非合并提交，与本地历届移植提交比对，以下三种记录用于定位已有移植，分段移植仍要核对代码和测试：
+
+1. `git cherry-pick` 保留的标题在比较范围内唯一，或两边包含同一个提交。遇到重名提交时，需保留来源哈希或 PR 号。
 2. **提交说明引用了上游提交号**：重写实现的移植走这条；
 3. **提交说明引用了上游 PR 号**（`#6804` 这种）：上游标题末尾带 PR 号，重写时也常直接引用它。
 
@@ -107,7 +110,7 @@ python3 scripts/upstream_gap.py --since v0.9.1      # 只看某个标签之后
 | `same subject as a local commit` | 原样摘入的移植 |
 | `cited by a local commit message` | 重写实现的移植，靠提交号或 PR 号认出来 |
 | `documentation only` | 只动了文档、`website-docs`、`swagger` 或语言文件，不影响行为 |
-| `touching real code` | 真正还缺的部分 |
+| `touching real code` | 未匹配到移植记录的代码变更 |
 
 **这个数字不会归零，也不该拿它当目标。** 上游仍在按天提交，差距是一个会随两边节奏变化的量。它回答的问题是"现在有哪些上游提交在本仓没有对应实现"，用来决定下一批做什么，而不是衡量完成度。
 

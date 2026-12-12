@@ -24,7 +24,6 @@ func (h *InitializationHandler) checkVisionModelConnection(
 	defer cancel()
 
 	cfg := vlm.ConfigFromModel(model, appID, appSecret)
-	cfg.RequireComplete = true
 	instance, err := vlm.NewVLM(cfg, h.ollamaService)
 	if err != nil {
 		return false, fmt.Sprintf("创建视觉模型实例失败: %v", err)
@@ -39,8 +38,8 @@ func (h *InitializationHandler) checkVisionModelConnection(
 		return false, fmt.Sprintf("无法生成视觉模型测试图片: %v", err)
 	}
 
-	content, err := instance.Predict(ctx, [][]byte{encoded.Bytes()},
-		"Describe the main shape and its color in a few words.")
+	content, err := vlm.PredictWithOptions(ctx, instance, [][]byte{encoded.Bytes()},
+		"Describe the main shape and its color in a few words.", &vlm.PredictOptions{RejectTruncated: true})
 	if errors.Is(err, vlm.ErrTruncatedCompletion) {
 		return false, "视觉模型回复被截断，请检查输出额度或模型配置"
 	}

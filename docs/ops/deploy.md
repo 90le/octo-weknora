@@ -82,12 +82,15 @@ docker build --network=host \
 
 ## 5. Compose 编排模板
 
+若 MCP 与管理页面使用不同地址，在前端容器配置 `MCP_BASE_URL` 并重新创建前端容器。该值仅调整客户端示例与页面展示的地址，可包含路径前缀。留空时优先使用构建变量 `VITE_MCP_BASE_URL`，再回退到 API 所在地址。反向代理仍需将对应的 `/mcp/` 请求转发至后端。
+
 `deploy/octo/compose.yaml` 是自包含、全变量驱动的 Octo 编排模板，覆盖实际使用的服务集：`app`、`frontend`、`docreader`、PostgreSQL（ParadeDB）、Redis 7、Milvus standalone（内嵌 etcd）、Neo4j（首次启动下载 APOC Core 需联网，离线环境改用只读挂载 `/plugins` jar）和 Embedding 适配器（`deploy/octo/embedding-adapter.py`）。变量样例见 `deploy/octo/compose.env.example`（仅向宿主机发布 `FRONTEND_PORT`，文件固定在 `app-data` 持久卷）。
 
 模板**不覆盖**：独立沙箱虚拟机（`deploy/octo/sandbox-limit.py` 所在 VM）、独立 Nginx 入口容器、TLS 终止、服务器资料空间私有绑定挂载与生产真实取值。
 
 启动前必填配置：
-- `:?` 强校验（缺失即拒绝启动）：`DB_USER`、`DB_PASSWORD`、`DB_NAME`、`REDIS_PASSWORD`、`NEO4J_PASSWORD`、`SYSTEM_AES_KEY`（恰好 32 字节，丢失不可解密已存密文）、`OCTO_EMBEDDING_UPSTREAM`（HTTPS 且不带凭据）。
+- `SYSTEM_AES_KEY` 优先按 32 字节原文读取，也接受解码后恰好 32 字节的十六进制或 Base64 编码。非空无效配置会阻止服务端、桌面端启动。升级时沿用原配置，勿转换编码，签名回退依赖原始文本。
+- `:?` 强校验（缺失即拒绝启动）：`DB_USER`、`DB_PASSWORD`、`DB_NAME`、`REDIS_PASSWORD`、`NEO4J_PASSWORD`、`SYSTEM_AES_KEY`（解码后恰好 32 字节，丢失不可解密已存密文）、`OCTO_EMBEDDING_UPSTREAM`（HTTPS 且不带凭据）。
 - 占位默认值（`:-`，启动前必须替换为本仓库构建镜像）：`OCTO_APP_IMAGE`、`OCTO_UI_IMAGE`、`OCTO_DOCREADER_IMAGE`。
 - 固定安全基线：`AUTO_MIGRATE=false`、`AUTO_RECOVER_DIRTY=false`、`DISABLE_REGISTRATION=true`、`OCTO_PRESERVE_DELETING_KNOWLEDGE=false`、`WEKNORA_SANDBOX_DOCKER_ENABLED=false`。
 

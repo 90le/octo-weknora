@@ -25,6 +25,7 @@ import { canPreviewRestartRecoveryForSource } from './datasourceRestartRecoveryS
 import { githubSourceHealth, type GitHubHealthView } from './githubSourceHealth'
 import { useAuthStore } from '@/stores/auth'
 import { listSourceSnapshots, type SourceSummary } from '@/api/source-snapshot'
+import { useAssistantDataChange } from '@/utils/assistantDataChange'
 
 const props = defineProps<{ kbId: string }>()
 const emit = defineEmits<{ (e: 'count', value: number): void }>()
@@ -294,6 +295,8 @@ onMounted(loadList)
 watch(logsVisible, (open, wasOpen) => {
   if (!open && wasOpen) void loadList(true)
 })
+
+useAssistantDataChange(() => { void loadList(true) }, { areas: ['data_source'] })
 onBeforeUnmount(stopPolling)
 </script>
 
