@@ -48,6 +48,8 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 ```sh
 docker build --network=host \
   --build-arg APT_MIRROR=<Debian 镜像源> \
+  --build-arg VERSION_ARG="$(tr -d '[:space:]' < VERSION)" \
+  --build-arg COMMIT_ID_ARG="$revision" \
   -f docker/Dockerfile.docreader \
   -t "local/octo-weknora-docreader:${branch}-${short}" .
 ```
@@ -60,6 +62,10 @@ docker build --network=host \
 - **替换边界**：仅重建受影响的容器（`app`、`frontend`，有变更时加上 `docreader`），保留既有卷挂载、网络、密钥、Embedding 适配器、PostgreSQL 与解析器配置。**禁止执行 `docker compose down -v`。** 公共 Octo 知识助理仅由原生 WeKnora IM 接收，不读取其他 Bot/运行时配置、凭据或工作区。
 - **持久化目录**：应用数据、源码快照（`DATASOURCE_SNAPSHOT_DIR`）、Git 缓存、解析临时目录（`TMPDIR`）、构建缓存与私有发布证据必须位于持久数据卷内；`TMPDIR` 必须解析到持久卷挂载路径内。
 - **磁盘与文件系统**：不要只因外盘空间更大就迁移容器运行时，目标文件系统必须兼容 OverlayFS；切流期间严禁格式化活跃数据卷或大范围 prune 镜像/卷。完整镜像构建前容器快照所在文件系统建议保留 ≥20 GiB 可用空间，低于 10 GiB 停止构建；用 `df` 核对物理可用空间，不轻信 `docker system df` 的逻辑可回收统计。若缺少支持 OverlayFS 的本地目录而采用预分配 ext4 loop 镜像，须预先规划内外容量监控、离线备份、完整停服、失败闭环先挂载后启动 containerd 及重启校验。
+
+### Docker Desktop 的可选兼容模式
+
+仅限专用的本地开发容器。默认仍拒绝补充 GID 0。Docker Desktop 在默认位置挂载的套接字若为 `root:root 0660`，可显式设置 `OCTO_DOCKER_DESKTOP_SOCKET=enabled` 并重新创建 app 容器。该模式会让应用用户加入容器内的 root 补充组，可访问此组获授权的其他文件，且套接字授予 Docker 控制能力。不要在生产环境或资料挂载代理部署中启用。关闭时取消变量并重建容器以清除之前的组成员关系。入口脚本不修改套接字属主或权限。
 
 ## 4. 数据库迁移与运行时安全红线
 
