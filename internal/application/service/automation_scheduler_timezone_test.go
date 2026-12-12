@@ -330,10 +330,10 @@ func TestAutomationExpireLeasesClosesAbandonedMessageWithoutTenantContext(t *tes
 	f := newAutomationFixture(t)
 	require.NoError(t, f.db.AutoMigrate(&types.Message{}, &types.MessageArtifactRecord{}))
 	streams := stream.NewMemoryStreamManager()
-	f.svc.messages = NewMessageService(
-		repository.NewMessageRepository(f.db), repository.NewSessionRepository(f.db),
-		nil, nil, nil, nil, nil, nil,
-	)
+	f.svc.messages = &messageService{
+		messageRepo: repository.NewMessageRepository(f.db),
+		sessionRepo: repository.NewSessionRepository(f.db),
+	}
 	f.svc.streams = streams
 
 	a := f.create(t, types.AutomationPatch{})
