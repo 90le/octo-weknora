@@ -1688,7 +1688,7 @@ func TestStreamLLMToEventBusStopsReadingACancelledStream(t *testing.T) {
 func TestWebFetchUnknownReferenceIsAnItemError(t *testing.T) {
 	engine := newTestEngine(t, &mockChat{})
 	engine.toolRegistry = agenttools.NewToolRegistry()
-	engine.toolRegistry.RegisterTool(agenttools.NewWebFetchTool())
+	engine.toolRegistry.RegisterTool(agenttools.NewWebFetchTool(nil))
 	calls := []types.LLMToolCall{{
 		ID: "fetch",
 		Function: types.FunctionCall{

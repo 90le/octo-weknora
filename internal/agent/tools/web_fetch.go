@@ -3,20 +3,32 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	webfetch "github.com/Tencent/WeKnora/internal/infrastructure/web_fetch"
+	infrawebsearch "github.com/Tencent/WeKnora/internal/infrastructure/web_search"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/Tencent/WeKnora/internal/utils"
 )
 
 const (
 	webPageCacheLimit = 8
+	// defaultWebFetchStragglerBudget is how long every page in a batch may run
+	// before siblings of an already successful page are abandoned. The clock
+	// starts with the batch, not with the first success: DeepSeek reads often
+	// take several seconds and begin together, so a short grace after the
+	// first result cancels a fetch that is still healthy. Fifteen seconds
+	// matches the search-content budget and stays inside the page timeout, so
+	// one hung read cannot hold the finished pages for the rest of that timeout.
+	defaultWebFetchStragglerBudget = 15 * time.Second
 )
 
 var webFetchTool = BaseTool{
@@ -50,10 +62,6 @@ type WebFetchItem struct {
 	Limit  int    `json:"limit,omitempty" jsonschema:"Maximum characters to return, from 1 to 8000; default 8000"`
 }
 
-type webContentFetcher interface {
-	Fetch(context.Context, string) (string, error)
-}
-
 type webFetchItemResult struct {
 	output string
 	data   map[string]interface{}
@@ -63,24 +71,30 @@ type webFetchItemResult struct {
 // WebFetchTool reads page snapshots for the current Agent run.
 type WebFetchTool struct {
 	BaseTool
-	fetcher  webContentFetcher
-	guard    *WebEgressGuard
-	mu       sync.Mutex
-	pages    map[string]webPageSnapshot
-	inflight map[string]*pageFlight
-	source   WebPageSource
-	order    []string
+	fetcher         interfaces.WebFetcher
+	mu              sync.Mutex
+	pages           map[string]webPageSnapshot
+	inflight        map[string]*pageFlight
+	source          WebPageSource
+	order           []string
+	saved           map[string]string
+	failures        map[string]error
+	failureOrder    []string
+	stragglerBudget time.Duration
+	guard           *WebEgressGuard
 }
 
-// NewWebFetchTool creates a new web_fetch tool instance.
-func NewWebFetchTool() *WebFetchTool {
-	return newWebFetchTool(webfetch.NewFetcher())
-}
-
-func newWebFetchTool(fetcher webContentFetcher) *WebFetchTool {
+// NewWebFetchTool creates a web_fetch tool that reads through pageFetcher, the
+// resolved provider's reader. Nil keeps WeKnora's local page reader.
+func NewWebFetchTool(pageFetcher interfaces.WebFetcher) *WebFetchTool {
+	if pageFetcher == nil {
+		pageFetcher = infrawebsearch.LocalFetcher()
+	}
 	return &WebFetchTool{
-		BaseTool: webFetchTool, fetcher: fetcher,
+		BaseTool: webFetchTool, fetcher: pageFetcher,
 		pages: make(map[string]webPageSnapshot), inflight: make(map[string]*pageFlight),
+		saved: make(map[string]string), failures: make(map[string]error),
+		stragglerBudget: defaultWebFetchStragglerBudget,
 	}
 }
 
@@ -97,9 +111,11 @@ type webPageSnapshot struct {
 }
 
 type pageFlight struct {
-	done chan struct{}
-	page webPageSnapshot
-	err  error
+	done    chan struct{}
+	cancel  context.CancelFunc
+	waiters int
+	page    webPageSnapshot
+	err     error
 }
 
 // WithPageSource adds complete page storage independently of the in-memory cache.
@@ -129,32 +145,88 @@ func (t *WebFetchTool) readPage(ctx context.Context, rawURL string, offset int) 
 		t.mu.Unlock()
 		return page, nil
 	}
+	if err := t.failures[rawURL]; err != nil {
+		t.mu.Unlock()
+		return webPageSnapshot{}, err
+	}
 	wait := t.inflight[rawURL]
 	if wait == nil {
-		if offset > 0 {
+		path := t.saved[rawURL]
+		if offset > 0 && path == "" {
 			t.mu.Unlock()
 			return webPageSnapshot{}, snapshotExpiredError()
 		}
-		wait = &pageFlight{done: make(chan struct{})}
+		baseCtx := context.WithoutCancel(ctx)
+		if t.guard != nil {
+			baseCtx = ctx
+		}
+		fetchCtx, cancel := context.WithTimeout(baseCtx, webfetch.PageFetchTimeout())
+		wait = &pageFlight{done: make(chan struct{}), cancel: cancel}
 		t.inflight[rawURL] = wait
-		t.mu.Unlock()
-		go t.completeStore(ctx, rawURL, wait)
-	} else {
-		t.mu.Unlock()
+		go t.completeStore(fetchCtx, rawURL, path, wait)
 	}
+	wait.waiters++
+	t.mu.Unlock()
+	defer func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		wait.waiters--
+		if wait.waiters == 0 {
+			wait.cancel()
+			if t.inflight[rawURL] == wait {
+				delete(t.inflight, rawURL)
+			}
+		}
+	}()
 	select {
 	case <-wait.done:
 		return wait.page, wait.err
 	case <-ctx.Done():
-		return webPageSnapshot{}, snapshotWaitTimeoutError(ctx.Err())
+		return webPageSnapshot{}, snapshotWaitTimeoutError(context.Cause(ctx))
 	}
 }
 
-func (t *WebFetchTool) completeStore(ctx context.Context, rawURL string, flight *pageFlight) {
-	flight.page, flight.err = t.storePage(ctx, rawURL)
+func (t *WebFetchTool) completeStore(ctx context.Context, rawURL, path string, flight *pageFlight) {
+	defer flight.cancel()
+	if path != "" && t.source != nil {
+		data, err := t.source.Read(ctx, path)
+		if err != nil {
+			flight.err = snapshotExpiredError()
+		} else {
+			flight.page = webPageSnapshot{content: string(data), path: path}
+		}
+	} else {
+		flight.page, flight.err = t.storePage(ctx, rawURL)
+	}
 	t.mu.Lock()
-	delete(t.inflight, rawURL)
-	t.mu.Unlock()
+	defer t.mu.Unlock()
+	// A cancelled flight may have been replaced. It must not publish stale data.
+	if t.inflight[rawURL] == flight {
+		delete(t.inflight, rawURL)
+		if ctx.Err() == nil {
+			if flight.err == nil {
+				if len(t.order) >= webPageCacheLimit {
+					delete(t.pages, t.order[0])
+					t.order = t.order[1:]
+				}
+				t.pages[rawURL] = flight.page
+				t.order = append(t.order, rawURL)
+				if flight.page.path != "" {
+					t.saved[rawURL] = flight.page.path
+				}
+			} else if _, ok := flight.err.(*webfetch.FetchError); ok && t.guard == nil {
+				code, retryable, _ := webfetch.ErrorDetails(flight.err)
+				if !retryable && code != webfetch.ErrorSnapshotExpired {
+					if len(t.failureOrder) >= 128 {
+						delete(t.failures, t.failureOrder[0])
+						t.failureOrder = t.failureOrder[1:]
+					}
+					t.failures[rawURL] = flight.err
+					t.failureOrder = append(t.failureOrder, rawURL)
+				}
+			}
+		}
+	}
 	close(flight.done)
 }
 
@@ -174,17 +246,10 @@ func snapshotWaitTimeoutError(err error) error {
 	}
 }
 
-// For ordinary sessions a short content=true timeout cannot cancel a shared
-// fetch. Scoped Octo web reads preserve cancellation so /stop or revoked turn
-// work cannot initiate another outbound request.
+// Shared reads manage cancellation at the flight boundary. Scoped reads also
+// honor cancellation of the initiating turn.
 func (t *WebFetchTool) storePage(ctx context.Context, rawURL string) (webPageSnapshot, error) {
-	baseCtx := context.WithoutCancel(ctx)
-	if t.guard != nil {
-		baseCtx = ctx
-	}
-	// The same page budget the fetcher uses, so the snapshot wait and the page
-	// read cannot expire at different times.
-	fetchCtx, cancel := context.WithTimeout(baseCtx, webfetch.PageFetchTimeout())
+	fetchCtx, cancel := context.WithTimeout(ctx, webfetch.PageFetchTimeout())
 	defer cancel()
 	if err := fetchCtx.Err(); err != nil {
 		return webPageSnapshot{}, snapshotWaitTimeoutError(err)
@@ -200,9 +265,16 @@ func (t *WebFetchTool) storePage(ctx context.Context, rawURL string) (webPageSna
 	if err := fetchCtx.Err(); err != nil {
 		return webPageSnapshot{}, snapshotWaitTimeoutError(err)
 	}
-	content, err := t.fetcher.Fetch(fetchCtx, rawURL)
+	fetched, err := t.fetcher.Fetch(fetchCtx, rawURL)
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			return webPageSnapshot{}, snapshotWaitTimeoutError(err)
+		}
 		return webPageSnapshot{}, err
+	}
+	var content string
+	if fetched != nil {
+		content = fetched.Content
 	}
 	if strings.TrimSpace(content) == "" {
 		return webPageSnapshot{}, &webfetch.FetchError{
@@ -217,14 +289,6 @@ func (t *WebFetchTool) storePage(ctx context.Context, rawURL string) (webPageSna
 			page.path = path
 		}
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if len(t.order) >= webPageCacheLimit {
-		delete(t.pages, t.order[0])
-		t.order = t.order[1:]
-	}
-	t.pages[rawURL] = page
-	t.order = append(t.order, rawURL)
 	return page, nil
 }
 
@@ -289,15 +353,48 @@ func runWebFetchItems(
 	ctx context.Context, t *WebFetchTool, items []WebFetchItem,
 	results []*webFetchItemResult, indexes []int, pageBudget int,
 ) {
-	var waitGroup sync.WaitGroup
+	// Pages in one call start together. After one succeeds, keep the others
+	// until the straggler budget elapses, then cancel them. That budget is
+	// measured from the start of the batch: a slower sibling still gets a full
+	// attempt, and a hung read does not hold the finished pages until
+	// PageFetchTimeout. Every goroutine is joined.
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	if len(indexes) == 0 {
+		return
+	}
+	completed := make(chan int, len(indexes))
 	for _, index := range indexes {
-		waitGroup.Add(1)
-		go func(resultIndex int, fetchItem WebFetchItem) {
-			defer waitGroup.Done()
-			results[resultIndex] = t.fetchItem(ctx, fetchItem, pageBudget)
+		go func(resultIndex int, item WebFetchItem) {
+			results[resultIndex] = t.fetchItem(ctx, item, pageBudget)
+			completed <- resultIndex
 		}(index, items[index])
 	}
-	waitGroup.Wait()
+	budget := t.stragglerBudget
+	if budget <= 0 {
+		budget = defaultWebFetchStragglerBudget
+	}
+	if pageTimeout := webfetch.PageFetchTimeout(); pageTimeout < budget {
+		budget = pageTimeout
+	}
+	timer := time.NewTimer(budget)
+	defer timer.Stop()
+	straggler := timer.C
+	haveSuccess := false
+	for remaining := len(indexes); remaining > 0; {
+		select {
+		case index := <-completed:
+			remaining--
+			if results[index] != nil && results[index].status == "success" {
+				haveSuccess = true
+			}
+		case <-straggler:
+			straggler = nil
+		}
+		if haveSuccess && straggler == nil && remaining > 0 {
+			cancel(context.DeadlineExceeded)
+		}
+	}
 }
 
 func (t *WebFetchTool) fetchItem(ctx context.Context, item WebFetchItem, budget int) *webFetchItemResult {
@@ -314,8 +411,7 @@ func (t *WebFetchTool) fetchItem(ctx context.Context, item WebFetchItem, budget 
 			return deniedWebFetchResult()
 		}
 	}
-	u, err := url.Parse(displayURL)
-	if err != nil || len(displayURL) > 2048 || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+	if _, ok := parseWebURL(displayURL); !ok || len(displayURL) > 2048 {
 		return failedWebFetchResult(displayURL, false, "invalid_url",
 			"url must be a known url://N page ID or an absolute HTTP(S) URL")
 	}
@@ -470,6 +566,15 @@ func buildWebFetchToolResult(ctx context.Context, results []*webFetchItemResult)
 		toolResult.Error = "all page fetches failed"
 	}
 	return toolResult
+}
+
+// parseWebURL accepts an absolute HTTP(S) URL with a host, the only form either web tool reads.
+func parseWebURL(rawURL string) (*url.URL, bool) {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return nil, false
+	}
+	return u, true
 }
 
 func canonicalFetchURL(rawURL string) string {
