@@ -230,7 +230,7 @@ func stripGroupAddressing(text string) string {
 	if m := addressedCommandRe.FindStringSubmatch(first); m != nil {
 		return strings.TrimSpace(m[1] + " " + rest)
 	}
-	if rest != "" && strings.Contains(first, "@") {
+	if rest != "" && strings.HasPrefix(first, "@") {
 		return rest
 	}
 	return content

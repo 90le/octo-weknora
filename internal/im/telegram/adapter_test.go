@@ -116,6 +116,7 @@ func TestParseTelegramMessage_GroupCommandAddressedToBot(t *testing.T) {
 		{"/search@weknora_bot\n报销流程", "/search 报销流程"},
 		{"  /stop@weknora_bot  ", "/stop"},
 		{"/stop", "/stop"},
+		{"user@example.org 邮箱", "user@example.org 邮箱"},
 		{"/search 报销流程", "/search 报销流程"},
 		{"@weknora_bot 报销流程是什么", "报销流程是什么"},
 		{"@weknora_bot\n报销流程是什么", "报销流程是什么"},
