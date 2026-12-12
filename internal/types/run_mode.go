@@ -59,3 +59,16 @@ func AccessLevelFromContext(ctx context.Context) AssistantAccessLevel {
 	}
 	return AssistantAccessAutoWrite
 }
+
+// CanManageHostApprovals requires the explicit, signed-in user from the web
+// authentication middleware. A storage owner or a delegated identity alone
+// never authorizes local machine access.
+func CanManageHostApprovals(ctx context.Context) bool {
+	if ctx == nil || HasIMKnowledgeScope(ctx) {
+		return false
+	}
+	_, api := TenantAPIKeyScopeFromContext(ctx)
+	p, ok := ctx.Value(PrincipalContextKey).(Principal)
+	_, dispatched := AuditAgentActionFromContext(ctx)
+	return !api && !dispatched && ok && p.Valid() && p.Type == PrincipalWebUser && p.ActingVia == ""
+}

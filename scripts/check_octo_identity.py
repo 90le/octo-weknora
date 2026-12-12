@@ -146,6 +146,7 @@ def rules():
     for locale, floor in LOCALES.items():
         embed = Path(locale).parent / "embed" / Path(locale).name
         yield Rule("identity", f"嵌入页目录授权品牌（{embed.stem}）", embed.as_posix(), "contains", ['"titleDenied": "业问'])
+        yield Rule("identity", f"本机目录授权品牌（{embed.stem}）", locale, "contains", ["titleDenied: '业问"])
         yield Rule("identity", f"界面文案里的产品名（{Path(locale).stem}）", locale, "count", (NAME, floor))
         yield Rule("identity", f"界面文案里的 Octo 字样（{Path(locale).stem}）", locale, "count", (r"\bOcto\b", 4))
         yield Rule("identity", f"默认会话标题（{Path(locale).stem}）", locale, "contains", ["defaultChatTitle: '业问'"])

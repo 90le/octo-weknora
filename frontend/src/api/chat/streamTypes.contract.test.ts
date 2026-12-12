@@ -17,6 +17,7 @@ import {
 } from './streamTypes.ts'
 import * as finalContent from '../../utils/finalArtifactContent.ts'
 import * as history from '../../utils/rag-pipeline-history.ts'
+import * as hostApproval from '../../views/chat/components/hostApproval.ts'
 import * as timestamps from '../../utils/messageTimestamp.ts'
 import * as steering from '../../utils/steerStreamFork.ts'
 import * as dataChange from '../../utils/assistantDataChange.ts'
@@ -205,6 +206,7 @@ const handlerModules: Record<string, unknown> = {
   'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
   '@/utils/finalArtifactContent': finalContent,
   '@/utils/rag-pipeline-history': history,
+  '@/views/chat/components/hostApproval': hostApproval,
   '@/utils/messageTimestamp': timestamps,
   '@/utils/steerStreamFork': steering,
   '@/utils/assistantDataChange': dataChange,
