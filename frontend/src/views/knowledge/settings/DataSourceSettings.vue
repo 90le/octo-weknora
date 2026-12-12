@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
+import { useConnectorLabel } from '@/composables/useConnectorLabel'
 import {
   listDataSources,
   triggerSync,
@@ -200,6 +201,8 @@ function statusLabel(status: string) {
   return t(`datasource.status.${status}`)
 }
 
+const { connectorLabel } = useConnectorLabel()
+
 function syncModeLabel(mode: string) {
   return t(`datasource.syncMode.${mode}`)
 }
@@ -218,10 +221,6 @@ function dataSourceUsageLabel(ds: DataSource) {
   return ds.config?.settings?.mode === 'source'
     ? t('datasource.source.snapshot')
     : syncModeLabel(ds.sync_mode)
-}
-
-function connectorLabel(type: string) {
-  return t(`datasource.connector.${type}`) || type
 }
 
 function scheduleLabel(cron: string) {
