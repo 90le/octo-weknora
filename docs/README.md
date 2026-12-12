@@ -61,7 +61,7 @@
 
 ## 本目录里的工程资源
 
-- `docs.go`、`swagger.json`、`swagger.yaml` 与契约测试：参与后端编译和测试，生成物由 `make docs` 更新。
+- `docs.go` 通过 `//go:embed swagger.json` 读取规范。`make docs` 生成 `swagger.json` 和 `swagger.yaml`，`make docs-check` 检查接口契约和生成物同步。
 - `LITE.md`：Lite 发布包复制为离线 README。
 - `images/logo.png`：仍被 Helm 图标、官网首页和介绍视频脚本引用。
 
