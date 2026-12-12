@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,6 +73,25 @@ func TestBroker_AnswerOnOtherReplicaReachesOwnerThroughStore(t *testing.T) {
 	row, err := store.Get(context.Background(), out.Prompt.ID)
 	require.NoError(t, err)
 	require.Equal(t, types.AgentPromptDone, row.Status)
+}
+
+func TestBrokerPreservesLongPromptPrincipal(t *testing.T) {
+	ctx := t.Context()
+	b := newTestBroker(NewMemoryStore())
+	principal := strings.Repeat("a", 511) + "1"
+	spec := testSpec(5*time.Second, func(ctx context.Context, p *types.AgentPrompt) error {
+		req := answer(p.ID, "yes")
+		req.UserID = strings.Repeat("a", 511) + "2"
+		require.ErrorIs(t, resolveErr(ctx, b, req), ErrUserMismatch)
+		req.UserID = principal
+		return resolveErr(ctx, b, req)
+	})
+	spec.Prompt.UserID = principal
+	out, err := b.Await(ctx, spec)
+	require.NoError(t, err)
+	require.True(t, out.Answered)
+	require.Equal(t, principal, out.Prompt.UserID)
+	require.Equal(t, principal, out.Prompt.ResolvedBy)
 }
 
 func TestBroker_ResolveChecksScopeOwnershipAndAnswer(t *testing.T) {
