@@ -290,3 +290,45 @@ func TestWikiSelectedProgressCanceledLoadKeepsNewerClaim(t *testing.T) {
 		assertSelectedWikiOtherPending(t, db)
 	})
 }
+
+func TestWikiProgressOrphanReclaimRestoresPlanAndHonorsSelection(t *testing.T) {
+	forWikiIngestProgressDBs(t, func(t *testing.T, db *gorm.DB) {
+		ctx := context.Background()
+		f := seedSelectedWikiProgress(t, db)
+		svc := newWikiIngestProgressService(t, db)
+		mr := miniredis.RunT(t)
+		svc.redisClient = redis.NewClient(&redis.Options{Addr: mr.Addr()})
+		t.Cleanup(func() { _ = svc.redisClient.Close() })
+		// The ordinary document has a fresh claim. The selected one lost its worker.
+		require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("dedup_key = ?", "ordinary").
+			Update("claimed_at", time.Now()).Error)
+		require.NoError(t, db.Model(&types.TaskPendingOp{}).Where("id = ?", f.pendingID).
+			Update("claimed_at", time.Now().Add(-wikiOrphanClaimStaleAfter-time.Minute)).Error)
+
+		payload := selectedWikiProgressPayload()
+		payload.KnowledgeID = ""
+		release, ok := svc.reserveInflightSlot(ctx, payload.KnowledgeBaseID, 2)
+		require.True(t, ok)
+		defer release()
+		other, ok := svc.reserveInflightSlot(ctx, payload.KnowledgeBaseID, 2)
+		require.True(t, ok)
+		ops, _, _, err := svc.claimWikiProgressBatch(ctx, payload, 1)
+		other()
+		require.NoError(t, err)
+		require.Empty(t, ops, "another worker still owns a live slot")
+		payload.KnowledgeID = "missing"
+		ops, _, _, err = svc.claimWikiProgressBatch(ctx, payload, 1)
+		require.NoError(t, err)
+		require.Empty(t, ops, "explicit selection must never reclaim a different document")
+
+		payload.KnowledgeID = ""
+		ops, ids, batch, err := svc.claimWikiProgressBatch(ctx, payload, 1)
+		require.NoError(t, err)
+		require.Len(t, ops, 1)
+		require.Equal(t, []int64{f.pendingID}, ids)
+		require.Greater(t, batch.claims[f.pendingID].Epoch, int64(1))
+		require.NotNil(t, batch.states[f.pendingID].Plan)
+		require.JSONEq(t, string(f.frozen), string(batch.states[f.pendingID].Plan.Payload))
+		require.NoError(t, batch.release(ctx))
+	})
+}

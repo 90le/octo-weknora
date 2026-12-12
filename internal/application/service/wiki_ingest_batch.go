@@ -518,32 +518,6 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		defer func() { retErr = errors.Join(retErr, progress.claimErr) }()
 	}
 	pendingOpsCount = len(pendingOps)
-	if len(pendingOps) == 0 && payload.KnowledgeID == "" && s.redisClient != nil {
-		// We currently hold 1 inflight slot (reserved above). If activeInflightSlots
-		// returns 1, no other concurrent worker is running a batch for this KB;
-		// any claimed_at older than wikiOrphanClaimStaleAfter (2m > 90s inflight TTL)
-		// belongs to a crashed/restarted worker and can be reclaimed immediately
-		// instead of waiting 90 minutes.
-		inflight := s.activeInflightSlots(ctx, payload.KnowledgeBaseID)
-		if inflight == 1 {
-			reclaimedOps, reclaimedIDs, reclaimErr := s.claimPendingListWithStaleAfter(
-				ctx, payload.KnowledgeBaseID, batchSize, wikiOrphanClaimStaleAfter)
-			if reclaimErr != nil {
-				exitStatus = "load_pending_failed"
-				logger.Warnf(ctx, "wiki ingest: orphan-claim recovery failed for KB "+
-					"%s: %v", payload.KnowledgeBaseID, reclaimErr)
-				return fmt.Errorf("wiki ingest: orphan-claim recovery: %w", reclaimErr)
-			}
-			if len(reclaimedOps) > 0 {
-				logger.Infof(ctx, "wiki ingest: reclaimed %d orphaned pending op(s) for KB %s "+
-					"(no other live inflight batch)",
-					len(reclaimedOps), payload.KnowledgeBaseID)
-				pendingOps = reclaimedOps
-				peekedIDs = reclaimedIDs
-				pendingOpsCount = len(pendingOps)
-			}
-		}
-	}
 	if len(pendingOps) == 0 {
 		exitStatus = "no_pending_ops"
 		logger.Infof(ctx, "wiki ingest: no pending operations for KB %s", payload.KnowledgeBaseID)

@@ -1069,20 +1069,7 @@ func (s *wikiIngestService) peekPendingList(ctx context.Context, kbID string, li
 // peekPendingList; the returned peekedIDs are the claimed rows that the
 // caller must DeleteByIDs on success or ReleaseByIDs to retry.
 func (s *wikiIngestService) claimPendingList(ctx context.Context, kbID string, limit int) (ops []WikiPendingOp, peekedIDs []int64, err error) {
-	return s.claimPendingListWithStaleAfter(ctx, kbID, limit, wikiClaimStaleAfter)
-}
-
-func (s *wikiIngestService) claimPendingListWithStaleAfter(
-	ctx context.Context, kbID string, limit int, staleAfter time.Duration,
-) (ops []WikiPendingOp, peekedIDs []int64, err error) {
-	if s.pendingRepo == nil {
-		return nil, nil, nil
-	}
-	if limit <= 0 {
-		limit = wikiMaxDocsPerBatch
-	}
-	rows, err := s.pendingRepo.ClaimBatch(ctx, wikiTaskType, wikiTaskScope, kbID, limit,
-		time.Now().Add(-staleAfter))
+	rows, err := s.claimWikiBatchRows(ctx, kbID, limit)
 	if err != nil {
 		// A claim failure is transient (DB blip). Propagate it so the batch
 		// returns an error and asynq retries, instead of acking the trigger
@@ -1091,6 +1078,38 @@ func (s *wikiIngestService) claimPendingListWithStaleAfter(
 	}
 	ops, peekedIDs = s.decodePendingRows(ctx, rows)
 	return ops, peekedIDs, nil
+}
+
+// claimWikiBatchRows keeps orphan recovery inside the same claim path as
+// ordinary work. Progress-enabled callers must load the reclaimed epoch and
+// receipts before processing, and selected documents must never enter this path.
+func (s *wikiIngestService) claimWikiBatchRows(
+	ctx context.Context, kbID string, limit int,
+) ([]*types.TaskPendingOp, error) {
+	if s.pendingRepo == nil {
+		return nil, nil
+	}
+	if limit <= 0 {
+		limit = wikiMaxDocsPerBatch
+	}
+	claim := func(staleAfter time.Duration) ([]*types.TaskPendingOp, error) {
+		return s.pendingRepo.ClaimBatch(ctx, wikiTaskType, wikiTaskScope, kbID, limit,
+			time.Now().Add(-staleAfter))
+	}
+	rows, err := claim(wikiClaimStaleAfter)
+	if err != nil || len(rows) > 0 || s.redisClient == nil || s.activeInflightSlots(ctx, kbID) != 1 {
+		return rows, err
+	}
+	// The only active slot is this batch. A claim older than the slot TTL
+	// plus its grace period can be reclaimed without waiting for the long timeout.
+	rows, err = claim(wikiOrphanClaimStaleAfter)
+	if err != nil {
+		return nil, fmt.Errorf("wiki ingest: orphan-claim recovery: %w", err)
+	}
+	if len(rows) > 0 {
+		logger.Infof(ctx, "wiki ingest: reclaimed %d orphaned pending op(s) for KB %s", len(rows), kbID)
+	}
+	return rows, nil
 }
 
 // withSlugLock serializes shared page writes. Losing ownership cancels
