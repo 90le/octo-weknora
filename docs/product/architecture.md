@@ -122,7 +122,7 @@ Wiki 页面读写与后台自动生成分别判定。旧知识库未设置 `wiki
 | 会话侧栏扩展 | `frontend/src/components/sessionSidebarExtensions.ts` 按当前渠道提供操作区、筛选摘要和列表过滤方法。Octo 的群、子区和成员筛选状态由每个菜单实例独立维护。 |
 | Octo 工作区路由扩展 | `frontend/src/router/octoWorkspaceRoutes.ts` 集中声明渠道、知识运营、联系人和资料空间的子路由。公共路由守卫负责校验权限和部署能力。 |
 | 前端入口、路由和权限守卫 | `frontend/src/main.ts`、`frontend/src/router/index.ts`、`frontend/src/stores/` |
-| 六语言按需加载 | 主应用由 `frontend/src/i18n/index.ts` 按语言加载。嵌入页由 `frontend/src/i18n/embed.ts` 只加载当前访客语言并同步到共享组件，独立保存语言偏好。 |
+| 六语言按需加载 | 主应用由 `frontend/src/i18n/index.ts` 按语言加载。每种语言按业务拆为十个模块，其中 `octo.ts` 存放存储空间、资料根等专属命名空间。嵌入页由 `frontend/src/i18n/embed.ts` 只加载当前访客语言并同步到共享组件，独立保存语言偏好。 |
 | 平台外壳、菜单和设置 | `frontend/src/views/platform/index.vue`、`frontend/src/components/menu.vue`、`frontend/src/views/settings/Settings.vue`、`frontend/src/components/SettingsModalShell.vue` |
 | 知识库／文档界面 | `frontend/src/views/knowledge/`，以及 `frontend/src/api/`、`frontend/src/stores/` |
 | Octo 业务、工作区和接入页面 | `frontend/src/views/integrations/`、`frontend/src/config/` |

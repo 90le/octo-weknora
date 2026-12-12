@@ -112,4 +112,6 @@
 
 ### 六语言文件迁移
 
-主应用仍使用六个独立入口。需要按业务拆分前，先合入并行分支追加的语言键，然后在 `frontend/` 运行 `node --import tsx scripts/split-locales.ts`。默认仅在临时目录生成并逐值核对当前工作树，遇到漏译、未分配的命名空间或已拆分的目录会退出。核对通过后加 `--write` 写入模块及同名入口，并运行 `npm run check-i18n` 和根目录的 `python3 scripts/check_octo_identity.py`。拆分后向 `src/i18n/locales/<locale>/<domain>.ts` 追加翻译，入口仅导入并展开模块。
+主应用保留六个语言入口，各入口只导入和展开业务模块。新增翻译写入六种语言对应的 `src/i18n/locales/<locale>/<domain>.ts`。新增顶层命名空间先在 `src/i18n/locales/domains.ts` 登记，Octo 专属命名空间归入 `octo`。在 `frontend/` 执行 `node --import tsx scripts/split-locales.ts` 核对模块归属、入口内容与六语键集，再运行 `npm run check-i18n` 和根目录的 `python3 scripts/check_octo_identity.py`。
+
+迁移旧分支时可在其平铺文件上运行同一脚本，默认在临时目录逐值比对。加 `--write` 仅在六语校验通过后拆分并保留原注释。对已拆分文件重复执行只做校验。

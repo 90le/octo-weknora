@@ -115,6 +115,20 @@ test('normalizeMainLocale resolves BCP-47 tags and Traditional Chinese variants'
   assert.equal(normalizeMainLocale(''), 'zh-CN')
 })
 
+test('published locale modules cover the registered namespaces without shadowing', async () => {
+  const disk = await loadLocaleBundlesFromDisk()
+  for (const locale of SUPPORTED_MAIN_LOCALES) {
+    assert.deepEqual(disk[locale], LOCALE_BUNDLES[locale])
+    for (const domain of LOCALE_DOMAINS) {
+      const file = join(I18N_DIR, 'locales', locale, domain + '.ts')
+      const mod = await import(pathToFileURL(file).href)
+      for (const key of Object.keys(mod.default)) {
+        assert.equal(DOMAIN_BY_NAMESPACE[key], domain, locale + '.' + key)
+      }
+    }
+  }
+})
+
 test('domain-split locale layout has disjoint namespaces and round-trips losslessly', async () => {
   const unmapped = Object.keys(LOCALE_BUNDLES['en-US']).filter(
     (ns) => !(ns in DOMAIN_BY_NAMESPACE),
