@@ -67,7 +67,7 @@ func TestKBFileCleanupKeepsSharedResourceBytes(t *testing.T) {
 	}, nil)
 	require.NoError(t, err)
 	targets = applyKBDeletionPlan(targets, plan)
-	require.NoError(t, svc.deleteKnowledgeBaseFiles(ctx, types.KBDeletePayload{TenantID: 7}, nil, targets))
+	require.NoError(t, svc.deleteKnowledgeBaseFiles(ctx, types.KBDeletePayload{TenantID: 7}, targets))
 	require.Equal(t, []string{types.BuildResourcePath(private.Handle)}, files.calls)
 }
 
