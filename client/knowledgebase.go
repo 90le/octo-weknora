@@ -52,16 +52,6 @@ type KnowledgeBaseConfig struct {
 	AutoTagConfig         *AutoTagConfig        `json:"auto_tag_config,omitempty"`
 }
 
-// IndexingStrategy reports which indexes a knowledge base keeps enabled.
-// Upstream declares it with the assistant knowledge-base tools; the response
-// fields and their tests arrive earlier, so the type lives here on its own.
-type IndexingStrategy struct {
-	VectorEnabled  bool `json:"vector_enabled"`
-	KeywordEnabled bool `json:"keyword_enabled"`
-	WikiEnabled    bool `json:"wiki_enabled"`
-	GraphEnabled   bool `json:"graph_enabled"`
-}
-
 // ChunkingConfig represents document chunking configuration
 type ChunkingConfig struct {
 	EnableParentChild         bool     `json:"enable_parent_child,omitempty"`
