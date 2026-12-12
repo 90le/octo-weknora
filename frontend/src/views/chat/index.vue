@@ -139,7 +139,7 @@
                                     @rewind="handleRewind"
                                     @render-complete-change="(ready) => handleAnswerRenderComplete(session, ready)">
                                 </botmsg>
-                                <div v-if="!embeddedMode && currentSession?.im_origin?.can_reply_octo && session.is_completed" class="octo-msg-bar">
+                                <div v-if="!embeddedMode && currentSession?.im_origin?.can_reply_octo && session.is_completed && !isAwaitingInput(session)" class="octo-msg-bar">
                                     <span v-if="session.channel === 'octo_manual'" class="octo-msg-tag manual">
                                         Bot 人工直复 · 已送达 Octo
                                     </span>
@@ -177,7 +177,6 @@
                             <t-icon name="chevron-down" size="18px" />
                         </div>
                     </transition>
-                    <PendingPromptDock :embedded-mode="embeddedMode" />
                     <div v-if="!embeddedMode && currentSession?.im_origin?.can_reply_octo" class="octo-composer-bar">
                         <div class="octo-mode-seg" role="group" aria-label="Octo 对话模式">
                             <button type="button" :aria-pressed="octoReplyMode === 'ai'" @click="octoReplyMode = 'ai'">AI 对话</button>
@@ -218,6 +217,7 @@
                             </t-button>
                         </div>
                     </div>
+                    <PendingPromptDock v-if="octoReplyMode !== 'manual' || !currentSession?.im_origin?.can_reply_octo" :embedded-mode="embeddedMode" />
                     <InputField v-show="octoReplyMode !== 'manual' || !currentSession?.im_origin?.can_reply_octo" ref="inputFieldRef" :auto-focus="focusComposerOnMount" :compact="!embeddedMode"
                         @send-msg="(query, modelId, mentionedItems, imageFiles, attachmentFiles, options) => sendMsg(query, modelId, mentionedItems, imageFiles, attachmentFiles, options)"
                         @steer-msg="(query, mentionedItems, delivery) => handleSteerMsg(query, mentionedItems, delivery)"
@@ -867,7 +867,7 @@ const handleSendOctoManual = async () => {
 
 const handleRelayToOcto = async (message, isAuto = false) => {
     const msgId = resolveAssistantMessageId(message);
-    if (!msgId || !session_id.value || relayingMsgId.value === msgId) return;
+    if (!msgId || !session_id.value || relayingMsgId.value === msgId || isAwaitingInput(message)) return;
     if (message.channel === 'octo_relayed' || message.channel === 'octo_manual') return;
     relayingMsgId.value = msgId;
     try {
@@ -903,6 +903,9 @@ watch(isReplying, (now, prev) => {
     if (prev && !now && autoRelayToOcto.value && currentSession.value?.im_origin?.can_reply_octo && lastWebSentAt.value > 0) {
         for (let i = messagesList.length - 1; i >= 0; i--) {
             const m = messagesList[i];
+            // A parked run ends the stream without producing a final answer.
+            // Stop here instead of falling through to an earlier assistant reply.
+            if (m?.role === 'assistant' && isAwaitingInput(m)) break;
             if (m && m.role === 'assistant' && m.is_completed && !m._autoRelayed && m.channel !== 'octo_relayed' && m.channel !== 'octo_manual') {
                 const createdMs = m.created_at ? new Date(m.created_at).getTime() : Date.now();
                 if (createdMs >= lastWebSentAt.value - 10000) {
@@ -1176,7 +1179,7 @@ const {
         // in some orderings, and keying off that row would skip the resume
         // entirely, leaving a running agent with no visible output.
         const lastMessage = findLastMessage(
-            (message) => message.role === 'assistant' && !message.is_completed
+            (message) => message.role === 'assistant' && !message.is_completed && !isAwaitingInput(message)
         );
         const locallyRunning = isReplying.value || isImRecovering.value;
         // History reload can finish after sendMsg already marked this session
