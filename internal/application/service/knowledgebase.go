@@ -182,6 +182,7 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	if err := s.validateImagePipelineConfig(ctx, kb); err != nil {
 		return nil, err
 	}
+
 	if kb.QuestionGenerationConfig != nil {
 		id, err := ValidateQuestionGenerationModel(ctx, s.modelService, kb.QuestionGenerationConfig.ModelID)
 		if err != nil {
