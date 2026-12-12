@@ -126,6 +126,7 @@ Wiki 页面读写与后台自动生成分别判定。旧知识库未设置 `wiki
 | Octo 与其他 IM | `internal/im/`、`internal/im/octo/`、`internal/octointegration/`、`internal/octobusiness/` |
 | 配置、持久化与迁移 | `config/`、`internal/config/`、`internal/database/`、`migrations/` |
 | 解析服务 | `docreader/`、`third_party/anydoc-go/`、`internal/infrastructure/docparser/`；不能仅凭 HTTP 健康断言所有格式都能解析 |
+| 旧版 Excel 转换扩展 | 数据分析通过可选接口 `LegacyExcelConverter` 使用当前知识服务绑定的 gRPC 解析器。转换复用既有认证、输入限额、无网 Office 沙箱和压缩包校验。应用只在转换成功后向 DuckDB 提供临时 .xlsx 文件，用完删除。旧解析器和未声明此接口的传输方式保持拒绝，不在应用进程中直接读取旧版二进制工作簿。 |
 | 解析器构建信息 | 设置页通过 `/system/info` 读取后端在一秒内从当前 gRPC 解析器取得的构建版本和提交号。服务不可用或不支持 `GetInfo` 时其余状态仍可查看 |
 | 对外能力 | `mcp-server/`、`internal/mcp/`、`internal/mcpserver/`、`cli/`、`client/` |
 | 测试与 CI | 邻近的 `*_test.go`、`*.test.ts`、`*.test.mjs`，以及 `tests/`、`scripts/`、`.github/workflows/` |
