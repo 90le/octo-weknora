@@ -78,6 +78,8 @@ docker build --network=host \
 - **外部依赖实测**：Embedding 适配器（`deploy/octo/`）须配置独立上游端点并实测真实向量生成与检索；启用 Neo4j 时须确认 APOC 提供图谱写入/重处理/删除所需过程（HTTP 200 不代表可用）。
 - **四层验收分离**：源码检查、自动化测试、隔离环境验收与真实环境验收必须分开记录；未验证组合写入 [发布记录](releases.md) 与 [验收台账](acceptance.md)。
 
+嵌入授权缓存使用签名并检查到期时间。所有实例应同时升级且使用相同的 `SYSTEM_SIGNING_KEY`，未单独配置时使用有效的 `SYSTEM_AES_KEY`。升级或轮换密钥后，宿主应重新交换短期授权。旧版未签名记录不再接受。
+
 ## 5. Compose 编排模板
 
 `deploy/octo/compose.yaml` 是自包含、全变量驱动的 Octo 编排模板，覆盖实际使用的服务集：`app`、`frontend`、`docreader`、PostgreSQL（ParadeDB）、Redis 7、Milvus standalone（内嵌 etcd）、Neo4j（首次启动下载 APOC Core 需联网，离线环境改用只读挂载 `/plugins` jar）和 Embedding 适配器（`deploy/octo/embedding-adapter.py`）。变量样例见 `deploy/octo/compose.env.example`（仅向宿主机发布 `FRONTEND_PORT`，文件固定在 `app-data` 持久卷）。
