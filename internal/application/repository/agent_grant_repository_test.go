@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +33,19 @@ func TestAgentGrantRepositoryLifecycle(t *testing.T) {
 	}
 	save("u1", "first")
 	save("u2", "other user")
+
+	// Remembered approvals carry the entire prompt principal, including
+	// long external identities which only differ at the very end.
+	prefix := "embed_session:"
+	base := prefix + strings.Repeat("x", 511-len(prefix))
+	save(base+"a", "long principal")
+	owned, err := repo.FindGrant(ctx, 7, base+"a", scope, "mcp:svc/write#abc")
+	require.NoError(t, err)
+	require.NotNil(t, owned)
+	require.Equal(t, base+"a", owned.UserID)
+	other, err := repo.FindGrant(ctx, 7, base+"b", scope, "mcp:svc/write#abc")
+	require.NoError(t, err)
+	require.Nil(t, other)
 
 	found, err := repo.FindGrant(ctx, 7, "u1", scope, "mcp:svc/write#abc")
 	require.NoError(t, err)

@@ -30,7 +30,7 @@ type AgentGrant struct {
 	ID       string `json:"id"        gorm:"type:varchar(36);primaryKey"`
 	TenantID uint64 `json:"tenant_id" gorm:"not null;uniqueIndex:idx_agent_grants_key"`
 	// UserID is the principal storage ID of the user who granted it.
-	UserID  string `json:"-"        gorm:"type:varchar(128);not null;uniqueIndex:idx_agent_grants_key"`
+	UserID  string `json:"-"        gorm:"type:varchar(512);not null;uniqueIndex:idx_agent_grants_key"`
 	Scope   string `json:"scope"    gorm:"type:varchar(16);not null;uniqueIndex:idx_agent_grants_key"`
 	ScopeID string `json:"scope_id" gorm:"type:varchar(64);not null;uniqueIndex:idx_agent_grants_key"`
 	// GrantKey is what the grant allows; see approval.PendingRequest.Grant.

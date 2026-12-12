@@ -4,7 +4,7 @@
 CREATE TABLE IF NOT EXISTS agent_grants (
     id VARCHAR(36) PRIMARY KEY,
     tenant_id BIGINT NOT NULL,
-    user_id VARCHAR(128) NOT NULL,
+    user_id VARCHAR(512) NOT NULL,
     scope VARCHAR(16) NOT NULL,
     scope_id VARCHAR(64) NOT NULL,
     grant_key VARCHAR(512) NOT NULL,
