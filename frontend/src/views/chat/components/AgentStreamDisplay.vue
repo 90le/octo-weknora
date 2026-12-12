@@ -302,10 +302,10 @@
               @keydown.enter.prevent="earlierStepsExpanded = !earlierStepsExpanded"
               @keydown.space.prevent="earlierStepsExpanded = !earlierStepsExpanded">
               <div class="action-title">
-                <t-icon class="action-title-icon" name="ellipsis" />
+                <ChatTimelineIcon class="action-title-icon" name="ellipsis" />
                 <span class="action-name">{{ t('agent.earlierSteps', { count: earlierStepsCount }) }}</span>
                 <div class="action-show-icon">
-                  <t-icon :name="earlierStepsExpanded ? 'chevron-down' : 'chevron-right'" />
+                  <ChatTimelineIcon width="14" height="14" :name="earlierStepsExpanded ? 'chevron-down' : 'chevron-right'" />
                 </div>
               </div>
             </div>
