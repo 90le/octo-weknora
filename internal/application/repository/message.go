@@ -287,6 +287,13 @@ func (r *messageRepository) UpdateMessage(ctx context.Context, message *types.Me
 		).Omit("context_checkpoint").Updates(message).Error; err != nil {
 			return err
 		}
+		// Updates skips zero values; written on its own so a resumed or
+		// closed run can clear it.
+		if err := tx.Model(&types.Message{}).Where(
+			"id = ? AND session_id = ?", message.ID, message.SessionID,
+		).Update("run_state", message.RunState).Error; err != nil {
+			return err
+		}
 		return writeMessageArtifacts(tx, message)
 	})
 }
@@ -403,7 +410,7 @@ func (r *messageRepository) SearchMessagesByKeyword(
 		Table("messages").
 		Select("messages.*, sessions.title as session_title").
 		Joins("INNER JOIN sessions ON sessions.id = messages.session_id AND sessions.deleted_at IS NULL").
-		Where("sessions.tenant_id = ?", tenantID).
+		Where("sessions.tenant_id = ? AND sessions.kind = ''", tenantID).
 		Where("messages.deleted_at IS NULL").
 		Where(contentLikeExpr, "%"+escapeLikeKeyword(keyword)+"%", likeEscapeChar)
 
@@ -443,7 +450,7 @@ func (r *messageRepository) OwnedSessionIDs(
 	query := r.db.WithContext(ctx).
 		Table("sessions").
 		Select("id").
-		Where("tenant_id = ?", tenantID).
+		Where("tenant_id = ? AND kind = ''", tenantID).
 		Where("deleted_at IS NULL").
 		Where("id IN ?", sessionIDs)
 	if ownerID != "" {
