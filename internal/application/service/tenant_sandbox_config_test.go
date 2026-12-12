@@ -208,7 +208,8 @@ func TestSandboxIdentityChangedAfterMaskMerge(t *testing.T) {
 	stored := e2bCfg("real-key", "https://api.e2b.app", "e2b.app", "t1", 300)
 	incoming := e2bCfg(types.RedactedSecretPlaceholder, "https://api.e2b.app", "e2b.app", "t1", 300)
 
-	merged := types.MergeSandboxConfigForUpdate(incoming, stored)
+	merged, err := types.MergeSandboxConfigForUpdate(incoming, stored)
+	require.NoError(t, err)
 
 	require.False(t,
 		SandboxIdentityChanged(stored, merged),
@@ -1041,6 +1042,7 @@ func TestUpdateRefusesDNSChangeWhenSkillSnapshotExists(t *testing.T) {
 }
 
 func TestUpdateRefusesPrivateEndpointChangeWhenSkillSnapshotExists(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
 	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
 	stored := e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "t1", 300)
 	stored.SkillImage = &types.SkillImageConfig{SnapshotID: "snap-1"}
@@ -2198,3 +2200,18 @@ var (
 	_ sandboxConfigSkillStore     = (*deleteSkillStore)(nil)
 	_ sandboxConfigBundleResolver = (*deleteBundleResolver)(nil)
 )
+
+func TestQueryTemplatesRejectsRetargetedKeyBeforeDial(t *testing.T) {
+	stored := e2bCfg("stored-secret", "https://api.e2b.app", "e2b.app", "old", 300)
+	repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{ID: "cfg", TenantID: 7, SandboxType: "e2b", Config: stored}}
+	svc := NewTenantSandboxConfigService(repo, stubAgentRepo{}, sandbox.DefaultConfig(), nil, nil)
+	svc.newClient = func(*sandbox.Config) (sandbox.ConfigSandboxClient, error) {
+		t.Fatal("unexpected provider connection")
+		return nil, nil
+	}
+	next := e2bCfg(types.RedactedSecretPlaceholder, "https://other.example", "e2b.app", "", 300)
+	_, err := svc.QueryTemplates(context.Background(), 7, SandboxTemplateQueryInput{ConfigID: "cfg", Config: next})
+	require.ErrorContains(t, err, "re-enter")
+	_, err = SanitizeSandboxConfig(next, stored)
+	require.ErrorContains(t, err, "re-enter")
+}
