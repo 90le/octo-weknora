@@ -307,6 +307,7 @@
 - **中断不再污染压缩检查点**：取消或断流时不再写出半截历史检查点被下一轮继承（上游 `569a942f9`、`9363f33dc`、`a73c66481`、`e3289a478`）。
 - **CLI `--default=false` 不再回落**：`BuildRetryArgv` 是两 token 的老写法，参数解析会让布尔默认值盖掉显式 `false`，本该被拦下的写操作因此放行（上游 `c554598f2`）。
 - **CLI 下载原子落盘**：以前 `os.Create` 直写目标路径并在失败时删除，中途失败留下半截文件；现在先写临时文件再改名（上游 `f5010aa5b`）。
+- **MCP 端点变更**：变更地址或传输方式前显示提示，保存后不再沿用原服务的凭据和请求头。已有 OAuth 授权的服务须另建端点（上游 `319b24073`、`c737c5f0c`、`39da0de20`、`bfad3b366`）。
 - **MCP `doc_download` 二进制安全**：对非 UTF-8 内容直接 `string(buf)` 会改写字节，改为按原始字节透传（上游 `21723dc28`）。
 - **模型 API 多行 SSE 帧**：`sse.go` 原来是「一行一个 `data:`」，多行 SSE 包会被拆断，直接决定所有 OpenAI 兼容网关的流式回答是否截断（上游 `cdd70b35d`）。
 - **模型响应体上限**：`endpoint.go` 与 `openaicompletions/client.go` 原来是无上限 `io.ReadAll`，新增 `response_limit.go` 限制 64 MiB（上游 `f0adfac33`、`93ec8dad0`）。
