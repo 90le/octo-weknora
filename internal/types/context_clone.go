@@ -106,6 +106,9 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	// Where the run's grants live. Dropping it only asks again.
 	GrantScopeContextKey:         true,
 	StandingGrantScopeContextKey: true,
+	// Marks a run nobody watches (an agent trial). Dropping it makes a tool
+	// approval wait out its full timeout for an answer that cannot come.
+	UnattendedRunContextKey: true,
 
 	// ---- Deliberately does not survive a detach ----
 	//

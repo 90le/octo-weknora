@@ -119,6 +119,10 @@ const (
 	GrantScopeContextKey ContextKey = "GrantScope"
 	// StandingGrantScopeContextKey carries the standing GrantScope of an agent run; see WithStandingGrantScope.
 	StandingGrantScopeContextKey ContextKey = "StandingGrantScope"
+	// UnattendedRunContextKey marks a run whose prompts nobody can see, such as
+	// an agent trial. A tool approval it raises is refused at once instead of
+	// waiting out its timeout. See IsUnattendedRun.
+	UnattendedRunContextKey ContextKey = "UnattendedRun"
 	// ChatParserEngineContextKey carries the resolved parser engine
 	// from the agent's ChatParserEngineRules for chat attachment processing.
 	ChatParserEngineContextKey ContextKey = "ChatParserEngine"
