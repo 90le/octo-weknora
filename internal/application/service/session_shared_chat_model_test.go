@@ -161,23 +161,26 @@ func TestKnowledgeQASharedKBStreamsWithOwnerModel(t *testing.T) {
 func TestSharedKBModelFallbackUsesOwner(t *testing.T) {
 	ctx, svc, models := sharedChatFixture()
 	bus := event.NewEventBus()
-	done := make(chan event.AgentFinalAnswerData, 1)
+	events := make(chan event.AgentFinalAnswerData, 2)
 	bus.On(event.EventAgentFinalAnswer, func(_ context.Context, evt event.Event) error {
-		data := evt.Data.(event.AgentFinalAnswerData)
-		if data.Done {
-			done <- data
-		}
+		events <- evt.Data.(event.AgentFinalAnswerData)
 		return nil
 	})
 	cm := &types.ChatManage{PipelineRequest: types.PipelineRequest{
 		ChatModelID: "owner-model", ChatModelTenantID: 1, FallbackPrompt: "Answer {{.Query}}", Query: "question",
 	}, PipelineContext: types.PipelineContext{EventBus: bus.AsEventBusInterface()}}
 	svc.handleModelFallback(ctx, cm)
-	select {
-	case answer := <-done:
-		require.Equal(t, "ok", answer.Content)
-	case <-time.After(3 * time.Second):
-		t.Fatal("fallback did not finish")
+	// Fallback flushes the answer before closing the stream so the final
+	// event can carry the provider's usage trailer.
+	for i, content := range []string{"ok", ""} {
+		select {
+		case answer := <-events:
+			require.True(t, answer.IsFallback)
+			require.Equal(t, content, answer.Content)
+			require.Equal(t, i == 1, answer.Done)
+		case <-time.After(3 * time.Second):
+			t.Fatalf("missing fallback event %d", i)
+		}
 	}
 	require.Equal(t, []uint64{1}, models.tenants)
 }
