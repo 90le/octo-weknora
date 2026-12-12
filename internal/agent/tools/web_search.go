@@ -23,7 +23,7 @@ const (
 const webSearchDescription = `Search the public web for current information, documentation, and facts.
 - Use relevant available knowledge sources according to the task; no fixed sequence of KB tools is required.
 - Search directly when the user requests external/current information or relevant local evidence is unavailable.
-- Returns up to %d results with titles, wN page IDs, source domains, publication dates when available, and
+- Returns up to %d results with titles, url://N page IDs, source domains, publication dates when available, and
   search snippets.
 - Call web_fetch when a snippet is not enough, or when the user already supplied a URL. Pass a returned page
   ID or an absolute URL.
