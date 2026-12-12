@@ -86,3 +86,45 @@ func TestGraphSearchLiveEvidenceSQL(t *testing.T) {
 	require.Error(t, err)
 	require.Nil(t, rows, "database failure is not an empty successful search")
 }
+
+func TestGraphSearchRequiresPublishedEvidence(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	require.NoError(t, db.AutoMigrate(&types.Knowledge{}, &types.Chunk{}))
+	var ids []string
+	for _, doc := range []types.Knowledge{
+		{ID: "draft", Type: types.KnowledgeTypeManual, Metadata: types.JSON(`{"status":"draft"}`)},
+		{ID: "missing", Type: types.KnowledgeTypeManual},
+		{ID: "published", Type: types.KnowledgeTypeManual, Metadata: types.JSON(`{"status":"publish"}`)},
+		{ID: "github", Channel: types.ConnectorTypeGitHub, Metadata: types.JSON(`{"sync_target_external_id":"next"}`)},
+		{ID: "folder", Channel: "local_folder", Metadata: types.JSON(`{"sync_target_external_id":"next"}`)},
+		{ID: "synced", Channel: types.ConnectorTypeGitHub, Metadata: types.JSON(`{"path":"live.md"}`)},
+	} {
+		doc.TenantID, doc.KnowledgeBaseID = 7, "kb"
+		doc.EnableStatus, doc.ParseStatus = "enabled", types.ParseStatusCompleted
+		require.NoError(t, db.Create(&doc).Error)
+		for _, prefix := range []string{"a-", "b-"} {
+			id := prefix + doc.ID
+			ids = append(ids, id)
+			require.NoError(t, db.Create(&types.Chunk{
+				ID: id, TenantID: 7, KnowledgeBaseID: "kb", KnowledgeID: doc.ID,
+				Content: "text", IsEnabled: true, IndexStatus: "ready",
+			}).Error)
+		}
+	}
+	repo := NewGraphSearchEvidenceRepository(db)
+	for _, read := range []func(context.Context, uint64, string, []string) ([]types.GraphSearchSourceChunk, error){
+		repo.GetGraphSourceChunks, repo.GetGraphSourceMetadata,
+	} {
+		rows, err := read(context.Background(), 7, "kb", ids)
+		require.NoError(t, err)
+		var got []string
+		for _, row := range rows {
+			got = append(got, row.ID)
+		}
+		require.Equal(t, []string{"a-published", "a-synced", "b-published", "b-synced"}, got)
+	}
+}
