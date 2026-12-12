@@ -53,7 +53,6 @@ BRAND_ASSETS = [
 # Jobs in upstream's workflows that this fork must not run: they publish
 # artifacts that belong to the upstream repository or need its secrets.
 GUARDED_JOBS = {
-    ".github/workflows/pr-rate-limit.yml": ["rate-limit"],
     ".github/workflows/docker-image.yml": ["build-ui", "build-docreader", "build-sandbox", "build-app", "merge"],
     ".github/workflows/mcp-server.yml": ["publish"],
     ".github/workflows/dsh-plugin.yml": ["e2e", "drift", "publish"],
@@ -94,6 +93,7 @@ class Rule:
     """One thing that must stay true. `value` depends on `kind`:
 
     contains     every string in the list is in the file
+    excludes     none of the supplied strings can be present
     count        (plain string or regular expression, minimum number of occurrences)
     first-line   the first non-empty line equals the string
     line         the file has a line matching the regular expression
@@ -116,6 +116,10 @@ def rules():
         "fork", "Docker Desktop 与挂载代理权限分离", "scripts/docker-entrypoint.sh", "contains",
         ['"${OCTO_DOCKER_DESKTOP_SOCKET:-}" != "enabled"', 'grant_mount_broker_group_to_appuser "$OCTO_MOUNT_BROKER_SOCKET"'],
     )
+    yield Rule("identity", "业问内置助手", "config/builtin_agents.yaml", "contains",
+               ['name: "业问助手"', 'name: "Octo Assistant"', 'name: "業問助手"'])
+    yield Rule("identity", "工作区助手身份", "config/prompt_templates/agent_system_prompt.yaml", "contains",
+               ["You are the 业问 (Octo) assistant from Miaozhen."])
     yield Rule("identity", "浏览器标签标题", "frontend/index.html", "contains", [f"<title>{TITLE}</title>"])
     yield Rule("identity", "嵌入页标题和图标", "frontend/embed.html", "contains", [f"<title>{TITLE}</title>", "/brand/yewen-favicon.svg"])
     for asset in BRAND_ASSETS:
@@ -148,6 +152,14 @@ def rules():
     yield Rule("fork", "独立的版本线（主版本号）", "VERSION", "major-at-least", 1)
     yield Rule("fork", "桌面版关于框的仓库地址", "cmd/desktop/main.go", "contains", ['const weknoraGitHubRepo = "90le/octo-weknora"'])
     yield Rule("fork", "桌面版更新检查的仓库地址", "cmd/desktop/update.go", "contains", ['https://api.github.com/repos/"+weknoraGitHubRepo+"/releases/latest'])
+    quota = ".github/workflows/pr-rate-limit.yml"
+    yield Rule("fork", "贡献频率规则只做本地模拟测试", quota, "contains", [
+        "  pull_request:", "  contents: read", "persist-credentials: false",
+        "node --test .github/scripts/pr-rate-limit.test.mjs",
+    ])
+    yield Rule("fork", "贡献频率工作流禁止特权触发与写权限", quota, "excludes", [
+        "pull_request_target", "write", "github-script",
+    ])
     for workflow, jobs in GUARDED_JOBS.items():
         for job in jobs:
             yield Rule("fork", f"{Path(workflow).name} 的 {job} 作业只在上游仓库运行", workflow, "job-if", job)
@@ -234,6 +246,8 @@ def broken(rule):
             if not module.is_file():
                 return f"缺少语言模块 {module.name}"
         text = "\n".join(read_text(module) for module in modules)
+    if rule.kind == "excludes":
+        return next((f"禁止使用 {item}" for item in rule.value if item in text), None)
     if rule.kind == "contains":
         missing = [item for item in rule.value if item not in text]
         return f"找不到 {missing[0]}" if missing else None

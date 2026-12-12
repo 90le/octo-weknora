@@ -53,19 +53,21 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 
 数据源在调度器和同步清理任务启动前接入产品扩展。`internal/container/datasource_extensions.go` 先为通用注册表追加 GitHub 和本地目录连接器，同时注册目录授权管理与 GitHub 计划恢复。目录连接器和管理入口共用必需的授权注册表，初始化失败会阻止依赖解析。
 
-数据源各自处理平台认证，Confluence 的令牌与密码选择封装在连接器内部。共享同步流程只接收文档和进度，权限边界见 [数据源与来源读取](datasources.md)。
+数据源各自处理平台认证，Confluence 的令牌与密码选择封装在连接器内部。该连接器也负责可选的附件分页与版本对账。附件通过通用的 `RetryOnFailure` 标记要求共享同步服务在失败时停止推进游标。共享同步流程只接收文档和进度，权限边界见 [数据源与来源读取](datasources.md)。
 
 新增迁移接着当前最大号往下编，PostgreSQL 与 SQLite 成对添加。与上游新版本的关系见 [开发流程](../workflow/development.md)。
 
 模型厂商通过 `internal/models/providers/` 注册。Runcrate 的对话、向量与视觉模型复用 OpenAI 兼容协议，推理强度和向量维度的兼容配置由该提供方声明。
 
-## 旧版 Excel 转换扩展
+## 工作区助手
 
-数据分析通过可选接口 LegacyExcelConverter 使用当前知识服务绑定的 gRPC 解析器。转换复用既有认证、输入限额、无网 Office 沙箱和压缩包校验。应用只在转换成功后向 DuckDB 提供临时 .xlsx 文件，用完删除。旧解析器和未声明此接口的传输方式保持拒绝，不在应用进程中直接读取旧版二进制工作簿。
+内置工作区助手使用兼容 ID `builtin-weknora-assistant`。服务端对真实内置身份授予操作目录与文档工具。操作目录由 Swagger 中显式标注的操作、参数和结果字段编译而成，操作经原有路由重新校验登录用户、工作区与权限。IM、嵌入页、API 密钥和共享只读会话不能借此调用工作区管理操作。助手会话与普通会话分开查询和清理。审批与恢复仍走统一会话审批服务。
+
+业问使用独立文档来源，显式嵌入配置、知识运营、数据源和 IM 沙箱四篇公开产品指南。新增手册需在 `docs/octo_guides.go` 登记并更新来源测试。上游网站文档作为独立参考，不代表本工作区配置。
 
 ## 渠道和工作区扩展
 
-在 `internal/container/product_extensions.go` 集中注册业问的工作区路由和 IM 生命周期。工作区路由使用原有的鉴权分组和 RBAC 守卫，在 API Key 策略校验前挂载。IM 扩展在加载渠道前注册适配器与会话桥，加载后启动报告任务，关闭时先逆序停止扩展，再关闭 IM 服务。
+在 `internal/container/product_extensions.go` 集中注册业问的工作区路由和 IM 生命周期。工作区路由使用原有的鉴权分组和 RBAC 守卫，在 API Key 策略校验前挂载。IM 扩展在加载渠道前注册适配器与会话桥，加载后启动报告任务，关闭时先逆序停止扩展，再关闭 IM 服务。报告发送处理器在同一个装配入口声明一次，通过 `productTasks` 同时接入标准队列与 Lite 执行器。
 
 扩展通过编译期依赖注入接入。组内顺序不固定，扩展之间不能依赖注册顺序。新增模块应在扩展文件中声明构造函数和依赖，保留原有服务端权限检查。授权、草稿过滤和沙箱隔离始终由核心服务执行。
 
@@ -110,6 +112,7 @@ MCP 服务更新由服务层根据原配置检查端点是否变化，仓储层�
 | Octo 与其他 IM | `internal/im/`、`internal/im/octo/`、`internal/octointegration/`、`internal/octobusiness/` |
 | 配置、持久化与迁移 | `config/`、`internal/config/`、`internal/database/`、`migrations/` |
 | 解析服务 | `docreader/`、`third_party/anydoc-go/`、`internal/infrastructure/docparser/`；不能仅凭 HTTP 健康断言所有格式都能解析 |
+| 旧版 Excel 转换扩展 | 数据分析通过可选接口 `LegacyExcelConverter` 使用当前知识服务绑定的 gRPC 解析器。转换复用既有认证、输入限额、无网 Office 沙箱和压缩包校验。应用只在转换成功后向 DuckDB 提供临时 .xlsx 文件，用完删除。旧解析器和未声明此接口的传输方式保持拒绝，不在应用进程中直接读取旧版二进制工作簿。 |
 | 解析器构建信息 | 设置页通过 `/system/info` 读取后端在一秒内从当前 gRPC 解析器取得的构建版本和提交号。服务不可用或不支持 `GetInfo` 时其余状态仍可查看 |
 | 对外能力 | `mcp-server/`、`internal/mcp/`、`internal/mcpserver/`、`cli/`、`client/` |
 | 测试与 CI | 邻近的 `*_test.go`、`*.test.ts`、`*.test.mjs`，以及 `tests/`、`scripts/`、`.github/workflows/` |
@@ -157,4 +160,5 @@ OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重
 - **会话与角色隔离**：群、子区、私聊身份与会话范围独立；子区继承仅继承查询权；主群“汇总子区问题”使用独立问题读取范围，不扩大知识检索或子区写权限。「本区成员可提问」按 Bot 和区域独立配置；普通 Bot 须在提问白名单中；群主/管理员维护还须具备当前区域知识维护授权，缺少可验证 `bot_admin` 时不猜测管理员身份。
 - **7 项知识业务工具**：`octo_configuration`、`octo_contacts`、`octo_knowledge_documents`、`octo_issues`、`octo_knowledge_preview`、`octo_knowledge_confirm`、`octo_report` 共用 `internal/octobusiness/` 业务服务与 `internal/octointegration/` 鉴权，参数不得自报身份或发送目标。
 - **消息与附件可靠性**：入站先落 `octo_message_inbox` 再入队；报告走独立查询与内存文件投递，上传通过 Octo 官方预签名 GET → 存储 PUT → 原生消息流程（不带 Bot Token/Cookie、不跟重定向），上传前后复核权限。
+- **新空间配额** `tenantService.CreateTenant` 统一填充默认配额，手动创建与注册入口共用同一规则。平台管理员批量更新现有空间时复用相同的配额解析逻辑。
 - **配置与目录**：业务配置在原生 Vue/TDesign 页面完成；旧 `DATASOURCE_LOCAL_ROOTS` 只一次性导入数据库，运行不双读；禁用目录仅阻止后续同步与读取，不删除源目录或已入库 RAG 副本。
