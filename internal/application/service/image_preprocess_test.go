@@ -247,7 +247,11 @@ func TestImagePipelinePreprocessingCompatibility(t *testing.T) {
 	}{
 		{"old caption-only task", types.ImageMultimodalPayload{EnableCaption: true}, 0},
 		{"old OCR-only task", types.ImageMultimodalPayload{EnableOCR: true}, 1},
-		{"manual caption only", types.ImageMultimodalPayload{ImagePipelineID: types.ImagePipelineDefault, EnableOCR: true, ImagePipelineParams: map[string]any{captionFieldKeyEnableOCR: false}}, 0},
+		{"manual caption only", types.ImageMultimodalPayload{
+			ImagePipelineID:     types.ImagePipelineDefault,
+			EnableOCR:           true,
+			ImagePipelineParams: map[string]any{captionFieldKeyEnableOCR: false},
+		}, 0},
 		{"smart observation", types.ImageMultimodalPayload{ImagePipelineID: types.ImagePipelineSmartOCR}, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -256,12 +260,16 @@ func TestImagePipelinePreprocessingCompatibility(t *testing.T) {
 			p := tc.payload
 			p.PreprocessMode = types.PreprocessAuto
 			pipeline := selectImagePipeline(&p)
-			r := &runContext{payload: &p, pipelineID: string(pipeline.ID()), params: p.ImagePipelineParams, declared: pipeline.Fields(), imageBytes: []byte("original"), out: types.JSONMap{}}
+			r := &runContext{
+				payload: &p, pipelineID: string(pipeline.ID()), params: p.ImagePipelineParams,
+				declared: pipeline.Fields(), imageBytes: []byte("original"), out: types.JSONMap{},
+			}
 			svc.prepareImagePipeline(t.Context(), r)
 			if reader.calls != tc.wantCalls {
 				t.Errorf("preprocess calls=%d, want %d", reader.calls, tc.wantCalls)
 			}
-			if p.ImagePipelineID == "" && (r.BoolParam(captionFieldKeyEnableCaption) != p.EnableCaption || r.BoolParam(captionFieldKeyEnableOCR) != p.EnableOCR) {
+			if p.ImagePipelineID == "" && (r.BoolParam(captionFieldKeyEnableCaption) != p.EnableCaption ||
+				r.BoolParam(captionFieldKeyEnableOCR) != p.EnableOCR) {
 				t.Errorf("lost legacy switches: %v", r.params)
 			}
 		})

@@ -40,7 +40,9 @@ type PredictOptions struct {
 
 // PredictWithOptions passes per-action preferences through capable adapters.
 // Existing third-party adapters can still implement the smaller VLM interface.
-func PredictWithOptions(ctx context.Context, model VLM, images [][]byte, prompt string, opts *PredictOptions) (string, error) {
+func PredictWithOptions(
+	ctx context.Context, model VLM, images [][]byte, prompt string, opts *PredictOptions,
+) (string, error) {
 	if tuned, ok := model.(interface {
 		PredictWithOptions(context.Context, [][]byte, string, *PredictOptions) (string, error)
 	}); ok {
