@@ -104,6 +104,30 @@ class AiContextTests(unittest.TestCase):
 
 
 class AiVerifyTests(unittest.TestCase):
+    def test_large_port_checks_every_go_file_once(self):
+        paths = [f"internal/含 空格/📝/file_{i:04d}.go" for i in range(1800)]
+        batches = list(ai_verify.gofmt_batches(paths))
+        self.assertGreater(len(batches), 1)
+        self.assertEqual([p for batch in batches for p in batch], paths)
+        for batch in batches:
+            command = subprocess.list2cmdline(["gofmt", "-l", *batch])
+            self.assertLess(len(command.encode("utf-16-le")), 65534)
+        self.assertEqual(list(ai_verify.gofmt_batches([])), [])
+
+    def test_gofmt_preserves_early_format_errors_and_later_command_failures(self):
+        responses = [
+            {"status": "PASS", "output": "a.go"},
+            {"status": "PASS", "output": ""},
+            {"status": "FAIL", "output": "invalid syntax"},
+        ]
+        with patch.object(ai_verify, "gofmt_batches", return_value=[["a.go"], ["b.go"], ["c.go"]]), \
+                patch.object(ai_verify, "_run_step", side_effect=responses) as run:
+            results = ai_verify.check_go_format(["a.go", "b.go", "c.go"])
+        self.assertEqual(run.call_count, 3)
+        self.assertEqual([r["status"] for r in results], ["FAIL", "PASS", "FAIL"])
+        self.assertIn("a.go", results[0]["output"])
+        self.assertEqual(results[2]["output"], "invalid syntax")
+
     def test_environment_detection_and_bash_probe(self):
         env_info = ai_verify.detect_environment()
         self.assertIn("cgo", env_info)
