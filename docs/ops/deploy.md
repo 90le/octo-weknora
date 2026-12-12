@@ -41,6 +41,30 @@ docker build --build-arg VITE_FRONTEND_COMMIT="$revision" \
 
 应用镜像中的 `qpdf` 供 MinerU Cloud 在上传前拆分 PDF。每片最多 100 页，超过 10 MiB 的多页片继续对半拆分。分片轮询时限由 `WEKNORA_MINERU_CLOUD_TIMEOUT` 控制，默认 30 分钟，仍受外层文档解析时限约束。每个结果包的图片解压总量默认上限 512 MiB，可通过 `WEKNORA_MINERU_MAX_IMAGE_BYTES` 调整。调大前应考虑并发解析和多分片的内存占用，修改后重新创建应用容器。
 
+### 部署在子路径下
+
+默认入口为根路径。若使用 `https://example.com/octo/`，前端镜像构建时增加 `--build-arg VITE_BASE_PATH=/octo/`，本地构建则在 `frontend/` 执行 `VITE_BASE_PATH=/octo/ npm run build`。修改前缀需要重新构建前端。后端配置 `FRONTEND_BASE_URL=https://example.com/octo`，并在身份提供方登记完整的回调地址 `https://example.com/octo/api/v1/auth/oidc/callback`。
+
+前端与 API 共用公开入口。外层反向代理将 `/octo` 重定向为 `/octo/`，转给内部前端服务前去掉前缀。下面的 Nginx 示例假定已配置 `octo_frontend` 上游和 WebSocket 连接映射 `$connection_upgrade`。保留 `proxy_pass` 末尾斜杠，以便将 `/octo/api/v1/...` 转成 `/api/v1/...`。
+
+```nginx
+location = /octo { return 308 /octo/; }
+location ^~ /octo/ {
+    proxy_pass http://octo_frontend/;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+}
+```
+
+上线前分别核对真实身份提供方登录、失败回跳、切换空间、渠道与知识运营页面的直达和刷新，以及嵌入页和外部集成回调。
+
 ### 解析器镜像
 
 应用容器通过 `WEKNORA_PADDLEOCR_VL_CLOUD_TIMEOUT` 分别限制 PaddleOCR-VL 云端上传和轮询时间，默认各 `600s`，两者仍受外层解析时限约束。远程视觉模型的单次补全预算可通过 `VLM_MAX_TOKENS` 设置为正整数，默认 5000。修改后重新创建应用容器。
