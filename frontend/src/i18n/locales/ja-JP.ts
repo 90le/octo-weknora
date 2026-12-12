@@ -3559,7 +3559,7 @@ export default {
       systemActor: 'システム',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
-      viaAssistant: 'WeKnora アシスタント経由',
+      viaAssistant: 'Octo アシスタント経由',
       knowledgeBase: 'ナレッジベース',
       countItems: '{count}件',
       titleWithCount: '{title}ほか{count}件',
@@ -6707,10 +6707,10 @@ export default {
         }
       }
     },
-    title: 'WeKnora アシスタント',
+    title: 'Octo アシスタント',
     newConversation: '新しい会話',
     welcomeTitle: '何をお手伝いしましょうか？',
-    welcomeDesc: 'WeKnora の使い方にお答えするほか、ワークスペースのドキュメント解析、ナレッジベースの履歴、Wiki の問題を確認・対応し、エージェントの作成や設定もお手伝いできます。変更の前に確認するかどうかは、入力欄の下の権限レベルで決まります。',
+    welcomeDesc: 'Octo の使い方にお答えするほか、ワークスペースのドキュメント解析、ナレッジベースの履歴、Wiki の問題を確認・対応し、エージェントの作成や設定もお手伝いできます。変更の前に確認するかどうかは、入力欄の下の権限レベルで決まります。',
     startFailed: 'アシスタントを起動できませんでした。もう一度お試しください。',
     askAboutDocument: '{name}に聞く',
     context: {
@@ -6730,7 +6730,7 @@ export default {
       documentSummary: 'このドキュメントを要約して',
       failedDocuments: 'このナレッジベースで解析に失敗したドキュメントは？',
       recentActivity: 'このナレッジベースの最近の変更は？',
-      formats: 'WeKnora はどのドキュメント形式に対応していますか？',
+      formats: 'Octo はどのドキュメント形式に対応していますか？',
       createWiki: 'Wiki ナレッジベースの作り方は？'
     }
   },

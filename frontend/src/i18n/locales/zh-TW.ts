@@ -2450,7 +2450,7 @@ export default {
     askUser: '向使用者提問'
   },
   assistant: {
-    title: 'WeKnora 助手',
+    title: '業問 助手',
     newConversation: '新對話',
     history: '歷史對話',
     untitledConversation: '未命名對話',
@@ -2464,7 +2464,7 @@ export default {
     },
     welcomeTitle: '有什麼可以幫你？',
     agentWelcomeDesc: '可以檢查這個智慧代理的設定、調整模型或查看它能檢索的知識庫。',
-    welcomeDesc: '我可以解答 WeKnora 的用法，也可以檢視和處理你空間裡的文件解析、知識庫動態和 Wiki 問題，還能幫你建立和設定智慧代理。變更前是否先請你確認，由輸入框下方的權限等級決定。',
+    welcomeDesc: '我可以解答 業問 的用法，也可以檢視和處理你空間裡的文件解析、知識庫動態和 Wiki 問題，還能幫你建立和設定智慧代理。變更前是否先請你確認，由輸入框下方的權限等級決定。',
     startFailed: '啟動助手失敗，請重試',
     askAboutDocument: '問 {name}',
     access: {
@@ -2501,7 +2501,7 @@ export default {
       documentSummary: '總結一下這個文件',
       failedDocuments: '這個知識庫有哪些解析失敗的文件？',
       recentActivity: '這個知識庫最近有哪些變動？',
-      formats: 'WeKnora 支援哪些文件格式？',
+      formats: '業問 支援哪些文件格式？',
       createWiki: '怎樣建立 Wiki 知識庫？',
       agents: '我有哪些智慧代理？分別用的什麼模型？'
     }
@@ -5625,7 +5625,7 @@ export default {
       systemActor: '系統觸發',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
-      viaAssistant: '經 WeKnora 助手',
+      viaAssistant: '經 業問 助手',
       knowledgeBase: '知識庫',
       countItems: '共 {count} 項',
       titleWithCount: '{title} 等 {count} 項',

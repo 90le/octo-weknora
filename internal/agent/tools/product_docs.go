@@ -29,9 +29,9 @@ const (
 )
 
 const searchWeKnoraDocsDescription = "" +
-	"Search the WeKnora documentation for this version: setup, configuration and environment " +
+	"Search the Octo guides and upstream WeKnora reference: setup, configuration and environment " +
 	"variables, features and how they behave, API reference, clients, architecture and release notes. " +
-	"Use it for how-to and how-it-works questions about WeKnora itself; it does not show the state " +
+	"Use it for how-to and how-it-works questions about Octo itself; it does not show the state " +
 	"of this workspace (use operations for that). The documentation is written in Chinese, so search " +
 	"with Chinese terms plus any product or setting names (e.g. \"Wiki 抽取粒度\", \"MinerU\", " +
 	"\"OLLAMA_BASE_URL\"). Returns matching sections with path, anchor, url and a snippet; read one " +
@@ -47,7 +47,7 @@ const searchWeKnoraDocsSchemaFormat = `{
     "category": {
       "type": "string",
       "enum": %s,
-      "description": "Optional category: getting started, architecture, features, API, clients, development, releases."
+      "description": "Optional category: product (Octo guides), getting started, architecture, features, API, clients, development, releases."
     },
     "limit": {
       "type": "integer",
@@ -60,7 +60,7 @@ const searchWeKnoraDocsSchemaFormat = `{
 }`
 
 const readWeKnoraDocDescription = "" +
-	"Read a WeKnora documentation page or one section of it, as Markdown. path is a page path or url " +
+	"Read a product documentation page or one section of it, as Markdown. path is a page path or url " +
 	"from search_weknora_docs; anchor (or a #fragment in the url) selects a section and its " +
 	"subsections. A page too long to return whole comes back as its outline; read a section from it. " +
 	"A section too long for one read is cut at next_offset; pass it as offset to read on. " +
@@ -90,8 +90,8 @@ const readWeKnoraDocSchema = `{
 
 // searchWeKnoraDocsSchema lists the categories the library actually has.
 func searchWeKnoraDocsSchema() json.RawMessage {
-	dirs := make([]string, 0, len(productdocs.Categories))
-	for _, c := range productdocs.Categories {
+	dirs := make([]string, 0, len(productdocs.AllCategories()))
+	for _, c := range productdocs.AllCategories() {
 		dirs = append(dirs, c.Dir)
 	}
 	enum, _ := json.Marshal(dirs)
@@ -306,7 +306,7 @@ func docOutline(doc *productdocs.Doc) []docOutlineEntry {
 }
 
 func knownDocCategory(category string) bool {
-	for _, c := range productdocs.Categories {
+	for _, c := range productdocs.AllCategories() {
 		if c.Dir == category {
 			return true
 		}

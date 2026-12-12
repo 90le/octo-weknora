@@ -43,7 +43,12 @@ type Doc struct {
 }
 
 // URL is the page's public address.
-func (d *Doc) URL() string { return PublicBaseURL + d.Path }
+func (d *Doc) URL() string {
+	if isOctoGuide(d.Path) {
+		return octoDocsRoot + d.Path + ".md"
+	}
+	return PublicBaseURL + d.Path
+}
 
 // Span returns the section at anchor followed by its subsections; "" is the
 // whole page.
@@ -283,6 +288,9 @@ func rewriteLinks(docPath, line string) string {
 }
 
 func resolveLink(docPath, target string) string {
+	if isOctoGuide(docPath) {
+		return octoLink(docPath, target)
+	}
 	switch {
 	case strings.HasPrefix(target, "http://"), strings.HasPrefix(target, "https://"),
 		strings.HasPrefix(target, "mailto:"):
