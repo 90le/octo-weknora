@@ -5,7 +5,7 @@ import TDesign from 'tdesign-vue-next'
 import 'tdesign-vue-next/es/style/index.css'
 import '@/assets/theme/theme.css'
 import { installTDesignIconOfflineGuard } from '@/utils/tdesign-icon-offline'
-import i18n from './i18n/embed'
+import i18n, { initEmbedI18n } from './i18n/embed'
 import EmbedPage from '@/views/embed/EmbedPage.vue'
 import ProtectedResourcePreview from '@/components/ProtectedResourcePreview.vue'
 
@@ -30,6 +30,11 @@ app.use(createPinia())
 app.use(router)
 app.use(i18n)
 
-router.isReady().finally(() => {
+Promise.all([
+  router.isReady(),
+  initEmbedI18n().catch((err) => {
+    console.warn('[Octo] Failed to load embed locale bundle:', err)
+  }),
+]).finally(() => {
   app.mount('#embed-app')
 })
