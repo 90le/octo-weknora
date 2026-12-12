@@ -1041,6 +1041,13 @@ export default {
     pauseFailed: '暫停失敗',
     logs: '日誌',
     syncModeLabel: '同步模式',
+    parseMode: {
+      inherit: '使用伺服器設定',
+      blocks: '塊級解析（預設）',
+      export: '導出解析（docx）',
+    },
+    parseModeHint: '飛書雲文檔的解析方式。塊級解析更快並保留文檔內附件；導出解析將文檔導出為 docx 後解析，圖片與文檔的關聯更完整。',
+    parseModeLabel: '解析模式',
     createTitle: '新增資料源',
     editTitle: '編輯資料源',
     nameLabel: '名稱',
@@ -1205,6 +1212,7 @@ export default {
       book: '語雀知識庫',
       library: 'Seafile 資料庫'
     },
+    resourceUnavailable: '已刪除或不可用',
     scheduleHuman: {
       '30min': '每 30 分鐘',
       '1h': '每小時',
@@ -1279,6 +1287,8 @@ export default {
     logDetail: {
       startTime: '開始時間',
       endTime: '結束時間',
+      deletedItems: '來源端已刪除文件',
+      deletedItemsMore: '還有 {n} 個已刪除文件未顯示',
       failedItems: '失敗文件',
       failedItemsMore: '還有 {n} 個失敗文件未顯示',
       docsFailedSummary: '{n} 個文件同步失敗'

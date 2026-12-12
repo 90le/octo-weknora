@@ -8287,6 +8287,13 @@ export default {
     pauseFailed: '一時停止に失敗しました',
     logs: 'ログ',
     syncModeLabel: '同期モード',
+    parseModeLabel: '解析モード',
+    parseMode: {
+      inherit: 'サーバー設定を使用',
+      blocks: 'ブロック解析（デフォルト）',
+      export: 'エクスポート解析（docx）',
+    },
+    parseModeHint: 'Feishuクラウドドキュメントの解析方式。ブロック解析は高速でドキュメント内の添付ファイルを保持します。エクスポート解析はdocxに変換して解析し、画像とドキュメントの関連付けがより正確になります。',
     syncMode: {
       incremental: '増分',
       full: '全量'
@@ -8719,6 +8726,8 @@ export default {
     logDetail: {
       startTime: '開始',
       endTime: '終了',
+      deletedItems: '同期元で削除済み',
+      deletedItemsMore: '他{n}件の削除されたドキュメントは表示されていません',
       failedItems: '失敗したドキュメント',
       failedItemsMore: '他{n}件の失敗したドキュメントは表示されていません',
       docsFailedSummary: '{n}件のドキュメントの同期に失敗しました'
@@ -8875,6 +8884,7 @@ export default {
     schedule6h: '6時間ごと',
     schedule12h: '12時間ごと',
     schedule24h: '毎日',
+    resourceUnavailable: '削除済みまたは利用不可',
     scheduleHuman: {
       '30min': '30分ごと',
       '1h': '1時間ごと',

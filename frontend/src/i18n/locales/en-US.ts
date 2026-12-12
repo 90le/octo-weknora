@@ -8287,6 +8287,13 @@ export default {
     pauseFailed: 'Failed to pause',
     logs: 'Logs',
     syncModeLabel: 'Sync mode',
+    parseModeLabel: 'Parse mode',
+    parseMode: {
+      inherit: 'Use server setting',
+      blocks: 'Blocks (default)',
+      export: 'Export (docx)',
+    },
+    parseModeHint: 'How Feishu cloud documents are parsed. Blocks is faster and keeps in-document attachments; Export converts documents to docx for parsing and keeps images associated with the document.',
     syncMode: {
       incremental: 'Incremental',
       full: 'Full'
@@ -8719,6 +8726,8 @@ export default {
     logDetail: {
       startTime: 'Started',
       endTime: 'Finished',
+      deletedItems: 'Deleted in source',
+      deletedItemsMore: '{n} more deleted documents not shown',
       failedItems: 'Failed documents',
       failedItemsMore: '{n} more failed documents not shown',
       docsFailedSummary: '{n} document(s) failed to sync'
@@ -8875,6 +8884,7 @@ export default {
     schedule6h: 'Every 6 hours',
     schedule12h: 'Every 12 hours',
     schedule24h: 'Daily',
+    resourceUnavailable: 'Deleted or unavailable',
     scheduleHuman: {
       '30min': 'Every 30 min',
       '1h': 'Hourly',

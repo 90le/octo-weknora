@@ -1229,6 +1229,13 @@ export default {
     pauseFailed: 'Не удалось приостановить',
     logs: 'Журнал',
     syncModeLabel: 'Режим синхронизации',
+    parseModeLabel: 'Режим разбора',
+    parseMode: {
+      inherit: 'Использовать настройки сервера',
+      blocks: 'Блочный разбор (по умолчанию)',
+      export: 'Экспорт (docx)',
+    },
+    parseModeHint: 'Способ разбора облачных документов Feishu. Блочный разбор быстрее и сохраняет вложения документа; экспорт преобразует документ в docx и лучше сохраняет связь изображений с документом.',
     createTitle: 'Добавить источник данных',
     editTitle: 'Редактировать источник данных',
     nameLabel: 'Название',
@@ -1707,6 +1714,7 @@ export default {
       book: 'База знаний Yuque',
       library: 'Библиотека Seafile'
     },
+    resourceUnavailable: 'Удалено или недоступно',
     scheduleHuman: {
       '30min': 'Каждые 30 мин',
       '1h': 'Каждый час',
@@ -1781,6 +1789,8 @@ export default {
     logDetail: {
       startTime: 'Время начала',
       endTime: 'Время окончания',
+      deletedItems: 'Удалено в источнике',
+      deletedItemsMore: 'Ещё {n} удалённых документов не показаны',
       failedItems: 'Документы с ошибкой',
       failedItemsMore: 'Ещё {n} документов с ошибкой не показаны',
       docsFailedSummary: 'Не удалось синхронизировать документов: {n}'

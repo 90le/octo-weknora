@@ -1229,6 +1229,13 @@ export default {
     pauseFailed: '일시정지 실패',
     logs: '로그',
     syncModeLabel: '동기화 모드',
+    parseModeLabel: '구문 분석 모드',
+    parseMode: {
+      inherit: '서버 설정 사용',
+      blocks: '블록 분석 (기본값)',
+      export: '내보내기 분석 (docx)',
+    },
+    parseModeHint: 'Feishu 클라우드 문서의 구문 분석 방식입니다. 블록 분석은 더 빠르고 문서 내 첨부 파일을 유지합니다. 내보내기 분석은 docx로 변환하여 분석하며 이미지와 문서의 연관성이 더 잘 유지됩니다.',
     createTitle: '데이터 소스 추가',
     editTitle: '데이터 소스 편집',
     nameLabel: '이름',
@@ -1707,6 +1714,7 @@ export default {
       book: 'Yuque 지식베이스',
       library: 'Seafile 라이브러리'
     },
+    resourceUnavailable: '삭제됨 또는 사용 불가',
     scheduleHuman: {
       '30min': '30분마다',
       '1h': '매시간',
@@ -1781,6 +1789,8 @@ export default {
     logDetail: {
       startTime: '시작 시간',
       endTime: '종료 시간',
+      deletedItems: '원본에서 삭제된 문서',
+      deletedItemsMore: '표시되지 않은 삭제 문서 {n}개',
       failedItems: '실패한 문서',
       failedItemsMore: '표시되지 않은 실패 문서 {n}개',
       docsFailedSummary: '문서 {n}개 동기화 실패'
