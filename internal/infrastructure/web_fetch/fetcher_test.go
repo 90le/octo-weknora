@@ -166,6 +166,14 @@ func TestNewPipelineFetcherUsesHTTPOnlyAndLegacyTimeout(t *testing.T) {
 	assert.Nil(t, fetcher.renderBrowser)
 }
 
+func TestPipelineFetcherIgnoresWebFetchToolTimeout(t *testing.T) {
+	t.Setenv("WEKNORA_WEB_FETCH_TIMEOUT", "180")
+	fetcher := NewPipelineFetcher()
+	assert.Equal(t, 15*time.Second, fetcher.timeout)
+	assert.Nil(t, fetcher.renderBrowser)
+	assert.Equal(t, 180*time.Second, PageFetchTimeout())
+}
+
 func TestFetcherReturnsErrorWhenBrowserFallbackFailsOnSPA(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		_, _ = writer.Write([]byte(`<html><body><div id="app">Loading...</div><script>render()</script></body></html>`))
@@ -292,4 +300,27 @@ func TestPageFetchTimeout(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPinnedDialFallsBackToAnotherValidatedAddress(t *testing.T) {
+	var addresses []string
+	expected, peer := net.Pipe()
+	defer func() { _ = expected.Close() }()
+	defer func() { _ = peer.Close() }()
+	f := &Fetcher{
+		resolveIPs: func(context.Context, string) ([]net.IP, error) {
+			return []net.IP{net.ParseIP("2606:4700:4700::1111"), net.ParseIP("1.1.1.1")}, nil
+		},
+		dialContext: func(_ context.Context, _ string, address string) (net.Conn, error) {
+			addresses = append(addresses, address)
+			if len(addresses) == 1 {
+				return nil, errors.New("IPv6 route unavailable")
+			}
+			return expected, nil
+		},
+	}
+	conn, err := f.pinnedDialContext()(t.Context(), "tcp", "example.com:443")
+	require.NoError(t, err)
+	require.Same(t, expected, conn)
+	require.Equal(t, []string{"[2606:4700:4700::1111]:443", "1.1.1.1:443"}, addresses)
 }

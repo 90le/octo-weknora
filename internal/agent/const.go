@@ -95,6 +95,13 @@ const truncatedAnswerFallback = "Sorry, this answer kept hitting the model's per
 // and the round that tripped it produced no text.
 const stalledAnswerFallback = "I'm sorry, I was unable to generate a response. Please try again."
 
+// Empty model output is a runtime recovery condition, not new user steering.
+const emptyResponseRetryNotice = "<runtime_event>\n" +
+	"{\"source\":\"runtime\",\"type\":\"empty_response_retry\",\"message\":\"The" +
+	" previous model response contained no usable answer or tool calls. Continue the " +
+	"existing task from the current state. Tools and waiting remain available; " +
+	"provide a final response when the task is ready to conclude.\"}\n</runtime_event>"
+
 func toolExecutionTimeout(toolName string, arguments ...string) time.Duration {
 	if toolName == "local_browser" && len(arguments) > 0 {
 		var input struct {
@@ -109,8 +116,7 @@ func toolExecutionTimeout(toolName string, arguments ...string) time.Duration {
 		return shellExecToolTimeout
 	case "try_agent":
 		return tryAgentToolTimeout
-	}
-	if toolName == "web_fetch" {
+	case "web_fetch":
 		return webfetch.PageFetchTimeout() + webFetchToolSlack
 	}
 	switch toolName {
@@ -215,11 +221,18 @@ func (e *AgentEngine) getCompletionTokenBudget() int {
 func completionTokenBudgetFor(cfg *types.AgentConfig) int {
 	configured := 0
 	sandboxID := ""
+	modelLimit := 0
 	if cfg != nil {
 		configured = cfg.MaxCompletionTokens
 		sandboxID = cfg.SandboxConfigID
+		modelLimit = cfg.ModelMaxOutputTokens
 	}
-	return types.AgentRoundMaxCompletionTokensFor(configured, sandboxID)
+	budget := types.AgentRoundMaxCompletionTokensFor(configured, sandboxID)
+	// Providers reject a request for more output than the model can emit.
+	if modelLimit > 0 {
+		budget = min(budget, modelLimit)
+	}
+	return budget
 }
 
 // contextReserveTokens is the part of the window that history may not occupy,

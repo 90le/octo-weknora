@@ -139,6 +139,9 @@ type AgentQueryData struct {
 
 // AgentCompleteData represents agent completion event data
 type AgentCompleteData struct {
+	// Artifacts contains runtime-delivered child files (types.MessageArtifacts).
+	// Internal only: stream handlers publish sanitized metadata after persistence.
+	Artifacts       interface{}            `json:"-"`
 	SessionID       string                 `json:"session_id"`
 	TotalSteps      int                    `json:"total_steps"`
 	FinalAnswer     string                 `json:"final_answer"`
@@ -163,6 +166,13 @@ type AgentThoughtData struct {
 	Content   string `json:"content"`
 	Iteration int    `json:"iteration"`
 	Done      bool   `json:"done"`
+}
+
+// AgentProgressData is a complete user-facing update, separate from reasoning.
+// ID identifies the update across stream replay; Content is a snapshot, not a delta.
+type AgentProgressData struct {
+	Content   string `json:"content"`
+	Iteration int    `json:"iteration"`
 }
 
 // AgentToolCallData represents agent tool call notification data
@@ -201,9 +211,7 @@ type MemoryRecalledData struct {
 
 // AgentFinalAnswerData represents final answer streaming data
 type AgentFinalAnswerData struct {
-	// Replace retracts only this event ID after explicit provider protocol
-	// evidence. Upstream declares it with the assistant collaboration work;
-	// the stream-draft fix that emits it arrives earlier, so it lives here.
+	// Replace retracts only this event ID after explicit provider protocol evidence.
 	Replace    bool   `json:"replace,omitempty"`
 	Content    string `json:"content"`
 	Done       bool   `json:"done"`

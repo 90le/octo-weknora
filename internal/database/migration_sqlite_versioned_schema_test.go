@@ -49,6 +49,7 @@ var versionedSQLiteTables = []string{
 	"tenant_user_env_vars",
 	"agent_prompts",
 	"agent_run_suspensions",
+	"agent_collaborations",
 	"agent_grants",
 }
 
