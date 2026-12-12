@@ -74,7 +74,7 @@ var versionedSQLiteColumns = map[string][]string{
 		"parent_session_id", "forked_from_message_id", "fork_bootstrap", // 000097
 		"sandbox_config_tenant_id", // 000027
 		"host_workspace_dir",       // 000029
-		"owner_auth_source",        // 000064
+		"owner_auth_source",        // 000071
 	},
 	"tenant_invitations":          {"token", "accepted_count"},                                   // 000054
 	"embed_channels":              {"allow_memory"},                                              // 000060
@@ -85,7 +85,7 @@ var versionedSQLiteColumns = map[string][]string{
 	"mcp_services":                {"usage_instructions"},                                        // 000092
 	"message_artifacts":           {"deleted_at"},                                                // 000107
 	"data_sources":                {"restart_recovery_lease_id", "restart_recovery_lease_until"}, // 000046
-	"session_sandbox_assignments": {"released_at", "cleanup_due_at"},                             // 000065
+	"session_sandbox_assignments": {"released_at", "cleanup_due_at"},                             // 000072
 	"tenant_skills": {
 		"envs", "served", "catalog_id", "install_session_id", "install_message_id",
 	}, // 000028
@@ -97,7 +97,7 @@ var versionedSQLiteColumns = map[string][]string{
 	"octo_report_schedules":   {"sender_channel_id", "delivery_targets_json", "scope_filter_json"},
 }
 
-const expectedSQLiteMigrationVersion = 65
+const expectedSQLiteMigrationVersion = 72
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
@@ -345,7 +345,7 @@ func TestSQLiteSandboxAllocationMigrationRollsBack(t *testing.T) {
 	t.Cleanup(func() { _, _ = m.Close() })
 
 	// Pin this test to the allocation migration even after newer migrations land.
-	const allocationVersion = 65
+	const allocationVersion = 72
 	require.NoError(t, m.Migrate(allocationVersion))
 	version, dirty := sqliteMigrationState(t, sqlDB)
 	require.Equal(t, allocationVersion, version)
@@ -364,7 +364,7 @@ func TestSQLiteSandboxAllocationMigrationRollsBack(t *testing.T) {
 		require.Falsef(t, sqliteTableExists(t, sqlDB, table), "down must drop %s", table)
 	}
 	require.True(t, sqliteColumnExists(t, sqlDB, "sessions", "owner_auth_source"),
-		"rolling back the allocation tables keeps the owner source of 000064")
+		"rolling back the allocation tables keeps the owner source of 000071")
 
 	require.NoError(t, m.Steps(1))
 	version, dirty = sqliteMigrationState(t, sqlDB)

@@ -8,7 +8,7 @@
 
 1. **服务端鉴权唯一权威**：身份、租户、群/子区归属与知识库权限仅由服务端实时核验，严禁依赖模型提示词、显示名称、正文、`GROUP.md`/`THREAD.md` 或用户自报 ID。
 2. **未绑定不回退全库**：群、子区与私聊未绑定知识库时必须拒绝或提示无授权资料，禁止回退全库检索；跨租户与跨群一律拒绝。
-3. **草稿绝对不可进入公共问答**：未发布或停用文档在主检索与父/邻段补全阶段均须过滤，草稿查询仅限具备维护授权的管理员。
+3. **草稿绝对不可进入公共问答**：未发布或停用文档在主检索、父/邻段补全、图谱查询与实体关系视图中均须过滤，草稿查询仅限具备维护授权的管理员。
 4. **查询权与维护权严格分离**：子区继承仅继承查询权；解绑只取消查询不删知识库、不撤销维护授权；知识库仍存在任何直接、继承或仅维护使用时网页删库返回 `409`。
 5. **多来源证据与边界诚实**：检索故障、超时、无权、未同步或检索截断（`complete=false`）不得伪装成「知识不存在」或登记为知识缺口；支持回答已核实部分并声明边界。
 6. **来源用途与源码只读边界**：源码默认不向量化、不自动执行；旧版 Office 按文件魔数内容识别并在无网隔离下转换（隔离不可用即失败，不降级无保护转换）。
@@ -39,6 +39,7 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | `internal/octointegration/` | 群／子区范围、连接、目录授权和好友校验的集成代码与隔离测试 | Octo 新增 |
 | `internal/application/service/`、`internal/application/repository/` | 上游的业务层。Octo 的渠道运行时、沙箱会话和知识业务接入大多落在这里，是改动文件最多的目录 | 上游已有，Octo 大量修改 |
 | `internal/automation/`、`frontend/src/utils/automationSchedule.ts` | 定时与单次触发规则。后端以指定时区计算，输出 UTC，前端保留原始时刻。时间计算和指令模板替换不执行任务，不改变报告订阅与沙箱权限 | 上游规则与本仓时区校验 |
+| `internal/localsandbox/` | Lite 本机沙箱按会话保存临时授权，限制工作区、应用私有目录和受保护的项目元数据。删除会话只释放授权，不删除本机工作区。IM 不使用 Lite 后备 | 上游已有 |
 | `internal/sandbox/` | 沙箱执行。`im_policy.go`、`im_docker_budget.go`、`im_session.go` 是 IM 沙箱的资源上限与会话隔离，见 [IM 沙箱](im-sandbox.md) | 上游已有，Octo 增加 |
 | `internal/datasource/` | 数据源连接器、服务器文件夹资料空间、源码快照与 Git 缓存，见 [数据源与来源读取](datasources.md) | 上游已有，Octo 增加 |
 | `internal/datasource/connector/nextcloud/` | Nextcloud WebDAV 文件发现、过滤与增量同步 | 从上游移植，沿用原生连接器注册与入库流程 |
@@ -49,6 +50,8 @@ Octo 在上游 WeKnora v0.8.3 的代码上开发，模块路径仍是 `github.co
 | `skills/executive-pptx/` | PPT 生成技能 | Octo 新增 |
 | `tests/octo-agent-eval/` | Agent 问答评测的用例与评分脚本 | Octo 新增 |
 | `patches/octo/` | 草稿可见性的补丁与测试 | Octo 新增 |
+
+数据源在调度器和同步清理任务启动前接入产品扩展。`internal/container/datasource_extensions.go` 先为通用注册表追加 GitHub 和本地目录连接器，同时注册目录授权管理与 GitHub 计划恢复。目录连接器和管理入口共用必需的授权注册表，初始化失败会阻止依赖解析。
 
 数据源各自处理平台认证，Confluence 的令牌与密码选择封装在连接器内部。共享同步流程只接收文档和进度，权限边界见 [数据源与来源读取](datasources.md)。
 
@@ -85,6 +88,7 @@ MCP 服务更新由服务层根据原配置检查端点是否变化，仓储层�
 
 | 修改目标 | 先查位置 |
 |---|---|
+| 会话侧栏扩展 | `frontend/src/components/sessionSidebarExtensions.ts` 按当前渠道提供操作区、筛选摘要和列表过滤方法。Octo 的群、子区和成员筛选状态由每个菜单实例独立维护。 |
 | Octo 工作区路由扩展 | `frontend/src/router/octoWorkspaceRoutes.ts` 集中声明渠道、知识运营、联系人和资料空间的子路由。公共路由守卫负责校验权限和部署能力。 |
 | 前端入口、路由和权限守卫 | `frontend/src/main.ts`、`frontend/src/router/index.ts`、`frontend/src/stores/` |
 | 平台外壳、菜单和设置 | `frontend/src/views/platform/index.vue`、`frontend/src/components/menu.vue`、`frontend/src/views/settings/Settings.vue`、`frontend/src/components/SettingsModalShell.vue` |
@@ -107,6 +111,8 @@ OpenSearch 按 `source_id` 区分正文、生成问题和 FAQ 相似问。仅重
 ## 已落地机制与演进边界
 
 ### 已落地核心机制
+
+- **MCP 端点配置**：前端为 VS Code 与其他客户端分别生成连接配置，展示地址可通过 `MCP_BASE_URL` 设置。端点归属、工具范围与服务端鉴权保持独立。
 
 - **会话内人工确认**：网页会话通过 `internal/agent/hitl/` 持久化工具审批、授权与问题。恢复时重新核对会话与助手权限，保留已完成步骤的证据，已执行的调用不再重放。独立的 Octo 群内维护确认仍校验原发起人、操作编号、资源版本和有效期。
 - **远端桌面**：桌面能力取决于沙箱配置和后端能力。共享机器只接受按会话隔离的屏幕，旧镜像的共用屏幕仅允许在独占机器上使用。IM 不注入桌面环境、不开放远端桌面。
