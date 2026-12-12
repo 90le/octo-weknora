@@ -162,6 +162,9 @@ test('DataSourceSyncLogs ignores stale reset and pagination responses after swit
   const app = renderer.createApp({ render: () => h(component, { ...props, ref: instance }) })
   app.mount({})
   try {
+    assert.equal(instance.value.formatSyncError({
+      title: 'Folder/Source.png', code: 'prerequisite_not_configured', message: 'Model needed',
+    }), 'Folder/Source.png — Model needed')
     props.visible = true
     await nextTick()
     assert.deepEqual(pending.map(({ dataSourceId, offset }) => ({ dataSourceId, offset })), [

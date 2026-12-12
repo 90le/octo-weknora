@@ -31,8 +31,16 @@ func NewDriveConnector(region core.Region) *DriveConnector {
 
 // Drive supports resumable streaming sync; the service prefers FetchStream over
 // FetchAll/FetchIncremental when a connector implements StreamingConnector.
-var _ datasource.StreamingConnector = (*DriveConnector)(nil)
-var _ datasource.FullStreamingConnector = (*DriveConnector)(nil)
+var (
+	_ datasource.StreamingConnector            = (*DriveConnector)(nil)
+	_ datasource.FullStreamingConnector        = (*DriveConnector)(nil)
+	_ datasource.ItemFailureIsolatingConnector = (*DriveConnector)(nil)
+)
+
+// IsolatesItemIngestFailures reports that the Drive connector tracks each
+// file's modified time independently and can skip advancing a single failed
+// file without aborting the rest of the sync.
+func (c *DriveConnector) IsolatesItemIngestFailures() bool { return true }
 
 // Type returns the connector type identifier.
 func (c *DriveConnector) Type() string {
@@ -346,20 +354,10 @@ func (o *driveOps) List(ctx context.Context, client *core.Client, resourceID str
 	return files, nil, err
 }
 
-// isSystemJunkFileName matches the files Finder, Windows Explorer and Office
-// leave behind in a shared folder.
-func isSystemJunkFileName(name string) bool {
-	base := strings.ToLower(strings.TrimSpace(name))
-	switch base {
-	case ".ds_store", "thumbs.db", "desktop.ini":
-		return true
-	}
-	return strings.HasPrefix(base, "._") || strings.HasPrefix(base, "~$")
-}
-
 func (o *driveOps) Token(n core.DriveFile) string   { return n.Token }
 func (o *driveOps) Title(n core.DriveFile) string   { return n.Name }
 func (o *driveOps) ObjType(n core.DriveFile) string { return n.Type }
+func (o *driveOps) DirPath(n core.DriveFile) string { return o.dirPaths[n.ParentToken] }
 func (o *driveOps) EditTime(n core.DriveFile) string {
 	return core.DocxChangeKey(n.ModifiedTime, n.Type, o.parseMode)
 }
@@ -367,6 +365,9 @@ func (o *driveOps) EditTime(n core.DriveFile) string {
 func (o *driveOps) Fetch(
 	ctx context.Context, client *core.Client, n core.DriveFile, resourceID string,
 ) ([]*types.FetchedItem, error) {
+	// OS bookkeeping files are not documents. Fetching one fails as an
+	// unsupported type and turns an otherwise clean incremental round into a
+	// failure; an empty result is reported as skipped by the engine (#4712).
 	if isSystemJunkFileName(n.Name) {
 		return nil, nil
 	}
@@ -378,6 +379,18 @@ func (o *driveOps) Fetch(
 	// cleaned directory path so ingestion derives the KB folder_path from it.
 	qualifyItemFileNames(items, o.dirPaths[n.ParentToken])
 	return items, nil
+}
+
+// isSystemJunkFileName reports OS metadata that Finder, Windows Explorer and
+// Office drop into shared folders. These names carry no user content, so a
+// drive sync skips them instead of counting every copy as a failed document.
+func isSystemJunkFileName(name string) bool {
+	base := strings.ToLower(strings.TrimSpace(name))
+	switch base {
+	case ".ds_store", "thumbs.db", "desktop.ini":
+		return true
+	}
+	return strings.HasPrefix(base, "._") || strings.HasPrefix(base, "~$")
 }
 
 func (o *driveOps) ListFailureItems(resourceID string, partial error) []types.FetchedItem {
