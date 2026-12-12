@@ -738,6 +738,7 @@
 </template>
 
 <script setup lang="ts">
+import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import { agentUsesMcp } from '../../utils/agentMcp'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -755,6 +756,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useMenuStore } from '@/stores/menu'
 import type { SharedAgentInfo, OrganizationSharedAgentItem } from '@/api/organization'
 import AgentEditorModal from './AgentEditorModal.vue'
+import { useAssistantPageContext } from '@/composables/useAssistantPageContext'
 import ContextualGuide from '@/components/ContextualGuide.vue'
 import TenantModelsGuide from '@/components/TenantModelsGuide.vue'
 import { focusAgentEditorSection, markContextualGuideDone } from '@/config/contextualGuides'
@@ -1037,6 +1039,12 @@ const sharedAgentMcpScopeText = computed(() => {
 const editorVisible = ref(false)
 const editorMode = ref<'create' | 'edit'>('create')
 const editingAgent = ref<CustomAgent | null>(null)
+useAssistantPageContext(() => {
+  const agent = editingAgent.value
+  if (!editorVisible.value || editorMode.value !== 'edit' || !agent) return null
+  if (!agents.value.some(own => own.id === agent.id && own.tenant_id === agent.tenant_id)) return null
+  return { agentId: agent.id, agentName: agent.name }
+})
 const editorInitialSection = ref<string>('basic')
 const editorInitialHighlightField = ref<string>('')
 /** 当前打开三点菜单的卡片 agent.id（用于受控弹出层，避免 computed 项无持久引用导致菜单不响应） */
@@ -1207,6 +1215,8 @@ watch(creatorFilter, () => {
   fetchList(true)
 })
 
+useAssistantDataChange(() => { void fetchList(true) }, { areas: ['agent'] })
+
 onMounted(() => {
   fetchList()
   window.addEventListener('openAgentEditor', handleOpenAgentEditor as EventListener)
@@ -1308,7 +1318,8 @@ const handleEdit = (agent: AgentWithUI) => {
 function canManageAgent(agent: AgentWithUI): boolean {
   const userId = authStore.user?.id || ''
   const creatorId = (agent as any).created_by || ''
-  if (creatorId && userId && creatorId === userId) return true
+  // A creator demoted to Viewer no longer manages it (access.CreatorRoleFloor).
+  if (creatorId && userId && creatorId === userId && authStore.hasRole('contributor')) return true
   return authStore.hasRole('admin')
 }
 

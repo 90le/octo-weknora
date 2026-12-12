@@ -1,4 +1,35 @@
 export default {
+  assistantSettings: {
+    title: 'アシスタント',
+    description: '{name}の入口、開き方、権限レベルを設定します。',
+    introTitle: 'アシスタントはあなたに許可された操作しかできません',
+    introDescription: 'アシスタントはあなたとして操作するため、見られる範囲と変更できる範囲はワークスペースでのロールと同じです。権限レベルはそれをさらに絞るだけで、広げることはありません。',
+    personalGroup: '個人設定',
+    accessLabel: '権限レベル',
+    accessDescription: 'アシスタントが変更する前に確認するかどうか。アシスタントの入力欄の下でもいつでも切り替えられます。',
+    accessCeilingHint: 'ワークスペース管理者が上限を「{level}」に設定しています。',
+    entryLabel: '入口',
+    entryDescription: 'どれを選んでも、コマンドパレット（{shortcut}）からアシスタントを開けます。',
+    entries: {
+      sidebar: 'サイドバー',
+      launcher: '画面の右端',
+      palette: 'コマンドパレットのみ'
+    },
+    layoutLabel: '開き方',
+    layoutDescription: '右側に固定するとページが狭まり、フローティングではページの上に重なります。ウィンドウが狭いときは常にフローティングです。',
+    layouts: {
+      docked: '右側に固定',
+      floating: 'フローティング'
+    },
+    workspaceGroup: 'ワークスペース',
+    adminOnly: '管理者のみ変更できます',
+    nameLabel: 'アシスタント名',
+    nameDescription: 'ワークスペースの全メンバーに表示される名前です。空欄なら既定の名前を使います。',
+    ceilingLabel: '最高権限レベル',
+    ceilingDescription: 'メンバーが選べる最高レベルです。「読み取り専用」にすると、このワークスペースでアシスタントは何も変更しません。',
+    saved: '保存しました',
+    saveFailed: '保存できませんでした：{message}'
+  },
   storageSpaces: {
     addSource: 'Add source',
     fileStatusTitle: 'File status',
@@ -1545,6 +1576,8 @@ export default {
       enabled: 'エージェントを有効化しました'
     },
     editor: {
+      assistantChanged: 'アシスタントがこのエージェントを変更しました。最新の設定を確認するには、開き直してください。',
+      assistantDeleted: 'アシスタントがこのエージェントを削除しました。',
       reasoningEffortUnsupported: '選択中のモデルは思考に対応していません。「オフ」以外は無視されます。',
       reasoningEffortAlwaysOn: '選択中のモデルは常に思考します。オフにはできず、強度のみ調整できます。',
       createTitle: 'エージェントを作成',
@@ -3200,6 +3233,7 @@ export default {
     description: 'Markdownでナレッジを記述し、リアルタイムでプレビューできます'
   },
   input: {
+    modelFollowDefault: '既定に従う',
     addModel: 'モデルを追加',
     placeholder: '質問や依頼内容を入力…',
     agentMode: 'スマート推論',
@@ -3224,8 +3258,8 @@ export default {
     notConfigured: '未設定',
     sharedAgentModelLabel: '共有エージェントのモデル',
     noModel: '利用可能なモデルがありません',
-    modelAuto: '自動',
-    modelAutoHint: '現在のナレッジベースのチャットモデルを使用し、未設定の場合はシステムの既定モデルを使用します',
+    modelAuto: '既定',
+    modelAutoHint: '現在のナレッジベースのチャットモデル。ナレッジベース外や未設定の場合は、最初に利用可能なチャットモデルを使用します',
     stopGeneration: '生成を停止',
     send: '送信',
     steerCurrent: '現在のタスクに追加',
@@ -3534,7 +3568,7 @@ export default {
       systemActor: 'システム',
       actorWithAPIKey: '{actor} · API Key · {name}',
       actorAPIKey: 'API Key · {name}',
-      viaAssistant: 'WeKnora アシスタント経由',
+      viaAssistant: 'Octo アシスタント経由',
       knowledgeBase: 'ナレッジベース',
       countItems: '{count}件',
       titleWithCount: '{title}ほか{count}件',
@@ -6677,12 +6711,41 @@ export default {
     videoNotSupported: 'お使いのブラウザは動画再生に対応していません'
   },
   assistant: {
-    title: 'WeKnora アシスタント',
+    history: '会話履歴',
+    untitledConversation: '無題の会話',
+    historyEmpty: '会話履歴はありません',
+    historyFailed: '会話履歴を読み込めませんでした',
+    loadMore: 'さらに読み込む',
+    agentWelcomeDesc: 'このエージェントの設定を確認したり、モデルを変更したり、検索可能なナレッジベースを確認できます。',
+    resize: 'アシスタントの幅を調整',
+    layout: {
+        dock: '右側に固定',
+        float: 'フローティング表示にする',
+      },
+    access: {
+        title: '権限レベル',
+        capped: 'ワークスペース管理者が許可していません',
+        levels: {
+        read_only: {
+          label: '読み取り専用',
+          desc: '確認だけで、何も変更しません'
+        },
+        confirm: {
+          label: '変更前に確認',
+          desc: '変更や削除のたびに事前に確認します'
+        },
+        auto_write: {
+          label: '自動実行',
+          desc: '元に戻せる変更はそのまま実行し、削除は確認します'
+        }
+      }
+    },
+    title: 'Octo アシスタント',
     newConversation: '新しい会話',
     welcomeTitle: '何をお手伝いしましょうか？',
-    welcomeDesc: 'WeKnora の使い方にお答えするほか、ワークスペースのドキュメント解析、ナレッジベースの履歴、Wiki の問題を確認・対応できます。削除などの操作は事前に確認します。',
+    welcomeDesc: 'Octo の使い方にお答えするほか、ワークスペースのドキュメント解析、ナレッジベースの履歴、Wiki の問題を確認・対応し、エージェントの作成や設定もお手伝いできます。変更の前に確認するかどうかは、入力欄の下の権限レベルで決まります。',
     startFailed: 'アシスタントを起動できませんでした。もう一度お試しください。',
-    askAboutDocument: 'WeKnora アシスタントに聞く',
+    askAboutDocument: '{name}に聞く',
     context: {
       currentPage: '現在のページ',
       detach: '現在のページを含めない',
@@ -6690,13 +6753,17 @@ export default {
       detachedTip: 'クリックして現在のページを含める：{path}'
     },
     starters: {
+      agentConfig: 'このエージェントの設定を確認して',
+      agentModel: 'モデルを変更して',
+      agentKnowledge: 'どのナレッジベースを検索できる？',
+      agents: 'どんなエージェントがあり、それぞれどのモデルを使っていますか？',
       wikiIssues: 'このページの未対応の問題は？',
       wikiSummary: 'この Wiki ページを要約して',
       documentStatus: 'このドキュメントの解析状況は？',
       documentSummary: 'このドキュメントを要約して',
       failedDocuments: 'このナレッジベースで解析に失敗したドキュメントは？',
       recentActivity: 'このナレッジベースの最近の変更は？',
-      formats: 'WeKnora はどのドキュメント形式に対応していますか？',
+      formats: 'Octo はどのドキュメント形式に対応していますか？',
       createWiki: 'Wiki ナレッジベースの作り方は？'
     }
   },
@@ -6734,7 +6801,7 @@ export default {
       organizations: '共有スペースを開く',
       settings: '設定を開く',
       productTour: 'プロダクトツアー',
-      assistant: 'WeKnora アシスタントを開く'
+      assistant: '{name}を開く'
     },
     empty: {
       noResults: '一致する項目がありません',
@@ -6861,6 +6928,35 @@ export default {
     }
   },
   agentStream: {
+    operations: {
+      found: '実行できる操作 {count} 件',
+      unavailableCount: '現在使えない操作 {count} 件',
+      empty: '一致する操作はありません',
+      unavailableHeading: '現在使えません',
+      parameters: 'パラメータ',
+      required: '必須',
+      enum: '選択肢',
+      range: '範囲 {min}–{max}',
+      risk: {
+        read: '読み取り',
+        write: '書き込み',
+        destructive: '取り消し不可'
+      },
+      truncated: '結果は省略されています',
+      emptyResult: 'データはありません',
+      failed: '操作に失敗しました',
+      meta: '補足'
+    },
+    weknoraDocs: {
+      pages: 'ドキュメント {count} 件',
+      hits: '一致した節 {count} 件',
+      empty: '一致するドキュメントはありません',
+      outline: '目次',
+      content: '本文',
+      truncated: '本文は続きます',
+      failed: '読み取れませんでした',
+      openDoc: 'ドキュメントサイトで開く'
+    },
     askUser: {
       title: 'あなたへの質問',
       selectPlaceholder: '選択してください',
@@ -6906,7 +7002,47 @@ export default {
       invalidJson: '引数は有効なJSONである必要があります',
       submitted: '送信しました',
       submitFailed: '送信に失敗しました',
-      userRejected: 'ユーザが拒否しました'
+      userRejected: 'ユーザが拒否しました',
+      detail: {
+        type: '種類',
+        embeddingModel: '埋め込みモデル',
+        summaryModel: '要約モデル',
+        captionModel: '画像説明',
+        speechModel: '音声認識',
+        storage: 'ストレージ',
+        indexes: 'インデックス',
+        name: '名前',
+        title: 'タイトル',
+        status: '状態',
+        summary: '説明',
+        model: 'モデル',
+        mode: 'モード',
+        url: 'リンク',
+        from: '移動元',
+        to: '移動先',
+        folder: 'フォルダ',
+        page: 'ページ',
+        version: 'バージョン',
+        documents: 'ドキュメント',
+        knowledgeBases: 'ナレッジベース',
+        mcpServices: 'MCP サービス',
+        skills: 'スキル',
+        webSearch: 'ウェブ検索',
+        multiTurn: 'マルチターン'
+      },
+      value: {
+        document: 'ドキュメント',
+        faq: 'FAQ',
+        wiki: 'Wiki',
+        on: 'オン',
+        off: 'オフ',
+        vector: 'ベクトル',
+        keyword: 'キーワード',
+        graph: 'グラフ',
+        quickAnswer: 'クイック回答',
+        smartReasoning: 'スマート推論',
+        indexSep: '、'
+      }
     },
     mcpOAuth: {
       waiting: '認可待ち · {target}',
@@ -6928,6 +7064,10 @@ export default {
       skipFailed: 'スキップに失敗しました。再試行してください。'
     },
     tools: {
+      findOperations: '操作を検索',
+      runOperation: '操作を実行',
+      searchWeKnoraDocs: '製品ドキュメントを検索',
+      readWeKnoraDoc: '製品ドキュメントを読む',
       searchKnowledge: 'ナレッジベース検索',
       grepChunks: 'テキストパターン検索',
       webSearch: 'Web検索',
