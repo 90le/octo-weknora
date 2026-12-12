@@ -578,6 +578,22 @@ type ImageProcessingConfig struct {
 	PreprocessMode PreprocessMode `yaml:"preprocess_mode,omitempty" json:"preprocess_mode,omitempty"`
 }
 
+// ResolveImagePipelineID returns the pipeline id a knowledge base asks for. An
+// explicit ImagePipelineID wins; without one the old attribute-observation
+// switch still decides, so a knowledge base saved before the selector existed
+// runs the pipeline the switch pointed at. An id that no pipeline registers is
+// ignored here and falls back to the switch, which is what keeps a stored
+// config from pointing at a pipeline that has since been removed.
+func ResolveImagePipelineID(cfg *ImageProcessingConfig) ImagePipelineID {
+	if cfg == nil {
+		return ImagePipelineIDFor(false)
+	}
+	if id := strings.TrimSpace(cfg.ImagePipelineID); id != "" {
+		return NormalizeImagePipelineID(ImagePipelineID(id))
+	}
+	return ImagePipelineIDFor(cfg.ImageAttrsEnabled)
+}
+
 // Value implements the driver.Valuer interface, used to convert ChunkingConfig to database value
 func (c ChunkingConfig) Value() (driver.Value, error) {
 	return json.Marshal(c)
