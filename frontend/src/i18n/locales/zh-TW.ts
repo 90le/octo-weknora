@@ -5196,6 +5196,8 @@ export default {
     questionMinimapAttachmentPlaceholder: '（附件）',
     referenceChunkCount: '{count}個片段',
     fallbackHint: '未從知識庫中檢索到相關內容，以上為模型直接回答',
+    branchFromHere: '從這裡分支出新對話',
+    branchFromReply: '從這則回答繼續分支',
     truncatedHint: '回答在模型單次輸出上限處被截斷，以上為截斷前已生成的內容',
     rewind: {
       tooltip: '回滾到這裡',
@@ -8090,6 +8092,8 @@ export default {
     toolFallback: '工具',
     stepsCompleted: '已完成 <strong>{steps}</strong> 個步驟',
     reasoningRounds: '思考 <strong>{rounds}</strong> 輪',
+    earlierSteps: '已完成 {count} 個步驟',
+    viewReasoning: '檢視思路',
     toolCalls: '呼叫 <strong>{tools}</strong> 次工具',
     durationSuffix: '耗時 <strong>{duration}</strong>',
     stepSummarySeparator: ' · ',

@@ -5384,6 +5384,8 @@ export default {
     questionMinimapAttachmentPlaceholder: '(첨부)',
     referenceChunkCount: '{count}개 청크',
     fallbackHint: '지식 베이스에서 관련 내용을 찾지 못했습니다. 위는 모델의 직접 응답입니다.',
+    branchFromHere: '여기서 새 대화 시작',
+    branchFromReply: '이 답변에서 분기하기',
     truncatedHint: '모델의 응답당 출력 한도에서 답변이 잘렸습니다. 위 내용은 잘리기 전까지 생성된 부분입니다.',
     rewind: {
       tooltip: '여기로 되돌리기',
@@ -8279,6 +8281,8 @@ export default {
     toolFallback: '도구',
     stepsCompleted: '<strong>{steps}</strong>개 단계 완료',
     reasoningRounds: '사고 <strong>{rounds}</strong>회',
+    earlierSteps: '이전 단계 {count}개',
+    viewReasoning: '사고 과정 보기',
     toolCalls: '도구 <strong>{tools}</strong>회 호출',
     durationSuffix: '소요 시간 <strong>{duration}</strong>',
     stepSummarySeparator: ' · ',

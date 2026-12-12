@@ -278,7 +278,7 @@ import OctoSessionOriginBar from './components/OctoSessionOriginBar.vue';
 import { getMessageList, getSession, forkSession, rewindSession, sendOctoManualReply, relayMessageToOcto } from "@/api/chat/index";
 import { getChannelArtifactChat } from "@/api/artifacts";
 import { isChannelArtifactMessage } from './channelArtifactMode';
-import { resolveForkAffordance } from './forkPoint';
+import { forkableMessageIds } from './forkPoint';
 import { rewindSkipMessage } from './rewindNotice';
 import { rewindPrefillText, rewindBlockedByOutgoingWork, canReplaceRewindTranscript, shouldApplyRewindLocally, rewindHistoryHasMore, keepMessagesThroughRewindPoint, rewindableMessageIds, rewindHttpConflictCode, rewindConflictI18nKey } from './rewindView';
 import { getSuggestedQuestions } from "@/api/agent/index";
@@ -305,6 +305,7 @@ import FollowUpSuggestions from '@/components/chat/FollowUpSuggestions.vue';
 import MessageTimestamp from '@/components/chat/MessageTimestamp.vue';
 import ChatQuestionMinimap from '@/components/chat/ChatQuestionMinimap.vue';
 import { shouldShowConversationTimestamp } from '@/utils/messageTimestamp';
+import { historyHasMoreAfterAttempt } from '@/utils/historyPagination';
 import ChatHeader from '@/components/ChatHeader.vue';
 import {
     notifySessionMutation,
@@ -469,9 +470,15 @@ function handleAskAssistant(messageId) {
     assistant.open();
 }
 
+// Derive every row's fork state once per render. Asking per rendered row costs
+// two transcript scans each and re-runs on every streamed token.
+const forkableIds = computed(() =>
+    forkableMessageIds(messagesList),
+)
+
 function forkAffordanceOf(messageId) {
     if (!messageId) return { canFork: false }
-    return resolveForkAffordance(messagesList, messageId)
+    return { canFork: forkableIds.value.has(messageId) }
 }
 
 // One pass over the transcript per render instead of two per rendered row:
@@ -1287,7 +1294,12 @@ const getmsgList = (data, isScrollType = false, scrollHeight) => {
         const batch = res?.data;
         if (!batch?.length) {
             if (isScrollType) {
-                hasMoreHistory.value = false;
+                hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
+                    status: 'loaded',
+                    itemCount: 0,
+                    pageSize: limit.value,
+                    cursorAdvanced: false,
+                });
             }
             return;
         }
@@ -1295,12 +1307,16 @@ const getmsgList = (data, isScrollType = false, scrollHeight) => {
             cancelSuggestedQuestionsFetch();
         }
         const nextCursor = batch[0].created_at;
-        if (isScrollType && created_at.value && nextCursor === created_at.value && (chatMode.value !== 'channel' || batch[0].id === channelBeforeId.value)) {
-            hasMoreHistory.value = false;
+        const cursorAdvanced = !(isScrollType && created_at.value && nextCursor === created_at.value
+            && (chatMode.value !== 'channel' || batch[0].id === channelBeforeId.value));
+        hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
+            status: 'loaded',
+            itemCount: batch.length,
+            pageSize: limit.value,
+            cursorAdvanced,
+        });
+        if (!cursorAdvanced) {
             return;
-        }
-        if (batch.length < limit.value) {
-            hasMoreHistory.value = false;
         }
         created_at.value = nextCursor;
         if (chatMode.value === 'channel') channelBeforeId.value = batch[0].id || '';
@@ -1308,8 +1324,10 @@ const getmsgList = (data, isScrollType = false, scrollHeight) => {
     }).catch((err) => {
         if (version !== sessionLoadVersion) return;
         console.error('Failed to load messages:', err);
-        if (isScrollType && chatMode.value !== 'channel') {
-            hasMoreHistory.value = false;
+        if (isScrollType) {
+            hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
+                status: 'failed',
+            });
         }
     }).finally(() => {
         if (version !== sessionLoadVersion) return;

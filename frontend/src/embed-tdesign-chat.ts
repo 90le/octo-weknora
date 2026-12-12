@@ -1,6 +1,6 @@
 import type { App } from 'vue'
 import 'highlight.js/styles/github.css'
-import '@/components/css/chat-hljs-dark.less'
+import '@/components/css/chat-hljs-theme.less'
 import Checkbox from 'tdesign-vue-next/es/checkbox'
 import ImageViewer from 'tdesign-vue-next/es/image-viewer'
 import Input from 'tdesign-vue-next/es/input'
