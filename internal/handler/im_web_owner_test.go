@@ -51,7 +51,10 @@ func TestIMWebOwnerAPI(t *testing.T) {
 	migration, err := os.ReadFile("../../migrations/sqlite/000052_im_channel_web_owners.up.sql")
 	require.NoError(t, err)
 	require.NoError(t, db.Exec(string(migration)).Error)
-	svc := im.NewService(db, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	svc := im.NewService(
+		db, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil,
+	)
 	h := NewIMHandler(svc)
 	var user, principalType string
 	var tenant uint64 = 1

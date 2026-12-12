@@ -14,9 +14,9 @@ import (
 )
 
 const (
-	wikiUnusedIndexesSQLiteBaseVersion = 62
-	wikiUnusedIndexesSQLiteVersion     = 63
-	wikiUnusedIndexesPostgresVersion   = 147
+	wikiUnusedIndexesSQLiteBaseVersion = 68
+	wikiUnusedIndexesSQLiteVersion     = 69
+	wikiUnusedIndexesPostgresVersion   = 153
 )
 
 func TestSQLiteDropUnusedWikiIndexesMigrationRoundTrip(t *testing.T) {
@@ -43,10 +43,10 @@ func TestSQLiteDropUnusedWikiIndexesMigrationRoundTrip(t *testing.T) {
 	}
 
 	for _, idx := range dropped {
-		require.True(t, sqliteIndexExists(t, db, idx), "expected %s before migration 000063", idx)
+		require.True(t, sqliteIndexExists(t, db, idx), "expected %s before migration 000069", idx)
 	}
 	for _, idx := range retained {
-		require.True(t, sqliteIndexExists(t, db, idx), "expected %s before migration 000063", idx)
+		require.True(t, sqliteIndexExists(t, db, idx), "expected %s before migration 000069", idx)
 	}
 	require.False(t, sqliteIndexExists(t, db, "idx_wiki_pages_folder_id"),
 		"SQLite baseline never created idx_wiki_pages_folder_id")
@@ -59,23 +59,23 @@ func TestSQLiteDropUnusedWikiIndexesMigrationRoundTrip(t *testing.T) {
 
 	require.NoError(t, m.Migrate(wikiUnusedIndexesSQLiteVersion))
 	for _, idx := range dropped {
-		require.False(t, sqliteIndexExists(t, db, idx), "migration 000063 must drop %s", idx)
+		require.False(t, sqliteIndexExists(t, db, idx), "migration 000069 must drop %s", idx)
 	}
 	for _, idx := range retained {
-		require.True(t, sqliteIndexExists(t, db, idx), "migration 000063 must retain %s", idx)
+		require.True(t, sqliteIndexExists(t, db, idx), "migration 000069 must retain %s", idx)
 	}
 
-	// Rollback must restore only the indexes SQLite actually had before 000063.
+	// Rollback must restore only the indexes SQLite actually had before 000069.
 	require.NoError(t, m.Migrate(wikiUnusedIndexesSQLiteBaseVersion))
 	for _, idx := range dropped {
-		require.True(t, sqliteIndexExists(t, db, idx), "rollback 000063 must restore %s", idx)
+		require.True(t, sqliteIndexExists(t, db, idx), "rollback 000069 must restore %s", idx)
 	}
 	require.False(t, sqliteIndexExists(t, db, "idx_wiki_pages_folder_id"),
-		"rollback 000063 must not create PostgreSQL-only idx_wiki_pages_folder_id")
+		"rollback 000069 must not create PostgreSQL-only idx_wiki_pages_folder_id")
 
 	require.NoError(t, m.Migrate(wikiUnusedIndexesSQLiteVersion))
 	for _, idx := range dropped {
-		require.False(t, sqliteIndexExists(t, db, idx), "re-applying 000063 must drop %s", idx)
+		require.False(t, sqliteIndexExists(t, db, idx), "re-applying 000069 must drop %s", idx)
 	}
 }
 
@@ -157,7 +157,7 @@ func TestPostgresDropUnusedWikiIndexesMigrationRoundTrip(t *testing.T) {
 // TestPostgresDropUnusedWikiIndexesLegacyUpgradeEnsuresCompositeFolderIndex
 // simulates a database upgraded from v0.6.2 whose 000037 predated
 // idx_wiki_pages_folder and whose 000061 only created idx_wiki_pages_folder_id.
-// Applying 000147 must create idx_wiki_pages_folder before dropping the
+// Applying 000153 must create idx_wiki_pages_folder before dropping the
 // single-column index so folder lookups remain indexed.
 func TestPostgresDropUnusedWikiIndexesLegacyUpgradeEnsuresCompositeFolderIndex(t *testing.T) {
 	dsn := os.Getenv("WEKNORA_MIGRATION_TEST_POSTGRES_DSN")
@@ -196,7 +196,7 @@ func TestPostgresDropUnusedWikiIndexesLegacyUpgradeEnsuresCompositeFolderIndex(t
 	require.NoError(t, err)
 
 	upSQL, err := os.ReadFile(filepath.Join(
-		root, "migrations", "versioned", "000147_drop_unused_wiki_indexes.up.sql",
+		root, "migrations", "versioned", "000153_drop_unused_wiki_indexes.up.sql",
 	))
 	require.NoError(t, err)
 	_, err = db.Exec(string(upSQL))
@@ -220,7 +220,7 @@ func TestPostgresDropUnusedWikiIndexesLegacyUpgradeEnsuresCompositeFolderIndex(t
 	assertSchemaIndex("idx_wiki_pages_folder_id", false)
 
 	downSQL, err := os.ReadFile(filepath.Join(
-		root, "migrations", "versioned", "000147_drop_unused_wiki_indexes.down.sql",
+		root, "migrations", "versioned", "000153_drop_unused_wiki_indexes.down.sql",
 	))
 	require.NoError(t, err)
 	_, err = db.Exec(string(downSQL))

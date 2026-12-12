@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { clearProtectedFileFailureCache, hydrateProtectedFileImages, protectProviderImageSrcInHTML } from './security.ts'
+import {
+  clearProtectedFileCache,
+  clearProtectedFileFailureCache,
+  hydrateProtectedFileImages,
+  protectProviderImageSrcInHTML,
+} from './security.ts'
 import { responseFileName } from './protectedResource.ts'
 import { applyFinalArtifactContent } from './finalArtifactContent.ts'
 
@@ -227,4 +232,76 @@ test('revoked sharing remains denied and completion retries are bounded', async 
   assert.equal(image.img.dataset.authHydrated, '0')
   await hydrateProtectedFileImages(image.root, messageAccess)
   assert.equal(calls, 2, 'denial cooldown is retained')
+})
+
+test('a 403 in a new scope clears an optimistically cached blob URL and clearProtectedFileCache wipes cross-account state', async (t) => {
+  hydrationEnvironment(t)
+  const revoked: string[] = []
+  const origRevoke = URL.revokeObjectURL
+  URL.revokeObjectURL = (url: string) => {
+    revoked.push(url)
+    origRevoke(url)
+  }
+  t.after(() => {
+    URL.revokeObjectURL = origRevoke
+    clearProtectedFileCache()
+  })
+
+  const source = 'resource://CaChEdBlObLeAkGuArD001'
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/knowledge-bases/kb-allowed/')) return pngResponse()
+    return new Response(null, { status: 403 })
+  }
+
+  // Account/scope A loads the image and populates protectedFileBySource.
+  const allowed = imageRoot(source)
+  await hydrateProtectedFileImages(allowed.root, { mode: 'knowledgeBase', kbId: 'kb-allowed' })
+  assert.match(allowed.img.src, /^blob:/)
+  const cachedBlobUrl = allowed.img.src
+
+  // Before logout, protectProviderImageSrcInHTML optimistically stamps the cached blob.
+  const stampedHtml = protectProviderImageSrcInHTML(`<img src="${source}">`)
+  assert.ok(stampedHtml.includes(cachedBlobUrl))
+
+  // A new scope whose request returns 403 must replace that blob with the placeholder.
+  const denied = imageRoot(source)
+  denied.img.src = cachedBlobUrl
+  denied.img.setAttribute('data-protected-src', source)
+  await hydrateProtectedFileImages(denied.root, { mode: 'knowledgeBase', kbId: 'kb-denied' })
+  assert.match(denied.img.src, /^data:image\/gif/, '403 must clear previously displayed blob bytes')
+  assert.equal(denied.img.dataset.authHydrated, '0')
+
+  // Logout / workspace switch clears all cached entries and revokes blob URLs.
+  clearProtectedFileCache()
+  assert.ok(revoked.includes(cachedBlobUrl), 'clearProtectedFileCache must revoke cached blob URLs')
+  const afterClearHtml = protectProviderImageSrcInHTML(`<img src="${source}">`)
+  assert.doesNotMatch(afterClearHtml, /blob:/)
+  assert.match(afterClearHtml, /data-img-loading="1"/)
+})
+
+test('a late image response cannot refill the cache after a workspace switch', async (t) => {
+  hydrationEnvironment(t)
+  t.after(clearProtectedFileCache)
+  const source = 'resource://CaChEdBlObLeAkGuArD002'
+  const old = imageRoot(source)
+  let finish!: (response: Response) => void
+  let calls = 0
+  globalThis.fetch = async () => {
+    calls++
+    if (calls === 1) return new Promise<Response>(resolve => { finish = resolve })
+    return new Response(null, { status: 403 })
+  }
+
+  const pending = hydrateProtectedFileImages(old.root, messageAccess)
+  clearProtectedFileCache()
+  finish(pngResponse())
+  await pending
+  assert.doesNotMatch(old.img.src, /^blob:/)
+  assert.doesNotMatch(protectProviderImageSrcInHTML('<img src="' + source + '">'), /blob:/)
+
+  const current = imageRoot(source)
+  await hydrateProtectedFileImages(current.root, messageAccess)
+  assert.equal(calls, 2)
+  assert.equal(current.img.dataset.authHydrated, '0')
+  assert.doesNotMatch(current.img.src, /^blob:/)
 })

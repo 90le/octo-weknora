@@ -112,8 +112,8 @@ func TestDeleteKnowledgeSourceFileReleasesCatalogBindingBeforeDeleting(t *testin
 	files := &deleteRecorder{}
 	catalog := &fakeCatalog{releaseRemaining: map[string]int64{shared: 1, exclusive: 0}}
 
-	deleteKnowledgeSourceFile(context.Background(), files, catalog, &types.Knowledge{ID: "kn-shared", FilePath: shared})
-	deleteKnowledgeSourceFile(context.Background(), files, catalog, &types.Knowledge{ID: "kn-exclusive", FilePath: exclusive})
+	deleteKnowledgeSourceFile(context.Background(), files, catalog, shared, "kn-shared")
+	deleteKnowledgeSourceFile(context.Background(), files, catalog, exclusive, "kn-exclusive")
 
 	if len(files.deleted) != 1 || files.deleted[0] != exclusive {
 		t.Fatalf("deleted %v, want only %q", files.deleted, exclusive)
@@ -131,7 +131,7 @@ func TestDeleteKnowledgeSourceFileKeepsLegacyPathBehavior(t *testing.T) {
 	files := &deleteRecorder{}
 	catalog := &fakeCatalog{}
 
-	deleteKnowledgeSourceFile(context.Background(), files, catalog, &types.Knowledge{ID: "kn-legacy", FilePath: legacy})
+	deleteKnowledgeSourceFile(context.Background(), files, catalog, legacy, "kn-legacy")
 
 	if len(files.deleted) != 1 || files.deleted[0] != legacy {
 		t.Fatalf("deleted %v, want legacy source path %q", files.deleted, legacy)

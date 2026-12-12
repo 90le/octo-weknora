@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,6 +37,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Tencent/WeKnora/internal/agent/approval"
+	"github.com/Tencent/WeKnora/internal/agent/hitl"
+	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	dorisRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/doris"
 	elasticsearchRepoV7 "github.com/Tencent/WeKnora/internal/application/repository/retriever/elasticsearch/v7"
@@ -65,10 +66,8 @@ import (
 	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/core"
 	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/drive"
 	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/wiki"
-	githubConnector "github.com/Tencent/WeKnora/internal/datasource/connector/github"
 	gitlabConnector "github.com/Tencent/WeKnora/internal/datasource/connector/gitlab"
 	imaConnector "github.com/Tencent/WeKnora/internal/datasource/connector/ima"
-	localFolderConnector "github.com/Tencent/WeKnora/internal/datasource/connector/localfolder"
 	nextcloudConnector "github.com/Tencent/WeKnora/internal/datasource/connector/nextcloud"
 	notionConnector "github.com/Tencent/WeKnora/internal/datasource/connector/notion"
 	rssConnector "github.com/Tencent/WeKnora/internal/datasource/connector/rss"
@@ -139,6 +138,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(initRedisClient))
 	must(container.Provide(initAntsPool))
 
+	// Register core infrastructure cleanups first so LIFO Cleanup() closes
+	// Database and Redis last, after every worker and scheduler has stopped.
+	must(container.Invoke(registerDatabaseCleanup))
+	must(container.Invoke(registerRedisCleanup))
 	must(container.Invoke(registerLangfuseCleanup))
 
 	// Register goroutine pool cleanup handler
@@ -151,12 +154,16 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// External service clients
 	logger.Debugf(ctx, "[Container] Registering external service clients...")
 	must(container.Provide(initDocReaderClient))
+	must(container.Invoke(registerDocReaderCleanup))
 	must(container.Provide(docparser.NewImageResolver))
 	must(container.Provide(initOllamaService))
 	must(container.Provide(initNeo4jClient))
-	must(container.Provide(stream.NewStreamManager))
+	must(container.Invoke(registerNeo4jCleanup))
+	must(container.Provide(stream.NewStreamManagerWithRedis))
+	must(container.Invoke(registerStreamManagerCleanup))
 	logger.Debugf(ctx, "[Container] Initializing DuckDB...")
 	must(container.Provide(NewDuckDB))
+	must(container.Invoke(registerDuckDBCleanup))
 	logger.Debugf(ctx, "[Container] DuckDB registered")
 
 	// Data repositories layer
@@ -184,6 +191,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewGraphSearchEvidenceRepository))
 	must(container.Provide(repository.NewMCPServiceRepository))
 	must(container.Provide(repository.NewMCPToolApprovalRepository))
+	must(container.Provide(repository.NewAgentPromptRepository))
+	must(container.Provide(repository.NewAgentGrantRepository))
+	must(container.Provide(repository.NewAgentRunSuspensionRepository))
 	must(container.Provide(repository.NewMCPOAuthRepository))
 	must(container.Provide(repository.NewTenantSandboxConfigRepository))
 	must(container.Provide(repository.NewTenantSkillRepository))
@@ -217,6 +227,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(newSandboxManager))
 	must(container.Provide(provideHostApprovalModeLoader))
 	must(container.Provide(provideHostProjectDirsLoader))
+	must(container.Provide(provideHostApprovalModes))
 	must(container.Provide(hostProjectLookup))
 	must(container.Provide(hostModeLookup))
 	must(container.Provide(provideHostSandboxManager))
@@ -244,7 +255,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewKnowledgeBaseService))
 	must(container.Provide(service.NewGraphSearchService))
 	must(container.Provide(service.NewOrganizationService))
-	must(container.Provide(service.NewKBShareService)) // KBShareService must be registered before KnowledgeService and KnowledgeTagService
+	must(
+		container.Provide(service.NewKBShareService),
+	) // KBShareService must be registered before KnowledgeService and KnowledgeTagService
 	must(container.Provide(service.NewAgentShareService))
 	must(container.Provide(service.NewKnowledgeService))
 	must(container.Provide(service.NewSpanTracker))
@@ -305,7 +318,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewStorageBackendRepository))
 	must(container.Provide(repository.NewResourceRepository))
 	must(container.Provide(repository.NewTemporaryDocumentRepository))
-	must(container.Provide(service.NewResourceCatalog))
+	must(container.Provide(service.NewResourceCatalogWithStorage))
 	// TenantStoreOwnership adapter used by the retriever factory functions
 	// to verify that a resolved VectorStore belongs to the caller's tenant.
 	must(container.Provide(retriever.NewVectorStoreRepoOwnership))
@@ -331,8 +344,24 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	logger.Debugf(ctx, "[Container] Registering event bus and agent service...")
 	must(container.Provide(event.NewEventBus))
 	must(container.Provide(service.NewSessionSandboxPinner))
-	must(container.Provide(func(cfg *config.Config, s interfaces.MCPToolApprovalService, rdb *redis.Client) *approval.Gate {
-		return approval.NewGate(cfg, &approval.Adapter{Svc: s}, rdb)
+	must(container.Provide(func(
+		cfg *config.Config,
+		prompts interfaces.AgentPromptRepository,
+		suspensions interfaces.AgentRunSuspensionRepository,
+		rdb *redis.Client,
+	) *hitl.Broker {
+		opts := []hitl.Option{hitl.WithSuspensionStore(suspensions)}
+		if cfg != nil && cfg.Agent != nil {
+			opts = append(opts, hitl.WithSuspendExpiry(cfg.Agent.PromptExpiry()))
+		}
+		return hitl.NewBroker(prompts, rdb, opts...)
+	}))
+	must(container.Provide(service.NewSuspendedRunService))
+	must(container.Provide(func(
+		cfg *config.Config, s interfaces.MCPToolApprovalService, broker *hitl.Broker,
+		grants interfaces.AgentGrantRepository,
+	) *approval.Gate {
+		return approval.NewGate(cfg, &approval.Adapter{Svc: s}, broker).WithGrants(grants)
 	}))
 	// Expose Gate as MCPApproval interface so AgentService and others can depend on the abstraction.
 	must(container.Provide(func(g *approval.Gate) approval.MCPApproval { return g }))
@@ -344,6 +373,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		cleaner.RegisterWithName("BrowserSkill", func() error { manager.Close(); return nil })
 		return manager, nil
 	}))
+	// Agent catalog operations dispatch into the router, which is built later
+	// and binds itself to this dispatcher.
+	must(container.Provide(operations.NewHandlerDispatcher))
+	// Collaboration workers bind SessionService after the dependency graph is built.
+	must(container.Provide(service.NewAgentCollaboration))
 	must(container.Provide(service.NewAgentService))
 
 	// Session service (depends on agent service)
@@ -446,9 +480,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewSandboxDesktopService))
 
 	logger.Debugf(ctx, "[Container] Registering task enqueuer...")
+	must(container.Provide(router.NewAsynqController))
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
 	if redisAvailable {
 		must(container.Provide(router.NewAsyncqClient, dig.As(new(interfaces.TaskEnqueuer))))
+		must(container.Invoke(registerTaskEnqueuerCleanup))
 		// Dedicated pools guarantee capacity for each stage. The shared pool
 		// additionally subscribes to core/enrichment queues to provide elastic
 		// borrowing while post-process and maintenance remain hard-isolated.
@@ -496,17 +532,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	// Data source sync framework
 	logger.Debugf(ctx, "[Container] Registering data source sync framework...")
-	must(container.Provide(localFolderConnector.NewRegistry))
-	must(container.Provide(handler.NewLocalRootHandler))
 	must(container.Provide(initConnectorRegistry))
+	registerDataSourceExtensions(container)
 	must(container.Provide(datasource.NewScheduler))
 	must(container.Provide(service.NewDataSourceService))
 	must(container.Invoke(startDataSourceScheduler))
-	// The sweeper also retires orphaned GitHub document plans. That capability
-	// is a narrow interface, so it gets its own typed constructor rather than
-	// widening the shared repository interface, which many test doubles
-	// implement; a missing method is then a compile error here.
-	must(container.Provide(repository.NewGitHubPlanRecoverer))
 	must(container.Provide(datasource.NewStaleSyncSweeper))
 	must(container.Invoke(startStaleSyncSweeper))
 	logger.Debugf(ctx, "[Container] Data source sync framework registered")
@@ -541,6 +571,18 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// block above — starting the reaper any earlier panics.
 	must(container.Invoke(startTenantSkillReaper))
 	logger.Debugf(ctx, "[Container] Tenant skill reaper registered")
+	must(
+		container.Invoke(
+			func(r *service.AgentCollaboration, s interfaces.SessionService, cleaner interfaces.ResourceCleaner) {
+				r.Bind(s)
+				cleaner.RegisterWithName("AgentCollaboration", func() error {
+					ctx, cancel := context.WithTimeout(context.Background(), cleanupStepTimeout)
+					defer cancel()
+					return r.Runtime.Stop(ctx)
+				})
+			},
+		),
+	)
 	must(container.Provide(func(
 		sessions interfaces.SessionRepository,
 		resolver sandbox.TenantSandboxResolver,
@@ -588,9 +630,36 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		gate *approval.Gate,
 		models interfaces.ModelService,
 		agents interfaces.AgentShareService,
+		grants interfaces.AgentGrantRepository,
 	) *handler.MCPServiceHandler {
-		return handler.NewMCPServiceHandler(mcpService, toolApprovals, gate, models, agents)
+		return handler.NewMCPServiceHandler(mcpService, toolApprovals, gate, models, agents).WithGrants(grants)
 	}))
+	must(container.Invoke(func(
+		sessions *session.Handler, mcp *handler.MCPServiceHandler,
+		broker *hitl.Broker, runs *service.SuspendedRunService, rewind *service.SessionRewindService,
+		collaboration *service.AgentCollaboration,
+		messages *handler.MessageHandler, gate *approval.Gate, streams interfaces.StreamManager,
+	) {
+		rewind.SetSuspendedRuns(runs)
+		sessions.SetSuspendedRuns(broker, runs)
+		sessions.SetCollaborationStopper(collaboration.Stop)
+		sessions.SetDelegatedPromptRouter(collaboration.HandlesPrompt)
+		messages.DelegatedPrompts = collaboration.PendingPrompts
+		messages.CollaborationStatuses = collaboration.HistoryStatuses
+		collaboration.BindRecovery(broker, gate, streams)
+		collaboration.ParentEvents = sessions.CollaborationEvents
+		collaboration.ChildEvents = sessions.CollaborationEvents
+		collaboration.ParentSteer = sessions.CollaborationSteer
+		runs.RecoverAnswered = collaboration.RecoverAnswered
+		broker.SetRunHooks(runs.Hooks())
+		runs.StopDelegation = func(ctx context.Context, p *types.AgentPrompt) error {
+			return collaboration.StopPrompt(ctx, p)
+		}
+		mcp.SetRunResumer(sessions)
+		collaboration.Runtime.Start(context.Background())
+	}))
+	// Start only after the delegation close hook is installed.
+	must(container.Invoke(startAgentPromptReaper))
 	must(container.Provide(handler.NewMCPCredentialsHandler))
 	must(container.Provide(handler.NewMCPOAuthHandler))
 	must(container.Provide(handler.NewModelCredentialsHandler))
@@ -644,6 +713,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		must(container.Invoke(router.RunAsynqServer))
 	} else {
 		must(container.Invoke(router.RegisterSyncHandlers))
+		must(container.Invoke(registerSyncTaskExecutorCleanup))
 	}
 	// Wiki operation rows are durable, while their wake-up triggers may be
 	// lost across a process restart (always in Lite mode, and in Redis mode if
@@ -819,6 +889,7 @@ func initRedisClient() (*redis.Client, error) {
 
 	_, err = client.Ping(context.Background()).Result()
 	if err != nil {
+		_ = client.Close()
 		return nil, fmt.Errorf("连接Redis失败: %w", err)
 	}
 
@@ -840,22 +911,21 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 	var sqliteDBPath string
 	switch os.Getenv("DB_DRIVER") {
 	case "postgres":
+		sslMode, err := database.ResolvePostgresSSLMode()
+		if err != nil {
+			return nil, err
+		}
+
 		// DSN for GORM (key-value format)
-		gormDSN := fmt.Sprintf(
-			"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s TimeZone=UTC",
+		gormDSN := database.BuildPostgresGORMDSN(
 			os.Getenv("DB_HOST"),
 			os.Getenv("DB_PORT"),
 			os.Getenv("DB_USER"),
 			os.Getenv("DB_PASSWORD"),
 			os.Getenv("DB_NAME"),
-			"disable",
+			sslMode,
 		)
 		dialector = postgres.Open(gormDSN)
-
-		// DSN for golang-migrate (URL format)
-		// URL-encode password to handle special characters like !@#
-		dbPassword := os.Getenv("DB_PASSWORD")
-		encodedPassword := url.QueryEscape(dbPassword)
 
 		// Check if postgres is in RETRIEVE_DRIVER to determine skip_embedding
 		retrieveDriver := strings.Split(os.Getenv("RETRIEVE_DRIVER"), ",")
@@ -865,22 +935,24 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		}
 		logger.Infof(context.Background(), "Skip embedding: %s", skipEmbedding)
 
-		migrateDSN = fmt.Sprintf(
-			"postgres://%s:%s@%s:%s/%s?sslmode=disable&options=-c%%20app.skip_embedding=%s",
+		// DSN for golang-migrate (URL format with escaped credentials)
+		migrateDSN = database.BuildPostgresURL(
 			os.Getenv("DB_USER"),
-			encodedPassword, // Use encoded password
+			os.Getenv("DB_PASSWORD"),
 			os.Getenv("DB_HOST"),
 			os.Getenv("DB_PORT"),
 			os.Getenv("DB_NAME"),
+			sslMode,
 			skipEmbedding,
 		)
 
 		// Debug log (don't log password)
-		logger.Infof(context.Background(), "DB Config: user=%s host=%s port=%s dbname=%s",
+		logger.Infof(context.Background(), "DB Config: user=%s host=%s port=%s dbname=%s sslmode=%s",
 			os.Getenv("DB_USER"),
 			os.Getenv("DB_HOST"),
 			os.Getenv("DB_PORT"),
 			os.Getenv("DB_NAME"),
+			sslMode,
 		)
 	case "sqlite":
 		dbPath := os.Getenv("DB_PATH")
@@ -1023,7 +1095,9 @@ func resolveStorageProviderPending(db *gorm.DB) {
 	storageType = strings.ToLower(storageType)
 
 	result := db.Exec(
-		`UPDATE knowledge_bases SET storage_provider_config = ? WHERE storage_provider_config IS NOT NULL AND storage_provider_config->>'provider' = '__pending_env__'`,
+		"UPDATE knowledge_bases SET storage_provider_config = ? WHERE "+
+			"storage_provider_config IS NOT NULL AND storage_provider_config->>'provider' = "+
+			"'__pending_env__'",
 		fmt.Sprintf(`{"provider":"%s"}`, storageType),
 	)
 	if result.Error != nil {
@@ -1103,9 +1177,16 @@ func migrateLegacyStorageBackends(db *gorm.DB) {
 						desired = types.StorageBackendFromEnvironment(tenant.ID)
 					}
 					if desired != nil && desired.Provider == provider {
-						_ = db.Model(&types.StorageBackend{}).Where("id = ?", existing.ID).Updates(map[string]interface{}{
-							"name": desired.Name, "config": desired.Config, "source": desired.Source, "status": desired.Status, "updated_at": time.Now(),
-						}).Error
+						_ = db.Model(&types.StorageBackend{}).
+							Where("id = ?", existing.ID).
+							Updates(map[string]interface{}{
+								"name":       desired.Name,
+								"config":     desired.Config,
+								"source":     desired.Source,
+								"status":     desired.Status,
+								"updated_at": time.Now(),
+							}).
+							Error
 					}
 				}
 				backendIDs[provider] = existing.ID
@@ -1119,7 +1200,13 @@ func migrateLegacyStorageBackends(db *gorm.DB) {
 				continue
 			}
 			if err := db.Create(backend).Error; err != nil {
-				logger.Warnf(context.Background(), "Failed to migrate %s storage for workspace %d: %v", provider, tenant.ID, err)
+				logger.Warnf(
+					context.Background(),
+					"Failed to migrate %s storage for workspace %d: %v",
+					provider,
+					tenant.ID,
+					err,
+				)
 				continue
 			}
 			backendIDs[provider] = backend.ID
@@ -1127,7 +1214,12 @@ func migrateLegacyStorageBackends(db *gorm.DB) {
 		if tenant.DefaultStorageBackendID == nil {
 			if id := backendIDs[defaultProvider]; id != "" {
 				if err := db.Model(&types.Tenant{}).Where("id = ?", tenant.ID).Update("default_storage_backend_id", id).Error; err != nil {
-					logger.Warnf(context.Background(), "Failed to set default storage backend for workspace %d: %v", tenant.ID, err)
+					logger.Warnf(
+						context.Background(),
+						"Failed to set default storage backend for workspace %d: %v",
+						tenant.ID,
+						err,
+					)
 				}
 			}
 		}
@@ -1142,7 +1234,10 @@ func migrateLegacyStorageBackends(db *gorm.DB) {
 				provider = defaultProvider
 			}
 			if id := backendIDs[provider]; id != "" {
-				_ = db.Model(&types.KnowledgeBase{}).Where("id = ? AND storage_backend_id IS NULL", kb.ID).Update("storage_backend_id", id).Error
+				_ = db.Model(&types.KnowledgeBase{}).
+					Where("id = ? AND storage_backend_id IS NULL", kb.ID).
+					Update("storage_backend_id", id).
+					Error
 			}
 		}
 	}
@@ -1188,7 +1283,10 @@ func initFileService(cfg *config.Config, catalog interfaces.ResourceCatalog) (in
 	if err != nil {
 		return nil, err
 	}
-	return file.NewResourceCatalogFileService(inner, catalog), nil
+	if _, dummy := inner.(*file.DummyFileService); dummy {
+		return file.NewResourceCatalogFileService(inner, catalog), nil
+	}
+	return file.NewGlobalResourceCatalogFileService(inner, catalog), nil
 }
 
 func initRawFileService(_ *config.Config) (interfaces.FileService, error) {
@@ -1706,6 +1804,91 @@ func initAntsPool(cfg *config.Config) (*ants.Pool, error) {
 	return ants.NewPool(poolSizeInt, ants.WithPreAlloc(true))
 }
 
+func registerDatabaseCleanup(db *gorm.DB, cleaner interfaces.ResourceCleaner) {
+	if db == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("Database", func() error {
+		sqlDB, err := db.DB()
+		if err != nil {
+			return err
+		}
+		return sqlDB.Close()
+	})
+}
+
+func registerRedisCleanup(rdb *redis.Client, cleaner interfaces.ResourceCleaner) {
+	if rdb == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("Redis", func() error {
+		return rdb.Close()
+	})
+}
+
+func registerDocReaderCleanup(reader interfaces.DocumentReader, cleaner interfaces.ResourceCleaner) {
+	if reader == nil || cleaner == nil {
+		return
+	}
+	if closer, ok := reader.(io.Closer); ok {
+		cleaner.RegisterWithName("DocReader", func() error {
+			return closer.Close()
+		})
+	}
+}
+
+func registerNeo4jCleanup(driver neo4j.Driver, cleaner interfaces.ResourceCleaner) {
+	if driver == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("Neo4j", func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), cleanupStepTimeout)
+		defer cancel()
+		return driver.Close(ctx)
+	})
+}
+
+func registerStreamManagerCleanup(streams interfaces.StreamManager, cleaner interfaces.ResourceCleaner) {
+	if streams == nil || cleaner == nil {
+		return
+	}
+	if closer, ok := streams.(io.Closer); ok {
+		cleaner.RegisterWithName("StreamManager", func() error {
+			return closer.Close()
+		})
+	}
+}
+
+func registerDuckDBCleanup(duckDB *sql.DB, cleaner interfaces.ResourceCleaner) {
+	if duckDB == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("DuckDB", func() error {
+		return duckDB.Close()
+	})
+}
+
+func registerTaskEnqueuerCleanup(enqueuer interfaces.TaskEnqueuer, cleaner interfaces.ResourceCleaner) {
+	if enqueuer == nil || cleaner == nil {
+		return
+	}
+	if closer, ok := enqueuer.(io.Closer); ok {
+		cleaner.RegisterWithName("AsynqClient", func() error {
+			return closer.Close()
+		})
+	}
+}
+
+func registerSyncTaskExecutorCleanup(exec *router.SyncTaskExecutor, cleaner interfaces.ResourceCleaner) {
+	if exec == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("SyncTaskExecutor", func() error {
+		exec.StopWithin(cleanupStepTimeout)
+		return nil
+	})
+}
+
 // registerPoolCleanup registers the goroutine pool for cleanup
 // Ensures proper cleanup of the goroutine pool when application shuts down
 // Parameters:
@@ -1906,10 +2089,8 @@ func registerIMService(
 	})
 }
 
-// initConnectorRegistry creates and populates the connector registry with all available connectors.
-// Aggregates registration errors via errors.Join so a misconfigured or duplicated connector fails
-// container initialization loudly instead of silently disabling the feature at runtime.
-func initConnectorRegistry(roots *localFolderConnector.Registry) (*datasource.ConnectorRegistry, error) {
+// initConnectorRegistry builds the base registry before product extensions run.
+func initConnectorRegistry() (*datasource.ConnectorRegistry, error) {
 	registry := datasource.NewConnectorRegistry()
 
 	var errs error
@@ -1957,16 +2138,6 @@ func initConnectorRegistry(roots *localFolderConnector.Registry) (*datasource.Co
 		errs = errors.Join(errs, fmt.Errorf("register nextcloud connector: %w", err))
 	}
 
-	if err := registry.Register(githubConnector.NewConnector()); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register github connector: %w", err))
-	}
-
-	if err := registry.Register(localFolderConnector.NewConnector(roots)); err != nil {
-		errs = errors.Join(errs, err)
-	}
-	// Future connectors will be registered here:
-	// if err := registry.Register(githubConnector.NewConnector()); err != nil { ... }
-
 	if errs != nil {
 		return nil, errs
 	}
@@ -1974,7 +2145,12 @@ func initConnectorRegistry(roots *localFolderConnector.Registry) (*datasource.Co
 }
 
 // startDataSourceScheduler starts the data source cron scheduler and registers cleanup.
-func startDataSourceScheduler(scheduler *datasource.Scheduler, cleaner interfaces.ResourceCleaner) {
+func startDataSourceScheduler(
+	scheduler *datasource.Scheduler,
+	rdb *redis.Client,
+	cleaner interfaces.ResourceCleaner,
+) {
+	scheduler.WithRedis(rdb)
 	if err := scheduler.Start(context.Background()); err != nil {
 		logger.Warnf(context.Background(), "[Container] data source scheduler start failed: %v", err)
 	}
@@ -2062,6 +2238,31 @@ func startForkSnapshotReaper(reaper *service.ForkSnapshotReaper, cleaner interfa
 		}
 	}()
 	cleaner.RegisterWithName("ForkSnapshotReaper", func() error {
+		close(stop)
+		return nil
+	})
+}
+
+// startAgentPromptReaper takes over prompts whose owner stopped renewing its
+// lease and suspended prompts past their expiry, so a crash never leaves a
+// prompt or its run open forever.
+func startAgentPromptReaper(runs *service.SuspendedRunService, cleaner interfaces.ResourceCleaner) {
+	stop := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				if _, err := runs.Reap(context.Background(), time.Now()); err != nil {
+					logger.Warnf(context.Background(), "[AgentPromptReaper] reap failed: %v", err)
+				}
+			case <-stop:
+				return
+			}
+		}
+	}()
+	cleaner.RegisterWithName("AgentPromptReaper", func() error {
 		close(stop)
 		return nil
 	})
