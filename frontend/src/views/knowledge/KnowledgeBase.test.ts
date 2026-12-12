@@ -180,6 +180,23 @@ test('a pending rebuild does not reload another folder or KB after navigation or
   assert.equal(f.hook.getKnowled.mock.callCount(), 0)
 })
 
+test('batch assistant actions include only explicitly selected IDs and disable single-document comparison', async t => {
+  const f = await setup(t, (key, params) => JSON.stringify({ key, params }))
+  f.hook.cardList.value = ['selected-a', 'selected-b', 'unselected'].map(id => ({ id, parse_status: 'completed' }))
+  await flush()
+  f.vm.selectedIds = new Set(['selected-a', 'selected-b'])
+  const actions = f.vm.selectedDocumentAssistantActions
+  for (const action of actions) {
+    const params = JSON.parse(action.query).params
+    assert.equal(params.kb, 'kb')
+    assert.deepEqual(JSON.parse(params.ids), ['selected-a', 'selected-b'])
+  }
+  assert.equal(actions.find((action: any) => action.key === 'compare').disabled, false)
+  f.vm.selectedIds = new Set(['selected-a'])
+  assert.equal(f.vm.selectedDocumentAssistantActions.find((action: any) => action.key === 'compare').disabled, true)
+  assert.deepEqual(JSON.parse(JSON.parse(actions[0].query).params.ids), ['selected-a', 'selected-b'])
+})
+
 test('refreshes files and folders for the open KB and ignores unrelated areas and KBs', async t => {
   const f = await setup(t)
   f.emit(change('knowledge.create_manual', { knowledge_base_id: ['other'] }))
@@ -211,7 +228,7 @@ test('reloads KB metadata with force without adding file requests beyond the exi
   assert.equal(f.hook.getKnowled.mock.callCount(), fileRequests)
 })
 
-for (const operation of ['knowledge.update', 'knowledge.reparse', 'knowledge.cancel_parse']) {
+for (const operation of ['knowledge.update', 'knowledge.reparse', 'knowledge.cancel_parse', 'chunk.update', 'chunk.revert']) {
   test(`refreshes the open document on ${operation}`, async t => {
     const f = await setup(t)
     f.emit(change(operation, { knowledge_id: ['doc'] }))
@@ -223,6 +240,14 @@ for (const operation of ['knowledge.update', 'knowledge.reparse', 'knowledge.can
     assert.equal(f.vm.isCardDetails, true)
   })
 }
+
+test('ignores chunk changes in another document outside this knowledge base', async t => {
+  const f = await setup(t)
+  f.emit(change('chunk.update', { knowledge_id: ['other-doc'] }))
+  t.mock.timers.tick(300)
+  assert.equal(f.hook.getCardDetails.mock.callCount(), 0)
+  assert.equal(f.hook.getKnowled.mock.callCount(), 0)
+})
 
 test('closes a deleted drawer even when the same burst includes an update', async t => {
   const f = await setup(t)
@@ -240,6 +265,19 @@ test('refreshes ID-only changes outside the loaded page without refreshing an un
   assert.equal(f.hook.getKnowled.mock.callCount(), 1)
   assert.equal(f.hook.getCardDetails.mock.callCount(), 0)
   assert.equal(f.vm.isCardDetails, true)
+})
+
+test('reloads the list again once a delete the assistant started has finished', async t => {
+  const f = await setup(t)
+  f.emit(change('knowledge.delete', { knowledge_id: ['doc'] }))
+  t.mock.timers.tick(300)
+  await flush()
+  assert.equal(f.vm.isCardDetails, false)
+  assert.equal(f.hook.getKnowled.mock.callCount(), 1)
+  assert.deepEqual(Array.from(f.waitForKnowledgeDeletion.mock.calls[0].arguments[0] as string[]), ['doc'])
+  f.settleDeletion()
+  await flush()
+  assert.equal(f.hook.getKnowled.mock.callCount(), 2)
 })
 
 test('uses the current route when a queued change fires', async t => {

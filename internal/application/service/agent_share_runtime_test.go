@@ -41,10 +41,6 @@ func (r *sharedAgentWebSearchRepo) Update(context.Context, *types.WebSearchProvi
 	return nil
 }
 
-func (r *sharedAgentWebSearchRepo) PatchSettings(context.Context, *types.WebSearchProviderEntity, []string) error {
-	return nil
-}
-
 func (r *sharedAgentWebSearchRepo) Delete(context.Context, uint64, string) error { return nil }
 
 func TestSharedAgentWebSearchReadyUsesSourceWorkspace(t *testing.T) {
@@ -153,4 +149,8 @@ func TestSharedAgentInfoLeavesCustomAgentName(t *testing.T) {
 	}, types.OrgRoleViewer, map[string]bool{})
 	require.Equal(t, "Mine", info.Agent.Name)
 	require.Equal(t, "keep me", info.Agent.Description)
+}
+
+func (*sharedAgentWebSearchRepo) PatchSettings(context.Context, *types.WebSearchProviderEntity, []string) error {
+	panic("unexpected PatchSettings call")
 }

@@ -500,12 +500,14 @@ func TestWebFetchTimeoutKeepsSuccessfulItemsAndCancelsSlowFetch(t *testing.T) {
 	result, err := tool.Execute(t.Context(), webFetchArgs(
 		WebFetchItem{URL: "https://example.com/fast"},
 		WebFetchItem{URL: "https://example.com/slow"},
+		WebFetchItem{URL: "w999"},
 	))
 	require.NoError(t, err)
 	require.True(t, result.Success)
 	rows := result.Data["results"].([]map[string]interface{})
 	require.Equal(t, "available evidence", rows[0]["raw_content"])
 	require.Equal(t, "connection_timeout", rows[1]["error_code"])
+	require.Equal(t, "unknown_page_reference", rows[2]["error_code"])
 	select {
 	case <-fetcher.canceled:
 	case <-time.After(time.Second):
@@ -526,6 +528,25 @@ func TestWebFetchCancelsWhenLastWaiterLeaves(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("fetch did not cancel")
 	}
+}
+
+func TestWebFetchMixedResolvedAndUnknownReferences(t *testing.T) {
+	const u = "https://example.com/page"
+	registry := modelcontext.NewRegistry(true)
+	registry.RegisterWeb(u, "Page")
+	calls := []types.LLMToolCall{{Function: types.FunctionCall{
+		Name:      ToolWebFetch,
+		Arguments: `{"items":[{"url":"w1"},{"url":"w2"}]}`,
+	}}}
+	registry.DecodeToolCalls(calls)
+	fetcher := newStubWebContentFetcher(map[string]string{u: "good evidence"}, nil)
+	result, err := NewWebFetchTool(fetcher).Execute(t.Context(), json.RawMessage(calls[0].Function.Arguments))
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	rows := result.Data["results"].([]map[string]interface{})
+	require.Equal(t, "good evidence", rows[0]["raw_content"])
+	require.Equal(t, "unknown_page_reference", rows[1]["error_code"])
+	require.Equal(t, map[string]int{u: 1}, fetcher.callCount)
 }
 
 func TestWebFetchPartialBatchDoesNotWaitForFullPageBudget(t *testing.T) {
