@@ -7262,6 +7262,32 @@ export default {
       saveFailed: '작업 실패: {message}'
     }
   },
+  credentialVault: {
+    title: '자격 증명 보관함',
+    description: '개인 인증 정보는 작업 공간별로 보관합니다. 암호화된 비밀번호는 재설정만 가능하며 에이전트가 읽거나 자동 입력할 수 없습니다.',
+    unavailable: '보관함이 비활성화되어 있거나 암호화 키가 설정되지 않았습니다.',
+    loading: '불러오는 중…',
+    loadFailed: '불러오기 실패',
+    empty: '저장한 인증 정보가 없습니다.',
+    add: '자격 증명 추가',
+    edit: '편집',
+    delete: '삭제',
+    deleteConfirm: '이 자격 증명을 삭제할까요?',
+    save: '저장',
+    saved: '저장됨',
+    deleted: '삭제됨',
+    saveFailed: '저장 실패',
+    titleLabel: '이름',
+    site: '사이트',
+    domains: '관련 도메인',
+    domainsHint: '쉼표로 구분, 최대 5개. 사이트 자체는 항상 포함됩니다',
+    username: '사용자 이름',
+    password: '비밀번호',
+    newPassword: '새 비밀번호',
+    passwordHint: '비워 두면 변경하지 않습니다',
+    lastUsed: '마지막 사용: {time}',
+    never: '사용한 적 없음',
+  },
   envVarSettings: {
     title: '샌드박스 키',
     host: {

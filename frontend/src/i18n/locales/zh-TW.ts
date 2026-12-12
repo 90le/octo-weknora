@@ -7073,6 +7073,32 @@ export default {
       saveFailed: '操作失敗：{message}'
     }
   },
+  credentialVault: {
+    title: '憑證保險庫',
+    description: '個人憑證依工作區隔離保存。密碼加密後只能重設，智能體無法讀取或自動填入。',
+    unavailable: '目前部署未啟用憑證保管庫或未設定加密金鑰。',
+    loading: '載入中…',
+    loadFailed: '載入失敗',
+    empty: '尚未儲存憑證。',
+    add: '新增憑證',
+    edit: '編輯',
+    delete: '刪除',
+    deleteConfirm: '確定刪除這條憑證嗎？',
+    save: '儲存',
+    saved: '已儲存',
+    deleted: '已刪除',
+    saveFailed: '儲存失敗',
+    titleLabel: '名稱',
+    site: '網站',
+    domains: '關聯網域',
+    domainsHint: '以逗號分隔，最多 5 個，網站本身一律包含在內',
+    username: '帳號',
+    password: '密碼',
+    newPassword: '新密碼',
+    passwordHint: '留空表示不修改',
+    lastUsed: '最近使用：{time}',
+    never: '從未使用',
+  },
   envVarSettings: {
     title: '沙箱金鑰',
     host: {

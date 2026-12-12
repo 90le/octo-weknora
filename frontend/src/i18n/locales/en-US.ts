@@ -2731,6 +2731,32 @@ export default {
       saveFailed: 'Operation failed: {message}'
     }
   },
+  credentialVault: {
+    title: 'Credential vault',
+    description: 'Your saved credentials are private to this workspace. You can replace an encrypted password. Agents cannot read or autofill it.',
+    unavailable: 'The vault or its encryption key is not configured for this deployment.',
+    loading: 'Loading…',
+    loadFailed: 'Failed to load',
+    empty: 'No saved credentials.',
+    add: 'Add credential',
+    edit: 'Edit',
+    delete: 'Delete',
+    deleteConfirm: 'Delete this credential?',
+    save: 'Save',
+    saved: 'Saved',
+    deleted: 'Deleted',
+    saveFailed: 'Failed to save',
+    titleLabel: 'Name',
+    site: 'Site',
+    domains: 'Associated domains',
+    domainsHint: 'Comma-separated, at most 5; the site itself is always included',
+    username: 'Username',
+    password: 'Password',
+    newPassword: 'New password',
+    passwordHint: 'Leave empty to keep the current one',
+    lastUsed: 'Last used: {time}',
+    never: 'Never used',
+  },
   envVarSettings: {
     title: 'Sandbox secrets',
     host: {

@@ -67,6 +67,8 @@ export const SETTINGS_SECTION_CAPABILITY: Partial<Record<string, DeploymentCapab
   // into a skill script's process. A deployment without sandbox support has
   // nowhere to inject them, so the page would only ever show its empty state.
   envvars: 'settings.sandbox',
+  // Personal credential storage is available only on remote sandbox deployments.
+  credentialvault: 'settings.sandbox.remote',
   mcp: 'settings.mcp',
 }
 

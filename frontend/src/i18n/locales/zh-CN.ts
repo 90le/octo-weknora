@@ -7261,6 +7261,32 @@ export default {
       saveFailed: '操作失败：{message}'
     }
   },
+  credentialVault: {
+    title: '凭据保险库',
+    description: '个人凭据按工作区隔离保存。密码加密后只能重设，智能体无法读取或自动填入。',
+    unavailable: '当前部署未启用凭据保险库或未配置加密密钥。',
+    loading: '加载中…',
+    loadFailed: '加载失败',
+    empty: '还没有保存的凭据。',
+    add: '添加凭据',
+    edit: '编辑',
+    delete: '删除',
+    deleteConfirm: '确定删除这条凭据吗？',
+    save: '保存',
+    saved: '已保存',
+    deleted: '已删除',
+    saveFailed: '保存失败',
+    titleLabel: '名称',
+    site: '站点',
+    domains: '关联域名',
+    domainsHint: '用逗号分隔，最多 5 个，站点本身总是包含在内',
+    username: '账号',
+    password: '密码',
+    newPassword: '新密码',
+    passwordHint: '留空表示不修改',
+    lastUsed: '最近使用：{time}',
+    never: '从未使用',
+  },
   envVarSettings: {
     title: '沙箱密钥',
     host: {
