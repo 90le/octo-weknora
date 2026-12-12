@@ -21,6 +21,7 @@ services:
       - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-50}
       - MAX_SKILL_BUNDLE_SIZE_MB=${MAX_SKILL_BUNDLE_SIZE_MB:-256}
       - DEFAULT_LOCALE=${DEFAULT_LOCALE:-}
+      - MCP_BASE_URL=${MCP_BASE_URL:-}
       # 前端镜像的 Nginx 经 compose 网络代理到 app（APP_HOST 是服务名）。
       - APP_HOST=app
       - APP_PORT=${APP_BACKEND_PORT:-8080}

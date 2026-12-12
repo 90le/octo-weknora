@@ -1,4 +1,4 @@
--- Octo 000153 (upstream 000136, 64fb9c0cc). Personal encrypted storage only.
+-- Octo 000081 (upstream 000052, 64fb9c0cc). Personal encrypted storage only.
 -- Per-user encrypted vault items.
 -- Only the account label is sealed. No passwords are collected.
 CREATE TABLE IF NOT EXISTS credential_vault_items (
@@ -8,13 +8,13 @@ CREATE TABLE IF NOT EXISTS credential_vault_items (
     kind VARCHAR(16) NOT NULL DEFAULT 'account_label',
     title VARCHAR(200) NOT NULL,
     site VARCHAR(255) NOT NULL,
-    domains JSONB NOT NULL DEFAULT '[]',
+    domains TEXT NOT NULL DEFAULT '[]',
     username VARCHAR(256) NOT NULL,
     secret_ciphertext TEXT NOT NULL,
-    last_used_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    deleted_at TIMESTAMPTZ
+    last_used_at DATETIME,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    deleted_at DATETIME
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_credential_vault_items_owner_site_user
     ON credential_vault_items(tenant_id, user_id, site, username) WHERE deleted_at IS NULL;
